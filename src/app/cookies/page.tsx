@@ -6,14 +6,14 @@ export const metadata = meta({ title: "Política de cookies | European Commerce 
 export default function Page() {
   return (
     <LegalPage title="Política de cookies" path="/cookies/">
-      <p>Hoy este sitio no instala cookies de analítica ni de publicidad.</p>
+      <p>Este sitio no instala cookies de publicidad. Las de analítica solo se instalan si las aceptas.</p>
       <h2>Almacenamiento técnico</h2>
       <ul>
         <li><code>ecc-consent-v1</code> (localStorage): guarda tu elección sobre cookies.</li>
         <li><code>ecc-quote</code>, <code>ecc-diagnosis</code>, <code>ecc-entry</code> (sessionStorage): conservan las opciones del formulario, el resultado de una herramienta y la página de entrada mientras dura la visita. Se borran al cerrar el navegador.</li>
       </ul>
       <h2>Analítica</h2>
-      <p>Si en el futuro activamos analítica, solo se cargará después de que la aceptes en el aviso de cookies, y esta página se actualizará con el detalle.</p>
+      <p>Si aceptas la analítica usamos Google Analytics 4 (Google Ireland Ltd.) con IP anonimizada y sin señales publicitarias. Instala las cookies <code>_ga</code> y <code>_ga_&lt;id&gt;</code>, que duran hasta dos años. No enviamos a Google tu nombre, correo, teléfono ni lo que escribes en los formularios.</p>
       <h2>Cómo cambiar tu elección</h2>
       <p>Borra el almacenamiento del sitio desde la configuración de tu navegador y el aviso volverá a aparecer.</p>
     </LegalPage>

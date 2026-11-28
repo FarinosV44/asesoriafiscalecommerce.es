@@ -37,3 +37,8 @@ describe("solicitudes", () => {
     expect(leadSchema.safeParse({ funnel: "quick", name: "Ana", email: "ana@example.com", privacy: true, markets: ["XX"] }).success).toBe(false);
   });
 });
+
+it("acepta solo teléfono como medio de contacto", () => {
+  expect(leadSchema.safeParse({ funnel: "express", name: "Ana", phone: "+34 600 000 000", privacy: true }).success).toBe(true);
+  expect(leadSchema.safeParse({ funnel: "express", name: "Ana", privacy: true }).success).toBe(false);
+});

@@ -37,7 +37,8 @@ export const situations = [
   { code: "starting", label: "Voy a empezar a vender" },
   { code: "expanding", label: "Ya vendo y quiero ampliar a otros países" },
   { code: "regularize", label: "Vendo fuera y no sé si estoy al día" },
-  { code: "incident", label: "Tengo un problema concreto (requerimiento, bloqueo, sanción)" },
+  { code: "incident", label: "Tengo un problema urgente (requerimiento, bloqueo, sanción)" },
+  { code: "unknown", label: "No lo sé" },
 ] as const;
 
 export const channels = [
@@ -60,7 +61,8 @@ export const serviceOptions = [
   { code: "gpsr", label: "Seguridad y cumplimiento de productos (GPSR)" },
   { code: "rep", label: "Representación fiscal o autorizada" },
   { code: "legal", label: "Asesoramiento jurídico ecommerce" },
-  { code: "marketplace", label: "Incidencia con Amazon u otro marketplace" },
+  { code: "marketplace", label: "Suspensión o reclamación con un marketplace" },
+  { code: "diagnostic", label: "Diagnóstico integral" },
   { code: "refund", label: "Recuperación de IVA extranjero" },
   { code: "other", label: "Otro / no lo tengo claro" },
 ] as const;

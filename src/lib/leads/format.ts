@@ -12,7 +12,7 @@ export function leadRows(l: StoredLead): [string, string][] {
     ["Recibida", new Date(l.receivedAt).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })],
     ["Origen", funnelLabel[l.funnel] + (l.urgent ? " · URGENTE" : "")],
     ["Nombre", l.name],
-    ["Correo", l.email],
+    ["Correo", l.email || undefined],
     ["Teléfono", l.phone || undefined],
     ["Empresa", l.company],
     ["Establecida en", l.establishment && labelOf(establishments, l.establishment)],
@@ -58,6 +58,8 @@ export function clientEmail(l: StoredLead) {
 Hemos recibido tu solicitud en European Commerce Compliance. Su referencia es ${l.reference}.
 
 Un profesional del equipo la revisará y te contestará en horario laboral. Si es urgente, llámanos al +34 960 382 362 indicando la referencia.
+
+Este acuse no supone la aceptación del encargo ni interrumpe ningún plazo. La relación profesional empieza cuando aceptes por escrito nuestro presupuesto.
 
 Un saludo,
 European Commerce Compliance

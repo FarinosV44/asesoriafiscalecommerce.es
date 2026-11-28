@@ -8,7 +8,6 @@ export type StoredLead = Lead & {
   reference: string;
   receivedAt: string;
   status: "nuevo" | "contactado" | "presupuestado" | "ganado" | "perdido";
-  email: string;
   notification: { team: string; client: string };
 };
 

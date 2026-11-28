@@ -12,7 +12,7 @@ import { tools } from "@/content/tools";
 import { faqLd, meta } from "@/lib/seo";
 
 export const metadata = meta({
-  title: "Asesoría fiscal y legal para ecommerce en España y Europa | ECC",
+  title: "Asesoría fiscal y jurídica para ecommerce internacional | ECC",
   description:
     "IVA internacional, OSS, EPR y registro de envases, GPSR y abogados para tiendas online y vendedores de Amazon. Respaldo jurídico de Praetoria Abogados. Presupuesto en 3 pasos.",
   path: "/",
@@ -90,32 +90,26 @@ export default function Home() {
           <div className="lg:col-span-7 lg:pt-6">
             <Eyebrow>Fiscalidad · EPR · Producto · Derecho</Eyebrow>
             <h1 className="text-display-xl animate-[settle-in_600ms_var(--ease-out-soft)_both] font-bold">
-              Vende en toda Europa con <span className="text-coral-600">todo en regla</span>.
+              Asesoría fiscal y jurídica para <span className="text-coral-600">ecommerce internacional</span>
             </h1>
             <p className="text-ink-700 mt-7 max-w-2xl animate-[rise-in_600ms_var(--ease-out-soft)_120ms_both] text-lg leading-relaxed sm:text-xl">
-              IVA en cada país, registros de envases, seguridad de productos y abogados para cuando una plataforma te bloquea. Para tiendas online y vendedores de Amazon, Shopify y otros marketplaces.
+              IVA, EPR y cumplimiento para vender en España y Europa. Para tiendas online y vendedores de Amazon, Shopify y otros marketplaces, con abogados para cuando una plataforma te bloquea.
             </p>
             <div className="mt-9 flex animate-[rise-in_600ms_var(--ease-out-soft)_220ms_both] flex-col gap-3 sm:flex-row">
-              <ButtonLink href={`/herramientas/${featured.slug}/`} size="lg" variant="secondary" icon="arrowRight">
-                Evaluar mis obligaciones gratis
+              <ButtonLink href="#presupuesto" size="lg" variant="secondary" icon="arrowRight">
+                Solicitar presupuesto
               </ButtonLink>
               <ButtonLink href="#contacto-expres" size="lg" variant="ghost">
-                Tengo una urgencia
+                Hablar con un especialista
               </ButtonLink>
             </div>
-            <ul className="text-ink-700 mt-10 grid gap-3 text-[0.95rem] sm:grid-cols-2">
-              {[
-                "Respaldo jurídico de Praetoria Abogados",
-                "Fiscal, EPR, producto y derecho en un solo equipo",
-                "Presupuesto cerrado y por escrito",
-                "Herramientas gratuitas, sin registro",
-              ].map((p) => (
-                <li key={p} className="flex gap-2.5">
-                  <Icon name="check" className="text-coral-600 mt-0.5 size-5 shrink-0" />
-                  {p}
-                </li>
-              ))}
-            </ul>
+            <Link
+              href={`/herramientas/${featured.slug}/`}
+              className="text-ink-900 decoration-sand-500 hover:decoration-ink-900 mt-5 inline-flex items-center gap-1.5 text-[0.95rem] font-semibold underline underline-offset-4"
+            >
+              Evalúa tus obligaciones gratis
+              <Icon name="arrowRight" className="size-4" />
+            </Link>
           </div>
           <div id="presupuesto" className="lg:col-span-5">
             <QuickQuote />
@@ -123,6 +117,44 @@ export default function Home() {
         </div>
       </section>
 
+
+      <section aria-label="Respaldo profesional y trámites frecuentes" className="bg-ink-900 text-cream-50">
+        <div className="container-page grid gap-10 py-12 lg:grid-cols-12 lg:items-center lg:py-14">
+          <dl className="grid gap-6 sm:grid-cols-2 lg:col-span-7">
+            {[
+              ["Respaldo jurídico", "Praetoria Abogados, letrado colegiado en el ICAV"],
+              ["Un solo equipo", "IVA, envases, producto y derecho, coordinados"],
+              ["Presupuesto cerrado", "Alcance, plazos y quién presta cada parte, por escrito"],
+              ["Sin registro", "Herramientas y presupuesto sin crear cuenta"],
+            ].map(([k, v]) => (
+              <div key={k} className="border-coral-500 border-l-2 pl-4">
+                <dt className="font-display text-lg font-semibold">{k}</dt>
+                <dd className="text-cream-200 mt-1 text-[0.95rem]">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="lg:col-span-5">
+            <p className="text-coral-500 text-xs font-semibold tracking-[0.14em] uppercase">Trámites más pedidos</p>
+            <ul className="mt-4 flex flex-wrap gap-2">
+              {[
+                ["IVA en Alemania", "/paises/alemania/"],
+                ["Alta en OSS", "/servicios/oss-ioss/"],
+                ["Registro LUCID", "/soluciones/registro-lucid-alemania/"],
+                ["GPSR", "/servicios/gpsr-seguridad-productos/"],
+                ["Cuenta de Amazon suspendida", "/soluciones/cuenta-amazon-suspendida/"],
+                ["Registro de envases", "/servicios/epr-registro-envases/"],
+              ].map(([l, h]) => (
+                <li key={h}>
+                  <Link href={h} className="border-cream-50/20 hover:border-coral-500 inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-[0.93rem] font-medium transition-colors">
+                    {l}
+                    <Icon name="arrowRight" className="text-coral-500 size-4" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
       <section className="border-sand-300 bg-cream-50 border-y">
         <div className="container-page py-16 lg:py-24">
           <SectionHeading
@@ -186,6 +218,23 @@ export default function Home() {
       </section>
 
       <section className="container-page py-16 lg:py-24">
+        <SectionHeading eyebrow="Modalidades" title="Como mejor te encaje" intro="No hace falta cambiar de asesoría para trabajar con nosotros. Puedes encargarnos un trámite suelto o todo el cumplimiento internacional." />
+        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["Trámite puntual", "Un alta de IVA, un registro de envases o una reclamación concreta."],
+            ["Consultoría cerrada", "Antes de abrir la tienda o de entrar en un país nuevo: informe y plan de acción."],
+            ["Cumplimiento recurrente", "Declaraciones periódicas de IVA y envases en cada país, con calendario."],
+            ["Defensa e incidencias", "Requerimientos, sanciones, cuentas bloqueadas y conflictos con plataformas."],
+          ].map(([t, d]) => (
+            <li key={t} className="border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6">
+              <p className="font-display text-lg font-semibold">{t}</p>
+              <p className="text-ink-700 mt-2 text-[0.95rem]">{d}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="container-page py-16 lg:py-24">
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <SectionHeading
@@ -232,6 +281,21 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="bg-cream-200">
+        <div className="container-page py-16 lg:py-24">
+          <SectionHeading eyebrow="Cómo trabajamos" title="Del primer mensaje al calendario de vencimientos" />
+          <ol className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {steps.map((s) => (
+              <li key={s.n} className="border-ink-900 border-t-2 pt-5">
+                <span className="text-coral-600 font-display text-sm font-bold tracking-widest">{s.n}</span>
+                <p className="font-display mt-2 text-xl font-semibold">{s.title}</p>
+                <p className="text-ink-700 mt-2">{s.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
       <section id="contacto-expres" className="container-page scroll-mt-24 py-16 lg:py-24">
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-6">
@@ -254,20 +318,6 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="bg-cream-200">
-        <div className="container-page py-16 lg:py-24">
-          <SectionHeading eyebrow="Cómo trabajamos" title="Del primer mensaje al calendario de vencimientos" />
-          <ol className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {steps.map((s) => (
-              <li key={s.n} className="border-ink-900 border-t-2 pt-5">
-                <span className="text-coral-600 font-display text-sm font-bold tracking-widest">{s.n}</span>
-                <p className="font-display mt-2 text-xl font-semibold">{s.title}</p>
-                <p className="text-ink-700 mt-2">{s.text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
 
       <section className="container-page py-16 lg:py-24">
         <div className="grid items-center gap-12 lg:grid-cols-12">

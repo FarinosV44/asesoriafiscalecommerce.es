@@ -9,7 +9,7 @@ const text = (max: number) => z.string().trim().max(max);
 export const leadSchema = z.object({
   funnel: z.enum(["quick", "tool", "express"]),
   name: text(120).min(2, "Indica tu nombre"),
-  email: z.email("Revisa el correo electrónico").max(160),
+  email: z.email("Revisa el correo electrónico").max(160).optional().or(z.literal("")),
   phone: text(40).regex(/^[+\d\s().-]*$/, "Revisa el teléfono").optional().or(z.literal("")),
   company: text(160).optional(),
   message: text(2000).optional(),
@@ -38,6 +38,9 @@ export const leadSchema = z.object({
   /** Trampa para bots: debe llegar vacío. */
   website: z.string().max(0).optional().or(z.literal("")),
   startedAt: z.number().int().optional(),
+}).refine((l) => Boolean(l.email) || Boolean(l.phone && l.phone.replace(/\D/g, "").length >= 9), {
+  message: "Indica un correo electrónico o un teléfono",
+  path: ["email"],
 });
 
 export type LeadInput = z.input<typeof leadSchema>;

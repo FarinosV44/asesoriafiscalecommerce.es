@@ -25,6 +25,7 @@ export function ConsentBanner() {
     try {
       localStorage.setItem(KEY, JSON.stringify({ analytics: v === "accepted", at: new Date().toISOString() }));
     } catch {}
+    window.dispatchEvent(new Event("ecc-consent"));
     setShow(false);
   };
   if (!show) return null;

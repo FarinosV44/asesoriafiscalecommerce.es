@@ -14,8 +14,8 @@ export async function notify(lead: StoredLead, env: NodeJS.ProcessEnv | Record<s
   const teamTo = env.EMAIL_TEAM_TO ?? "info@praetoriaabogados.es";
   const [team, client] = await Promise.all([
     // Al equipo: «Responder» va directo al cliente.
-    sendEmail(teamTo, teamEmail(lead), `${lead.reference}:team`, env, undefined, lead.email),
-    env.SEND_CLIENT_CONFIRMATION === "true"
+    sendEmail(teamTo, teamEmail(lead), `${lead.reference}:team`, env, undefined, lead.email || undefined),
+    env.SEND_CLIENT_CONFIRMATION === "true" && lead.email
       ? sendEmail(lead.email, clientEmail(lead), `${lead.reference}:client`, env, undefined, env.EMAIL_REPLY_TO ?? "info@praetoriaabogados.es")
       : Promise.resolve(null),
   ]);

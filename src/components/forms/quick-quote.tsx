@@ -10,6 +10,7 @@ import type { Finding } from "@/rules/engine";
 import { cn } from "@/lib/cn";
 import { Check, Chips, Field, Honeypot, inputClass } from "./fields";
 import { captureEntry, submitLead } from "./lead-source";
+import { track } from "@/lib/analytics";
 
 type Selection = {
   establishment: string[];
@@ -92,7 +93,10 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
     }
     if (n === 2) {
       if (contact.name.trim().length < 2) e.name = "Indica tu nombre";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email)) e.email = "Revisa el correo electrónico";
+      const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email);
+      const okPhone = contact.phone.replace(/\D/g, "").length >= 9;
+      if (contact.email && !okEmail) e.email = "Revisa el correo electrónico";
+      else if (!okEmail && !okPhone) e.email = "Indica un correo electrónico o un teléfono";
       if (!privacy) e.privacy = "Necesitamos que aceptes la política de privacidad";
     }
     setErrors(e);
@@ -100,7 +104,11 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
   }
 
   function go(n: number) {
-    if (n > step && !validate(step)) return;
+    if (n > step && !validate(step)) {
+      track("quote_error", { step: step + 1, variant });
+      return;
+    }
+    if (n > step) track(step === 0 ? "quote_start" : "quote_step", { step: n + 1, variant, from_tool: Boolean(diag) });
     setStep(n);
     if (variant === "page") top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -125,6 +133,7 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
       startedAt: startedAt.current,
     });
     if (r.ok) {
+      track("lead_submit", { funnel: diag && attach ? "tool" : "quick", services: sel.services.join(","), markets: sel.markets.join(","), urgent: sel.situation[0] === "incident" });
       setState({ status: "done", reference: r.reference });
       try {
         sessionStorage.removeItem(STORE);
@@ -250,10 +259,10 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
               <Field label="Nombre" id="qq-name" error={errors.name}>
                 <input id="qq-name" className={inputClass} autoComplete="name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} aria-invalid={!!errors.name} />
               </Field>
-              <Field label="Correo electrónico" id="qq-email" error={errors.email}>
+              <Field label="Correo electrónico" id="qq-email" error={errors.email} hint="Correo o teléfono: con uno basta.">
                 <input id="qq-email" type="email" className={inputClass} autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} aria-invalid={!!errors.email} />
               </Field>
-              <Field label="Teléfono" id="qq-phone" optional error={errors.phone}>
+              <Field label="Teléfono" id="qq-phone" error={errors.phone}>
                 <input id="qq-phone" type="tel" className={inputClass} autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </Field>
               <Field label="Empresa o tienda" id="qq-company" optional>
@@ -273,7 +282,7 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
               <Link href="/privacidad/" className="text-coral-700 underline" target="_blank">
                 política de privacidad
               </Link>
-              . Usaremos tus datos solo para responder a esta solicitud.
+              . Usaremos tus datos solo para responder a esta solicitud. El envío no crea una relación profesional ni interrumpe plazos.
             </Check>
             <Check id="qq-marketing" checked={marketing} onChange={setMarketing}>
               Quiero recibir novedades normativas y comerciales por correo (opcional).

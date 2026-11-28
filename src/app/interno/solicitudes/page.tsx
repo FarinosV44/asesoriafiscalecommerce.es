@@ -12,7 +12,12 @@ export default async function Leads() {
   return (
     <section className="container-page py-12">
       <h1 className="text-display-md font-bold">Solicitudes recibidas ({leads.length})</h1>
-      <p className="text-ink-500 mt-2 text-sm">Almacenamiento local de respaldo. Estado de correo por solicitud en «Notificación».</p>
+      <p className="text-ink-500 mt-2 text-sm">Almacenamiento persistente de respaldo. El estado del correo al equipo aparece en cada solicitud.</p>
+      {leads.some((l) => l.notification.team !== "enviado") ? (
+        <form action="/interno/reenviar" method="post" className="mt-4">
+          <button type="submit" className="bg-ink-900 text-cream-50 rounded-pill min-h-11 px-5 font-semibold">Reintentar correos pendientes</button>
+        </form>
+      ) : null}
       <div className="mt-8 grid gap-4">
         {leads.map((l) => (
           <details key={l.reference} className="border-sand-300 bg-cream-50 rounded-2xl border p-5">

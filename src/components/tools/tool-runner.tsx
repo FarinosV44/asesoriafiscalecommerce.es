@@ -31,6 +31,7 @@ import {
 import { Chips } from "@/components/forms/fields";
 import { DIAGNOSIS_STORE } from "@/components/forms/quick-quote";
 import { ExpansionResult } from "./expansion-result";
+import { track } from "@/lib/analytics";
 
 const stepTitle: Record<Tool["steps"][number], string> = {
   establishment: "¿Dónde está establecida tu empresa?",
@@ -84,6 +85,7 @@ export function ToolRunner({ tool }: { tool: Tool }) {
   const upd = <K extends keyof Answers>(k: K, v: Answers[K]) => setA((s) => ({ ...s, [k]: v }));
 
   function toQuote() {
+    track("tool_to_quote", { tool: tool.slug });
     const services = Array.from(new Set(findings.filter((f) => f.level !== "not_applicable" && f.service).map((f) => f.service!)));
     try {
       sessionStorage.setItem(
@@ -284,7 +286,16 @@ export function ToolRunner({ tool }: { tool: Tool }) {
         ) : (
           <span />
         )}
-        <Button onClick={() => (last ? setDone(true) : setI(i + 1))} icon="arrowRight">
+        <Button
+          onClick={() => {
+            if (i === 0) track("tool_start", { tool: tool.slug });
+            if (last) {
+              track("tool_result", { tool: tool.slug });
+              setDone(true);
+            } else setI(i + 1);
+          }}
+          icon="arrowRight"
+        >
           {last ? "Ver resultado" : "Siguiente"}
         </Button>
       </div>

@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { buildNav } from "@/components/layout/nav-model";
 import { ConsentBanner } from "@/components/layout/consent-banner";
+import { AnalyticsLoader } from "@/components/layout/analytics-loader";
 import { JsonLd } from "@/components/seo/json-ld";
 import { isProduction, site } from "@/content/site";
 import { organizationLd } from "@/lib/seo";
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main id="contenido">{children}</main>
         <SiteFooter />
         <ConsentBanner />
+        <AnalyticsLoader />
         <JsonLd data={organizationLd} />
       </body>
     </html>
