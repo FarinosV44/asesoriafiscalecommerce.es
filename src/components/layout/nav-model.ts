@@ -42,6 +42,6 @@ export function buildNav(): { menus: NavMenu[]; links: NavItem[] } {
         groups: [{ title: "Gratis y sin registro", items: tools.map((t) => ({ label: t.name, href: `/herramientas/${t.slug}/` })) }],
       },
     ],
-    links: [{ label: "Quiénes somos", href: "/quienes-somos/" }],
+    links: [{ label: "Blog", href: "/blog/" }, { label: "Quiénes somos", href: "/quienes-somos/" }],
   };
 }

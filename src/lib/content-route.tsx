@@ -26,7 +26,7 @@ export function contentRoute(kind: PageKind) {
   };
 }
 
-const hubCopy: Record<PageKind, { title: string; h1: string; intro: string; description: string }> = {
+const hubCopy: Record<Exclude<PageKind, "articulo">, { title: string; h1: string; intro: string; description: string }> = {
   servicio: {
     title: "Servicios fiscales, EPR y jurídicos para ecommerce | ECC",
     h1: "Servicios para vender online en España y Europa",
@@ -53,7 +53,7 @@ const hubCopy: Record<PageKind, { title: string; h1: string; intro: string; desc
   },
 };
 
-export function hubRoute(kind: PageKind) {
+export function hubRoute(kind: Exclude<PageKind, "articulo">) {
   const c = hubCopy[kind];
   const path = `${kindBase[kind]}/`;
   return {

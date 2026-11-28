@@ -3,8 +3,8 @@ import { QuickQuote } from "@/components/forms/quick-quote";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
-import { pageByPath } from "@/content/registry";
-import { kindBase, kindLabel, type ContentPage } from "@/content/schema";
+import { formatDate, pageByPath } from "@/content/registry";
+import { categoryLabel, kindBase, kindLabel, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
 import { getTool } from "@/content/tools";
 import { breadcrumbLd, faqLd } from "@/lib/seo";
@@ -30,7 +30,20 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
         data={[
           breadcrumbLd(crumbs),
           faqLd(page.faqs),
-          {
+          page.article
+            ? {
+                "@context": "https://schema.org",
+                "@type": "Article",
+                headline: page.h1,
+                description: page.metaDescription,
+                datePublished: page.article.publishedAt,
+                dateModified: page.review.updatedAt,
+                articleSection: categoryLabel[page.article.category],
+                publisher: { "@id": `${site.url}/#org` },
+                mainEntityOfPage: `${site.url}${path}`,
+                inLanguage: "es-ES",
+              }
+            : {
             "@context": "https://schema.org",
             "@type": "Service",
             name: page.h1,
@@ -49,6 +62,11 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
               <Eyebrow>{page.eyebrow}</Eyebrow>
             </div>
             <h1 className="text-display-lg animate-[settle-in_600ms_var(--ease-out-soft)_both] font-bold">{page.h1}</h1>
+            {page.article ? (
+              <p className="text-ink-500 mt-4 text-sm">
+                <time dateTime={page.article.publishedAt}>Publicado el {formatDate(page.article.publishedAt)}</time> · {page.article.readingMinutes} min de lectura
+              </p>
+            ) : null}
             <p className="text-ink-700 mt-6 max-w-2xl text-lg leading-relaxed sm:text-xl">{page.intro}</p>
             <ul className="text-ink-700 mt-8 grid gap-3 sm:grid-cols-2">
               {page.highlights.map((h) => (
@@ -95,7 +113,7 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
           </article>
           <aside className="grid content-start gap-6 lg:col-span-4">
             <div className="bg-cream-100 rounded-[var(--radius-card)] p-6">
-              <p className="font-display font-semibold">Quién presta el servicio</p>
+              <p className="font-display font-semibold">{page.article ? "Si necesitas ayuda con esto" : "Quién presta el servicio"}</p>
               <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{providerNote[page.provider]}</p>
             </div>
             {tools.length ? (

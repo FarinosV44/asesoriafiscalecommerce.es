@@ -1,3 +1,4 @@
+import { articles } from "./pages/articles";
 import { countries } from "./pages/countries";
 import { marketplaces } from "./pages/marketplaces";
 import { services } from "./pages/services";
@@ -5,7 +6,7 @@ import { solutions } from "./pages/solutions";
 import { kindBase, pageSchema, type ContentPage, type PageKind } from "./schema";
 import { indexUnreviewed } from "./site";
 
-export const pages: ContentPage[] = [...services, ...countries, ...marketplaces, ...solutions].map((p) =>
+export const pages: ContentPage[] = [...services, ...countries, ...marketplaces, ...solutions, ...articles].map((p) =>
   pageSchema.parse(p),
 );
 
@@ -23,6 +24,16 @@ export function pathOf(p: Pick<ContentPage, "kind" | "slug">): string {
 
 export function pageByPath(path: string): ContentPage | undefined {
   return pages.find((p) => pathOf(p) === path);
+}
+
+/** Artículos del blog, del más reciente al más antiguo. */
+export function articlesByDate(): ContentPage[] {
+  return pagesOf("articulo").sort((a, b) => b.article!.publishedAt.localeCompare(a.article!.publishedAt));
+}
+
+/** "28 de noviembre de 2026", sin depender del reloj ni de la zona horaria del visitante. */
+export function formatDate(iso: string): string {
+  return new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 }
 
 /** Contenido jurídico sin aprobar no se indexa salvo que se active INDEX_UNREVIEWED. */

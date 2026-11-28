@@ -26,7 +26,16 @@ export const sectionSchema = z.object({
   bullets: z.array(z.string()).optional(),
 });
 
-export const pageKinds = ["servicio", "pais", "marketplace", "solucion"] as const;
+export const pageKinds = ["servicio", "pais", "marketplace", "solucion", "articulo"] as const;
+
+export const articleCategories = ["fiscalidad", "envases-producto", "marketplaces", "juridico"] as const;
+
+/** Datos propios de un artículo del blog (portado de Mobility, issue #20). */
+export const articleSchema = z.object({
+  publishedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  category: z.enum(articleCategories),
+  readingMinutes: z.number().int().min(1).max(60),
+});
 
 export const pageSchema = z.object({
   kind: z.enum(pageKinds),
@@ -51,6 +60,10 @@ export const pageSchema = z.object({
     channel: z.string().optional(),
   }),
   review: reviewSchema,
+  article: articleSchema.optional(),
+}).refine((p) => (p.kind === "articulo") === !!p.article, {
+  message: "solo los artículos llevan fecha y categoría, y todos la llevan",
+  path: ["article"],
 });
 
 export type ContentPage = z.infer<typeof pageSchema>;
@@ -61,6 +74,7 @@ export const kindBase: Record<PageKind, string> = {
   pais: "/paises",
   marketplace: "/marketplaces",
   solucion: "/soluciones",
+  articulo: "/blog",
 };
 
 export const kindLabel: Record<PageKind, string> = {
@@ -68,4 +82,14 @@ export const kindLabel: Record<PageKind, string> = {
   pais: "Países",
   marketplace: "Marketplaces",
   solucion: "Soluciones",
+  articulo: "Blog",
+};
+
+export type ArticleCategory = (typeof articleCategories)[number];
+
+export const categoryLabel: Record<ArticleCategory, string> = {
+  fiscalidad: "Fiscalidad e IVA",
+  "envases-producto": "Envases y producto",
+  marketplaces: "Marketplaces",
+  juridico: "Jurídico",
 };

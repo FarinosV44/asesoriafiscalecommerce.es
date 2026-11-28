@@ -1,40 +1,49 @@
-# Despliegue en Hostinger — staging.asesoriafiscalecommerce.es
+# Despliegue en Hostinger (Node.js Web App)
 
-Estado: **preparado, no desplegado**. Falta acceso a Hostinger (conector de Hostinger en claude.ai, o acceso SSH/hPanel) y la clave de Resend.
+Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila con el mismo script que usa Hostinger y pasa las pruebas unitarias y E2E.
 
 ## Qué necesita la app
-- Node.js 22 o superior. Comandos: `npm ci`, `npm run build`, `npm start` (escucha en `PORT`, por defecto 3000).
-- Un directorio persistente para solicitudes **fuera** del directorio de la app (`LEADS_DIR`), para que sobreviva a cada despliegue.
+- Node.js 22 (`.nvmrc`). Mínimo 20.9. **Comprueba la versión en el panel**: en Mobility el builder de Hostinger venía en Node 20 aunque el proyecto pedía otra (L-014 de Mobility).
+- Comandos: instalación `npm ci`, compilación `npm run build` (ya es `next build --webpack`), arranque `npm start` (escucha en `PORT`).
+- Una carpeta persistente para las solicitudes **fuera** del directorio de la app (`LEADS_DIR`), para que sobreviva a cada despliegue.
 
-## Opción A — Node.js Web App de Hostinger (planes Business/Cloud)
-1. En hPanel, crear la app Node.js para el subdominio `staging.asesoriafiscalecommerce.es` y conectarla al repositorio `FarinosV44/asesoriafiscalecommerce.es`, rama `develop`.
-2. Versión de Node 22, comando de compilación `npm run build`, comando de arranque `npm start`.
-3. Variables de entorno (sección de la app):
+## Por qué webpack y 4 CPUs (aprendido en Mobility)
+- Con Turbopack, el build de Hostinger revienta en `globals.css` (`TurbopackInternalError … node process exited`): Turbopack lanza PostCSS en un proceso aparte y Hostinger no deja conectarlo. Por eso `npm run build` usa `--webpack` (L-002 de Mobility).
+- El builder dice tener unos 60 CPUs pero limita los hilos por proceso: con 60 workers aborta con `os error 11`. `next.config.ts` fija 4; si hiciera falta, se cambia con la variable `NEXT_BUILD_CPUS`.
 
-| Variable | Valor en staging |
-| --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | `https://staging.asesoriafiscalecommerce.es` |
-| `SITE_ENV` | `staging` (todo `noindex` y `robots.txt` bloquea) |
-| `INDEX_UNREVIEWED` | `false` |
-| `STAGING_USER` / `STAGING_PASSWORD` | usuario y contraseña para ver la web |
-| `ADMIN_USER` / `ADMIN_PASSWORD` | acceso a `/interno/solicitudes/` (distintos de los anteriores) |
-| `LEADS_DIR` | ruta absoluta fuera de la app, p. ej. `/home/<usuario>/ecc-data/leads` |
-| `RESEND_API_KEY` | clave de Resend (la misma cuenta que Mobility o una nueva) |
-| `EMAIL_FROM` | `European Commerce Compliance <solicitudes@asesoriafiscalecommerce.es>` (dominio verificado en Resend) |
-| `EMAIL_TEAM_TO` | `info@praetoriaabogados.es` |
-| `EMAIL_REPLY_TO` | `info@praetoriaabogados.es` |
-| `SEND_CLIENT_CONFIRMATION` | `false` hasta comprobar el primer envío; después `true` |
+## Pasos en hPanel
+1. Sitios web → Añadir sitio web → **Node.js Web App**. Elige el dominio (`staging.asesoriafiscalecommerce.es` para pruebas o `asesoriafiscalecommerce.es` para producción).
+2. Conecta GitHub y elige el repositorio `FarinosV44/asesoriafiscalecommerce.es`, rama **`main`**. Cada push a `main` vuelve a desplegar.
+3. Framework: Next.js. Node 22. Compilación `npm run build`. Arranque `npm start`.
+4. Variables de entorno:
 
-4. DNS: el subdominio `staging` apunta a la app (lo crea hPanel si el dominio está en Hostinger).
-5. SSL: activar el certificado gratuito del subdominio.
+| Variable | Staging | Producción |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | `https://staging.asesoriafiscalecommerce.es` | `https://asesoriafiscalecommerce.es` |
+| `SITE_ENV` | `staging` (todo `noindex`) | `production` |
+| `INDEX_UNREVIEWED` | `false` | `false` (lo no revisado sigue sin indexar) |
+| `STAGING_USER` / `STAGING_PASSWORD` | usuario y contraseña para ver la web | vacíos |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | acceso a `/interno/solicitudes/` | igual, distintos de los de staging |
+| `LEADS_DIR` | ruta absoluta fuera de la app, p. ej. `/home/<usuario>/ecc-data/leads` | igual |
+| `RESEND_API_KEY` | clave de Resend con permiso solo de envío | igual |
+| `EMAIL_FROM` | `European Commerce Compliance <solicitudes@asesoriafiscalecommerce.es>` | igual |
+| `EMAIL_TEAM_TO` / `EMAIL_REPLY_TO` | `info@praetoriaabogados.es` | igual |
+| `SEND_CLIENT_CONFIRMATION` | `false` hasta comprobar el primer envío | `true` |
+| `NEXT_PUBLIC_GA_ID` | vacío | ID de GA4 cuando se autorice la analítica |
 
-## Opción B — VPS de Hostinger
-Node 22 + PM2 + Nginx como proxy inverso con TLS (Let's Encrypt). `pm2 start npm --name ecc-staging -- start`, variables en un `.env.local` con permisos 600 y `LEADS_DIR=/var/lib/ecc/leads`.
+5. SSL: activa el certificado gratuito. La web envía HSTS, así que no la sirvas por HTTP.
+
+## Comprobar el despliegue
+1. Abre `https://<dominio>/api/health/`. No pide contraseña y solo devuelve booleanos. Debe dar `"ok": true` y `"missing": []`. Si algo falta, `missing` dice el **nombre** de la variable.
+2. Abre la web (con la contraseña de staging) y envía una solicitud de prueba desde `/presupuesto/`.
+3. En `/interno/solicitudes/` comprueba que «correo equipo» pone `enviado`. Si pone pendiente, se puede reenviar desde ahí.
 
 ## Resend
-1. Añadir el dominio `asesoriafiscalecommerce.es` en Resend y crear en Hostinger los registros DNS que indique (SPF, DKIM y, recomendado, DMARC).
-2. Crear una API key con permiso solo de envío.
-3. Probar: enviar una solicitud desde staging y comprobar en `/interno/solicitudes/` que «correo equipo» pone `enviado`.
+1. Añade el dominio `asesoriafiscalecommerce.es` en Resend y crea en Hostinger los registros DNS que indique: SPF, **DKIM (`resend._domainkey`)** y DMARC. En Mobility, uno de los dominios no tenía el DKIM de Resend y los correos acababan en spam de Microsoft 365.
+2. Prueba también con una dirección de Gmail, no solo con la del despacho.
 
-## Producción (más adelante, con autorización)
-Mismo proceso con `SITE_ENV=production`, sin `STAGING_USER`, y `NEXT_PUBLIC_SITE_URL=https://asesoriafiscalecommerce.es`. El contenido no aprobado seguirá con `noindex`.
+## Opción B: VPS de Hostinger
+Node 22, PM2 y Nginx como proxy inverso con TLS (Let's Encrypt). `npm ci && npm run build`, `pm2 start npm --name ecc -- start`, variables en `.env.local` con permisos 600 y `LEADS_DIR=/var/lib/ecc/leads`.
+
+## Producción
+Mismo proceso con `SITE_ENV=production`, sin `STAGING_USER` y con `NEXT_PUBLIC_SITE_URL=https://asesoriafiscalecommerce.es`. Antes, la revisión jurídica (docs/LEGAL-REVIEW.md): el contenido no aprobado sigue con `noindex` aunque la web sea pública.

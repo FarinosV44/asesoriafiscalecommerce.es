@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-11-28
+- Blog en `/blog/` con tres artículos (umbral de 10.000 €, DAC7, stock de Amazon en otros países), datos estructurados `Article`, enlace en el menú y en el sitemap. Borradores pendientes de revisión jurídica: `noindex`.
+- Preparado para Hostinger: `next build --webpack` y límite de CPUs del build (`NEXT_BUILD_CPUS`), aprendidos en Mobility.
+- `/api/health/` para comprobar el despliegue sin entrar al panel (solo booleanos).
+- Cabecera HSTS.
+- CI en GitHub Actions: typecheck, pruebas unitarias, build y E2E.
+
 ## 0.2.0 — 2026-11-28
 - Correo con Resend (implementación de Mobility); confirmación al cliente activable.
 - Datos del prestador (PRAETORIA SL) en aviso legal y privacidad.

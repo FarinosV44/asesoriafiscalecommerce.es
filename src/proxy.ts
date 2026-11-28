@@ -36,6 +36,9 @@ export function proxy(req: NextRequest) {
     return res;
   }
 
+  // Comprobación de despliegue: solo booleanos, sin datos ni secretos (src/app/api/health).
+  if (pathname === "/api/health" || pathname === "/api/health/") return NextResponse.next();
+
   const sUser = process.env.STAGING_USER;
   const sPass = process.env.STAGING_PASSWORD;
   if (sUser && sPass && !authorized(req, sUser, sPass)) return challenge("ECC staging");

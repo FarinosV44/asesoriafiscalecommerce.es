@@ -6,7 +6,7 @@ import { RULES_REVIEW_STATUS } from "@/rules/engine";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
-  const fixed = ["/", "/servicios/", "/paises/", "/marketplaces/", "/soluciones/", "/herramientas/", "/presupuesto/", "/contacto/", "/quienes-somos/"];
+  const fixed = ["/", "/servicios/", "/paises/", "/marketplaces/", "/soluciones/", "/blog/", "/herramientas/", "/presupuesto/", "/contacto/", "/quienes-somos/"];
   const content = pages.filter(isIndexable).map((p) => ({ path: pathOf(p), lastModified: new Date(p.review.updatedAt) }));
   const toolPaths = RULES_REVIEW_STATUS === "approved" || indexUnreviewed ? tools.map((t) => `/herramientas/${t.slug}/`) : [];
   return [

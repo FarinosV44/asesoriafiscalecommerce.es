@@ -5,12 +5,16 @@ const isStaging = process.env.SITE_ENV !== "production";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   trailingSlash: true,
+  // Hostinger: el builder anuncia ~60 CPUs pero limita hilos por proceso; con 60 workers el build aborta (Mobility L-014).
+  experimental: { cpus: Number(process.env.NEXT_BUILD_CPUS) || 4 },
   async headers() {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "X-Frame-Options", value: "DENY" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      // Como en Mobility: Hostinger sirve siempre por HTTPS con el certificado gratuito.
+      { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
     ];
     if (isStaging) base.push({ key: "X-Robots-Tag", value: "noindex, nofollow" });
     return [{ source: "/:path*", headers: base }];

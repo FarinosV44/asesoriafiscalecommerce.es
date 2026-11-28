@@ -1,9 +1,16 @@
 # Progreso
 
-Actualizado: 2026-11-28 · Rama: `develop` · Versión: 0.2.0
+Actualizado: 2026-11-28 · Rama: `main` (= `develop`) · Versión: 0.3.0
 
 ## Posición actual
-Versión 0.2.0 en la rama `develop` de GitHub. Web comercial, SEO y embudos de la Fase 1 completos en lo técnico; pendiente de desplegar en staging (acceso a Hostinger) y de la revisión jurídica.
+Versión 0.3.0 en `main` y `develop`. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.3.0 (verificado)
+- Blog `/blog/` con 3 artículos (borradores, `noindex`), portado de Mobility.
+- Build `next build --webpack` y 4 CPUs para Hostinger (lecciones L-002 y L-014 de Mobility).
+- `/api/health/`, HSTS y CI en GitHub Actions.
+- Verificado en local: typecheck, 21 unitarias, build, 7 E2E en verde.
+- No portado de Mobility por D-001 (decide el propietario): panel de administración, portal de clientes, CRM, Supabase, herramientas embebibles, IndexNow, imágenes OG por página.
 
 ## Hecho en 0.2.0 (verificado)
 - Resend integrado (18 pruebas unitarias, incluida la del correo con respuesta a info@ y al cliente).

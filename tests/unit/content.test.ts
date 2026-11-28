@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageByPath, pages, pathOf } from "@/content/registry";
+import { articlesByDate, formatDate, pageByPath, pages, pathOf } from "@/content/registry";
 import { getTool } from "@/content/tools";
 import { leadSchema } from "@/lib/leads/schema";
 
@@ -24,6 +24,20 @@ describe("contenido", () => {
     const banned = [/garantiza(mos)? (el )?resultado/i, /oficinas en \d+ países/i, /líderes/i, /\d+ clientes/i];
     const text = JSON.stringify(pages);
     for (const b of banned) expect(text).not.toMatch(b);
+  });
+});
+
+describe("blog", () => {
+  it("los artículos van bajo /blog/, del más reciente al más antiguo, y solo ellos llevan fecha", () => {
+    const list = articlesByDate();
+    expect(list.length).toBeGreaterThan(0);
+    for (const a of list) expect(pathOf(a)).toMatch(/^\/blog\/[a-z0-9-]+\/$/);
+    const dates = list.map((a) => a.article!.publishedAt);
+    expect([...dates].sort().reverse()).toEqual(dates);
+    for (const p of pages) expect(!!p.article, p.slug).toBe(p.kind === "articulo");
+  });
+  it("formatea la fecha en español sin depender de la zona horaria", () => {
+    expect(formatDate("2026-11-28")).toBe("28 de noviembre de 2026");
   });
 });
 
