@@ -2,7 +2,7 @@ import { LegalPage } from "@/components/layout/legal-page";
 import { site } from "@/content/site";
 import { meta } from "@/lib/seo";
 
-export const metadata = meta({ title: "Aviso legal | European Commerce Compliance", description: "Información general del titular del sitio web asesoriafiscalecommerce.es conforme al artículo 10 de la Ley 34/2002 (LSSI).", path: "/aviso-legal/", index: false });
+export const metadata = meta({ title: "Aviso legal | European Commerce Compliance", description: "Información general del titular del sitio web asesoriafiscalecommerce.es conforme al artículo 10 de la Ley 34/2002 (LSSI).", path: "/aviso-legal/", index: true });
 
 export default function Page() {
   const p = site.provider;
@@ -15,8 +15,14 @@ export default function Page() {
         <li>Domicilio: {p.address}</li>
         <li>Datos registrales: {p.registry}</li>
         <li>Correo: {site.email} · Teléfono: {site.phone}</li>
+        <li>Marca comercial: {p.brand}</li>
       </ul>
-      <p>Nombre comercial: {site.name}. Servicios jurídicos prestados por {site.legalBacking}.</p>
+      <h2>Profesión regulada</h2>
+      <p>
+        Letrado responsable: {p.lawyer}, abogado colegiado n.º {p.barNumber} del {p.bar}. Título: Licenciado en Derecho, expedido en España. Está sujeto al Estatuto General de la Abogacía Española (Real Decreto 135/2021) y al Código Deontológico de la Abogacía Española, disponibles en{" "}
+        <a href="https://www.abogacia.es/" rel="noopener noreferrer" target="_blank" className="underline">abogacia.es</a>.
+      </p>
+      <p>Los servicios jurídicos los presta {site.legalBacking}. Algunos trámites en otros países se coordinan con profesionales locales, que se identifican al cliente antes de empezar.</p>
       <h2>Objeto</h2>
       <p>Este sitio informa sobre servicios fiscales, regulatorios y jurídicos para empresas de comercio electrónico y permite solicitar presupuesto. Los contenidos y las herramientas gratuitas tienen carácter informativo y orientativo; no constituyen asesoramiento sobre un caso concreto.</p>
       <h2>Propiedad intelectual</h2>

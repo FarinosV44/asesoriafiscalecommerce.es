@@ -37,7 +37,7 @@ const hubCopy: Record<PageKind, { title: string; h1: string; intro: string; desc
     title: "Obligaciones para vender online por países | ECC",
     h1: "Vender online en cada país europeo",
     intro: "IVA, envases y particularidades de cada mercado. Empezamos por los países donde más venden las empresas españolas.",
-    description: "Registro de IVA, EPR y obligaciones para vender online en España, Alemania, Francia, Italia, Reino Unido y Países Bajos.",
+    description: "IVA, EPR y obligaciones para vender online en España, Alemania, Francia, Italia, Portugal, Reino Unido y Países Bajos.",
   },
   marketplace: {
     title: "Asesoría para vendedores de Amazon, Shopify y TikTok Shop",

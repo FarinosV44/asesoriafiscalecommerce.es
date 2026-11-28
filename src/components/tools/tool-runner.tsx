@@ -12,8 +12,11 @@ import {
   areaLabel,
   auditQuestions,
   emptyAnswers,
+  amazonPrograms,
   evaluateAll,
+  evaluateAmazon,
   evaluateAudit,
+  expansionPlan,
   evaluateEPR,
   evaluateFiscal,
   evaluateProduct,
@@ -27,6 +30,7 @@ import {
 } from "@/rules/engine";
 import { Chips } from "@/components/forms/fields";
 import { DIAGNOSIS_STORE } from "@/components/forms/quick-quote";
+import { ExpansionResult } from "./expansion-result";
 
 const stepTitle: Record<Tool["steps"][number], string> = {
   establishment: "¿Dónde está establecida tu empresa?",
@@ -36,6 +40,7 @@ const stepTitle: Record<Tool["steps"][number], string> = {
   volume: "¿Cuánto vendes a consumidores de otros países de la UE?",
   products: "¿Qué tipo de productos vendes?",
   brand: "¿Quién fabrica tus productos?",
+  amazon: "¿Cómo trabajas con la logística de Amazon?",
 };
 
 const levelOrder: Level[] = ["identified", "possible", "review", "not_applicable"];
@@ -54,6 +59,12 @@ function run(tool: Tool, a: Answers): Finding[] {
       return evaluateEPR(a);
     case "gpsr":
       return evaluateProduct(a);
+    case "fiscal":
+      return evaluateFiscal(a);
+    case "amazon":
+      return evaluateAmazon(a);
+    case "expansion":
+      return evaluateFiscal(a).filter((f) => f.level !== "not_applicable");
     default:
       return evaluateAll(a);
   }
@@ -87,6 +98,10 @@ export function ToolRunner({ tool }: { tool: Tool }) {
       );
     } catch {}
     router.push("/presupuesto/?desde=herramienta");
+  }
+
+  if (done && tool.kind === "expansion") {
+    return <ExpansionResult plan={expansionPlan(a)} onQuote={toQuote} onRestart={() => (setDone(false), setI(0))} />;
   }
 
   if (done) {
@@ -226,6 +241,14 @@ export function ToolRunner({ tool }: { tool: Tool }) {
             ) : null}
             {step === "products" ? (
               <Chips legend="Tipos de producto" options={productTypes} value={a.products} onChange={(v) => upd("products", v as Answers["products"])} multiple />
+            ) : null}
+            {step === "amazon" ? (
+              <Chips
+                legend="Programa logístico"
+                options={amazonPrograms}
+                value={[a.amazonProgram ?? "local"]}
+                onChange={(v) => upd("amazonProgram", v[0] as Answers["amazonProgram"])}
+              />
             ) : null}
             {step === "brand" ? (
               <>

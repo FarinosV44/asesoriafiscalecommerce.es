@@ -62,11 +62,11 @@ export const countries = [
   country({
     slug: "alemania",
     navLabel: "Alemania",
-    metaTitle: "Registro de IVA en Alemania y LUCID para vendedores online",
+    metaTitle: "IVA en Alemania para vendedores online: registro y LUCID",
     metaDescription:
       "Número de IVA alemán (USt-IdNr.), declaraciones, registro LUCID de envases y sistema dual para vender en Amazon.de y tiendas online en Alemania.",
     eyebrow: "País · Alemania",
-    h1: "Registro de IVA en Alemania y LUCID para vender en Amazon.de",
+    h1: "IVA en Alemania: registro, declaraciones y LUCID para vender online",
     intro:
       "Alemania es el mayor mercado ecommerce de la UE y también uno de los más estrictos. Si tienes stock allí necesitas número de IVA alemán. Si vendes a consumidores, LUCID y un sistema dual antes del primer envío.",
     highlights: [
@@ -117,11 +117,11 @@ export const countries = [
   country({
     slug: "francia",
     navLabel: "Francia",
-    metaTitle: "Vender en Francia: registro de IVA y EPR (IDU) para ecommerce",
+    metaTitle: "IVA en Francia para ecommerce: registro y EPR (IDU)",
     metaDescription:
       "Registro de IVA en Francia, representante fiscal para no comunitarios e identificador único REP (IDU) para envases y otros productos vendidos online.",
     eyebrow: "País · Francia",
-    h1: "Vender en Francia: registro de IVA e identificador único de la REP",
+    h1: "IVA en Francia: registro para vendedores online e identificador único de la REP",
     intro:
       "Francia fue pionera en la responsabilidad ampliada del productor y tiene más categorías REP que ningún otro país. Si vendes allí, el número que más te van a pedir es el identificador único (IDU).",
     highlights: [
@@ -165,11 +165,11 @@ export const countries = [
   country({
     slug: "italia",
     navLabel: "Italia",
-    metaTitle: "Vender online en Italia: partita IVA y obligaciones ecommerce",
+    metaTitle: "IVA en Italia para vendedores online: partita IVA y envases",
     metaDescription:
       "Registro de IVA en Italia para vendedores de Amazon y tiendas online, identificación directa o representante fiscal, y etiquetado ambiental de envases.",
     eyebrow: "País · Italia",
-    h1: "Vender online en Italia: registro de IVA y etiquetado ambiental",
+    h1: "IVA en Italia: registro para vendedores online y etiquetado ambiental",
     intro:
       "Italia exige registro de IVA a quien almacena mercancía en su territorio y tiene un sistema propio de etiquetado ambiental de envases. Las empresas de la UE pueden identificarse directamente.",
     highlights: [
@@ -208,6 +208,60 @@ export const countries = [
     tools: ["evaluador-obligaciones-ecommerce"],
     quote: { services: ["vat"], markets: ["IT"] },
     review: pending("Italia"),
+  }),
+  country({
+    slug: "portugal",
+    navLabel: "Portugal",
+    metaTitle: "IVA en Portugal para vendedores online: registro y obligaciones",
+    metaDescription:
+      "Cuándo necesitas número de IVA portugués, cómo funciona la OSS para ventas a Portugal y qué obligaciones de envases tienes al vender online allí.",
+    eyebrow: "País · Portugal",
+    h1: "IVA en Portugal: cuándo registrarte y qué declarar si vendes online",
+    intro:
+      "Para muchas tiendas españolas Portugal es el primer mercado exterior. Si envías desde España a consumidores portugueses, normalmente basta con la OSS. Si tienes stock allí, necesitas número de IVA portugués.",
+    highlights: [
+      "Ventas a distancia desde España con OSS",
+      "Registro de IVA si hay almacén en Portugal",
+      "Tipos de IVA del continente, Azores y Madeira",
+      "Envases y gestión de residuos",
+    ],
+    sections: [
+      {
+        h2: "Ventas desde España",
+        body: [
+          "Las ventas a consumidores portugueses desde un almacén en España son ventas a distancia. Cuentan para el umbral comunitario de 10.000 € y, superado, se aplica el IVA portugués declarándolo en la OSS desde España.",
+          "Ojo con los tipos: Portugal tiene tipos distintos en el continente y en las regiones autónomas de Azores y Madeira, y la dirección de entrega decide cuál se aplica.",
+        ],
+      },
+      {
+        h2: "Stock en Portugal",
+        body: [
+          "Si guardas mercancía en Portugal y vendes desde allí, la venta es interior y necesitas registrarte ante la Autoridade Tributária e Aduaneira. Las empresas de otros Estados de la UE no suelen necesitar representante fiscal.",
+        ],
+      },
+      {
+        h2: "Envases",
+        body: [
+          "Portugal tiene su propio sistema de responsabilidad ampliada para envases. Revisamos si tus envíos te convierten en productor allí y con qué entidad gestora debes adherirte.",
+        ],
+      },
+    ],
+    provider: "colaborador",
+    faqs: [
+      {
+        q: "¿Puedo vender a Portugal sin número de IVA portugués?",
+        a: "Sí, si envías desde España y no tienes stock allí. Bajo el umbral aplicas IVA español; por encima, IVA portugués mediante la OSS.",
+      },
+      {
+        q: "¿Qué tipo aplico a un cliente de Madeira?",
+        a: "El de Madeira, que es distinto del continental. Tu tienda debe aplicar el tipo según la dirección de entrega.",
+      },
+    ],
+    sources: [S.ivaDirective, S.ossPortal, { label: "Autoridade Tributária e Aduaneira (Portal das Finanças)", url: "https://www.portaldasfinancas.gov.pt/" }],
+    related: ["/servicios/oss-ioss/", "/servicios/iva-internacional/", "/paises/espana/"],
+    tools: ["evaluador-fiscalidad-internacional", "evaluador-oss-ioss"],
+    quote: { services: ["vat", "oss"], markets: ["PT"] },
+    review: pending("Portugal", "Confirmar entidad gestora de envases y tipos regionales vigentes."),
   }),
   country({
     slug: "reino-unido",

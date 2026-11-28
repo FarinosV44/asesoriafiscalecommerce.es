@@ -1,11 +1,25 @@
 # Progreso
 
-Actualizado: 2026-11-28 · Rama: `develop` · Versión: 0.1.0
+Actualizado: 2026-11-28 · Rama: `develop` · Versión: 0.2.0
 
 ## Posición actual
-Hito 1 (identidad y home) y buena parte de los hitos 2 y 3 de la Fase 1 implementados y navegables en local. **No publicado en GitHub**: la sesión no obtuvo permiso de escritura sobre el repositorio (ver Bloqueos).
+Versión 0.2.0 en la rama `develop` de GitHub. Web comercial, SEO y embudos de la Fase 1 completos en lo técnico; pendiente de desplegar en staging (acceso a Hostinger) y de la revisión jurídica.
 
-## Hecho (verificado)
+## Hecho en 0.2.0 (verificado)
+- Resend integrado (18 pruebas unitarias, incluida la del correo con respuesta a info@ y al cliente).
+- Datos de PRAETORIA SL en aviso legal y privacidad.
+- Staging con contraseña de sitio completo: verificado 401 sin clave y 200 con clave.
+- 8 herramientas (3 nuevas), 25 páginas comerciales (Portugal e Intrastat/ROI/VIES nuevas).
+- Estudio DinoRANK documentado en docs/SEO.md.
+- E2E: 7 pruebas en verde.
+
+## Bloqueos actuales
+1. Hostinger: falta conectar el conector de Hostinger en claude.ai o dar acceso SSH/hPanel.
+2. Resend: falta la API key y verificar el dominio en Resend (registros DNS).
+3. Revisión jurídica (documento enlazado en docs/LEGAL-REVIEW.md).
+4. Dato registral de PRAETORIA SL.
+
+## Hecho en 0.1.0
 - Logotipo redibujado en vectorial y variantes: horizontal, monograma, negativo, monocromo, favicon, iconos 180/192/512, imagen social (`public/brand/`, `public/og.png`).
 - Sistema de diseño (tokens de Mobility: crema, tinta, coral; Outfit + Inter autoalojadas).
 - Cabecera con mega menú, menú móvil, pie, aviso de cookies sin analítica.
@@ -18,15 +32,8 @@ Hito 1 (identidad y home) y buena parte de los hitos 2 y 3 de la Fase 1 implemen
 - Pruebas: 13 unitarias y 5 E2E en verde; build sin avisos; sin errores de consola en 7 páginas × 3 anchos.
 - Capturas 1440/768/390 en `docs/screenshots/v0.1.0/`.
 
-## Bloqueos
-1. **Escritura en GitHub denegada** en esta sesión: sin push, sin lectura de issues por API, sin actualizar ni cerrar issues. El trabajo está en commits locales y en el paquete git entregado.
-2. **Los 39 issues no se han podido leer** (API no disponible sin acceso al repositorio). El plan se basa en el prompt maestro y en el cambio de estrategia. Hay que conciliarlo con los issues en cuanto haya acceso.
-3. SMTP, Search Console, analítica y hosting/staging: requieren credenciales y autorización.
-4. Revisión jurídica de todo el contenido y de las reglas (docs/LEGAL-REVIEW.md).
-5. Datos del prestador para aviso legal y privacidad.
-
 ## Siguiente paso
-1. Dar acceso de escritura al repo y publicar la rama `develop` (o aplicar el bundle).
-2. Leer los 39 issues, rellenar `docs/ISSUES-TRACKER.md` y ajustar el plan.
-3. Estudio de competidores y palabras clave con datos reales (DinoRANK / Search Console) → ampliar páginas (Polonia, Portugal, Bélgica, WooCommerce, Miravia, dropshipping, DAC7…).
-4. Staging protegido (Vercel u otro) con almacenamiento persistente de solicitudes (el sistema de ficheros de Vercel es efímero).
+1. Desplegar staging en Hostinger (docs/DEPLOY-HOSTINGER.md) y comprobar el primer correo de Resend.
+2. Páginas SEO priorizadas en docs/SEO.md (número de IVA, Polonia, Bélgica, Austria, Chequia, inversión del sujeto pasivo).
+3. Aplicar las correcciones de la revisión jurídica y marcar páginas aprobadas.
+4. Analítica con consentimiento y Search Console al pasar a producción.

@@ -1,25 +1,47 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-/** Protege el listado privado de solicitudes con autenticación básica. */
-export function proxy(req: NextRequest) {
-  const user = process.env.ADMIN_USER;
-  const pass = process.env.ADMIN_PASSWORD;
-  if (!user || !pass) return new NextResponse("Listado desactivado: falta ADMIN_USER / ADMIN_PASSWORD.", { status: 404 });
-  const header = req.headers.get("authorization") ?? "";
-  const [scheme, encoded] = header.split(" ");
-  if (scheme === "Basic" && encoded) {
+function authorized(req: NextRequest, user: string, pass: string): boolean {
+  const [scheme, encoded] = (req.headers.get("authorization") ?? "").split(" ");
+  if (scheme !== "Basic" || !encoded) return false;
+  try {
     const [u, ...rest] = atob(encoded).split(":");
-    if (u === user && rest.join(":") === pass) {
-      const res = NextResponse.next();
-      res.headers.set("X-Robots-Tag", "noindex, nofollow");
-      res.headers.set("Cache-Control", "no-store");
-      return res;
-    }
+    return u === user && rest.join(":") === pass;
+  } catch {
+    return false;
   }
-  return new NextResponse("Autenticación requerida", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="ECC interno"' },
-  });
 }
 
-export const config = { matcher: "/interno/:path*" };
+const challenge = (realm: string) =>
+  new NextResponse("Autenticación requerida", {
+    status: 401,
+    headers: { "WWW-Authenticate": `Basic realm="${realm}"`, "X-Robots-Tag": "noindex, nofollow" },
+  });
+
+/**
+ * - /interno/*: listado privado de solicitudes, con ADMIN_USER / ADMIN_PASSWORD.
+ * - Resto: si STAGING_USER y STAGING_PASSWORD existen (staging), todo el sitio pide contraseña.
+ *   El envío de formularios (/api/leads) queda dentro de la protección del navegador ya autenticado.
+ */
+export function proxy(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+
+  if (pathname.startsWith("/interno")) {
+    const user = process.env.ADMIN_USER;
+    const pass = process.env.ADMIN_PASSWORD;
+    if (!user || !pass) return new NextResponse("Listado desactivado: falta ADMIN_USER / ADMIN_PASSWORD.", { status: 404 });
+    if (!authorized(req, user, pass)) return challenge("ECC interno");
+    const res = NextResponse.next();
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
+
+  const sUser = process.env.STAGING_USER;
+  const sPass = process.env.STAGING_PASSWORD;
+  if (sUser && sPass && !authorized(req, sUser, sPass)) return challenge("ECC staging");
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|brand/|og.png).*)"],
+};

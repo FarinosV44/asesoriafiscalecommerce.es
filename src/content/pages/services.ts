@@ -66,7 +66,7 @@ export const services = [
     ],
     sources: [S.liva, S.ivaDirective, S.aeatOss, S.dac7],
     related: ["/servicios/iva-internacional/", "/servicios/oss-ioss/", "/marketplaces/amazon-fba/"],
-    tools: ["evaluador-obligaciones-ecommerce", "evaluador-oss-ioss"],
+    tools: ["evaluador-obligaciones-ecommerce", "evaluador-fiscalidad-internacional"],
     quote: { services: ["tax"] },
     review: pending("España / UE"),
   }),
@@ -123,7 +123,7 @@ export const services = [
     ],
     sources: [S.ivaDirective, S.liva, S.bzst, S.hmrc],
     related: ["/paises/alemania/", "/paises/francia/", "/marketplaces/amazon-paneuropeo/", "/servicios/representacion-fiscal/"],
-    tools: ["evaluador-obligaciones-ecommerce"],
+    tools: ["evaluador-fiscalidad-internacional", "calculadora-costes-expansion"],
     quote: { services: ["vat"] },
     review: pending("UE / Reino Unido"),
   }),
@@ -184,6 +184,60 @@ export const services = [
     tools: ["evaluador-oss-ioss"],
     quote: { services: ["oss"] },
     review: pending("UE / España"),
+  }),
+  svc({
+    slug: "intrastat-roi-vies",
+    navLabel: "Intrastat, ROI y VIES",
+    metaTitle: "Intrastat, ROI y VIES para tiendas online que venden en la UE",
+    metaDescription:
+      "Alta en el Registro de Operadores Intracomunitarios (ROI/VIES), modelo 349 y declaración Intrastat para vendedores online con operaciones en la Unión Europea.",
+    eyebrow: "Operaciones intracomunitarias",
+    h1: "Intrastat, alta en el ROI y modelo 349 para vendedores online",
+    intro:
+      "Mover mercancía entre países de la UE, aunque sea tuya, genera obligaciones que muchos vendedores descubren tarde: el alta en el ROI para tener NIF-IVA válido en VIES, el modelo 349 y, según el volumen, la declaración Intrastat.",
+    highlights: [
+      "Alta en el Registro de Operadores Intracomunitarios",
+      "Comprobación del NIF-IVA en VIES",
+      "Modelo 349 mensual o trimestral",
+      "Intrastat de expediciones e introducciones",
+    ],
+    sections: [
+      {
+        h2: "ROI y VIES",
+        body: [
+          "Para hacer operaciones intracomunitarias con NIF-IVA, la empresa debe estar dada de alta en el Registro de Operadores Intracomunitarios. Solo así su número aparece como válido en VIES, que es donde lo comprueban proveedores, clientes y plataformas.",
+          "Amazon y muchos proveedores europeos rechazan facturar sin IVA a quien no aparece en VIES.",
+        ],
+      },
+      {
+        h2: "Modelo 349",
+        body: [
+          "Declara las entregas y adquisiciones intracomunitarias, incluidas las transferencias de stock propio a almacenes de otros países. Es mensual o trimestral según el importe de las operaciones.",
+        ],
+      },
+      {
+        h2: "Intrastat",
+        body: [
+          "Es una declaración estadística de los movimientos de mercancías entre Estados de la UE. Solo obliga a partir de un umbral anual de expediciones o introducciones, que fija cada país. En España la presenta la Agencia Tributaria por delegación del INE.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      {
+        q: "¿Necesito estar en el ROI para usar la OSS?",
+        a: "No necesariamente para las ventas a consumidores, pero sí si haces transferencias de stock, compras a proveedores de otros países sin IVA o vendes a empresas de la UE.",
+      },
+      {
+        q: "¿Las transferencias a almacenes de Amazon cuentan para Intrastat?",
+        a: "Sí. Son movimientos físicos de mercancía entre Estados y computan para el umbral.",
+      },
+    ],
+    sources: [S.liva, S.ivaDirective, { label: "Agencia Tributaria, Intrastat", url: "https://sede.agenciatributaria.gob.es/Sede/estadisticas/intrastat.html" }],
+    related: ["/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/", "/servicios/oss-ioss/"],
+    tools: ["evaluador-fiscalidad-internacional"],
+    quote: { services: ["vat", "tax"] },
+    review: pending("España / UE", "Confirmar umbrales Intrastat vigentes y periodicidad del 349."),
   }),
   svc({
     slug: "representacion-fiscal",

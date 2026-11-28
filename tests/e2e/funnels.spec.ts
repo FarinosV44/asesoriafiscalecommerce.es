@@ -73,3 +73,31 @@ test("SEO básico: canonical, noindex en staging, sitemap y robots", async ({ pa
 test("listado interno protegido", async ({ request }) => {
   expect((await request.get("/interno/solicitudes/")).status()).toBe(401);
 });
+
+test("calculadora de expansión: tabla por país sin importes", async ({ page }) => {
+  await page.goto("/herramientas/calculadora-costes-expansion/");
+  const main = page.locator("#contenido");
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await main.getByText("Alemania", { exact: true }).click();
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await main.getByText("Alemania", { exact: true }).click();
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await page.getByRole("button", { name: "Ver resultado" }).click();
+  await expect(page.getByRole("rowheader", { name: "Alemania" })).toBeVisible();
+  await expect(page.getByText(/te lo presupuestamos cerrado/)).toBeVisible();
+});
+
+test("evaluador Amazon FBA con Pan-European", async ({ page }) => {
+  await page.goto("/herramientas/evaluador-amazon-fba/");
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await page.locator("#contenido").getByText(/Pan-European FBA: Amazon reparte/).click();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Siguiente" }).click();
+  await page.getByRole("button", { name: "Ver resultado" }).click();
+  await expect(page.getByText(/Amazon puede almacenar en Alemania/)).toBeVisible();
+});
+
+test("staging protegido cuando hay contraseña de sitio", async ({ request }) => {
+  test.skip(!process.env.E2E_STAGING, "solo con STAGING_USER configurado");
+  expect((await request.get("/")).status()).toBe(401);
+});

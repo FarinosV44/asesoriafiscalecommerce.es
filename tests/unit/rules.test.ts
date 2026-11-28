@@ -47,3 +47,24 @@ it("evaluateAll siempre devuelve hallazgos de las cuatro áreas", () => {
   const areas = new Set(evaluateAll({ ...emptyAnswers, channels: ["shopify"] }).map((f) => f.area));
   expect([...areas].sort()).toEqual(["epr", "fiscal", "juridico", "producto"]);
 });
+
+import { evaluateAmazon, expansionPlan } from "@/rules/engine";
+
+describe("Amazon y expansión", () => {
+  it("Pan-European añade registros posibles en países de almacenamiento", () => {
+    const r = ids(evaluateAmazon({ ...emptyAnswers, amazonProgram: "paneu", markets: ["ES", "DE", "FR"] }));
+    expect(r["paneu-storage"]).toBe("possible");
+    expect(r["vat-DE"]).toBe("identified");
+  });
+  it("EFN no genera registros extranjeros", () => {
+    const r = ids(evaluateAmazon({ ...emptyAnswers, amazonProgram: "efn", markets: ["ES", "DE"], stockMarkets: ["ES"] }));
+    expect(r.efn).toBe("identified");
+    expect(r["vat-DE"]).toBeUndefined();
+  });
+  it("expansión: stock en Alemania = alta de IVA y LUCID", () => {
+    const { rows } = expansionPlan({ ...emptyAnswers, markets: ["ES", "DE"], stockMarkets: ["ES", "DE"] });
+    const de = rows.find((r) => r.market === "DE")!;
+    expect(de.setup).toContain("Alta de IVA");
+    expect(de.setup).toContain("LUCID y contrato con sistema dual");
+  });
+});

@@ -8,15 +8,16 @@ export const site = {
   legalBacking: "Praetoria Abogados",
   techPartner: "Praetoria Tecnológica",
   locale: "es-ES",
-  /**
-   * Datos del prestador para aviso legal y privacidad. Se muestran tal cual hasta que
-   * el despacho los confirme (no se inventa CIF, domicilio ni colegiación).
-   */
+  /** Datos del prestador confirmados por el propietario el 2026-11-28. */
   provider: {
-    legalName: "PENDIENTE DE VALIDAR (razón social del prestador)",
-    taxId: "PENDIENTE DE VALIDAR",
-    address: "PENDIENTE DE VALIDAR",
-    registry: "PENDIENTE DE VALIDAR",
+    legalName: "PRAETORIA SL",
+    taxId: "B21810452",
+    address: "Calle Pintor Francisco Ribalta, 4A, 46540 El Puig de Santa María, Valencia, España",
+    registry: "PENDIENTE DE VALIDAR (Registro Mercantil de Valencia, tomo, folio y hoja)",
+    lawyer: "Juan José Farinós Ibáñez",
+    bar: "Ilustre Colegio de Abogados de Valencia (ICAV)",
+    barNumber: "13981",
+    brand: "EUROPEAN COMMERCE COMPLIANCE",
   },
 } as const;
 

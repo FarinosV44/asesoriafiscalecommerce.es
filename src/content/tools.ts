@@ -1,6 +1,6 @@
 import { S } from "./pages/review";
 
-export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit";
+export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion";
 
 export type Tool = {
   slug: string;
@@ -12,7 +12,7 @@ export type Tool = {
   intro: string;
   minutes: number;
   /** Pasos del formulario que muestra la herramienta. */
-  steps: ("establishment" | "markets" | "stock" | "channels" | "volume" | "products" | "brand")[];
+  steps: ("establishment" | "markets" | "stock" | "channels" | "volume" | "products" | "brand" | "amazon")[];
   faqs: { q: string; a: string }[];
   sources: { label: string; url: string }[];
 };
@@ -137,6 +137,78 @@ export const tools: Tool[] = [
       },
     ],
     sources: [S.lssi, S.trlgdcu, S.rgpd, S.gpsr],
+  },
+  {
+    slug: "evaluador-fiscalidad-internacional",
+    kind: "fiscal",
+    name: "Evaluador de fiscalidad internacional",
+    metaTitle: "Evaluador de IVA internacional para vender online en Europa",
+    metaDescription:
+      "Descubre en qué países necesitas número de IVA, si te corresponde la OSS o el IOSS y qué declaraciones tendrás al vender online fuera de España. Gratis.",
+    h1: "¿Dónde tengo que registrarme y declarar IVA si vendo fuera de España?",
+    intro:
+      "Cinco preguntas sobre tu empresa, tus mercados, tu stock y tus canales. Te decimos qué registros de IVA, regímenes especiales y declaraciones te corresponden en cada país.",
+    minutes: 3,
+    steps: ["establishment", "markets", "stock", "channels", "volume"],
+    faqs: [
+      {
+        q: "¿Tener stock en otro país obliga siempre a registrarse allí?",
+        a: "Como regla general, sí: las ventas desde ese almacén son ventas interiores de ese país y la ventanilla única no las cubre.",
+      },
+      {
+        q: "¿Y si vendo a empresas y no a consumidores?",
+        a: "Las ventas B2B intracomunitarias suelen ir con inversión del sujeto pasivo. La herramienta se centra en la venta a consumidores, que es donde aparecen los registros.",
+      },
+    ],
+    sources: [S.ivaDirective, S.liva, S.ossPortal, S.dac7],
+  },
+  {
+    slug: "evaluador-amazon-fba",
+    kind: "amazon",
+    name: "Evaluador de obligaciones Amazon FBA",
+    metaTitle: "Evaluador Amazon FBA: IVA, EPR y GPSR según tu programa",
+    metaDescription:
+      "Comprueba qué obligaciones de IVA, envases y seguridad de producto tienes según uses FBA local, la Red Europea de Logística o Pan-European FBA.",
+    h1: "¿Qué obligaciones tengo como vendedor de Amazon FBA?",
+    intro:
+      "Tu programa logístico en Amazon decide dónde está tu stock, y eso decide dónde pagas IVA. Indica cómo trabajas con Amazon y qué vendes; te damos el mapa de obligaciones.",
+    minutes: 3,
+    steps: ["establishment", "amazon", "markets", "products", "brand"],
+    faqs: [
+      {
+        q: "¿Qué diferencia hay entre EFN y Pan-European FBA?",
+        a: "Con la Red Europea de Logística tu stock se queda en un país y Amazon envía desde allí a otros mercados. Con Pan-European, Amazon reparte el stock entre almacenes de varios países, y eso obliga a registrarte en ellos.",
+      },
+      {
+        q: "¿Amazon me da de alta en el IVA de otros países?",
+        a: "Ofrece servicios de terceros para hacerlo, pero la obligación y la responsabilidad son tuyas.",
+      },
+    ],
+    sources: [S.ivaDirective, S.amazonVat, S.lucid, S.gpsr],
+  },
+  {
+    slug: "calculadora-costes-expansion",
+    kind: "expansion",
+    name: "Calculadora de costes de expansión internacional",
+    metaTitle: "Calculadora de expansión ecommerce: trámites por país al año",
+    metaDescription:
+      "Calcula cuántas altas, declaraciones de IVA y de envases tendrás cada año al vender o almacenar en otros países de Europa. Sin registro.",
+    h1: "¿Cuántos trámites supone vender en otros países?",
+    intro:
+      "Elige los países donde quieres vender y dónde tendrás stock. Te calculamos las altas iniciales y las declaraciones de cada año, país por país, para que sepas qué supone crecer antes de hacerlo.",
+    minutes: 2,
+    steps: ["establishment", "markets", "stock", "volume", "products"],
+    faqs: [
+      {
+        q: "¿Por qué no aparecen importes?",
+        a: "Cada país y volumen cambia el coste. Te enviamos un presupuesto cerrado con estos mismos datos; pídelo desde el resultado sin repetir nada.",
+      },
+      {
+        q: "¿Incluye el IVA que tendré que pagar?",
+        a: "No. Calcula los trámites de cumplimiento, no el impuesto, que depende de tus ventas en cada país.",
+      },
+    ],
+    sources: [S.ivaDirective, S.rdEnvases, S.lucid],
   },
 ];
 

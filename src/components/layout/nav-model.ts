@@ -14,7 +14,7 @@ export function buildNav(): { menus: NavMenu[]; links: NavItem[] } {
       {
         label: "Servicios",
         groups: [
-          { title: "Fiscalidad e IVA", items: pick("asesoria-fiscal-ecommerce", "iva-internacional", "oss-ioss", "representacion-fiscal", "recuperacion-iva-extranjero") },
+          { title: "Fiscalidad e IVA", items: pick("asesoria-fiscal-ecommerce", "iva-internacional", "oss-ioss", "intrastat-roi-vies", "representacion-fiscal", "recuperacion-iva-extranjero") },
           { title: "Producto y medio ambiente", items: pick("epr-registro-envases", "gpsr-seguridad-productos") },
           { title: "Jurídico", items: pick("abogados-ecommerce") },
         ],

@@ -2,13 +2,15 @@
 
 Todo el contenido y las reglas están en estado **pending**. Nada se presenta al visitante como revisado.
 
+Documento de trabajo con cada cuestión, su fuente y la interpretación propuesta: [ECC · Cuestiones para revisión jurídica y fiscal](https://claude.ai/artifact/7xxASmCcu7CbikZ3Kb18Ww). Lo coordina el propietario.
+
 ## Cómo aprobar
 En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status: "approved"`, `reviewer: "<nombre y colegiación>"` y fecha. Para las reglas, `RULES_REVIEW_STATUS = "approved"` en `src/rules/engine.ts`. Los tests impiden aprobar sin revisor.
 
 ## Pendiente de revisar
-- 23 páginas comerciales (8 servicios, 6 países, 4 marketplaces, 5 soluciones).
-- Reglas `2026.11-r1` de las 5 herramientas.
-- Aviso legal, privacidad y cookies (faltan datos del prestador).
+- 25 páginas comerciales (9 servicios, 7 países, 4 marketplaces, 5 soluciones).
+- Reglas `2026.11-r2` de las 8 herramientas.
+- Aviso legal, privacidad y cookies (falta el dato registral de PRAETORIA SL).
 - Comprobar que todos los enlaces de fuentes oficiales funcionan (algunos apuntan a portadas institucionales).
 
 ## Puntos concretos a verificar

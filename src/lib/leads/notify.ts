@@ -1,41 +1,23 @@
 import "server-only";
-import nodemailer from "nodemailer";
+import { sendEmail, type EmailOutcome } from "@/lib/email/send";
 import { clientEmail, teamEmail } from "./format";
 import type { StoredLead } from "./store";
 
-function transport() {
-  const host = process.env.SMTP_HOST;
-  if (!host) return null;
-  return nodemailer.createTransport({
-    host,
-    port: Number(process.env.SMTP_PORT ?? 587),
-    secure: Number(process.env.SMTP_PORT) === 465,
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
-  });
-}
+const label = (o: EmailOutcome | null): string =>
+  !o ? "desactivado" : o.status === "sent" ? "enviado" : o.status === "skipped" ? "no_configurado" : `error: ${o.lastError ?? "desconocido"}`;
 
-/** Devuelve el estado real del envío. Sin SMTP configurado no se finge ningún envío. */
-export async function notify(lead: StoredLead): Promise<StoredLead["notification"]> {
-  const t = transport();
-  if (!t) return { team: "no_configurado", client: "no_configurado" };
-  const from = process.env.LEADS_FROM ?? "European Commerce Compliance <no-reply@asesoriafiscalecommerce.es>";
-  const to = process.env.LEADS_TO ?? "info@praetoriaabogados.es";
-  const result: StoredLead["notification"] = { team: "pendiente", client: "desactivado" };
-  try {
-    const m = teamEmail(lead);
-    await t.sendMail({ from, to, replyTo: lead.email, subject: m.subject, text: m.text, html: m.html });
-    result.team = "enviado";
-  } catch (e) {
-    result.team = `error: ${(e as Error).message.slice(0, 120)}`;
-  }
-  if (process.env.SEND_CLIENT_CONFIRMATION === "true") {
-    try {
-      const c = clientEmail(lead);
-      await t.sendMail({ from, to: lead.email, replyTo: to, subject: c.subject, text: c.text });
-      result.client = "enviado";
-    } catch (e) {
-      result.client = `error: ${(e as Error).message.slice(0, 120)}`;
-    }
-  }
-  return result;
+/**
+ * Correo al equipo y confirmación al cliente vía Resend. Devuelve el estado real: sin
+ * RESEND_API_KEY y EMAIL_FROM no se envía nada ni se simula el envío.
+ */
+export async function notify(lead: StoredLead, env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): Promise<StoredLead["notification"]> {
+  const teamTo = env.EMAIL_TEAM_TO ?? "info@praetoriaabogados.es";
+  const [team, client] = await Promise.all([
+    // Al equipo: «Responder» va directo al cliente.
+    sendEmail(teamTo, teamEmail(lead), `${lead.reference}:team`, env, undefined, lead.email),
+    env.SEND_CLIENT_CONFIRMATION === "true"
+      ? sendEmail(lead.email, clientEmail(lead), `${lead.reference}:client`, env, undefined, env.EMAIL_REPLY_TO ?? "info@praetoriaabogados.es")
+      : Promise.resolve(null),
+  ]);
+  return { team: label(team), client: label(client) };
 }

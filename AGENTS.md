@@ -10,8 +10,8 @@ Fase 1: captación, diseño, SEO y conversión. No desarrollar área privada, fa
 - No inventar clientes, testimonios, cifras, colaboradores, certificaciones ni experiencia.
 - Ningún contenido jurídico se marca `approved` sin revisor real (docs/LEGAL-REVIEW.md). Sin aprobar ⇒ `noindex` salvo `INDEX_UNREVIEWED=true`.
 - Reglas de herramientas en `src/rules/engine.ts`; cualquier cambio de criterio sube `RULES_VERSION`.
-- No publicar precios. Datos del prestador en `src/content/site.ts` como `PENDIENTE DE VALIDAR` hasta confirmación.
-- No activar correo real a clientes (`SEND_CLIENT_CONFIRMATION`), analítica ni producción sin autorización.
+- No publicar precios (la calculadora de expansión lee `src/content/tariffs.ts`, vacío). Datos del prestador confirmados en `src/content/site.ts`; el dato registral sigue pendiente.
+- Correo con Resend (`src/lib/email/send.ts`). Confirmación al cliente autorizada tras comprobar el envío. No activar analítica ni producción sin autorización.
 - Logotipo aprobado: no modificar el concepto (docs/DESIGN.md).
 - Next.js 16: `params`/`searchParams` son Promesas; `middleware` se llama `proxy` (`src/proxy.ts`). Consulta `node_modules/next/dist/docs/` antes de usar APIs nuevas.
 - Antes de commit: `npm run typecheck && npm test && npm run build`, y E2E si tocas formularios.

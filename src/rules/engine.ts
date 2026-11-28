@@ -7,7 +7,7 @@
  */
 import { EU_MARKETS, labelOf, markets, type EstablishmentCode, type MarketCode } from "@/content/catalog";
 
-export const RULES_VERSION = "2026.11-r1";
+export const RULES_VERSION = "2026.11-r2";
 export const RULES_REVIEW_STATUS: "pending" | "approved" = "pending";
 
 export type Level = "identified" | "possible" | "not_applicable" | "review";
@@ -61,6 +61,8 @@ export type Answers = {
   products: ProductType[];
   ownBrand: boolean;
   manufacturerOutsideEU: boolean;
+  /** Programa logístico de Amazon (solo evaluador Amazon FBA). */
+  amazonProgram?: "local" | "efn" | "paneu" | "multi";
 };
 
 export const emptyAnswers: Answers = {
@@ -503,6 +505,88 @@ export function evaluateLegal(a: Answers): Finding[] {
           detail: "No indicaste tienda propia. En marketplaces los textos de venta los pone la plataforma, aunque respondes de las garantías.",
         },
   ];
+}
+
+export const amazonPrograms = [
+  { code: "local", label: "FBA en un solo país, vendo solo en ese marketplace" },
+  { code: "efn", label: "Red Europea de Logística (EFN): stock en un país, envíos a otros" },
+  { code: "paneu", label: "Pan-European FBA: Amazon reparte mi stock" },
+  { code: "multi", label: "Envío yo stock a almacenes de varios países (MCI)" },
+] as const;
+
+/** Países de almacenamiento habituales de Pan-European FBA. Lista sujeta a cambios de Amazon. */
+export const PANEU_STORAGE: MarketCode[] = ["DE", "FR", "IT", "ES", "PL"];
+
+export function evaluateAmazon(a: Answers): Finding[] {
+  const program = a.amazonProgram ?? "local";
+  const home = homeMarket(a);
+  let stock: MarketCode[] = a.stockMarkets;
+  const extra: Finding[] = [];
+  if (program === "local" || program === "efn") stock = a.stockMarkets.length ? a.stockMarkets.slice(0, 1) : home ? [home] : [];
+  if (program === "efn") {
+    extra.push({
+      id: "efn",
+      area: "fiscal",
+      level: "identified",
+      title: "Red Europea de Logística: ventas a distancia desde tu almacén",
+      detail: "Con EFN el stock no sale de tu país y las ventas a otros mercados son ventas a distancia: cuentan para el umbral de 10.000 € y, superado, van a la OSS. Amazon cobra una tarifa por envío transfronterizo.",
+      service: "oss",
+      link: "/marketplaces/amazon-fba/",
+    });
+  }
+  if (program === "paneu") {
+    stock = Array.from(new Set([...a.stockMarkets, ...PANEU_STORAGE]));
+    extra.push({
+      id: "paneu-storage",
+      area: "fiscal",
+      level: "possible",
+      title: "Pan-European FBA: Amazon puede almacenar en Alemania, Francia, Italia, España y Polonia",
+      detail: "Amazon exige número de IVA en los países de almacenamiento antes de activar el programa (puede permitir excluir algunos). Comprueba la lista vigente en Seller Central.",
+      service: "vat",
+      link: "/marketplaces/amazon-paneuropeo/",
+    });
+  }
+  const channels = Array.from(new Set([...a.channels, program === "paneu" ? "amazon_paneu" : "amazon_fba"]));
+  const fiscal = evaluateFiscal({ ...a, stockMarkets: stock, channels, crossBorderB2C: program === "local" ? "none" : a.crossBorderB2C });
+  return [...extra, ...fiscal, ...evaluateEPR(a), ...evaluateProduct(a)];
+}
+
+export type ExpansionRow = {
+  market: MarketCode;
+  name: string;
+  setup: string[];
+  recurring: { label: string; perYear: [number, number] }[];
+};
+
+/**
+ * Calculadora de expansión: volumen de altas y declaraciones por país. Los importes salen de
+ * src/content/tariffs.ts y solo se muestran cuando el despacho rellena esa tabla.
+ */
+export function expansionPlan(a: Answers): { rows: ExpansionRow[]; oss: boolean } {
+  const home = homeMarket(a);
+  const physical = a.products.some((p) => p !== "digital");
+  const target = Array.from(new Set([...a.markets, ...a.stockMarkets])).filter((m) => m !== "NON_EU" && m !== "OTHER_EU");
+  const rows: ExpansionRow[] = [];
+  for (const m of target) {
+    const setup: string[] = [];
+    const recurring: ExpansionRow["recurring"] = [];
+    const hasStock = a.stockMarkets.includes(m) && m !== home;
+    if (hasStock) {
+      setup.push(m === "GB" ? "Registro de IVA en HMRC" : "Alta de IVA");
+      recurring.push({ label: "Declaraciones de IVA (mensuales o trimestrales)", perYear: [4, 12] });
+      if (m !== "GB") recurring.push({ label: "Resumen o declaración anual de IVA", perYear: [1, 1] });
+    }
+    if (physical && m !== home) {
+      if (m === "DE") setup.push("LUCID y contrato con sistema dual");
+      else if (m === "FR") setup.push("Adhesión a eco-organismo e IDU de envases");
+      else setup.push("Registro EPR de envases (según país)");
+      recurring.push({ label: "Declaración de envases", perYear: [1, 4] });
+    }
+    if (m === "GB") setup.push("EORI británico y operativa aduanera");
+    if (setup.length || recurring.length) rows.push({ market: m, name: name(m), setup, recurring });
+  }
+  const foreignEU = a.markets.some((m) => isEU(m) && m !== home);
+  return { rows, oss: foreignEU && a.crossBorderB2C === "gt10k" };
 }
 
 export function evaluateAll(a: Answers): Finding[] {
