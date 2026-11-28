@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — 2026-11-28
+- Calendario fiscal del vendedor online (#24): plazos de 303, 390, 130/202/200, 349, OSS, IOSS, Intrastat, 111/190 y renta según la situación; traslado a día hábil con festivos nacionales; descarga .ics (reglas `2026.11-c1`).
+- Calculadora de IVA de los 27 países (#23): desglose y comparación del neto con un mismo precio final. Tipos generales pendientes de contraste con TEDB.
+- Herramientas embebibles en webs de terceros (`/embed/<herramienta>/`) y página `/herramientas/integrar/` con el código; botón de compartir en cada herramienta.
+- Novedades normativas (`/novedades-normativas/`): DAC7, GPSR, accesibilidad, PPWR y ViDA, con fuente y estado; las fechas de ViDA, pendientes de verificar.
+- Visibilidad en IA: `llms.txt` y `llms-full.txt` generados desde el catálogo indexable, Markdown de cada página (`/api/md/…` o `Accept: text/markdown`), servidor MCP de solo lectura (`/api/mcp/`) con ficha en `/.well-known/mcp/server-card.json`, `robots.txt` con Content-Signal (search=yes, ai-input=yes, ai-train=no) leído en tiempo de ejecución, `sameAs` en los datos estructurados.
+- El sitemap, llms.txt, Markdown y MCP comparten catálogo (`src/lib/agent/catalog.ts`). Corrige que `llms.txt` anunciara páginas sin revisar.
+
 ## 0.3.0 — 2026-11-28
 - Blog en `/blog/` con tres artículos (umbral de 10.000 €, DAC7, stock de Amazon en otros países), datos estructurados `Article`, enlace en el menú y en el sitemap. Borradores pendientes de revisión jurídica: `noindex`.
 - Preparado para Hostinger: `next build --webpack` y límite de CPUs del build (`NEXT_BUILD_CPUS`), aprendidos en Mobility.

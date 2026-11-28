@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { buildNav } from "@/components/layout/nav-model";
 import { ConsentBanner } from "@/components/layout/consent-banner";
+import { SiteChrome } from "@/components/layout/site-chrome";
 import { AnalyticsLoader } from "@/components/layout/analytics-loader";
 import { JsonLd } from "@/components/seo/json-ld";
 import { isProduction, site } from "@/content/site";
@@ -29,11 +30,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a href="#contenido" className="bg-ink-900 text-cream-50 sr-only z-[60] rounded-md px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
           Saltar al contenido
         </a>
-        <SiteHeader menus={nav.menus} links={nav.links} />
+        <SiteChrome>
+          <SiteHeader menus={nav.menus} links={nav.links} />
+        </SiteChrome>
         <main id="contenido">{children}</main>
-        <SiteFooter />
-        <ConsentBanner />
-        <AnalyticsLoader />
+        <SiteChrome>
+          <SiteFooter />
+          <ConsentBanner />
+          <AnalyticsLoader />
+        </SiteChrome>
         <JsonLd data={organizationLd} />
       </body>
     </html>

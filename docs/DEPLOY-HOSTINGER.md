@@ -47,3 +47,10 @@ Node 22, PM2 y Nginx como proxy inverso con TLS (Let's Encrypt). `npm ci && npm 
 
 ## Producción
 Mismo proceso con `SITE_ENV=production`, sin `STAGING_USER` y con `NEXT_PUBLIC_SITE_URL=https://asesoriafiscalecommerce.es`. Antes, la revisión jurídica (docs/LEGAL-REVIEW.md): el contenido no aprobado sigue con `noindex` aunque la web sea pública.
+
+## Comprobar la visibilidad en buscadores e IA (solo en producción)
+- `https://asesoriafiscalecommerce.es/robots.txt` debe mostrar `Content-Signal: search=yes, ai-input=yes, ai-train=no`. En staging muestra `Disallow: /` a propósito.
+- `/llms.txt`, `/llms-full.txt` y `/.well-known/mcp/server-card.json` responden 200.
+- Un agente puede conectarse al MCP en `https://asesoriafiscalecommerce.es/api/mcp/` (solo lectura).
+- Mientras el contenido jurídico no esté aprobado, estas vías solo muestran las páginas comerciales. Se abren solas al aprobar cada página, o todas a la vez con `INDEX_UNREVIEWED=true`.
+- Después de publicar: dar de alta el sitemap en Google Search Console y Bing Webmaster Tools. Bing alimenta a ChatGPT y Copilot.

@@ -30,6 +30,7 @@ import {
 } from "@/rules/engine";
 import { Chips } from "@/components/forms/fields";
 import { DIAGNOSIS_STORE } from "@/components/forms/quick-quote";
+import { useEmbedded, useLeaveTarget } from "./embed-context";
 import { ExpansionResult } from "./expansion-result";
 import { track } from "@/lib/analytics";
 
@@ -73,6 +74,8 @@ function run(tool: Tool, a: Answers): Finding[] {
 
 export function ToolRunner({ tool }: { tool: Tool }) {
   const router = useRouter();
+  const embedded = useEmbedded();
+  const leave = useLeaveTarget();
   const [i, setI] = useState(0);
   const [a, setA] = useState<Answers>(emptyAnswers);
   const [audit, setAudit] = useState<Record<string, AuditAnswer>>({});
@@ -99,7 +102,9 @@ export function ToolRunner({ tool }: { tool: Tool }) {
         }),
       );
     } catch {}
-    router.push("/presupuesto/?desde=herramienta");
+    // En un widget, el formulario se abre en nuestra web (no se deja enmarcar).
+    if (embedded) window.open(`/presupuesto/?desde=widget&utm_source=widget&utm_content=${tool.slug}`, "_blank");
+    else router.push("/presupuesto/?desde=herramienta");
   }
 
   if (done && tool.kind === "expansion") {
@@ -150,7 +155,7 @@ export function ToolRunner({ tool }: { tool: Tool }) {
                       <p className="font-display mt-2 text-lg font-semibold">{f.title}</p>
                       <p className="text-ink-700 mt-1 leading-relaxed">{f.detail}</p>
                       {f.link ? (
-                        <Link href={f.link} className="text-coral-700 mt-2 inline-flex items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline print:hidden">
+                        <Link href={f.link} {...leave} className="text-coral-700 mt-2 inline-flex items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline print:hidden">
                           Ver el servicio <Icon name="arrowRight" className="size-4" />
                         </Link>
                       ) : null}

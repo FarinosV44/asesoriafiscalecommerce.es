@@ -60,7 +60,7 @@ export function SiteHeader({ menus, links }: { menus: NavMenu[]; links: NavItem[
         </Link>
 
         <nav aria-label="Principal" className="hidden xl:block">
-          <ul className="flex items-center gap-0.5">
+          <ul className="flex items-center gap-1.5">
             {menus.map((m, i) => (
               <li key={m.label}>
                 <button

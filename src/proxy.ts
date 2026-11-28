@@ -42,6 +42,14 @@ export function proxy(req: NextRequest) {
   const sUser = process.env.STAGING_USER;
   const sPass = process.env.STAGING_PASSWORD;
   if (sUser && sPass && !authorized(req, sUser, sPass)) return challenge("ECC staging");
+
+  // Agentes de IA: la misma URL en Markdown si lo piden con Accept: text/markdown (como en Mobility).
+  const accept = req.headers.get("accept") ?? "";
+  if (req.method === "GET" && /\btext\/markdown\b/.test(accept) && !pathname.startsWith("/api/") && !pathname.startsWith("/_next/") && !/\.[a-z0-9]+$/i.test(pathname)) {
+    const url = req.nextUrl.clone();
+    url.pathname = pathname === "/" ? "/api/md/index/" : `/api/md${pathname.endsWith("/") ? pathname : `${pathname}/`}`;
+    return NextResponse.rewrite(url);
+  }
   return NextResponse.next();
 }
 

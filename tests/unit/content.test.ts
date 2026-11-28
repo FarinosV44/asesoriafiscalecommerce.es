@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { articlesByDate, formatDate, pageByPath, pages, pathOf } from "@/content/registry";
-import { getTool } from "@/content/tools";
+import { legalWatch } from "@/content/legal-watch";
+import { getTool, tools } from "@/content/tools";
 import { leadSchema } from "@/lib/leads/schema";
 
 describe("contenido", () => {
@@ -38,6 +39,23 @@ describe("blog", () => {
   });
   it("formatea la fecha en español sin depender de la zona horaria", () => {
     expect(formatDate("2026-11-28")).toBe("28 de noviembre de 2026");
+  });
+});
+
+describe("novedades normativas y herramientas nuevas", () => {
+  it("cada novedad tiene id único, fecha válida, fuente y enlace a una página que existe", () => {
+    expect(new Set(legalWatch.map((i) => i.id)).size).toBe(legalWatch.length);
+    for (const i of legalWatch) {
+      expect(i.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(i.source.url).toMatch(/^https:\/\//);
+      if (i.link) expect(pageByPath(i.link), `${i.id} -> ${i.link}`).toBeDefined();
+    }
+  });
+  it("las herramientas tienen slug y título únicos, incluidas las nuevas", () => {
+    expect(new Set(tools.map((t) => t.slug)).size).toBe(tools.length);
+    expect(new Set(tools.map((t) => t.metaTitle)).size).toBe(tools.length);
+    expect(getTool("calendario-fiscal-ecommerce")?.kind).toBe("calendar");
+    expect(getTool("calculadora-iva-paises-ue")?.kind).toBe("vat");
   });
 });
 

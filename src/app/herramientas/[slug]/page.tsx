@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
+import { CalendarTool } from "@/components/tools/calendar-tool";
+import { ShareButton } from "@/components/tools/share-button";
 import { ToolRunner } from "@/components/tools/tool-runner";
+import { VatTool } from "@/components/tools/vat-tool";
 import { getTool, tools } from "@/content/tools";
 import { indexUnreviewed, site } from "@/content/site";
 import { breadcrumbLd, faqLd, meta } from "@/lib/seo";
@@ -44,12 +47,15 @@ export default async function ToolPage({ params }: Params) {
           </div>
           <h1 className="text-display-md font-bold">{t.h1}</h1>
           <p className="text-ink-700 mt-5 text-lg leading-relaxed">{t.intro}</p>
+          <div className="mt-6 print:hidden">
+            <ShareButton title={t.name} path={path} />
+          </div>
           <div className="mt-8 hidden lg:block print:hidden">
             <SourceList sources={t.sources} />
           </div>
         </div>
         <div className="lg:col-span-8">
-          <ToolRunner tool={t} />
+          {t.kind === "calendar" ? <CalendarTool /> : t.kind === "vat" ? <VatTool /> : <ToolRunner tool={t} />}
         </div>
       </section>
       <section className="container-page grid gap-10 pb-8 lg:grid-cols-12 print:hidden">

@@ -34,8 +34,10 @@ export const organizationLd = {
   telephone: site.phone,
   email: site.email,
   areaServed: ["ES", "EU"],
-  knowsAbout: ["IVA ecommerce", "OSS", "IOSS", "EPR", "Registro de envases", "GPSR", "Derecho del comercio electrónico"],
-  parentOrganization: { "@type": "LegalService", name: site.legalBacking },
+  knowsAbout: ["IVA ecommerce", "OSS", "IOSS", "DAC7", "Intrastat", "EPR", "Registro de envases", "GPSR", "Amazon FBA", "Derecho del comercio electrónico"],
+  // Mismo perfil externo verificado que usa Mobility; no se inventan perfiles sociales.
+  parentOrganization: { "@type": "LegalService", name: site.legalBacking, url: "https://praetoriaabogados.es" },
+  sameAs: ["https://praetoriaabogados.es"],
 };
 
 export function breadcrumbLd(items: { name: string; path: string }[]) {

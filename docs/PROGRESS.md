@@ -1,9 +1,15 @@
 # Progreso
 
-Actualizado: 2026-11-28 · Rama: `main` (= `develop`) · Versión: 0.3.0
+Actualizado: 2026-11-28 · Rama: `main` (= `develop`) · Versión: 0.4.0
 
 ## Posición actual
-Versión 0.3.0 en `main` y `develop`. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+Versión 0.4.0 en `main` y `develop`. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.4.0 (verificado)
+- Calendario fiscal (.ics), calculadora de IVA UE, widgets embebibles con /herramientas/integrar/, compartir, novedades normativas.
+- IA: llms.txt, llms-full.txt, Markdown por página, MCP de solo lectura, robots con Content-Signal, sameAs.
+- Verificado: typecheck, 43 unitarias, build, 11 E2E en verde; robots en producción y en staging comprobados en vivo; capturas revisadas.
+- Pendiente de revisión profesional: tipos de IVA (contrastar con TEDB), fechas de ViDA, calendario.
 
 ## Hecho en 0.3.0 (verificado)
 - Blog `/blog/` con 3 artículos (borradores, `noindex`), portado de Mobility.

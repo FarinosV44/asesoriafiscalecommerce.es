@@ -101,3 +101,40 @@ test("staging protegido cuando hay contraseña de sitio", async ({ request }) =>
   test.skip(!process.env.E2E_STAGING, "solo con STAGING_USER configurado");
   expect((await request.get("/")).status()).toBe(401);
 });
+
+test("calendario fiscal: plazos según la situación y descarga .ics", async ({ page }) => {
+  await page.goto("/herramientas/calendario-fiscal-ecommerce/");
+  await expect(page.getByRole("heading", { name: /plazos este año/ })).toBeVisible();
+  const before = await page.getByText(/^Modelo \d+$/).count();
+  await page.getByText("Vendo a consumidores de otros países de la UE (OSS)").click();
+  await expect.poll(() => page.getByText(/^Modelo \d+$/).count()).toBeGreaterThan(before);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Añadir a mi calendario/ }).click();
+  expect((await download).suggestedFilename()).toMatch(/^calendario-fiscal-\d{4}\.ics$/);
+});
+
+test("calculadora de IVA: desglose y comparación de 27 países", async ({ page }) => {
+  await page.goto("/herramientas/calculadora-iva-paises-ue/");
+  await page.getByLabel("Importe en euros").fill("121");
+  await page.getByLabel("País del comprador").selectOption("ES");
+  await expect(page.getByText("100,00 €").first()).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(27);
+});
+
+test("widget embebido sin cabecera y con cabeceras de enmarcado", async ({ page, request }) => {
+  const res = await request.get("/embed/calculadora-iva-paises-ue/");
+  expect(res.headers()["content-security-policy"]).toContain("frame-ancestors *");
+  expect(res.headers()["x-frame-options"]).toBeUndefined();
+  expect((await request.get("/")).headers()["x-frame-options"]).toBe("DENY");
+  await page.goto("/embed/calculadora-iva-paises-ue/");
+  await expect(page.locator("header")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "European Commerce Compliance" })).toHaveAttribute("target", "_blank");
+});
+
+test("agentes de IA: llms.txt, Markdown por Accept y MCP", async ({ request }) => {
+  expect(await (await request.get("/llms.txt")).text()).toContain("/api/mcp/");
+  const md = await request.get("/contacto/", { headers: { Accept: "text/markdown" } });
+  expect(md.headers()["content-type"]).toContain("text/markdown");
+  const mcp = await request.post("/api/mcp/", { data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
+  expect((await mcp.json()).result.tools).toHaveLength(3);
+});

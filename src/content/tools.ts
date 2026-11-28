@@ -1,6 +1,6 @@
 import { S } from "./pages/review";
 
-export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion";
+export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat";
 
 export type Tool = {
   slug: string;
@@ -209,6 +209,62 @@ export const tools: Tool[] = [
       },
     ],
     sources: [S.ivaDirective, S.rdEnvases, S.lucid],
+  },
+  {
+    slug: "calendario-fiscal-ecommerce",
+    kind: "calendar",
+    name: "Calendario fiscal del vendedor online",
+    metaTitle: "Calendario fiscal para tiendas online y vendedores de Amazon",
+    metaDescription:
+      "Tus plazos de IVA, OSS, IOSS, 349, Intrastat, IRPF o Sociedades en un calendario según cómo vendes. Descárgalo en Google Calendar, Outlook o iPhone.",
+    h1: "Calendario fiscal para vender online",
+    intro:
+      "Marca cómo vendes y te sale cada plazo del año con su modelo, ya movido si cae en fin de semana o festivo. Lo descargas en tu calendario con un clic.",
+    minutes: 1,
+    steps: [],
+    faqs: [
+      {
+        q: "¿Sirve para cualquier empresa?",
+        a: "Para régimen general y ejercicio natural, que es lo habitual en tiendas online. Si facturas más de 6 millones o estás en el SII, el IVA es mensual y el calendario cambia.",
+      },
+      {
+        q: "¿Incluye los festivos de mi comunidad?",
+        a: "No. Traslada los plazos que acaban en sábado, domingo o festivo nacional. Si en tu comunidad es festivo, el plazo puede acabar un día después.",
+      },
+      {
+        q: "¿Se actualiza en mi calendario si cambia algo?",
+        a: "No. El archivo es una copia. Si cambias de situación o empieza un año nuevo, vuelve a generarlo.",
+      },
+    ],
+    sources: [
+      { label: "Agencia Tributaria, calendario del contribuyente", url: "https://sede.agenciatributaria.gob.es/Sede/calendario-contribuyente.html" },
+      S.aeatOss,
+      { label: "INE, estadística Intrastat", url: "https://www.ine.es/" },
+    ],
+  },
+  {
+    slug: "calculadora-iva-paises-ue",
+    kind: "vat",
+    name: "Calculadora de IVA por país de la UE",
+    metaTitle: "Calculadora de IVA de los 27 países de la UE",
+    metaDescription:
+      "Calcula el IVA de una venta en cualquier país de la UE y compara cuánto te queda neto si cobras el mismo precio en todos. Tipos generales de los 27.",
+    h1: "Calculadora de IVA por país de la Unión Europea",
+    intro:
+      "Escribe un precio, elige el país del comprador y verás el IVA y el neto. Debajo, la comparación con los 27 países para el mismo precio final.",
+    minutes: 1,
+    steps: [],
+    faqs: [
+      {
+        q: "¿Qué tipo de IVA tengo que cobrar a un cliente de Francia?",
+        a: "Si tus ventas a consumidores de otros países de la UE no pasan de 10.000 € al año, el IVA español. Si pasan, el francés, y lo declaras por la OSS.",
+      },
+      {
+        q: "¿Por qué no salen los tipos reducidos?",
+        a: "Porque dependen del producto y cada país los aplica a cosas distintas. Si vendes libros, alimentación o productos infantiles, revisa el tipo concreto.",
+      },
+    ],
+    sources: [{ label: "Comisión Europea, base de datos TEDB de tipos de IVA", url: "https://ec.europa.eu/taxation_customs/tedb/" }, S.ivaDirective, S.ossPortal],
   },
 ];
 

@@ -12,7 +12,12 @@ export function SiteFooter() {
     col("Servicios", pagesOf("servicio").map((p) => ({ label: p.navLabel, href: pathOf(p) }))),
     col("Países", pagesOf("pais").map((p) => ({ label: p.navLabel, href: pathOf(p) }))),
     col("Marketplaces", pagesOf("marketplace").map((p) => ({ label: p.navLabel, href: pathOf(p) }))),
-    col("Herramientas", tools.map((t) => ({ label: t.name, href: `/herramientas/${t.slug}/` }))),
+    col("Herramientas", [
+      ...tools.map((t) => ({ label: t.name, href: `/herramientas/${t.slug}/` })),
+      { label: "Insertar en tu web", href: "/herramientas/integrar/" },
+      { label: "Blog", href: "/blog/" },
+      { label: "Novedades normativas", href: "/novedades-normativas/" },
+    ]),
   ];
   return (
     <footer className="bg-ink-900 text-cream-200">

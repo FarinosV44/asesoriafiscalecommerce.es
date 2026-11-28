@@ -28,7 +28,7 @@ export default function ToolsHub() {
           {tools.map((t) => (
             <li key={t.slug}>
               <Link href={`/herramientas/${t.slug}/`} className="group border-sand-300 bg-cream-50 hover:border-ink-900 flex h-full flex-col rounded-[var(--radius-card)] border p-7 transition-colors">
-                <span className="text-coral-700 text-xs font-semibold tracking-[0.12em] uppercase">{t.minutes} minutos</span>
+                <span className="text-coral-700 text-xs font-semibold tracking-[0.12em] uppercase">{t.minutes} {t.minutes === 1 ? "minuto" : "minutos"}</span>
                 <span className="font-display mt-3 text-2xl font-semibold">{t.name}</span>
                 <span className="text-ink-700 mt-3 leading-relaxed">{t.intro}</span>
                 <span className="text-ink-900 mt-6 inline-flex items-center gap-2 font-semibold">
@@ -38,6 +38,17 @@ export default function ToolsHub() {
             </li>
           ))}
         </ul>
+      </section>
+      <section className="container-page pt-10">
+        <Link href="/herramientas/integrar/" className="group border-sand-300 hover:border-ink-900 flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border border-dashed p-7 transition-colors">
+          <span>
+            <span className="font-display block text-xl font-semibold">¿Tienes una gestoría, una agencia o un blog?</span>
+            <span className="text-ink-700 mt-1 block">Inserta estas herramientas en tu web, gratis. Copias el código y listo.</span>
+          </span>
+          <span className="text-ink-900 inline-flex items-center gap-2 font-semibold">
+            Ver el código <Icon name="arrowRight" className="size-4.5 transition-transform group-hover:translate-x-1" />
+          </span>
+        </Link>
       </section>
       <CtaBand title="¿Tu caso no encaja en una herramienta?" text="Cuéntanoslo directamente y te contestamos con un presupuesto." />
     </>

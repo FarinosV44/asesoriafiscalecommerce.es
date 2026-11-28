@@ -1,0 +1,67 @@
+import { legalWatchReview } from "@/content/legal-watch";
+import { isIndexable, pages, pagesOf, pathOf } from "@/content/registry";
+import { kindBase, type PageKind } from "@/content/schema";
+import { indexUnreviewed, site } from "@/content/site";
+import { tools } from "@/content/tools";
+import { RULES_REVIEW_STATUS } from "@/rules/engine";
+
+export type AgentKind = "inicio" | "seccion" | "pagina" | "articulo" | "herramienta" | "novedades" | "contacto";
+
+export type AgentPage = {
+  url: string;
+  path: string;
+  kind: AgentKind;
+  title: string;
+  description: string;
+};
+
+const hub = (kind: Exclude<PageKind, "articulo"> | "articulo", title: string, description: string): Omit<AgentPage, "url"> => ({
+  path: `${kindBase[kind]}/`,
+  kind: "seccion",
+  title,
+  description,
+});
+
+/** Páginas comerciales sin contenido jurídico propio: siempre visibles. */
+const fixed: Omit<AgentPage, "url">[] = [
+  { path: "/", kind: "inicio", title: site.name, description: `Asesoría fiscal, EPR, cumplimiento de productos y servicios jurídicos para tiendas online y vendedores de marketplaces en España y Europa. Respaldo jurídico de ${site.legalBacking}.` },
+  hub("servicio", "Servicios", "Catálogo de servicios: IVA internacional, OSS e IOSS, representación fiscal, EPR y envases, GPSR y abogados ecommerce."),
+  hub("pais", "Países", "Obligaciones de IVA y envases para vender online en cada país europeo."),
+  hub("marketplace", "Marketplaces", "Obligaciones según el canal: Amazon FBA, Pan-European FBA, Shopify y TikTok Shop."),
+  hub("solucion", "Soluciones", "Incidencias de vendedores online: cuentas suspendidas, fondos retenidos, LUCID, inspecciones y adaptación legal."),
+  hub("articulo", "Blog", "Artículos sobre fiscalidad y normativa para vender online, con fuentes oficiales."),
+  { path: "/herramientas/", kind: "seccion", title: "Herramientas gratuitas", description: "Evaluadores de obligaciones, calendario fiscal y calculadora de IVA. Gratis, sin registro." },
+  { path: "/herramientas/integrar/", kind: "seccion", title: "Insertar las herramientas en otra web", description: "Código iframe para insertar las herramientas gratuitas en webs de terceros." },
+  { path: "/presupuesto/", kind: "contacto", title: "Pedir presupuesto", description: "Formulario de solicitud de presupuesto cerrado. Lo rellena una persona; no admite envíos automáticos." },
+  { path: "/contacto/", kind: "contacto", title: "Contacto", description: `Teléfono ${site.phone} y correo ${site.email}.` },
+  { path: "/quienes-somos/", kind: "pagina", title: "Quiénes somos", description: `Quién presta el servicio: ${site.legalBacking}.` },
+];
+
+export const toolsIndexable = () => RULES_REVIEW_STATUS === "approved" || indexUnreviewed;
+export const legalWatchIndexable = () => legalWatchReview.status === "approved" || indexUnreviewed;
+
+/**
+ * Lo que se ofrece a buscadores y agentes de IA (sitemap, llms.txt, Markdown y MCP): exactamente lo
+ * indexable. El contenido jurídico sin revisión humana nunca se anuncia (como en Mobility, #186).
+ */
+export function agentCatalog(): AgentPage[] {
+  const list: Omit<AgentPage, "url">[] = [...fixed];
+  for (const p of pages.filter(isIndexable))
+    list.push({ path: pathOf(p), kind: p.kind === "articulo" ? "articulo" : "pagina", title: p.h1, description: p.metaDescription });
+  if (toolsIndexable()) for (const t of tools) list.push({ path: `/herramientas/${t.slug}/`, kind: "herramienta", title: t.name, description: t.metaDescription });
+  if (legalWatchIndexable())
+    list.push({ path: "/novedades-normativas/", kind: "novedades", title: "Novedades normativas", description: "Fechas de aplicación de DAC7, GPSR, accesibilidad, envases y la reforma del IVA digital." });
+  return list.map((p) => ({ ...p, url: `${site.url}${p.path}` }));
+}
+
+/** Páginas hijas de una sección, para su versión en Markdown. */
+export function hubChildren(path: string): AgentPage[] {
+  const kind = (Object.entries(kindBase) as [PageKind, string][]).find(([, base]) => `${base}/` === path)?.[0];
+  const all = agentCatalog();
+  if (kind) {
+    const paths = new Set(pagesOf(kind).map(pathOf));
+    return all.filter((p) => paths.has(p.path));
+  }
+  if (path === "/herramientas/") return all.filter((p) => p.kind === "herramienta");
+  return [];
+}

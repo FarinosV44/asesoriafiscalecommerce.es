@@ -11,13 +11,16 @@ const nextConfig: NextConfig = {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-      { key: "X-Frame-Options", value: "DENY" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       // Como en Mobility: Hostinger sirve siempre por HTTPS con el certificado gratuito.
       { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
     ];
     if (isStaging) base.push({ key: "X-Robots-Tag", value: "noindex, nofollow" });
-    return [{ source: "/:path*", headers: base }];
+    return [
+      // Los widgets de /embed/ se pueden insertar en cualquier web; el resto del sitio, en ninguna.
+      { source: "/embed/:path*", headers: [...base, { key: "Content-Security-Policy", value: "frame-ancestors *" }] },
+      { source: "/:path((?!embed/).*)", headers: [...base, { key: "X-Frame-Options", value: "DENY" }, { key: "Content-Security-Policy", value: "frame-ancestors 'none'" }] },
+    ];
   },
 };
 
