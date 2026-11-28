@@ -1,0 +1,312 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { channels, establishments, labelOf, markets, serviceOptions, situations, volumes } from "@/content/catalog";
+import { site } from "@/content/site";
+import type { Finding } from "@/rules/engine";
+import { cn } from "@/lib/cn";
+import { Check, Chips, Field, Honeypot, inputClass } from "./fields";
+import { captureEntry, submitLead } from "./lead-source";
+
+type Selection = {
+  establishment: string[];
+  markets: string[];
+  situation: string[];
+  services: string[];
+  channels: string[];
+  volume: string;
+};
+
+type Diagnosis = { slug: string; name: string; rulesVersion: string; findings: Finding[]; selection: Partial<Selection> };
+
+const STORE = "ecc-quote";
+export const DIAGNOSIS_STORE = "ecc-diagnosis";
+
+const empty: Selection = { establishment: [], markets: [], situation: [], services: [], channels: [], volume: "" };
+
+export type QuotePreset = { services?: string[]; markets?: string[]; channel?: string };
+
+const steps = ["Mercados y situación", "Servicios", "Contacto"] as const;
+
+export function QuickQuote({ preset, variant = "card", fromTool = false }: { preset?: QuotePreset; variant?: "card" | "page"; fromTool?: boolean }) {
+  const [step, setStep] = useState(0);
+  const [sel, setSel] = useState<Selection>(empty);
+  const [contact, setContact] = useState({ name: "", email: "", phone: "", company: "", message: "" });
+  const [privacy, setPrivacy] = useState(false);
+  const [marketing, setMarketing] = useState(false);
+  const [attach, setAttach] = useState(true);
+  const [diag, setDiag] = useState<Diagnosis | null>(null);
+  const [hp, setHp] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [state, setState] = useState<{ status: "idle" | "sending" | "done" | "error"; reference?: string; message?: string }>({ status: "idle" });
+  const startedAt = useRef(Date.now());
+  const top = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    captureEntry();
+    let base = { ...empty };
+    try {
+      base = { ...base, ...JSON.parse(sessionStorage.getItem(STORE) ?? "{}") };
+    } catch {}
+    if (preset) {
+      base.services = Array.from(new Set([...(preset.services ?? []), ...base.services]));
+      base.markets = Array.from(new Set([...(preset.markets ?? []), ...base.markets]));
+      if (preset.channel) base.channels = Array.from(new Set([preset.channel, ...base.channels]));
+    }
+    if (fromTool) {
+      try {
+        const d = JSON.parse(sessionStorage.getItem(DIAGNOSIS_STORE) ?? "null") as Diagnosis | null;
+        if (d) {
+          setDiag(d);
+          base = {
+            ...base,
+            establishment: d.selection.establishment?.length ? d.selection.establishment : base.establishment,
+            markets: Array.from(new Set([...(d.selection.markets ?? []), ...base.markets])),
+            channels: Array.from(new Set([...(d.selection.channels ?? []), ...base.channels])),
+            services: Array.from(new Set([...(d.selection.services ?? []), ...base.services])),
+          };
+        }
+      } catch {}
+    }
+    setSel(base);
+  }, [preset, fromTool]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(STORE, JSON.stringify(sel));
+    } catch {}
+  }, [sel]);
+
+  const set = <K extends keyof Selection>(k: K, v: Selection[K]) => setSel((s) => ({ ...s, [k]: v }));
+
+  function validate(n: number): boolean {
+    const e: Record<string, string> = {};
+    if (n === 0) {
+      if (!sel.markets.length) e.markets = "Indica al menos un país";
+    }
+    if (n === 1) {
+      if (!sel.services.length) e.services = "Elige al menos un servicio o «no lo tengo claro»";
+    }
+    if (n === 2) {
+      if (contact.name.trim().length < 2) e.name = "Indica tu nombre";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email)) e.email = "Revisa el correo electrónico";
+      if (!privacy) e.privacy = "Necesitamos que aceptes la política de privacidad";
+    }
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  }
+
+  function go(n: number) {
+    if (n > step && !validate(step)) return;
+    setStep(n);
+    if (variant === "page") top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function send() {
+    if (!validate(2)) return;
+    setState({ status: "sending" });
+    const r = await submitLead({
+      funnel: diag && attach ? "tool" : "quick",
+      ...contact,
+      establishment: sel.establishment[0],
+      markets: sel.markets,
+      situation: sel.situation[0],
+      services: sel.services,
+      channels: sel.channels,
+      volume: sel.volume || undefined,
+      urgent: sel.situation[0] === "incident",
+      tool: diag && attach ? { slug: diag.slug, rulesVersion: diag.rulesVersion, findings: diag.findings.map((f) => ({ level: f.level, area: f.area, title: f.title })) } : undefined,
+      privacy,
+      marketing,
+      website: hp,
+      startedAt: startedAt.current,
+    });
+    if (r.ok) {
+      setState({ status: "done", reference: r.reference });
+      try {
+        sessionStorage.removeItem(STORE);
+      } catch {}
+    } else {
+      if (r.fields) setErrors(r.fields);
+      setState({ status: "error", message: r.error ?? "No hemos podido enviar la solicitud." });
+    }
+  }
+
+  const shell = variant === "card" ? "bg-cream-50 border-sand-300 rounded-[1.75rem] border p-6 shadow-[var(--shadow-card)] sm:p-8" : "bg-cream-50 border-sand-300 rounded-[2rem] border p-6 shadow-[var(--shadow-card)] sm:p-10";
+
+  if (state.status === "done") {
+    return (
+      <div className={shell} role="status" aria-live="polite">
+        <span className="bg-coral-500 inline-flex size-12 items-center justify-center rounded-full">
+          <Icon name="check" className="size-6" />
+        </span>
+        <h3 className="font-display mt-5 text-2xl font-semibold">Solicitud recibida</h3>
+        <p className="text-ink-700 mt-3 leading-relaxed">
+          Tu referencia es <strong className="text-ink-900">{state.reference}</strong>. Un profesional revisará tu caso y te contestará en horario laboral.
+        </p>
+        <p className="text-ink-700 mt-3">
+          Si es urgente, llama al{" "}
+          <a href={site.phoneHref} className="text-coral-700 font-semibold underline">
+            {site.phone}
+          </a>{" "}
+          e indica la referencia.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div ref={top} className={cn(shell, "relative scroll-mt-28")}>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-coral-700 text-xs font-semibold tracking-[0.14em] uppercase">Presupuesto en 3 pasos · sin registro</p>
+          <h2 className={cn("font-display mt-2 font-semibold", variant === "card" ? "text-2xl" : "text-3xl")}>{steps[step]}</h2>
+        </div>
+        <p className="text-ink-500 shrink-0 text-sm tabular-nums" aria-live="polite">
+          Paso {step + 1} de 3
+        </p>
+      </div>
+      <ol className="mt-5 grid grid-cols-3 gap-1.5" aria-hidden="true">
+        {steps.map((s, i) => (
+          <li key={s} className={cn("h-1.5 rounded-full transition-colors", i <= step ? "bg-coral-500" : "bg-sand-300")} />
+        ))}
+      </ol>
+
+      {diag ? (
+        <div className="bg-cream-200 mt-6 rounded-xl p-4 text-sm">
+          <p className="font-semibold">Diagnóstico de «{diag.name}» listo para adjuntar</p>
+          <p className="text-ink-700 mt-1">
+            {diag.findings.filter((f) => f.level === "identified").length} obligaciones identificadas, {diag.findings.filter((f) => f.level === "possible" || f.level === "review").length} a revisar. Hemos rellenado los datos que ya nos diste.
+          </p>
+        </div>
+      ) : null}
+
+      <div className="mt-6 grid gap-6">
+        {step === 0 ? (
+          <>
+            <Chips legend="¿Dónde está establecida tu empresa?" options={establishments} value={sel.establishment} onChange={(v) => set("establishment", v)} />
+            <div>
+              <Chips legend="¿Dónde vendes o quieres vender?" options={markets} value={sel.markets} onChange={(v) => set("markets", v)} multiple />
+              {errors.markets ? <p className="text-danger-700 mt-2 text-sm font-medium">{errors.markets}</p> : null}
+            </div>
+            <Chips legend="¿Cuál es tu situación?" options={situations} value={sel.situation} onChange={(v) => set("situation", v)} />
+          </>
+        ) : null}
+
+        {step === 1 ? (
+          <>
+            <div>
+              <Chips legend="¿Qué necesitas?" options={serviceOptions} value={sel.services} onChange={(v) => set("services", v)} multiple />
+              {errors.services ? <p className="text-danger-700 mt-2 text-sm font-medium">{errors.services}</p> : null}
+            </div>
+            <Chips legend="¿Por qué canales vendes?" options={channels} value={sel.channels} onChange={(v) => set("channels", v)} multiple />
+            <Field label="Ventas anuales fuera de tu país" id="qq-volume" optional>
+              <select id="qq-volume" className={inputClass} value={sel.volume} onChange={(e) => set("volume", e.target.value)}>
+                <option value="">Prefiero no indicarlo</option>
+                {volumes.map((v) => (
+                  <option key={v.code} value={v.code}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        ) : null}
+
+        {step === 2 ? (
+          <>
+            <div className="border-sand-300 rounded-xl border p-4 text-sm">
+              <p className="font-semibold">Resumen</p>
+              <dl className="text-ink-700 mt-2 grid gap-1">
+                {sel.establishment[0] ? (
+                  <div>
+                    <dt className="inline font-medium">Empresa en: </dt>
+                    <dd className="inline">{labelOf(establishments, sel.establishment[0])}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt className="inline font-medium">Países: </dt>
+                  <dd className="inline">{sel.markets.map((m) => labelOf(markets, m)).join(", ")}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium">Servicios: </dt>
+                  <dd className="inline">{sel.services.map((s) => labelOf(serviceOptions, s)).join(", ")}</dd>
+                </div>
+                {sel.channels.length ? (
+                  <div>
+                    <dt className="inline font-medium">Canales: </dt>
+                    <dd className="inline">{sel.channels.map((c) => labelOf(channels, c)).join(", ")}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              <button type="button" onClick={() => setStep(0)} className="text-coral-700 mt-2 font-semibold underline">
+                Cambiar
+              </button>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Nombre" id="qq-name" error={errors.name}>
+                <input id="qq-name" className={inputClass} autoComplete="name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} aria-invalid={!!errors.name} />
+              </Field>
+              <Field label="Correo electrónico" id="qq-email" error={errors.email}>
+                <input id="qq-email" type="email" className={inputClass} autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} aria-invalid={!!errors.email} />
+              </Field>
+              <Field label="Teléfono" id="qq-phone" optional error={errors.phone}>
+                <input id="qq-phone" type="tel" className={inputClass} autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+              </Field>
+              <Field label="Empresa o tienda" id="qq-company" optional>
+                <input id="qq-company" className={inputClass} autoComplete="organization" value={contact.company} onChange={(e) => setContact({ ...contact, company: e.target.value })} />
+              </Field>
+            </div>
+            <Field label="Cuéntanos algo más" id="qq-message" optional>
+              <textarea id="qq-message" rows={3} className={inputClass} value={contact.message} onChange={(e) => setContact({ ...contact, message: e.target.value })} />
+            </Field>
+            {diag ? (
+              <Check id="qq-attach" checked={attach} onChange={setAttach}>
+                Adjuntar a la solicitud el resultado del diagnóstico ({diag.findings.length} puntos).
+              </Check>
+            ) : null}
+            <Check id="qq-privacy" checked={privacy} onChange={setPrivacy} error={errors.privacy}>
+              He leído la{" "}
+              <Link href="/privacidad/" className="text-coral-700 underline" target="_blank">
+                política de privacidad
+              </Link>
+              . Usaremos tus datos solo para responder a esta solicitud.
+            </Check>
+            <Check id="qq-marketing" checked={marketing} onChange={setMarketing}>
+              Quiero recibir novedades normativas y comerciales por correo (opcional).
+            </Check>
+            <Honeypot value={hp} onChange={setHp} />
+            {state.status === "error" ? (
+              <p role="alert" className="text-danger-700 bg-danger-700/5 rounded-lg p-3 text-sm font-medium">
+                {state.message}
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      <div className="mt-8 flex items-center justify-between gap-3">
+        {step > 0 ? (
+          <Button variant="ghost" onClick={() => go(step - 1)}>
+            Atrás
+          </Button>
+        ) : (
+          <span />
+        )}
+        {step < 2 ? (
+          <Button onClick={() => go(step + 1)} icon="arrowRight">
+            Continuar
+          </Button>
+        ) : (
+          <Button onClick={send} icon="arrowRight" disabled={state.status === "sending"}>
+            {state.status === "sending" ? "Enviando…" : "Enviar solicitud"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+

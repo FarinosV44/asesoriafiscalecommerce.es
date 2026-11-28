@@ -1,0 +1,54 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { notify } from "@/lib/leads/notify";
+import { allow } from "@/lib/leads/rate-limit";
+import { leadSchema } from "@/lib/leads/schema";
+import { newReference, saveLead, updateNotification, type StoredLead } from "@/lib/leads/store";
+
+export async function POST(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  if (!allow(ip)) {
+    return NextResponse.json({ ok: false, error: "Demasiadas solicitudes. Llámanos al +34 960 382 362." }, { status: 429 });
+  }
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Solicitud no válida." }, { status: 400 });
+  }
+
+  const parsed = leadSchema.safeParse(body);
+  if (!parsed.success) {
+    const fields = Object.fromEntries(parsed.error.issues.map((i) => [i.path.join("."), i.message]));
+    return NextResponse.json({ ok: false, error: "Revisa los campos marcados.", fields }, { status: 422 });
+  }
+  const data = parsed.data;
+
+  // Bots: honeypot relleno o envío en menos de 2 segundos. Se responde como si nada para no dar pistas.
+  if (data.website || (data.startedAt && Date.now() - data.startedAt < 2000)) {
+    return NextResponse.json({ ok: true, reference: newReference() });
+  }
+
+  const lead: StoredLead = {
+    ...data,
+    website: undefined,
+    reference: newReference(),
+    receivedAt: new Date().toISOString(),
+    status: "nuevo",
+    notification: { team: "pendiente", client: "pendiente" },
+  };
+
+  try {
+    await saveLead(lead);
+  } catch (e) {
+    console.error("lead_store_failed", (e as Error).message);
+    return NextResponse.json(
+      { ok: false, error: "No hemos podido registrar la solicitud. Escríbenos a info@praetoriaabogados.es o llama al +34 960 382 362." },
+      { status: 500 },
+    );
+  }
+
+  const notification = await notify(lead);
+  await updateNotification(lead.reference, notification).catch(() => undefined);
+  return NextResponse.json({ ok: true, reference: lead.reference });
+}

@@ -1,0 +1,205 @@
+import { pending, S } from "./review";
+import type { Input } from "./services";
+
+const mk = (p: Input) => ({ kind: "marketplace", ...p }) as const;
+
+export const marketplaces = [
+  mk({
+    slug: "amazon-fba",
+    navLabel: "Amazon FBA",
+    metaTitle: "Asesoría para vendedores de Amazon FBA: IVA y obligaciones",
+    metaDescription:
+      "Asesoría fiscal y jurídica para vendedores de Amazon FBA: IVA de las ventas, informes de transacciones, almacenes en otros países, EPR, GPSR e incidencias de cuenta.",
+    eyebrow: "Marketplace · Amazon FBA",
+    h1: "Asesoría fiscal y legal para vendedores de Amazon FBA",
+    intro:
+      "Con FBA, Amazon guarda tu stock y envía los pedidos. Fiscalmente, cada almacén es un lugar donde estás vendiendo. Revisamos tus informes de Amazon y te decimos qué tienes que declarar, dónde y cuándo.",
+    highlights: [
+      "Lectura del informe de transacciones de IVA (VTR)",
+      "Registros de IVA en los países con almacén",
+      "EPR y GPSR para que Amazon no bloquee tus anuncios",
+      "Defensa ante desactivaciones y retenciones",
+    ],
+    sections: [
+      {
+        h2: "Tres modalidades, tres tratamientos",
+        body: [
+          "Con FBA en un solo país, tu stock está en un almacén y vendes desde allí a ese país y, a distancia, al resto. Con la Red Europea de Logística (EFN), el stock sigue en tu país pero Amazon envía a otros mercados. Con Pan-European FBA, Amazon reparte tu stock por almacenes de varios países y cada traslado es una transferencia intracomunitaria.",
+        ],
+      },
+      {
+        h2: "Lo que solemos encontrar",
+        body: ["Al revisar cuentas de vendedores FBA aparecen casi siempre los mismos problemas:"],
+        bullets: [
+          "Transferencias de stock no declaradas en el modelo 349",
+          "Ventas desde almacenes extranjeros declaradas en la OSS",
+          "Tipos de IVA mal configurados por categoría de producto",
+          "Ausencia de registro de envases en Alemania o Francia",
+        ],
+      },
+      {
+        h2: "Programa de servicios de IVA de Amazon",
+        body: [
+          "Amazon ofrece, a través de terceros, gestionar registros y declaraciones de IVA. Puede ser útil, pero no revisa tu situación en España ni tu contabilidad. Trabajamos con tus datos de Seller Central y con tu asesoría o en su lugar.",
+        ],
+      },
+    ],
+    provider: "mixto",
+    faqs: [
+      {
+        q: "¿Amazon me cobra y paga el IVA?",
+        a: "Solo en casos concretos, como las ventas de vendedores no establecidos o las importaciones de bajo valor. En el resto, el IVA lo declaras tú.",
+      },
+      {
+        q: "¿Puedo vender en Amazon España con FBA siendo autónomo?",
+        a: "Sí. Las obligaciones de IVA son las mismas que para una sociedad.",
+      },
+    ],
+    sources: [S.ivaDirective, S.amazonVat, S.gpsr],
+    related: ["/marketplaces/amazon-paneuropeo/", "/soluciones/cuenta-amazon-suspendida/", "/servicios/iva-internacional/"],
+    tools: ["evaluador-obligaciones-ecommerce", "evaluador-oss-ioss"],
+    quote: { services: ["vat", "tax"], channel: "amazon_fba" },
+    review: pending("UE"),
+  }),
+  mk({
+    slug: "amazon-paneuropeo",
+    navLabel: "Amazon Pan-European FBA",
+    metaTitle: "Amazon Pan-European FBA: registros de IVA y obligaciones",
+    metaDescription:
+      "Qué implica activar Pan-European FBA: registros de IVA en Alemania, Francia, Italia, Polonia y Chequia, transferencias de stock, EPR y declaraciones.",
+    eyebrow: "Marketplace · Pan-European FBA",
+    h1: "Amazon Pan-European FBA: registros de IVA y obligaciones en cada país",
+    intro:
+      "Activar Pan-European FBA es aceptar que Amazon mueva tu stock entre almacenes de siete países. Las ventas suben. Las obligaciones también. Lo preparamos antes de activar, no después.",
+    highlights: [
+      "Registros en los países donde Amazon puede almacenar",
+      "Declaraciones de transferencias intracomunitarias",
+      "EPR en cada mercado de destino",
+      "Calendario fiscal unificado",
+    ],
+    sections: [
+      {
+        h2: "Qué exige Amazon y qué exige la ley",
+        body: [
+          "Amazon pide números de IVA en los países de almacenamiento antes de activar el programa. La ley va más allá: cada traslado de stock propio a otro país es una operación asimilada a entrega intracomunitaria, que hay que declarar en origen y en destino.",
+        ],
+      },
+      {
+        h2: "Alternativas",
+        body: [
+          "No siempre compensa. Para algunos vendedores es mejor la Red Europea de Logística, con stock en un solo país y ventas a distancia por la OSS. Hacemos los números con tus ventas por mercado antes de que decidas.",
+        ],
+      },
+    ],
+    provider: "colaborador",
+    faqs: [
+      {
+        q: "¿Puedo excluir países de Pan-European FBA?",
+        a: "Amazon permite excluir algunos. Sus condiciones cambian, así que conviene comprobarlas en Seller Central en el momento de activar.",
+      },
+      {
+        q: "¿Cuánto cuesta mantener los registros?",
+        a: "Depende del número de países y del volumen. Te damos un presupuesto anual cerrado por país una vez sepamos dónde vas a almacenar.",
+      },
+    ],
+    sources: [S.ivaDirective, S.amazonVat],
+    related: ["/marketplaces/amazon-fba/", "/paises/alemania/", "/servicios/iva-internacional/"],
+    tools: ["evaluador-obligaciones-ecommerce"],
+    quote: { services: ["vat", "epr"], channel: "amazon_paneu", markets: ["DE", "FR", "IT", "PL"] },
+    review: pending("UE", "Lista de países de almacenamiento de PAN-EU sujeta a cambios de Amazon."),
+  }),
+  mk({
+    slug: "shopify",
+    navLabel: "Shopify",
+    metaTitle: "Fiscalidad Shopify: IVA, OSS y textos legales de tu tienda",
+    metaDescription:
+      "Configuración fiscal y legal de tiendas Shopify que venden en España y Europa: impuestos por país, OSS, facturas, condiciones de venta, privacidad y cookies.",
+    eyebrow: "Plataforma · Shopify",
+    h1: "Fiscalidad y requisitos legales para tiendas Shopify en España y Europa",
+    intro:
+      "Shopify calcula impuestos, pero lo hace con la configuración que tú le das. Si la configuración está mal, cobras mal el IVA en toda Europa. Te ayudamos a dejarla bien y a cumplir con los textos legales de tu tienda.",
+    highlights: [
+      "Configuración de impuestos por país y producto",
+      "OSS cuando superas los 10.000 € en la UE",
+      "Facturación correcta de pedidos",
+      "Condiciones, privacidad y cookies",
+    ],
+    sections: [
+      {
+        h2: "Impuestos en Shopify",
+        body: [
+          "Con una tienda propia no hay marketplace que actúe como sujeto pasivo. Eres responsable de aplicar el IVA correcto en cada venta. Cuando superas el umbral comunitario, tienes que aplicar el tipo del país del cliente y declararlo en la OSS.",
+        ],
+      },
+      {
+        h2: "Textos legales y apps",
+        body: [
+          "Las plantillas de Shopify no cubren la normativa española. Revisamos aviso legal, condiciones, desistimiento, garantías, privacidad y cookies, y comprobamos qué datos envían las apps instaladas.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      {
+        q: "¿Shopify presenta mis declaraciones de IVA?",
+        a: "No. Calcula el impuesto en el checkout. Las declaraciones las presentas tú o tu asesor.",
+      },
+      {
+        q: "¿Necesito EPR si vendo solo por Shopify?",
+        a: "Sí. En tu propia tienda eres tú quien pone los envases en el mercado de cada país.",
+      },
+    ],
+    sources: [S.ivaDirective, S.lssi, S.trlgdcu],
+    related: ["/servicios/oss-ioss/", "/soluciones/adaptar-tienda-online-normativa/", "/servicios/epr-registro-envases/"],
+    tools: ["evaluador-oss-ioss", "auditoria-juridica-tienda-online"],
+    quote: { services: ["oss", "legal"], channel: "shopify" },
+    review: pending("España / UE"),
+  }),
+  mk({
+    slug: "tiktok-shop",
+    navLabel: "TikTok Shop",
+    metaTitle: "Vender en TikTok Shop España: IVA, requisitos y obligaciones",
+    metaDescription:
+      "Obligaciones fiscales, EPR, GPSR y normativa de consumo para vender en TikTok Shop en España y otros países europeos. Diagnóstico y presupuesto.",
+    eyebrow: "Marketplace · TikTok Shop",
+    h1: "Vender en TikTok Shop: obligaciones fiscales y de producto en Europa",
+    intro:
+      "TikTok Shop funciona como un marketplace más, con sus propios requisitos de alta. Las obligaciones de IVA, envases y seguridad de producto son las mismas que en Amazon. Y la publicidad con creadores tiene sus reglas.",
+    highlights: [
+      "Requisitos fiscales de alta como vendedor",
+      "IVA de ventas y comisiones",
+      "EPR y GPSR por mercado",
+      "Publicidad con creadores e influencers",
+    ],
+    sections: [
+      {
+        h2: "IVA y facturación",
+        body: [
+          "Tus ventas a consumidores siguen las reglas generales: IVA español si el cliente está en España y OSS cuando superas el umbral comunitario. Las comisiones que te factura la plataforma deben tratarse correctamente en tus declaraciones.",
+        ],
+      },
+      {
+        h2: "Contenido comercial",
+        body: [
+          "Las colaboraciones con creadores son comunicaciones comerciales y tienen que identificarse como tales. Revisamos los acuerdos y los mensajes sobre producto, sobre todo en cosmética, alimentación y salud.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      {
+        q: "¿Necesito ser empresa para vender en TikTok Shop?",
+        a: "La plataforma permite cuentas de autónomo y de sociedad según el país. Comprueba los requisitos actuales en su centro de vendedores.",
+      },
+      {
+        q: "¿TikTok Shop retiene el IVA de mis ventas?",
+        a: "Solo cuando la plataforma actúa como sujeto pasivo, por ejemplo en ventas de vendedores no establecidos. Para un vendedor español que vende en España, el IVA es tuyo.",
+      },
+    ],
+    sources: [S.ivaDirective, S.gpsr, S.lssi],
+    related: ["/servicios/abogados-ecommerce/", "/servicios/gpsr-seguridad-productos/", "/servicios/oss-ioss/"],
+    tools: ["evaluador-obligaciones-ecommerce"],
+    quote: { services: ["tax", "legal"], channel: "tiktok" },
+    review: pending("España / UE"),
+  }),
+];

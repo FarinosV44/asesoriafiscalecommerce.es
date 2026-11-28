@@ -1,0 +1,44 @@
+import { z } from "zod";
+import { channels, establishments, markets, serviceOptions, situations, volumes } from "@/content/catalog";
+
+const codes = <T extends readonly { code: string }[]>(list: T) =>
+  z.enum(list.map((i) => i.code) as [T[number]["code"], ...T[number]["code"][]]);
+
+const text = (max: number) => z.string().trim().max(max);
+
+export const leadSchema = z.object({
+  funnel: z.enum(["quick", "tool", "express"]),
+  name: text(120).min(2, "Indica tu nombre"),
+  email: z.email("Revisa el correo electrónico").max(160),
+  phone: text(40).regex(/^[+\d\s().-]*$/, "Revisa el teléfono").optional().or(z.literal("")),
+  company: text(160).optional(),
+  message: text(2000).optional(),
+  establishment: codes(establishments).optional(),
+  markets: z.array(codes(markets)).max(20).default([]),
+  channels: z.array(codes(channels)).max(12).default([]),
+  services: z.array(codes(serviceOptions)).max(12).default([]),
+  situation: codes(situations).optional(),
+  volume: codes(volumes).optional(),
+  urgent: z.boolean().default(false),
+  tool: z
+    .object({
+      slug: text(80),
+      rulesVersion: text(40),
+      findings: z.array(z.object({ level: text(20), area: text(20), title: text(200) })).max(60),
+    })
+    .optional(),
+  sourcePage: text(300).default("/"),
+  landingPage: text(300).optional(),
+  referrer: text(300).optional(),
+  utm: z
+    .object({ source: text(100).optional(), medium: text(100).optional(), campaign: text(100).optional() })
+    .optional(),
+  privacy: z.literal(true, { error: "Debes aceptar la política de privacidad" }),
+  marketing: z.boolean().default(false),
+  /** Trampa para bots: debe llegar vacío. */
+  website: z.string().max(0).optional().or(z.literal("")),
+  startedAt: z.number().int().optional(),
+});
+
+export type LeadInput = z.input<typeof leadSchema>;
+export type Lead = z.output<typeof leadSchema>;

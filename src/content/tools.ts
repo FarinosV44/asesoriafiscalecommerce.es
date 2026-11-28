@@ -1,0 +1,143 @@
+import { S } from "./pages/review";
+
+export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit";
+
+export type Tool = {
+  slug: string;
+  kind: ToolKind;
+  name: string;
+  metaTitle: string;
+  metaDescription: string;
+  h1: string;
+  intro: string;
+  minutes: number;
+  /** Pasos del formulario que muestra la herramienta. */
+  steps: ("establishment" | "markets" | "stock" | "channels" | "volume" | "products" | "brand")[];
+  faqs: { q: string; a: string }[];
+  sources: { label: string; url: string }[];
+};
+
+export const tools: Tool[] = [
+  {
+    slug: "evaluador-obligaciones-ecommerce",
+    kind: "integral",
+    name: "Evaluador de obligaciones ecommerce",
+    metaTitle: "Evaluador gratuito de obligaciones para tiendas online",
+    metaDescription:
+      "Responde unas preguntas sobre tu empresa, mercados, canales y productos y obtén un mapa orientativo de obligaciones de IVA, EPR, GPSR y normativa de consumo.",
+    h1: "Evaluador de obligaciones para vender online en España y Europa",
+    intro:
+      "Siete preguntas sobre dónde estás, dónde vendes y qué vendes. Al final tienes un mapa de obligaciones fiscales, medioambientales, de producto y jurídicas, separadas por grado de certeza.",
+    minutes: 4,
+    steps: ["establishment", "markets", "stock", "channels", "volume", "products", "brand"],
+    faqs: [
+      {
+        q: "¿El resultado es un informe jurídico?",
+        a: "No. Es una orientación automática basada en reglas generales. Sirve para saber qué preguntar y qué revisar; el análisis definitivo lo hace un profesional con tus datos.",
+      },
+      {
+        q: "¿Guardáis mis respuestas?",
+        a: "No, salvo que decidas enviarlas con una solicitud de presupuesto. Las respuestas se quedan en tu navegador.",
+      },
+    ],
+    sources: [S.ivaDirective, S.rdEnvases, S.gpsr, S.ppwr],
+  },
+  {
+    slug: "evaluador-oss-ioss",
+    kind: "oss",
+    name: "Evaluador OSS e IOSS",
+    metaTitle: "¿Debo darme de alta en la OSS? Evaluador gratuito OSS/IOSS",
+    metaDescription:
+      "Comprueba en dos minutos si superas el umbral de 10.000 € de ventas a distancia en la UE, si te conviene la OSS o el IOSS y qué ventas quedan fuera.",
+    h1: "¿Tengo que darme de alta en la OSS o en el IOSS?",
+    intro:
+      "Comprueba si tus ventas a consumidores de otros países de la UE superan el umbral, si tienes ventas que la ventanilla única no cubre y si te sirve el IOSS para importaciones.",
+    minutes: 2,
+    steps: ["establishment", "markets", "stock", "volume"],
+    faqs: [
+      {
+        q: "¿Qué ventas cuentan para el umbral de 10.000 €?",
+        a: "Las ventas a distancia intracomunitarias de bienes a consumidores y los servicios de telecomunicaciones, radiodifusión y electrónicos a consumidores de otros Estados.",
+      },
+      {
+        q: "¿Las ventas de Amazon desde su almacén en mi país cuentan?",
+        a: "Si el cliente está en otro país de la UE y el bien sale desde tu país, sí son ventas a distancia. Si el almacén está en el país del cliente, es una venta local.",
+      },
+    ],
+    sources: [S.ivaDirective, S.ossPortal, S.aeatOss],
+  },
+  {
+    slug: "evaluador-epr-envases",
+    kind: "epr",
+    name: "Evaluador EPR y registro de envases",
+    metaTitle: "Evaluador EPR: registro de envases, LUCID e IDU por país",
+    metaDescription:
+      "Descubre qué registros de envases y de responsabilidad ampliada del productor necesitas en España, Alemania, Francia y otros países donde vendes online.",
+    h1: "¿Qué registros de envases y EPR necesito para vender online?",
+    intro:
+      "Indica dónde vendes y qué tipo de productos. Te decimos qué registros de envases, aparatos eléctricos, pilas o textiles te corresponden en cada país.",
+    minutes: 2,
+    steps: ["establishment", "markets", "products"],
+    faqs: [
+      {
+        q: "¿Hay un registro europeo único de envases?",
+        a: "No. Cada Estado tiene su propio registro y su sistema colectivo. El reglamento europeo armoniza reglas, pero el registro sigue siendo nacional.",
+      },
+      {
+        q: "¿Las cajas de envío cuentan como envase?",
+        a: "Sí. Los envases de transporte que llegan al consumidor final entran en la EPR de envases.",
+      },
+    ],
+    sources: [S.rdEnvases, S.lucid, S.ademe, S.ppwr],
+  },
+  {
+    slug: "evaluador-gpsr",
+    kind: "gpsr",
+    name: "Evaluador GPSR",
+    metaTitle: "Evaluador GPSR: ¿cumplen tus productos el nuevo reglamento?",
+    metaDescription:
+      "Comprueba qué exige el Reglamento (UE) 2023/988 a tus productos y fichas: operador económico responsable, información obligatoria y normativa sectorial.",
+    h1: "¿Cumplen tus productos el Reglamento general de seguridad (GPSR)?",
+    intro:
+      "Tres preguntas sobre dónde vendes, qué vendes y quién fabrica. Te decimos qué debe figurar en tus fichas y si tus productos tienen normativa específica.",
+    minutes: 2,
+    steps: ["markets", "products", "brand"],
+    faqs: [
+      {
+        q: "¿Desde cuándo se aplica el GPSR?",
+        a: "Desde el 13 de diciembre de 2024.",
+      },
+      {
+        q: "¿Afecta a productos de segunda mano?",
+        a: "Sí, con matices, salvo antigüedades o productos que se venden expresamente para reparar.",
+      },
+    ],
+    sources: [S.gpsr, S.surveillance],
+  },
+  {
+    slug: "auditoria-juridica-tienda-online",
+    kind: "audit",
+    name: "Auditoría jurídica básica de tienda online",
+    metaTitle: "Auditoría legal gratuita de tu tienda online en 10 preguntas",
+    metaDescription:
+      "Diez preguntas para comprobar si tu tienda online cumple la LSSI, la normativa de consumidores, el RGPD, cookies y el GPSR. Resultado inmediato y sin registro.",
+    h1: "Auditoría jurídica básica de tu tienda online",
+    intro:
+      "Diez preguntas con respuesta sí, no o no lo sé. El resultado te dice qué puntos tienes cubiertos y cuáles conviene revisar antes de que lo haga un cliente o una autoridad.",
+    minutes: 3,
+    steps: [],
+    faqs: [
+      {
+        q: "¿Sustituye a una auditoría completa?",
+        a: "No. Revisa los puntos más frecuentes. Una auditoría completa analiza tus textos, tu proceso de compra y tus herramientas.",
+      },
+      {
+        q: "¿Sirve para tiendas fuera de España?",
+        a: "Las preguntas siguen la normativa española, que en buena parte traspone directivas europeas. Para otros países hay que revisar las particularidades locales.",
+      },
+    ],
+    sources: [S.lssi, S.trlgdcu, S.rgpd, S.gpsr],
+  },
+];
+
+export const getTool = (slug: string) => tools.find((t) => t.slug === slug);
