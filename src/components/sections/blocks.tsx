@@ -23,9 +23,9 @@ export function SectionHeading({ eyebrow, title, intro, tone }: { eyebrow?: stri
   );
 }
 
-export function Breadcrumbs({ items }: { items: { name: string; path: string }[] }) {
+export function Breadcrumbs({ items, label = "Migas de pan" }: { items: { name: string; path: string }[]; label?: string }) {
   return (
-    <nav aria-label="Migas de pan" className="text-ink-500 text-sm">
+    <nav aria-label={label} className="text-ink-500 text-sm">
       <ol className="flex flex-wrap items-center gap-1.5">
         {items.map((it, i) => (
           <li key={it.path} className="inline-flex items-center gap-1.5">
@@ -60,10 +60,22 @@ export function FaqList({ faqs }: { faqs: { q: string; a: string }[] }) {
   );
 }
 
-export function SourceList({ sources, updatedAt }: { sources: { label: string; url: string }[]; updatedAt?: string }) {
+export function SourceList({
+  sources,
+  updatedAt,
+  title = "Fuentes oficiales",
+  updatedLabel = "Actualizado el",
+  locale = "es-ES",
+}: {
+  sources: { label: string; url: string }[];
+  updatedAt?: string;
+  title?: string;
+  updatedLabel?: string;
+  locale?: string;
+}) {
   return (
     <aside className="border-sand-300 rounded-[var(--radius-card)] border p-6">
-      <p className="font-display font-semibold">Fuentes oficiales</p>
+      <p className="font-display font-semibold">{title}</p>
       <ul className="mt-3 grid gap-2 text-[0.93rem]">
         {sources.map((s) => (
           <li key={s.url}>
@@ -76,15 +88,27 @@ export function SourceList({ sources, updatedAt }: { sources: { label: string; u
       </ul>
       {updatedAt ? (
         <p className="text-ink-500 mt-4 text-sm">
-          Actualizado el{" "}
-          <time dateTime={updatedAt}>{new Date(updatedAt).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}</time>
+          {updatedLabel}{" "}
+          <time dateTime={updatedAt}>{new Date(updatedAt).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" })}</time>
         </p>
       ) : null}
     </aside>
   );
 }
 
-export function CtaBand({ title, text, href = "/presupuesto/", cta = "Pedir presupuesto" }: { title: string; text: string; href?: string; cta?: string }) {
+export function CtaBand({
+  title,
+  text,
+  href = "/presupuesto/",
+  cta = "Pedir presupuesto",
+  orCall = "o llama al",
+}: {
+  title: string;
+  text: string;
+  href?: string;
+  cta?: string;
+  orCall?: string;
+}) {
   return (
     <section className="container-page py-16 lg:py-20">
       <div className="bg-ink-900 text-cream-50 relative overflow-hidden rounded-[2rem] px-6 py-12 sm:px-12 lg:px-16 lg:py-16">
@@ -98,7 +122,7 @@ export function CtaBand({ title, text, href = "/presupuesto/", cta = "Pedir pres
             <ButtonLink href={href} size="lg" icon="arrowRight">{cta}</ButtonLink>
             <a href={site.phoneHref} className="text-cream-50 inline-flex items-center gap-2 font-semibold hover:underline">
               <Icon name="phone" className="text-coral-500 size-4.5" />
-              o llama al {site.phone}
+              {orCall} {site.phone}
             </a>
           </div>
         </div>

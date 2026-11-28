@@ -1,9 +1,15 @@
 # Progreso
 
-Actualizado: 2026-11-28 · Rama: `main` (= `develop`) · Versión: 0.4.0
+Actualizado: 2026-11-28 · Rama: `develop` · Versión: 0.5.0
 
 ## Posición actual
-Versión 0.4.0 en `main` y `develop`. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+Versión 0.5.0 (captación internacional) en `develop`; `main` sigue en 0.4.0 hasta que el propietario fusione. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.5.0 (verificado)
+- Captación internacional #40–#47: 21 páginas EN/FR/DE, portadas, privacidad localizada, presupuesto y devolución de llamada localizados, selector de idioma.
+- Verificado: typecheck, 52 unitarias, build, 13 E2E en verde (con `ADMIN_USER` definido y sin agotar el límite de 5 envíos por IP); lead `intl` guardado con idioma; hreflang y canonical comprobados en HTML; capturas sin errores de consola en `docs/screenshots/v0.5.0/`.
+- `npm run lint` no funciona: el repositorio no tiene `eslint.config.*` (ya ocurría en 0.4.0).
+- Pendiente del propietario: capacidad de representación (REP, fiscal, GPSR), idiomas de trabajo, revisión nativa de los textos.
 
 ## Hecho en 0.4.0 (verificado)
 - Calendario fiscal (.ics), calculadora de IVA UE, widgets embebibles con /herramientas/integrar/, compartir, novedades normativas.

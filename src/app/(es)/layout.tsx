@@ -1,12 +1,13 @@
 import "@fontsource-variable/outfit";
 import "@fontsource-variable/inter";
-import "./globals.css";
+import "../globals.css";
 import type { Metadata, Viewport } from "next";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { buildNav } from "@/components/layout/nav-model";
 import { ConsentBanner } from "@/components/layout/consent-banner";
 import { SiteChrome } from "@/components/layout/site-chrome";
+import { buildLangMap, langFallback } from "@/components/intl/lang-map";
 import { AnalyticsLoader } from "@/components/layout/analytics-loader";
 import { JsonLd } from "@/components/seo/json-ld";
 import { isProduction, site } from "@/content/site";
@@ -31,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Saltar al contenido
         </a>
         <SiteChrome>
-          <SiteHeader menus={nav.menus} links={nav.links} />
+          <SiteHeader menus={nav.menus} links={nav.links} langMap={buildLangMap()} langLinks={langFallback} />
         </SiteChrome>
         <main id="contenido">{children}</main>
         <SiteChrome>

@@ -6,20 +6,25 @@ export function meta({
   description,
   path,
   index = true,
+  languages,
+  ogLocale = "es_ES",
 }: {
   title: string;
   description: string;
   path: string;
   index?: boolean;
+  /** hreflang: solo equivalentes reales (#40). Sin pasar, la página es solo española. */
+  languages?: Record<string, string>;
+  ogLocale?: string;
 }): Metadata {
   const url = `${site.url}${path}`;
   const allowIndex = isProduction && index;
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical: url, languages: { "es-ES": url, "x-default": url } },
+    alternates: { canonical: url, languages: languages ?? { "es-ES": url, "x-default": url } },
     robots: allowIndex ? { index: true, follow: true } : { index: false, follow: true },
-    openGraph: { title, description, url, siteName: site.name, locale: "es_ES", type: "website", images: [{ url: `${site.url}/og.png`, width: 1200, height: 630 }] },
+    openGraph: { title, description, url, siteName: site.name, locale: ogLocale, type: "website", images: [{ url: `${site.url}/og.png`, width: 1200, height: 630 }] },
     twitter: { card: "summary_large_image", title, description },
   };
 }

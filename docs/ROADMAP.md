@@ -16,6 +16,8 @@ Principio del propietario: CAPTAR → CONVERTIR → FACTURAR → AUTOMATIZAR →
 - [ ] Página de equipo con profesionales reales y colegiación validada
 - [ ] Analítica de conversiones con consentimiento y Search Console
 - [ ] Staging protegido y despliegue
+- [x] Captación internacional EN/FR/DE: 7 intenciones × 3 idiomas, formularios localizados (#40–#47)
+- [ ] Revisión jurídica, lingüística y de capacidad de las páginas internacionales
 - [ ] Revisión jurídica y aprobación de contenidos
 - [ ] Accesibilidad (axe) y Lighthouse en staging
 

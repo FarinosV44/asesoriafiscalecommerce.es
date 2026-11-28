@@ -72,3 +72,63 @@ La búsqueda **comercial** del nicho es pequeña: decenas de búsquedas al mes p
 - Análisis de competidores (DPL Asesores, Hellotax, Fiscaliti, Ponter y resto del prompt).
 - Search Console y analítica con consentimiento.
 - Activar indexación (`SITE_ENV=production`) solo tras revisión jurídica.
+
+## Captación internacional (#40–#47, DinoRANK noviembre 2026)
+
+Objetivo: empresas extranjeras que necesitan a alguien en España para vender. Contenido adaptado por mercado (Francia: IDU, Citeo, Triman; Alemania: LUCID, BZSt, Finanzamt), no traducido.
+
+### Demanda por mercado (volumen mensual, CPC en €)
+| Mercado | Búsqueda | Vol. | Nota |
+|---|---|---|---|
+| GB | spanish vat number / spain vat registration number | 90 / 90 | La página de IVA apunta a «Spanish VAT number» |
+| GB | vat registration spain | 30 | |
+| GB | gpsr responsible person | 30 | CPC 15,22 |
+| GB | english speaking lawyer spain | 40 | Particulares en su mayoría: no se promete idioma sin confirmarlo |
+| GB | epr spain / fiscal representative spain / selling on amazon spain | 10 cada una | EPR con CPC 5,79 |
+| GB | packaging registration spain | 0 | Se mantiene por CPC e intención |
+| US | spain vat / spain vat number | 320 / 170 | «spain vat refund» (480) es turista: descartada |
+| FR | tva espagne | 2.400 | Informativa; ataca la página de immatriculation |
+| FR | numéro tva espagne / tva intracommunautaire espagne | 110 / 110 | |
+| FR | avocat en espagne / … parlant français | 880 / 210 | Mayoría particulares |
+| FR | représentant fiscal espagne | 10 | CPC 3,37 |
+| FR | amazon espagne | 22.200 | Consumidor: no se persigue |
+| DE | umsatzsteuer spanien / spanien umsatzsteuer id | 320 / 110 | |
+| DE | anwalt spanien | 480 | Mayoría particulares |
+| DE | fiskalvertreter spanien / verpackungsgesetz spanien | 10 / 10 | |
+
+Competidores: Hellotax (DE) posiciona «ust id spanien» (170, pos. 4) con un artículo de blog; Marosa (FR) «vat spain» (pos. 6); AVASK (GB) sobre todo IVA británico. Nadie cubre EPR + IVA + jurídico con abogado español en una misma web: ese es el hueco.
+
+Conclusión: EPR y envases tienen poco volumen pero CPC alto e intención de compra. El tráfico vendrá sobre todo de IVA; las demás páginas convierten.
+
+### Matriz palabra clave → URL → intención → idioma → estado
+| Palabra clave principal | URL | Intención | Idioma | Estado |
+|---|---|---|---|---|
+| EPR authorised representative Spain | /en/epr-authorised-representative-spain/ | epr-rep | en | pending · noindex |
+| packaging registration Spain | /en/packaging-registration-spain/ | packaging | en | pending · noindex |
+| Spanish VAT number / VAT registration Spain | /en/vat-registration-spain/ | vat | en | pending · noindex |
+| fiscal representative Spain | /en/fiscal-representative-spain/ | fiscal-rep | en | pending · noindex |
+| GPSR compliance Spain / EU responsible person | /en/gpsr-compliance-spain/ | gpsr | en | pending · noindex |
+| e-commerce lawyer Spain | /en/ecommerce-lawyer-spain/ | lawyer | en | pending · noindex |
+| selling on Amazon Spain / Amazon Spain VAT | /en/selling-on-amazon-spain/ | amazon | en | pending · noindex |
+| mandataire REP emballages Espagne | /fr/mandataire-rep-espagne/ | epr-rep | fr | pending · noindex |
+| enregistrement emballages Espagne | /fr/enregistrement-emballages-espagne/ | packaging | fr | pending · noindex |
+| numéro de TVA espagnol / immatriculation TVA Espagne | /fr/immatriculation-tva-espagne/ | vat | fr | pending · noindex |
+| représentant fiscal Espagne | /fr/representant-fiscal-espagne/ | fiscal-rep | fr | pending · noindex |
+| conformité RSGP Espagne | /fr/conformite-rsgp-espagne/ | gpsr | fr | pending · noindex |
+| avocat e-commerce Espagne / avocat en Espagne pour entreprise | /fr/avocat-ecommerce-espagne/ | lawyer | fr | pending · noindex |
+| vendre sur Amazon Espagne / TVA Amazon Espagne | /fr/vendre-sur-amazon-espagne/ | amazon | fr | pending · noindex |
+| EPR-Bevollmächtigter Spanien | /de/epr-bevollmaechtigter-spanien/ | epr-rep | de | pending · noindex |
+| Verpackungsregistrierung Spanien | /de/verpackungsregistrierung-spanien/ | packaging | de | pending · noindex |
+| Umsatzsteuer-ID Spanien / Umsatzsteuerregistrierung Spanien | /de/umsatzsteuerregistrierung-spanien/ | vat | de | pending · noindex |
+| Fiskalvertreter Spanien | /de/fiskalvertreter-spanien/ | fiscal-rep | de | pending · noindex |
+| GPSR Konformität Spanien | /de/gpsr-konformitaet-spanien/ | gpsr | de | pending · noindex |
+| E-Commerce Anwalt Spanien / Anwalt Spanien Unternehmen | /de/e-commerce-anwalt-spanien/ | lawyer | de | pending · noindex |
+| auf Amazon Spanien verkaufen / Amazon Spanien Umsatzsteuer | /de/auf-amazon-spanien-verkaufen/ | amazon | de | pending · noindex |
+| (portada) | /en/ · /fr/ · /de/ | hub | en/fr/de | noindex hasta aprobar las 4 P0 |
+
+### Reglas técnicas
+- Canonical propio en cada página. hreflang recíproco en/fr/de con x-default = inglés; `es-ES` solo en representación fiscal, la única con equivalente real (`/servicios/representacion-fiscal/`). La página española no enlaza a las extranjeras hasta que estén aprobadas.
+- `<html lang>` por idioma (layout raíz `src/app/(intl)/[locale]`), `og:locale` en_GB / fr_FR / de_DE, JSON-LD Breadcrumb + FAQPage + Service con `inLanguage`.
+- Indexable solo con revisión jurídica, lingüística y de capacidad aprobadas (`isIntlIndexable`); el sitemap solo las incluye entonces, con sus alternates.
+- Selector de idioma por enlaces; ninguna redirección por IP ni por `Accept-Language` (E2E lo comprueba).
+- Medición: `lead_submit` con `funnel=intl`, `locale`, `needs`, `country`; la solicitud guarda idioma, página de origen, entrada y UTM. Ningún dato personal en analítica.

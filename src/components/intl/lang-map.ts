@@ -1,0 +1,27 @@
+import { hubPath, intlPages, intlPath, privacySlug } from "@/content/intl";
+import { intlLocales } from "@/content/intl/types";
+import type { LangLink } from "./lang-switch";
+
+/** Equivalencias por ruta para el selector de idioma (solo páginas que existen de verdad). */
+export function buildLangMap(): Record<string, Record<string, string>> {
+  const map: Record<string, Record<string, string>> = {};
+  const hubs = Object.fromEntries(intlLocales.map((l) => [l, hubPath(l)]));
+  for (const l of intlLocales) map[hubPath(l)] = { ...hubs, es: "/" };
+  const priv = Object.fromEntries(intlLocales.map((l) => [l, `/${l}/${privacySlug[l]}/`]));
+  for (const l of intlLocales) map[`/${l}/${privacySlug[l]}/`] = { ...priv, es: "/privacidad/" };
+  for (const p of intlPages) {
+    const group = intlPages.filter((q) => q.key === p.key);
+    const eq: Record<string, string> = Object.fromEntries(group.map((q) => [q.locale, intlPath(q)]));
+    if (p.esPath) eq.es = p.esPath;
+    map[intlPath(p)] = eq;
+    if (p.esPath) map[p.esPath] = eq;
+  }
+  return map;
+}
+
+export const langFallback: LangLink[] = [
+  { code: "es", label: "Español", href: "/" },
+  { code: "en", label: "English", href: "/en/" },
+  { code: "fr", label: "Français", href: "/fr/" },
+  { code: "de", label: "Deutsch", href: "/de/" },
+];

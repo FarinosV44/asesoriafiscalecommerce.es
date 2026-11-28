@@ -35,3 +35,6 @@ Estados: **Hecho (pendiente de revisión)** = implementado y probado, falta vali
 | 27–33 | Portal, expedientes, pagos, admin, alertas, seguridad | 3 | Aplazado | D-001 |
 | 34–36 | Suscripciones, integraciones, partners | 4 | Aplazado | D-001 |
 | 37–39 | Growth, CRO, expansión fuera de la UE | 2–4 | Aplazado | Tras lanzamiento y datos reales |
+| 40 | Captación internacional EN/FR/DE (arquitectura, formularios, SEO) | 1 | Hecho, pendiente de revisión | Rama feature/40-inbound-intl · v0.5.0 |
+| 41–44 | EPR, envases, IVA y representante fiscal (P0) | 1 | Hecho, pendiente de revisión | noindex hasta capacidad confirmada |
+| 45–47 | Abogado ecommerce, GPSR, Amazon España (P1) | 1 | Hecho, pendiente de revisión | noindex |

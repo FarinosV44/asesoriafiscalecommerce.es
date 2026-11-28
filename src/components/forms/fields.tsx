@@ -7,11 +7,11 @@ import { Icon } from "@/components/ui/icon";
 export const inputClass =
   "block w-full rounded-xl border border-sand-500 bg-cream-50 px-4 py-3 text-base text-ink-900 placeholder:text-ink-500/70 focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/15";
 
-export function Field({ label, id, error, hint, children, optional }: { label: string; id: string; error?: string; hint?: string; children: ReactNode; optional?: boolean }) {
+export function Field({ label, id, error, hint, children, optional, optionalText = "(opcional)" }: { label: string; id: string; error?: string; hint?: string; children: ReactNode; optional?: boolean; optionalText?: string }) {
   return (
     <div>
       <label htmlFor={id} className="text-ink-900 mb-1.5 block text-sm font-semibold">
-        {label} {optional ? <span className="text-ink-500 font-normal">(opcional)</span> : null}
+        {label} {optional ? <span className="text-ink-500 font-normal">{optionalText}</span> : null}
       </label>
       {children}
       {hint && !error ? <p className="text-ink-500 mt-1 text-sm">{hint}</p> : null}
@@ -34,6 +34,7 @@ export function Chips({
   onChange,
   multiple,
   columns,
+  multipleHint = "· puedes marcar varias",
 }: {
   legend: string;
   options: readonly Opt[];
@@ -41,12 +42,13 @@ export function Chips({
   onChange: (v: string[]) => void;
   multiple?: boolean;
   columns?: string;
+  multipleHint?: string;
 }) {
   const name = legend.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return (
     <fieldset>
       <legend className="text-ink-900 mb-2.5 text-sm font-semibold">
-        {legend} {multiple ? <span className="text-ink-500 font-normal">· puedes marcar varias</span> : null}
+        {legend} {multiple ? <span className="text-ink-500 font-normal">{multipleHint}</span> : null}
       </legend>
       <div className={cn("flex flex-wrap gap-2", columns)}>
         {options.map((o) => {
