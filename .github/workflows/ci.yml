@@ -45,9 +45,11 @@ jobs:
       - run: npm run build
         env:
           NEXT_PUBLIC_SITE_URL: https://example.invalid
+          SITE_ENV: staging
       - name: Arrancar servidor y pasar E2E
         env:
           NEXT_PUBLIC_SITE_URL: https://example.invalid
+          SITE_ENV: staging
           ADMIN_USER: ci
           ADMIN_PASSWORD: ci
           LEADS_DIR: ${{ runner.temp }}/leads
