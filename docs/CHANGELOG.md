@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-11-29
+- Panel de superadmin en `/admin/` con el estilo del back office de Mobility (barra lateral por grupos, cabeceras, paneles, tarjetas de cifras): resumen, solicitudes con búsqueda, filtro por estado y ficha con cambio de estado y reintento de correos, contenido y revisión jurídica, SEO e IA, y ajustes del servidor. Protegido con `ADMIN_USER`/`ADMIN_PASSWORD`, `noindex` y fuera de robots.
+- Producción por defecto en un servidor compilado (D-027) y verificación de Search Console; sitemap enviado y 10 URL con indexación solicitada el 29/11/2026.
+
 ## 0.5.0 — 2026-11-28
 - Captación internacional (#40–#47): 21 páginas en inglés, francés y alemán (representante EPR, registro de envases, IVA español, representante fiscal, GPSR, abogado ecommerce, Amazon España), portada por idioma y aviso de privacidad localizado.
 - Presupuesto internacional en 3 pasos y devolución de llamada, con la necesidad precargada desde cada página y confirmación al cliente en su idioma.

@@ -171,3 +171,14 @@ test("selector de idioma: equivalente real o portada del idioma, sin redirecció
   const res = await page.request.get("/", { headers: { "accept-language": "de-DE,de;q=0.9" }, maxRedirects: 0 });
   expect(res.status()).toBe(200);
 });
+
+test("panel de superadmin: protegido y con sus secciones", async ({ request }) => {
+  expect((await request.get("/admin/")).status()).toBe(401);
+  const auth = { Authorization: "Basic " + Buffer.from(`${process.env.ADMIN_USER ?? "t"}:${process.env.ADMIN_PASSWORD ?? "t"}`).toString("base64") };
+  for (const p of ["/admin/", "/admin/solicitudes/", "/admin/contenido/", "/admin/seo/", "/admin/ajustes/"]) {
+    const r = await request.get(p, { headers: auth });
+    expect(r.status(), p).toBe(200);
+    expect(r.headers()["x-robots-tag"]).toContain("noindex");
+  }
+  expect((await request.get("/admin/solicitudes/ECC-00000000-XXXXXX/", { headers: auth })).status()).toBe(404);
+});

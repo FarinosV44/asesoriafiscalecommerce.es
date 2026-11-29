@@ -17,6 +17,7 @@ export async function GET() {
         "Allow: /api/md/",
         "Disallow: /api/",
         "Disallow: /interno/",
+        "Disallow: /admin/",
         "Disallow: /embed/",
         "",
         `Sitemap: ${site.url}/sitemap.xml`,

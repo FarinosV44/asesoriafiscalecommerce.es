@@ -1,9 +1,13 @@
 # Progreso
 
-Actualizado: 2026-11-28 · Rama: `develop` · Versión: 0.5.0
+Actualizado: 2026-11-29 · Rama: `main` = `develop` · Versión: 0.6.0
 
 ## Posición actual
-Versión 0.5.0 (captación internacional) en `develop`; `main` sigue en 0.4.0 hasta que el propietario fusione. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+Versión 0.6.0 en `main` y `develop` (incluye la captación internacional 0.5.0, fusionada a petición del usuario). Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.6.0 (verificado)
+- Panel de superadmin `/admin/` (resumen, solicitudes, contenido, SEO e IA, ajustes), estilo Mobility. Verificado: 401 sin clave, 200 con clave, cambio de estado guardado, capturas escritorio y móvil, 55 unitarias, 14 E2E.
+- Pendiente en Hostinger: `LEADS_DIR`, `ADMIN_USER`/`ADMIN_PASSWORD` (sin ellas el panel responde 404) y Resend.
 
 ## Hecho en 0.5.0 (verificado)
 - Captación internacional #40–#47: 21 páginas EN/FR/DE, portadas, privacidad localizada, presupuesto y devolución de llamada localizados, selector de idioma.

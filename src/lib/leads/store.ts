@@ -32,6 +32,29 @@ export async function updateNotification(reference: string, notification: Stored
   await writeFile(/*turbopackIgnore: true*/ file, JSON.stringify(lead, null, 2), { mode: 0o600 });
 }
 
+export const leadStatuses = ["nuevo", "contactado", "presupuestado", "ganado", "perdido"] as const satisfies readonly StoredLead["status"][];
+
+const isReference = (r: string) => /^ECC-\d{8}-[0-9A-F]{6}$/.test(r);
+
+/** Una solicitud por referencia, o null. La referencia se valida antes de tocar el disco. */
+export async function getLead(reference: string): Promise<StoredLead | null> {
+  if (!isReference(reference)) return null;
+  try {
+    return JSON.parse(await readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir(), `${reference}.json`), "utf8")) as StoredLead;
+  } catch {
+    return null;
+  }
+}
+
+/** Cambia el estado comercial de una solicitud (panel de superadmin). */
+export async function updateStatus(reference: string, status: StoredLead["status"]): Promise<boolean> {
+  const lead = await getLead(reference);
+  if (!lead || !leadStatuses.includes(status)) return false;
+  lead.status = status;
+  await writeFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir(), `${reference}.json`), JSON.stringify(lead, null, 2), { mode: 0o600 });
+  return true;
+}
+
 export async function listLeads(): Promise<StoredLead[]> {
   try {
     const files = (await readdir(/*turbopackIgnore: true*/ dir())).filter((f) => /^ECC-\d{8}-[0-9A-F]{6}\.json$/.test(f));
