@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
-const isStaging = process.env.SITE_ENV !== "production";
+// Misma regla que src/content/site.ts (D-027): SITE_ENV manda; sin definir, el build es producción.
+const isStaging = (process.env.SITE_ENV ?? (process.env.NODE_ENV === "production" ? "production" : "staging")) !== "production";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

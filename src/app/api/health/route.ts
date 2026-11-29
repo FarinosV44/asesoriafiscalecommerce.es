@@ -2,6 +2,7 @@ import { access, mkdir } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
 import { connection } from "next/server";
+import { siteEnv } from "@/content/site";
 
 /**
  * Comprobación tras desplegar en Hostinger (portado de Mobility, issue #3). Solo devuelve si cada
@@ -30,7 +31,7 @@ export async function GET() {
   return Response.json(
     {
       ok: leadsWritable,
-      siteEnv: env.SITE_ENV === "production" ? "production" : "staging",
+      siteEnv,
       leadsWritable,
       teamEmail: email,
       clientConfirmation: email && env.SEND_CLIENT_CONFIRMATION === "true",

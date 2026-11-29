@@ -21,5 +21,13 @@ export const site = {
   },
 } as const;
 
-export const isProduction = process.env.SITE_ENV === "production";
+/**
+ * D-027: SITE_ENV manda si está definida. Sin definir, un servidor compilado (`next build` /
+ * `next start`) es producción y `next dev` es staging. Así el dominio publicado en Hostinger es
+ * indexable sin tocar el panel; un staging se marca con SITE_ENV=staging. La misma regla está en
+ * next.config.ts.
+ */
+export const siteEnv: "production" | "staging" =
+  (process.env.SITE_ENV ?? (process.env.NODE_ENV === "production" ? "production" : "staging")) === "production" ? "production" : "staging";
+export const isProduction = siteEnv === "production";
 export const indexUnreviewed = process.env.INDEX_UNREVIEWED === "true";
