@@ -22,7 +22,7 @@ export const site = {
 } as const;
 
 /**
- * D-022: SITE_ENV manda si está definida. Sin definir, un servidor compilado (`next build` /
+ * D-027: SITE_ENV manda si está definida. Sin definir, un servidor compilado (`next build` /
  * `next start`) es producción y `next dev` es staging. Así el dominio publicado en Hostinger es
  * indexable sin tocar el panel; un staging se marca con SITE_ENV=staging. La misma regla está en
  * next.config.ts.
