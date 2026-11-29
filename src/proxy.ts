@@ -18,14 +18,14 @@ const challenge = (realm: string) =>
   });
 
 /**
- * - /interno/*: listado privado de solicitudes, con ADMIN_USER / ADMIN_PASSWORD.
+ * - /interno/* y /admin/* (panel de superadmin, D-028): con ADMIN_USER / ADMIN_PASSWORD.
  * - Resto: si STAGING_USER y STAGING_PASSWORD existen (staging), todo el sitio pide contraseña.
  *   El envío de formularios (/api/leads) queda dentro de la protección del navegador ya autenticado.
  */
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  if (pathname.startsWith("/interno")) {
+  if (pathname.startsWith("/interno") || pathname === "/admin" || pathname.startsWith("/admin/")) {
     const user = process.env.ADMIN_USER;
     const pass = process.env.ADMIN_PASSWORD;
     if (!user || !pass) return new NextResponse("Listado desactivado: falta ADMIN_USER / ADMIN_PASSWORD.", { status: 404 });

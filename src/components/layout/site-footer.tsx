@@ -70,6 +70,9 @@ export function SiteFooter() {
             <li><Link href="/privacidad/" className="hover:underline">Privacidad</Link></li>
             <li><Link href="/cookies/" className="hover:underline">Cookies</Link></li>
             <li><Link href="/contacto/" className="hover:underline">Contacto</Link></li>
+            <li><a href="/en/" hrefLang="en" lang="en" className="hover:underline">English</a></li>
+            <li><a href="/fr/" hrefLang="fr" lang="fr" className="hover:underline">Français</a></li>
+            <li><a href="/de/" hrefLang="de" lang="de" className="hover:underline">Deutsch</a></li>
           </ul>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { channels, establishments, markets, serviceOptions, situations, volumes } from "@/content/catalog";
+import { countryCodes, needCodes } from "@/content/intl/ui";
 
 const codes = <T extends readonly { code: string }[]>(list: T) =>
   z.enum(list.map((i) => i.code) as [T[number]["code"], ...T[number]["code"][]]);
@@ -7,7 +8,9 @@ const codes = <T extends readonly { code: string }[]>(list: T) =>
 const text = (max: number) => z.string().trim().max(max);
 
 export const leadSchema = z.object({
-  funnel: z.enum(["quick", "tool", "express"]),
+  funnel: z.enum(["quick", "tool", "express", "intl"]),
+  /** Idioma de la página desde la que se envía (#40). */
+  locale: z.enum(["es", "en", "fr", "de"]).default("es"),
   name: text(120).min(2, "Indica tu nombre"),
   email: z.email("Revisa el correo electrónico").max(160).optional().or(z.literal("")),
   phone: text(40).regex(/^[+\d\s().-]*$/, "Revisa el teléfono").optional().or(z.literal("")),
@@ -25,6 +28,19 @@ export const leadSchema = z.object({
       slug: text(80),
       rulesVersion: text(40),
       findings: z.array(z.object({ level: text(20), area: text(20), title: text(200) })).max(60),
+    })
+    .optional(),
+  /** Datos del embudo internacional: solo códigos y textos cortos, sin documentos. */
+  intl: z
+    .object({
+      country: z.enum(countryCodes).optional(),
+      role: z.enum(["manufacturer", "importer", "seller", "other"]).optional(),
+      channels: z.array(z.enum(["amazon", "shop", "marketplaces", "b2b"])).max(4).default([]),
+      needs: z.array(z.enum(needCodes)).max(8).default([]),
+      product: text(200).optional(),
+      sales: z.enum(["b2c", "b2b", "both"]).optional(),
+      status: z.enum(["planning", "unregistered", "registered", "notice"]).optional(),
+      urgency: z.enum(["weeks", "months", "deadline"]).optional(),
     })
     .optional(),
   sourcePage: text(300).default("/"),

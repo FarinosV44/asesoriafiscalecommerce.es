@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { getPage, isIndexable, pagesOf, pathOf } from "@/content/registry";
 import { kindBase, kindLabel, type PageKind } from "@/content/schema";
 import { meta } from "@/lib/seo";
+import { alternatesForEsPath } from "@/content/intl";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -16,7 +17,7 @@ export function contentRoute(kind: PageKind) {
     generateMetadata: async ({ params }: Params): Promise<Metadata> => {
       const p = getPage(kind, (await params).slug);
       if (!p) return {};
-      return meta({ title: p.metaTitle, description: p.metaDescription, path: pathOf(p), index: isIndexable(p) });
+      return meta({ title: p.metaTitle, description: p.metaDescription, path: pathOf(p), index: isIndexable(p), languages: alternatesForEsPath(pathOf(p)) });
     },
     Page: async function Page({ params }: Params) {
       const p = getPage(kind, (await params).slug);

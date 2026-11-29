@@ -7,7 +7,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   trailingSlash: true,
   // Hostinger: el builder anuncia ~60 CPUs pero limita hilos por proceso; con 60 workers el build aborta (Mobility L-014).
-  experimental: { cpus: Number(process.env.NEXT_BUILD_CPUS) || 4 },
+  // globalNotFound: el sitio tiene dos layouts raíz, (es) e (intl)/[locale] (#40).
+  experimental: { cpus: Number(process.env.NEXT_BUILD_CPUS) || 4, globalNotFound: true },
   async headers() {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },

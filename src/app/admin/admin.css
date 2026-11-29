@@ -1,0 +1,447 @@
+/*
+ * Back office, Sistema Vía family (docs/design/admin-panel.md). `.adm` sits on the <body> of the
+ * admin root layout, so portalled menus and dialogs inherit it, and the public site and the client
+ * portal never load this file. Re-pointing the theme variables re-skins every admin screen at once;
+ * the coral scale stays as this product's accent, in the place DECA uses its blue.
+ * Deliberately unlayered: these rules must beat the size utilities of the shared form primitives.
+ */
+.adm {
+  --color-white: #fbfaf7; /* paper: cards, sidebar, fields */
+  --color-cream-50: #fbfaf7;
+  --color-cream-100: #f1efe9; /* ground of the content area, table heads */
+  --color-cream-200: #e8e6df;
+  --color-sand-300: #d8d4cb; /* hairlines */
+  --color-sand-500: #8d8a82; /* control borders: 3.3:1 on paper (WCAG 1.4.11) */
+  --color-ink-500: #5c5f66;
+  --color-ink-700: #3d4046;
+  --color-ink-900: #16181d;
+  --color-coral-50: #f8e7e3;
+  --color-coral-100: #f0cfc7;
+  --adm-rule-soft: #e7e4dc;
+  --adm-primary-hover: #8c2114;
+
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+  --radius-pill: 3px;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-lg: 0.9375rem;
+  --text-xl: 0.9375rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.25rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 1.25rem;
+  --text-3xl--line-height: 1.25;
+
+  background-color: var(--color-cream-100);
+  color: var(--color-ink-900);
+  font-family: var(--font-sans);
+  font-feature-settings: normal;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.adm :where(h1, h2, h3) {
+  letter-spacing: -0.01em;
+}
+.adm .shadow-xs,
+.adm .shadow-sm,
+.adm .shadow-md {
+  box-shadow: none;
+}
+.adm :focus-visible {
+  outline: 3px solid var(--color-coral-700);
+  outline-offset: 2px;
+}
+.adm [hidden] {
+  display: none !important;
+}
+
+/* Frame */
+.adm-sidebar,
+.adm-topbar,
+.adm-header {
+  background: var(--color-white);
+  border-color: var(--color-sand-300);
+}
+.adm-sidebar {
+  border-right: 1px solid var(--color-sand-300);
+}
+.adm-topbar,
+.adm-header {
+  border-bottom: 1px solid var(--color-sand-300);
+}
+
+/* One text style per job */
+.adm-overline {
+  color: var(--color-ink-500);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.adm-filter-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/*
+ * Buttons. The shared <Button> carries data-variant, so the case screens and the conversation shared
+ * with the client portal get the back-office tier here without forking the component.
+ */
+.adm [data-variant],
+.adm-btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--color-sand-500);
+  border-radius: 3px;
+  box-shadow: none;
+  color: var(--color-ink-900);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 0.5rem;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  transition:
+    background-color 120ms,
+    border-color 120ms,
+    color 120ms;
+}
+.adm [data-variant="ghost"]:hover:not(:disabled),
+.adm [data-variant="inverse"]:hover:not(:disabled),
+.adm-btn:hover:not(:disabled) {
+  background: var(--color-cream-100);
+}
+.adm [data-variant="secondary"],
+.adm .adm-btn-outline {
+  border-color: var(--color-coral-700);
+  color: var(--color-coral-700);
+}
+.adm [data-variant="secondary"]:hover:not(:disabled),
+.adm .adm-btn-outline:hover:not(:disabled) {
+  background: var(--color-coral-50);
+  color: var(--color-coral-700);
+}
+.adm [data-variant="primary"],
+.adm .adm-btn-primary {
+  background: var(--color-coral-700);
+  border-color: transparent;
+  color: var(--color-white);
+}
+.adm [data-variant="primary"]:hover:not(:disabled),
+.adm .adm-btn-primary:hover:not(:disabled) {
+  background: var(--adm-primary-hover);
+  color: var(--color-white);
+}
+.adm .adm-btn-danger {
+  border-color: var(--color-danger-700);
+  color: var(--color-danger-700);
+}
+.adm .adm-btn-danger:hover:not(:disabled) {
+  background: #f5e1df;
+}
+.adm .adm-btn-danger-solid {
+  background: var(--color-danger-700);
+  border-color: transparent;
+  color: var(--color-white);
+}
+.adm .adm-btn-danger-solid:hover:not(:disabled) {
+  background: #8f1e18;
+}
+/* A button in a stacked form is as wide as its label, not as the form. */
+.adm form.grid > [data-variant],
+.adm form.grid > div > [data-variant] {
+  justify-self: start;
+}
+.adm [data-variant]:disabled,
+.adm-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.adm-icon-button {
+  align-items: center;
+  border: 1px solid var(--color-sand-300);
+  border-radius: 2px;
+  color: var(--color-ink-700);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  min-height: 1.75rem;
+  min-width: 1.75rem;
+}
+.adm-icon-button:hover {
+  background: var(--color-cream-100);
+}
+.adm-link-button {
+  color: var(--color-coral-700);
+  cursor: pointer;
+  font-weight: 600;
+}
+.adm-link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.adm-link-button:disabled {
+  color: var(--color-ink-500);
+  cursor: default;
+  font-weight: 400;
+}
+
+/* Controls: mutation forms (shared primitives) and filters read the same */
+.adm
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+    select,
+    textarea
+  ) {
+  background-color: var(--color-white);
+  border: 1px solid var(--color-sand-500);
+  border-radius: 3px;
+  font-size: 0.875rem;
+  padding: 0.5rem 0.75rem;
+}
+.adm :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select) {
+  min-height: 2.5rem;
+}
+.adm :where(input, select, textarea):hover:not(:disabled) {
+  border-color: var(--color-ink-500);
+}
+.adm :where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--color-coral-700);
+}
+.adm .adm-field {
+  background: #fff;
+  border: 1px solid var(--color-sand-500);
+  border-radius: 11px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+}
+.adm input.adm-field {
+  cursor: text;
+}
+.adm input.adm-field.pl-9 {
+  padding-left: 2.25rem;
+}
+.adm .adm-field:hover {
+  border-color: var(--color-coral-700);
+}
+.adm .adm-field:focus-visible,
+.adm .adm-field:focus,
+.adm .adm-field-open {
+  border-color: var(--color-coral-700);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-coral-700) 14%, transparent);
+  outline: none;
+}
+.adm .adm-search {
+  background: var(--color-white);
+  border: 1px solid var(--color-sand-500);
+  border-radius: 3px;
+  min-height: 2.375rem;
+  padding: 0.25rem 0.75rem 0.25rem 2.25rem;
+  width: 100%;
+}
+.adm .adm-menu-search {
+  background: transparent;
+  border: 0;
+  min-height: 2.75rem;
+  min-width: 0;
+  outline: none;
+  padding: 0;
+  width: 100%;
+}
+.adm-menu {
+  animation: adm-menu-in 140ms ease-out;
+  background: #fff;
+  border: 1px solid var(--color-sand-300);
+  border-radius: 12px;
+  box-shadow:
+    0 10px 28px -12px rgb(22 24 29 / 0.22),
+    0 2px 6px -2px rgb(22 24 29 / 0.08);
+}
+.adm-menu-up {
+  animation-name: adm-menu-in-up;
+}
+@keyframes adm-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes adm-menu-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.adm-option {
+  align-items: center;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  font-size: 0.875rem;
+  gap: 0.75rem;
+  justify-content: space-between;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+}
+.adm-option-active {
+  background: var(--color-cream-100);
+}
+.adm-filter-card {
+  background: var(--color-white);
+  border: 1px solid var(--color-sand-300);
+  border-radius: 12px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 1rem;
+}
+@media (min-width: 48rem) {
+  .adm-filter-card {
+    padding: 1.25rem 1.5rem;
+  }
+}
+
+/* Empty and modal */
+.adm-empty {
+  background: var(--color-white);
+  border: 1px dashed var(--color-sand-500);
+  border-radius: 4px;
+  padding: 2rem 1.5rem;
+  text-align: center;
+}
+.adm-dialog {
+  background: var(--color-white);
+  border: 1px solid var(--color-sand-300);
+  border-radius: 4px;
+  box-shadow: 0 24px 60px -24px rgb(22 24 29 / 0.45);
+  color: var(--color-ink-900);
+  margin: auto;
+  max-width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  width: 100%;
+}
+.adm-dialog::backdrop {
+  background: rgb(22 24 29 / 0.45);
+}
+
+/* Disclosure: where the forms of a ficha live until they are needed */
+.adm-disclosure {
+  background: var(--color-white);
+  border: 1px solid var(--color-sand-300);
+  border-radius: 4px;
+}
+.adm-disclosure > summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  gap: 0.5rem;
+  list-style: none;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+}
+.adm-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.adm-disclosure > summary::before {
+  border-bottom: 4px solid transparent;
+  border-left: 6px solid currentColor;
+  border-top: 4px solid transparent;
+  content: "";
+  flex: none;
+  transition: transform 120ms;
+}
+.adm-disclosure[open] > summary::before {
+  transform: rotate(90deg);
+}
+.adm-disclosure > summary:hover {
+  background: var(--color-cream-100);
+}
+.adm-disclosure-body {
+  border-top: 1px solid var(--adm-rule-soft);
+  padding: 1rem;
+}
+
+/* Tables: heavy rule under the head, hairline rows, no zebra */
+.adm-main div.overflow-x-auto:has(> table) {
+  /* Contains the sr-only text of the head, which would otherwise widen the page. */
+  position: relative;
+  background: var(--color-white);
+  border: 1px solid var(--color-sand-300);
+  border-radius: 3px;
+}
+.adm-main div.overflow-x-auto > table {
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  width: 100%;
+}
+.adm-main div.overflow-x-auto > table thead tr {
+  border-bottom: 2px solid var(--color-ink-900);
+}
+.adm-main div.overflow-x-auto > table thead th {
+  background: var(--color-cream-100);
+  color: var(--color-ink-500);
+  font-size: 0.65625rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.adm-main div.overflow-x-auto > table tbody tr {
+  border-bottom: 1px solid var(--adm-rule-soft);
+}
+.adm-main div.overflow-x-auto > table tbody tr:last-child {
+  border-bottom: 0;
+}
+.adm-main div.overflow-x-auto > table tbody tr:hover {
+  background: color-mix(in srgb, var(--color-cream-100) 55%, transparent);
+}
+.adm-main div.overflow-x-auto > table tbody td {
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+}
+
+/* Touch: 44 px targets and no iOS zoom on focus */
+@media (pointer: coarse) {
+  .adm
+    :where(
+      input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+      select,
+      textarea
+    ) {
+    font-size: 16px;
+  }
+  .adm .adm-field,
+  .adm [data-variant],
+  .adm .adm-btn {
+    font-size: 16px;
+    min-height: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm-menu {
+    animation: none;
+  }
+}

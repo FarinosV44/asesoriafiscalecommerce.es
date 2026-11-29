@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 — 2026-11-29
+- Panel de superadmin en `/admin/` con el estilo del back office de Mobility (barra lateral por grupos, cabeceras, paneles, tarjetas de cifras): resumen, solicitudes con búsqueda, filtro por estado y ficha con cambio de estado y reintento de correos, contenido y revisión jurídica, SEO e IA, y ajustes del servidor. Protegido con `ADMIN_USER`/`ADMIN_PASSWORD`, `noindex` y fuera de robots.
+- Producción por defecto en un servidor compilado (D-027) y verificación de Search Console; sitemap enviado y 10 URL con indexación solicitada el 29/11/2026.
+
+## 0.5.0 — 2026-11-28
+- Captación internacional (#40–#47): 21 páginas en inglés, francés y alemán (representante EPR, registro de envases, IVA español, representante fiscal, GPSR, abogado ecommerce, Amazon España), portada por idioma y aviso de privacidad localizado.
+- Presupuesto internacional en 3 pasos y devolución de llamada, con la necesidad precargada desde cada página y confirmación al cliente en su idioma.
+- Selector de idioma en todas las cabeceras (equivalente real o portada del idioma, sin redirecciones automáticas), enlaces de idioma en el pie.
+- SEO: `<html lang>` por idioma, hreflang recíproco solo donde hay equivalente, `og:locale`, Service con `inLanguage`, sitemap condicionado a la revisión, 404 global multilingüe (`experimental.globalNotFound`).
+- Todo `noindex` hasta revisión jurídica, lingüística y de capacidad.
+
 ## 0.4.0 — 2026-11-28
 - Calendario fiscal del vendedor online (#24): plazos de 303, 390, 130/202/200, 349, OSS, IOSS, Intrastat, 111/190 y renta según la situación; traslado a día hábil con festivos nacionales; descarga .ics (reglas `2026.11-c1`).
 - Calculadora de IVA de los 27 países (#23): desglose y comparación del neto con un mismo precio final. Tipos generales pendientes de contraste con TEDB.

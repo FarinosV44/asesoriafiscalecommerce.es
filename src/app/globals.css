@@ -124,6 +124,11 @@
     hyphens: manual;
   }
 
+  /* Alemán (#40): los compuestos largos («Verpackungsregistrierung») desbordan a 360 px; ahí sí se separan con guion. */
+  :lang(de) :is(h1, h2, h3, p, li, a, dt, dd, summary) {
+    hyphens: auto;
+  }
+
   :where(.grid, .flex, .inline-flex) > * {
     min-width: 0;
   }

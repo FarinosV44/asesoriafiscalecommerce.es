@@ -138,3 +138,47 @@ test("agentes de IA: llms.txt, Markdown por Accept y MCP", async ({ request }) =
   const mcp = await request.post("/api/mcp/", { data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
   expect((await mcp.json()).result.tools).toHaveLength(3);
 });
+
+test("presupuesto en inglés desde la página EPR: servicio precargado, errores en inglés y referencia", async ({ page }) => {
+  await page.goto("/en/epr-authorised-representative-spain/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  const card = page.locator("#quote");
+  await card.getByRole("button", { name: "Continue" }).click();
+  await expect(card.getByText("Please select a country")).toBeVisible();
+  await card.getByLabel("Where is your company established?").selectOption("DE");
+  await card.getByRole("button", { name: "Continue" }).click();
+  // La necesidad llega marcada desde la página.
+  await expect(card.getByRole("checkbox", { name: "EPR authorised representative" })).toBeChecked();
+  await card.getByRole("button", { name: "Continue" }).click();
+  await card.getByLabel("Name", { exact: true }).fill("E2E international");
+  await card.getByLabel("Email", { exact: true }).fill("intl@example.com");
+  await card.getByRole("button", { name: "Send request" }).click();
+  await expect(card.getByText("Please confirm you have read the privacy notice")).toBeVisible();
+  await card.getByLabel(/I have read the/).check();
+  await waitHuman(page);
+  await card.getByRole("button", { name: "Send request" }).click();
+  await expect(card.getByText(/ECC-\d{8}-[0-9A-F]{6}/)).toBeVisible();
+});
+
+test("selector de idioma: equivalente real o portada del idioma, sin redirección automática", async ({ page }) => {
+  await page.goto("/fr/representant-fiscal-espagne/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Langue" }).click();
+  await expect(page.getByRole("link", { name: "Deutsch de" })).toHaveAttribute("href", "/de/fiskalvertreter-spanien/");
+  await expect(page.getByRole("link", { name: "Español es" })).toHaveAttribute("href", "/servicios/representacion-fiscal/");
+  await page.goto("/fr/conformite-rsgp-espagne/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Langue" }).click();
+  await expect(page.getByRole("link", { name: "Español es" })).toHaveAttribute("href", "/");
+  const res = await page.request.get("/", { headers: { "accept-language": "de-DE,de;q=0.9" }, maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+});
+
+test("panel de superadmin: protegido y con sus secciones", async ({ request }) => {
+  expect((await request.get("/admin/")).status()).toBe(401);
+  const auth = { Authorization: "Basic " + Buffer.from(`${process.env.ADMIN_USER ?? "t"}:${process.env.ADMIN_PASSWORD ?? "t"}`).toString("base64") };
+  for (const p of ["/admin/", "/admin/solicitudes/", "/admin/contenido/", "/admin/seo/", "/admin/ajustes/"]) {
+    const r = await request.get(p, { headers: auth });
+    expect(r.status(), p).toBe(200);
+    expect(r.headers()["x-robots-tag"]).toContain("noindex");
+  }
+  expect((await request.get("/admin/solicitudes/ECC-00000000-XXXXXX/", { headers: auth })).status()).toBe(404);
+});

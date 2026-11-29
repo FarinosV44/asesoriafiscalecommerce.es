@@ -9,11 +9,23 @@ import { Icon } from "@/components/ui/icon";
 import { site } from "@/content/site";
 import { cn } from "@/lib/cn";
 import type { NavItem, NavMenu } from "./nav-model";
+import { LangSwitch, type LangLink } from "@/components/intl/lang-switch";
 
 const linkClass =
   "inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-pill px-2.5 text-[0.95rem] font-medium text-ink-900 transition-colors hover:bg-cream-200";
 
-export function SiteHeader({ menus, links }: { menus: NavMenu[]; links: NavItem[] }) {
+export function SiteHeader({
+  menus,
+  links,
+  langMap,
+  langLinks,
+}: {
+  menus: NavMenu[];
+  links: NavItem[];
+  /** Selector de idioma (#40): enlaza a la versión equivalente si existe; si no, a la portada de ese idioma. */
+  langMap?: Record<string, Record<string, string>>;
+  langLinks?: LangLink[];
+}) {
   const [open, setOpen] = useState<number | null>(null);
   const [mobile, setMobile] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -90,6 +102,7 @@ export function SiteHeader({ menus, links }: { menus: NavMenu[]; links: NavItem[
             <Icon name="phone" className="text-coral-600 size-4.5" />
             {site.phone}
           </a>
+          {langMap && langLinks ? <LangSwitch current="ES" label="Idioma" map={langMap} fallback={langLinks} /> : null}
           <div className="hidden sm:block">
             <ButtonLink href="/presupuesto/" variant="secondary" icon="arrowRight" className="whitespace-nowrap">
               Pedir presupuesto
