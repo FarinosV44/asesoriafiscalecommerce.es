@@ -11,6 +11,7 @@ import { readDiagnosis, type Diagnosis, type QuoteSelection } from "./diagnosis"
 import { Check, Chips, Field, Honeypot, inputClass } from "./fields";
 import { captureEntry, submitLead } from "./lead-source";
 import { track } from "@/lib/analytics";
+import { applyPrefill, type QuoteSelectionPrefill } from "@/lib/prefill-state";
 import { needsDomesticReferral } from "@/lib/sister";
 import { SisterReferral } from "@/components/content/sister-referral";
 
@@ -31,21 +32,32 @@ function DomesticReferral({ className, sent = false }: { className?: string; sen
 type Selection = QuoteSelection;
 
 const STORE = "ecc-quote";
+/** Firma (location.search) del último enlace prellenado aplicado en esta pestaña: al recargar manda la sesión, no la URL. */
+const PREFILL_SIG = "ecc-quote-prefill";
 
 const empty: Selection = { establishment: [], markets: [], situation: [], services: [], channels: [], volume: "" };
 
 export type QuotePreset = { services?: string[]; markets?: string[]; channel?: string };
 
+/**
+ * Selección inicial que llega en un enlace prellenado (src/lib/prefill-state.ts) y diagnóstico validado y evaluado en servidor
+ * (src/lib/prefill.ts). Todo es editable; no lleva datos personales. `selection` sustituye lo marcado; `addServices` (el `servicio` singular de las
+ * herramientas rápidas) se suma. Se aplica una sola vez por pestaña y enlace.
+ */
+export type QuoteLinkPrefill = { selection?: QuoteSelectionPrefill; addServices?: string[]; diagnosis?: Diagnosis };
+
 const steps = ["Mercados y situación", "Servicios", "Contacto"] as const;
 
-export function QuickQuote({ preset, variant = "card", fromTool = false }: { preset?: QuotePreset; variant?: "card" | "page"; fromTool?: boolean }) {
+export function QuickQuote({ preset, prefill, variant = "card", fromTool = false }: { preset?: QuotePreset; prefill?: QuoteLinkPrefill; variant?: "card" | "page"; fromTool?: boolean }) {
   const [step, setStep] = useState(0);
   const [sel, setSel] = useState<Selection>(empty);
   const [contact, setContact] = useState({ name: "", email: "", phone: "", company: "", message: "" });
   const [privacy, setPrivacy] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [attach, setAttach] = useState(true);
-  const [diag, setDiag] = useState<Diagnosis | null>(null);
+  const [diag, setDiag] = useState<Diagnosis | null>(prefill?.diagnosis ?? null);
+  const [ready, setReady] = useState(false);
+  const pendingSig = useRef<string | null>(null);
   const [hp, setHp] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [state, setState] = useState<{ status: "idle" | "sending" | "done" | "error"; reference?: string; message?: string }>({ status: "idle" });
@@ -55,15 +67,21 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
   useEffect(() => {
     captureEntry();
     let base = { ...empty };
+    let stored = false;
     try {
-      base = { ...base, ...JSON.parse(sessionStorage.getItem(STORE) ?? "{}") };
+      const saved = sessionStorage.getItem(STORE);
+      if (saved) {
+        stored = true;
+        base = { ...base, ...JSON.parse(saved) };
+      }
     } catch {}
     if (preset) {
       base.services = Array.from(new Set([...(preset.services ?? []), ...base.services]));
       base.markets = Array.from(new Set([...(preset.markets ?? []), ...base.markets]));
       if (preset.channel) base.channels = Array.from(new Set([preset.channel, ...base.channels]));
     }
-    if (fromTool) {
+    // Diagnóstico guardado por una herramienta en esta sesión (el del enlace ya viene en `prefill.diagnosis`).
+    if (fromTool && !prefill?.diagnosis) {
       try {
         const d = readDiagnosis();
         if (d) {
@@ -78,14 +96,33 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
         }
       } catch {}
     }
+    // Enlace prellenado: la URL manda sobre lo marcado antes en la sesión (y sobre el diagnóstico del enlace), pero solo la primera vez
+    // en esta pestaña; al recargar o volver con el mismo enlace manda la sesión, para no deshacer lo que la persona corrigió.
+    if (prefill) {
+      let sig: string | null = null;
+      let fresh = true;
+      try {
+        sig = window.location.search;
+        fresh = !stored || sessionStorage.getItem(PREFILL_SIG) !== sig;
+      } catch {}
+      if (fresh) {
+        base = applyPrefill(base, applyPrefill(prefill.diagnosis?.selection ?? {}, prefill.selection ?? {}));
+        if (prefill.addServices?.length) base.services = Array.from(new Set([...prefill.addServices, ...base.services]));
+        pendingSig.current = sig;
+      }
+    }
     setSel(base);
-  }, [preset, fromTool]);
+    setReady(true);
+  }, [preset, prefill, fromTool]);
 
   useEffect(() => {
+    if (!ready) return; // hasta cargar la sesión no se escribe nada, o se pisaría con el estado vacío
     try {
       sessionStorage.setItem(STORE, JSON.stringify(sel));
+      if (pendingSig.current !== null) sessionStorage.setItem(PREFILL_SIG, pendingSig.current);
+      pendingSig.current = null;
     } catch {}
-  }, [sel]);
+  }, [sel, ready]);
 
   const set = <K extends keyof Selection>(k: K, v: Selection[K]) => setSel((s) => ({ ...s, [k]: v }));
 
@@ -143,6 +180,7 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
       setState({ status: "done", reference: r.reference });
       try {
         sessionStorage.removeItem(STORE);
+        sessionStorage.removeItem(PREFILL_SIG);
       } catch {}
     } else {
       if (r.fields) setErrors(r.fields);

@@ -27,6 +27,8 @@ export type EprFunnel = { materials?: string[]; tonnes?: string; flow?: string; 
 
 export type ParsedPrefillLight = {
   services: ServiceCode[];
+  /** `servicio` (singular, D-041) cuando NO estaba ya en `servicios`: se suma a lo marcado; solo `servicios` sustituye. */
+  legacyService?: ServiceCode;
   markets: MarketCode[];
   establishment?: EstablishmentCode;
   channels: ChannelCode[];
@@ -99,11 +101,13 @@ export function parseQuotePrefillLight(sp: SearchParams): ParsedPrefillLight {
   const services = list<ServiceCode>(raw(sp, "servicios"), sets.services, serviceOptions.length);
   // `servicio` (singular) es el parámetro de las herramientas rápidas (D-041): se sigue aceptando.
   const legacy = one<ServiceCode>(raw(sp, "servicio"), sets.services);
-  if (legacy && !services.includes(legacy)) services.unshift(legacy);
+  const legacyOnly = legacy && !services.includes(legacy) ? legacy : undefined;
+  if (legacyOnly) services.unshift(legacyOnly);
   const campaign = raw(sp, "utm_campaign");
   const eprFunnel = parseEprFunnel(sp);
   return {
     services,
+    ...(legacyOnly ? { legacyService: legacyOnly } : {}),
     markets: list<MarketCode>(raw(sp, "mercados"), sets.markets, markets.length),
     establishment: one<EstablishmentCode>(raw(sp, "establecimiento"), sets.establishment),
     channels: list<ChannelCode>(raw(sp, "canales"), sets.channels, channels.length),
