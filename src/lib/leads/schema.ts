@@ -56,8 +56,8 @@ export const leadSchema = z.object({
     .optional(),
   privacy: z.literal(true, { error: "Debes aceptar la política de privacidad" }),
   marketing: z.boolean().default(false),
-  /** Trampa para bots: debe llegar vacío. */
-  website: z.string().max(0).optional().or(z.literal("")),
+  /** Trampa para bots: un humano lo deja vacío. La ruta descarta en silencio el envío si llega relleno; el esquema no lo rechaza (un 422 delataría la trampa y dejaría inalcanzable la comprobación). */
+  website: z.string().max(500).optional(),
   startedAt: z.number().int().optional(),
 }).refine((l) => Boolean(l.email) || Boolean(l.phone && l.phone.replace(/\D/g, "").length >= 9), {
   message: "Indica un correo electrónico o un teléfono",

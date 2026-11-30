@@ -328,7 +328,7 @@ export const pagesDe: IntlPageInput[] = [
       {
         h2: "Wann die Vertretung Pflicht ist",
         body: [
-          "Artikel 164.Eins.7 des spanischen Umsatzsteuergesetzes verpflichtet nicht in der EU ansässige Steuerpflichtige, einen Vertreter zu benennen, wenn sie in Spanien umsatzsteuerliche Pflichten haben, es sei denn, sie sind in einem Staat mit vergleichbaren Amtshilfeinstrumenten ansässig. Die Abgabenordnung (Ley General Tributaria) sieht zudem für Nichtansässige mit Tätigkeit in Spanien einen Vertreter für die steuerlichen Beziehungen vor.",
+          "Artikel 164.Eins.7 des spanischen Umsatzsteuergesetzes verpflichtet nicht in der EU ansässige Steuerpflichtige, einen Vertreter zu benennen, wenn sie in Spanien umsatzsteuerliche Pflichten haben, es sei denn, sie sind in einem Staat mit vergleichbaren Amtshilfeinstrumenten ansässig. Nach der Abgabenordnung (Ley General Tributaria, Art. 47) müssen Nichtansässige nur dann einen Vertreter benennen, wenn das Steuerrecht dies ausdrücklich vorschreibt. Für die Einkommensteuer der Nichtansässigen verlangt Art. 10.1 des entsprechenden Gesetzes einen Vertreter bei Tätigkeit in Spanien über eine Betriebsstätte oder auf Verlangen der Steuerverwaltung.",
           "Die spanische Steuerbehörde nennt derzeit nur Norwegen als Land mit gleichwertiger Amtshilfe. Unternehmen aus der Schweiz, dem Vereinigten Königreich oder den USA brauchen daher in der Regel einen Vertreter. EU-Unternehmen, die auf das spanische Festland und die Balearen liefern, nicht. Sonderregelungen wie der OSS haben eigene Regeln, die wir für Ihre Warenflüsse prüfen.",
         ],
       },
@@ -389,7 +389,7 @@ export const pagesDe: IntlPageInput[] = [
     ],
     sources: [
       { label: "Spanisches Umsatzsteuergesetz, Art. 164 (BOE, Spanisch)", url: SRC.liva },
-      { label: "Ley General Tributaria, Art. 47 (BOE, Spanisch)", url: SRC.lgt },
+      { label: "Gesetz über die Einkommensteuer von Gebietsfremden, Art. 10 (BOE, Spanisch)", url: SRC.trlirnr },
       { label: "Spanische Steuerverwaltung, Nichtansässige (Englisch)", url: SRC.aeatNonResident },
     ],
     esPath: "/servicios/representacion-fiscal/",

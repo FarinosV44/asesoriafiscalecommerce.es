@@ -3,11 +3,13 @@ import { Breadcrumbs, CtaBand, Eyebrow } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { tools } from "@/content/tools";
 import { meta } from "@/lib/seo";
+import { esHubToolsAlternates } from "@/lib/tools-en-seo";
 
 export const metadata = meta({
   title: "Herramientas gratuitas para vendedores online | ECC",
   description: "Evaluadores gratuitos de obligaciones ecommerce, OSS/IOSS, EPR y envases, GPSR y auditoría jurídica de tienda online. Resultado inmediato, sin registro.",
   path: "/herramientas/",
+  languages: esHubToolsAlternates(),
 });
 
 export default function ToolsHub() {

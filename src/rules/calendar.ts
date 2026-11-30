@@ -4,13 +4,17 @@
  * mensual, SII). Si el último día cae en sábado, domingo o festivo nacional, se pasa al siguiente
  * hábil. Los festivos autonómicos y locales no se tienen en cuenta: el resultado es orientativo.
  * Cualquier cambio de criterio sube CALENDAR_VERSION.
+ *
+ * c2 (D-044): solo obligaciones de la venta internacional (OSS, IOSS, 349, Intrastat) y el 303/390 de la empresa
+ * no establecida con IVA español. Los plazos nacionales de quien vende desde España (303, 130, 111, 115, 390, 190,
+ * Sociedades y renta) ya no se calculan aquí: la herramienta enlaza al calendario de Asesoría Fiscal Digital, que
+ * los mantiene con su motor fiscal, para que los dos calendarios no diverjan.
  */
-export const CALENDAR_VERSION = "2026.11-c1";
-
-export type Entity = "autonomo" | "sociedad";
+export const CALENDAR_VERSION = "2026.11-c3";
 
 export type CalendarInput = {
-  entity: Entity;
+  /** Empresa no establecida en España con número de IVA español (303 trimestral y 390). */
+  esVatNonResident: boolean;
   /** Ventas a distancia en la UE por encima del umbral, declaradas por la OSS. */
   oss: boolean;
   /** Importaciones de hasta 150 € declaradas por el IOSS. */
@@ -19,8 +23,6 @@ export type CalendarInput = {
   intraEu: boolean;
   /** Obligado a Intrastat por superar el umbral estadístico. */
   intrastat: boolean;
-  /** Trabajadores o profesionales con retención. */
-  employees: boolean;
 };
 
 export type Deadline = {
@@ -75,29 +77,21 @@ function quarterly(y: number, q: number, model: string, title: string, last4T = 
 function forYearOfPeriods(y: number, input: CalendarInput): Deadline[] {
   const out: Deadline[] = [];
   for (let q = 1; q <= 4; q++) {
-    out.push(quarterly(y, q, "303", "IVA trimestral"));
-    if (input.entity === "autonomo") out.push(quarterly(y, q, "130", "Pago fraccionado del IRPF"));
+    if (input.esVatNonResident) out.push(quarterly(y, q, "303", "IVA trimestral"));
     if (input.intraEu) out.push(quarterly(y, q, "349", "Declaración de operaciones intracomunitarias"));
-    if (input.employees) out.push(quarterly(y, q, "111", "Retenciones de trabajadores y profesionales", 20));
     if (input.oss) {
       const [dy, dm] = q === 4 ? [y + 1, 1] : [y, q * 3 + 1];
-      out.push({ key: `oss-${y}-${q}`, date: nextBusinessDay(iso(dy, dm, lastDay(dy, dm))), model: "369", title: "Ventanilla única OSS", period: `${q}T ${y}` });
+      // El 369 no se traslada aunque venza en día inhábil (Reglamento de Ejecución (UE) 282/2011, art. 60 ter).
+      out.push({ key: `oss-${y}-${q}`, date: iso(dy, dm, lastDay(dy, dm)), model: "369", title: "Ventanilla única OSS", period: `${q}T ${y}` });
     }
   }
   for (let m = 1; m <= 12; m++) {
     const [dy, dm] = m === 12 ? [y + 1, 1] : [y, m + 1];
     const period = `${monthName[m - 1]} ${y}`;
-    if (input.ioss) out.push({ key: `ioss-${y}-${m}`, date: nextBusinessDay(iso(dy, dm, lastDay(dy, dm))), model: "369", title: "Ventanilla única de importación IOSS", period });
+    if (input.ioss) out.push({ key: `ioss-${y}-${m}`, date: iso(dy, dm, lastDay(dy, dm)), model: "369", title: "Ventanilla única de importación IOSS", period });
     if (input.intrastat) out.push({ key: `intrastat-${y}-${m}`, date: nextBusinessDay(iso(dy, dm, 12)), model: "Intrastat", title: "Declaración estadística Intrastat", period });
   }
-  out.push({ key: `390-${y}`, date: nextBusinessDay(iso(y + 1, 1, 30)), model: "390", title: "Resumen anual del IVA", period: `${y}` });
-  if (input.employees) out.push({ key: `190-${y}`, date: nextBusinessDay(iso(y + 1, 1, 31)), model: "190", title: "Resumen anual de retenciones", period: `${y}` });
-  if (input.entity === "sociedad") {
-    out.push({ key: `200-${y - 1}`, date: nextBusinessDay(iso(y, 7, 25)), model: "200", title: "Impuesto sobre Sociedades", period: `${y - 1}` });
-    for (const m of [4, 10, 12]) out.push({ key: `202-${y}-${m}`, date: nextBusinessDay(iso(y, m, 20)), model: "202", title: "Pago fraccionado del Impuesto sobre Sociedades", period: `${monthName[m - 1]} ${y}` });
-  } else {
-    out.push({ key: `100-${y - 1}`, date: nextBusinessDay(iso(y, 6, 30)), model: "100", title: "Declaración de la renta", period: `${y - 1}` });
-  }
+  if (input.esVatNonResident) out.push({ key: `390-${y}`, date: nextBusinessDay(iso(y + 1, 1, 30)), model: "390", title: "Resumen anual del IVA", period: `${y}` });
   return out;
 }
 
@@ -119,10 +113,25 @@ function fold(line: string): string {
   return parts.join("\r\n");
 }
 
-/** Calendario .ics con un evento de día completo por plazo. `stamp` fijo para que sea reproducible. */
-export function toIcs(list: Deadline[], stamp: string): string {
+const icsText = {
+  es: { prodid: "Calendario fiscal//ES", name: "Calendario fiscal ecommerce", form: "Modelo ", note: "Último día orientativo. Comprueba festivos autonómicos y el calendario del contribuyente de la Agencia Tributaria." },
+  en: {
+    prodid: "Tax calendar//EN",
+    name: "EU e-commerce compliance calendar",
+    form: "Form ",
+    note: "Indicative last day. Check regional holidays and the Spanish Tax Agency taxpayer calendar.",
+  },
+} as const;
+
+/**
+ * Calendario .ics con un evento de día completo por plazo. `stamp` fijo para que sea reproducible.
+ * `lang` solo cambia los textos del archivo (no es criterio: no sube CALENDAR_VERSION); para inglés, pasa los plazos ya
+ * traducidos con `localiseDeadline`.
+ */
+export function toIcs(list: Deadline[], stamp: string, lang: "es" | "en" = "es"): string {
   const dtstamp = stamp.replace(/[-:]/g, "").replace(/\.\d+/, "");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//European Commerce Compliance//Calendario fiscal//ES", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Calendario fiscal ecommerce"];
+  const x = icsText[lang];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:-//European Commerce Compliance//${x.prodid}`, "CALSCALE:GREGORIAN", `X-WR-CALNAME:${x.name}`];
   for (const d of list) {
     const next = new Date(`${d.date}T00:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
@@ -132,8 +141,8 @@ export function toIcs(list: Deadline[], stamp: string): string {
       `DTSTAMP:${dtstamp}`,
       `DTSTART;VALUE=DATE:${d.date.replace(/-/g, "")}`,
       `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, "")}`,
-      fold(`SUMMARY:${icsEscape(`${/^\d/.test(d.model) ? "Modelo " : ""}${d.model} · ${d.title} (${d.period})`)}`),
-      fold(`DESCRIPTION:${icsEscape("Último día orientativo. Comprueba festivos autonómicos y el calendario del contribuyente de la Agencia Tributaria.")}`),
+      fold(`SUMMARY:${icsEscape(`${/^\d/.test(d.model) ? x.form : ""}${d.model} · ${d.title} (${d.period})`)}`),
+      fold(`DESCRIPTION:${icsEscape(x.note)}`),
       "END:VEVENT",
     );
   }

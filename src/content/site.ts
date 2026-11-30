@@ -40,6 +40,19 @@ export const site = {
 } as const;
 
 /**
+ * D-044 (30/11/2026): despacho del mismo grupo, con marca, dominio y captación propios. Solo se le deriva cuando el
+ * visitante tiene una necesidad que aquí no cubrimos (IRPF, IVA nacional, cuota de autónomos y renta de quien vende
+ * desde España): formulario de presupuesto, página de asesoría fiscal ecommerce y calendario fiscal. Nunca en el pie
+ * ni en todas las páginas. Enlaces y condición en `src/lib/sister.ts`.
+ */
+export const sister = {
+  name: "Asesoría Fiscal Digital",
+  url: "https://asesoriafiscaldigital.es",
+  calendarPath: "/calendario-fiscal/",
+  description: "despacho del mismo grupo especializado en autónomos en España",
+} as const;
+
+/**
  * D-027: SITE_ENV manda si está definida. Sin definir, un servidor compilado (`next build` /
  * `next start`) es producción y `next dev` es staging. Así el dominio publicado en Hostinger es
  * indexable sin tocar el panel; un staging se marca con SITE_ENV=staging. La misma regla está en

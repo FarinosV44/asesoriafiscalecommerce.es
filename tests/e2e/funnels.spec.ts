@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+/** Debe coincidir con el valor con el que se compiló el servidor (src/lib/sister.ts). */
+const SISTER_LIVE = process.env.NEXT_PUBLIC_SISTER_LIVE === "true";
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("ecc-consent-v1", "{}"));
 });
@@ -102,15 +105,59 @@ test("staging protegido cuando hay contraseña de sitio", async ({ request }) =>
   expect((await request.get("/")).status()).toBe(401);
 });
 
-test("calendario fiscal: plazos según la situación y descarga .ics", async ({ page }) => {
+test("calendario fiscal: plazos internacionales, descarga .ics y nacionales en Asesoría Fiscal Digital", async ({ page }) => {
   await page.goto("/herramientas/calendario-fiscal-ecommerce/");
-  await expect(page.getByRole("heading", { name: /plazos este año/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /plazos? este año/ })).toBeVisible();
   const before = await page.getByText(/^Modelo \d+$/).count();
-  await page.getByText("Vendo a consumidores de otros países de la UE (OSS)").click();
+  expect(before).toBeGreaterThan(0); // OSS marcado de inicio
+  await page.getByText("Compro, vendo o muevo stock entre países de la UE").click();
   await expect.poll(() => page.getByText(/^Modelo \d+$/).count()).toBeGreaterThan(before);
+  await expect(page.getByText(/^Modelo (130|100|111)$/)).toHaveCount(0);
+  if (SISTER_LIVE) {
+    const link = page.getByTestId("sister-referral").getByRole("link");
+    await expect(link).toHaveAttribute("href", "https://asesoriafiscaldigital.es/calendario-fiscal/?utm_source=asesoriafiscalecommerce&utm_medium=referral&utm_campaign=cross-sell&utm_content=calendario");
+    await expect(link).toHaveAttribute("rel", "noopener");
+  } else {
+    await expect(page.getByTestId("sister-referral")).toHaveCount(0);
+  }
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: /Añadir a mi calendario/ }).click();
   expect((await download).suggestedFilename()).toMatch(/^calendario-fiscal-\d{4}\.ics$/);
+});
+
+test("presupuesto: deriva a Asesoría Fiscal Digital solo si el caso es nacional (D-044)", async ({ page }) => {
+  test.skip(!SISTER_LIVE, "derivación apagada: compilar con NEXT_PUBLIC_SISTER_LIVE=true");
+  await page.goto("/presupuesto/");
+  const ref = page.getByTestId("sister-referral");
+  await page.locator("fieldset").first().getByText("España", { exact: true }).click();
+  await page.locator("fieldset").nth(1).getByText("Alemania", { exact: true }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Ventas anuales fuera de tu país").selectOption("10k_100k");
+  await expect(ref).toHaveCount(0);
+  await page.getByLabel("Ventas anuales fuera de tu país").selectOption("lt10k");
+  await expect(ref).toBeVisible();
+  await expect(ref.getByRole("link")).toHaveAttribute("href", /utm_content=presupuesto$/);
+  await page.locator("#contenido").getByText("Amazon Pan-European FBA", { exact: true }).click();
+  await expect(ref).toHaveCount(0);
+});
+
+test("derivación apagada: ningún enlace al despacho hermano mientras su dominio no funcione", async ({ page }) => {
+  test.skip(SISTER_LIVE, "solo con la derivación apagada");
+  for (const p of ["/servicios/asesoria-fiscal-ecommerce/", "/presupuesto/", "/herramientas/calendario-fiscal-ecommerce/"]) {
+    await page.goto(p);
+    await expect(page.locator("a[href*='asesoriafiscaldigital.es']")).toHaveCount(0);
+    // Tampoco en texto (FAQ, JSON-LD): revisión final H3.
+    expect(await page.content()).not.toMatch(/asesoriafiscaldigital|Asesoría Fiscal Digital/);
+  }
+});
+
+test("asesoría fiscal ecommerce: bloque contextual hacia Asesoría Fiscal Digital, sin enlace en el pie", async ({ page }) => {
+  test.skip(!SISTER_LIVE, "derivación apagada: compilar con NEXT_PUBLIC_SISTER_LIVE=true");
+  await page.goto("/servicios/asesoria-fiscal-ecommerce/");
+  await expect(page.getByTestId("sister-referral").getByRole("link")).toHaveAttribute("href", /utm_content=asesoria-fiscal-ecommerce$/);
+  await expect(page.locator("footer a[href*='asesoriafiscaldigital.es']")).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.locator("a[href*='asesoriafiscaldigital.es']")).toHaveCount(0);
 });
 
 test("calculadora de IVA: desglose y comparación de 27 países", async ({ page }) => {
@@ -136,7 +183,10 @@ test("agentes de IA: llms.txt, Markdown por Accept y MCP", async ({ request }) =
   const md = await request.get("/contacto/", { headers: { Accept: "text/markdown" } });
   expect(md.headers()["content-type"]).toContain("text/markdown");
   const mcp = await request.post("/api/mcp/", { data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
-  expect((await mcp.json()).result.tools).toHaveLength(3);
+  // Cambio de requisito (U1): las 3 de contenido más las 11 de cumplimiento, todas de solo lectura (D-021).
+  const tools = (await mcp.json()).result.tools as { annotations: { readOnlyHint: boolean } }[];
+  expect(tools).toHaveLength(14);
+  expect(tools.every((t) => t.annotations.readOnlyHint)).toBe(true);
 });
 
 test("presupuesto en inglés desde la página EPR: servicio precargado, errores en inglés y referencia", async ({ page }) => {
@@ -239,10 +289,10 @@ test("tarifas: página de precios y honorarios en los servicios sin oferta", asy
   await page.goto("/tarifas/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lo que cuesta cada servicio");
   expect(await page.getByTestId("tariff-card").count()).toBeGreaterThan(15);
-  await expect(page.getByText("desde 49 €/mes + IVA").first()).toBeVisible();
+  await expect(page.getByText("desde 59 €/mes + IVA").first()).toBeVisible();
   await page.goto("/servicios/oss-ioss/");
   await expect(page.getByTestId("price-box")).toContainText("Alta en la ventanilla única OSS");
-  await expect(page.getByTestId("price-box")).toContainText("120 € + IVA");
+  await expect(page.getByTestId("price-box")).toContainText("150 € + IVA");
 });
 
 test("herramientas rápidas: DAC7, margen, representante fiscal y etiquetado", async ({ page }) => {

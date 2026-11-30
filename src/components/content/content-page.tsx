@@ -5,6 +5,8 @@ import { ui } from "@/content/intl/ui";
 import { feesByEsSlug, formatFee } from "@/content/fees";
 import { type PriceItem, pricesByEsSlug } from "@/content/prices";
 import { JsonLd } from "@/components/seo/json-ld";
+import { SisterReferral } from "@/components/content/sister-referral";
+import { sisterLive } from "@/lib/sister";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { formatDate, pageByPath } from "@/content/registry";
@@ -156,6 +158,9 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
                 ) : null}
               </div>
             ))}
+            {page.referral && sisterLive ? (
+              <SisterReferral place={page.referral.place} title={page.referral.title} text={page.referral.text} linkLabel={page.referral.linkLabel} className="mt-12 max-w-3xl" />
+            ) : null}
           </article>
           <aside className="grid content-start gap-6 lg:col-span-4">
             <div className="bg-cream-100 rounded-[var(--radius-card)] p-6">

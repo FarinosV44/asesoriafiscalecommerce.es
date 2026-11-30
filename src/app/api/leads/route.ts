@@ -1,12 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { notify } from "@/lib/leads/notify";
+import { limitIp } from "@/lib/client-ip";
 import { allow } from "@/lib/leads/rate-limit";
 import { leadSchema } from "@/lib/leads/schema";
 import { newReference, saveLead, updateNotification, type StoredLead } from "@/lib/leads/store";
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  if (!allow(ip)) {
+  // Sin IP identificable no se limita por IP (fail-open); el formulario conserva honeypot y tiempo mínimo.
+  const ip = limitIp(req.headers);
+  if (ip && !allow(`lead:${ip}`)) {
     return NextResponse.json({ ok: false, error: "Demasiadas solicitudes. Llámanos al +34 960 382 362." }, { status: 429 });
   }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sisterPlaces } from "@/lib/sister";
 
 export const sourceSchema = z.object({
   label: z.string().min(3),
@@ -69,6 +70,11 @@ export const pageSchema = z.object({
   intro: z.string(),
   highlights: z.array(z.string()).max(4),
   sections: z.array(sectionSchema).min(2),
+  /**
+   * Derivación contextual a Asesoría Fiscal Digital tras las secciones (D-044). Solo en páginas donde el lector puede
+   * necesitar lo que aquí no se presta (IRPF, IVA nacional, cuota de autónomos, renta). Nunca en todas las páginas.
+   */
+  referral: z.object({ place: z.enum(sisterPlaces), title: z.string(), text: z.string(), linkLabel: z.string() }).optional(),
   /** Quién presta el servicio: el despacho directamente o con colaboradores locales. */
   provider: z.enum(["directo", "colaborador", "mixto"]),
   /** Texto propio de quién presta el servicio, cuando la nota genérica se queda corta (#61–#63). */

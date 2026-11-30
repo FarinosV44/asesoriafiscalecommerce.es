@@ -328,7 +328,7 @@ export const pagesFr: IntlPageInput[] = [
       {
         h2: "Quand elle est obligatoire",
         body: [
-          "L'article 164.Un.7 de la loi espagnole sur la TVA impose aux assujettis non établis dans l'UE de désigner un représentant lorsqu'ils ont des obligations de TVA en Espagne, sauf s'ils sont établis dans un pays disposant d'instruments d'assistance mutuelle comparables à ceux de l'UE. La loi générale fiscale prévoit en outre une obligation de désigner un représentant pour les non-résidents qui opèrent en Espagne.",
+          "L'article 164.Un.7 de la loi espagnole sur la TVA impose aux assujettis non établis dans l'UE de désigner un représentant lorsqu'ils ont des obligations de TVA en Espagne, sauf s'ils sont établis dans un pays disposant d'instruments d'assistance mutuelle comparables à ceux de l'UE. Selon la loi générale fiscale (article 47), les non-résidents ne doivent désigner un représentant que lorsque la législation fiscale le prévoit expressément. Pour l'impôt sur le revenu des non-résidents, l'article 10.1 de cette loi l'exige en cas d'activité en Espagne par un établissement stable ou à la demande de l'administration fiscale.",
           "L'administration fiscale espagnole ne cite aujourd'hui que la Norvège comme pays disposant d'une assistance mutuelle équivalente : une entreprise suisse, britannique ou américaine a donc en principe besoin d'un représentant. Les entreprises de l'UE qui vendent en Espagne péninsulaire et aux Baléares n'en ont pas besoin. Les régimes spéciaux comme l'OSS ont leurs propres règles, que nous vérifions pour vos flux.",
         ],
       },
@@ -389,7 +389,7 @@ export const pagesFr: IntlPageInput[] = [
     ],
     sources: [
       { label: "Loi 37/1992 sur la TVA, art. 164 (BOE, en espagnol)", url: SRC.liva },
-      { label: "Loi générale fiscale, art. 47 (BOE, en espagnol)", url: SRC.lgt },
+      { label: "Loi sur l’impôt des non-résidents, art. 10 (BOE, en espagnol)", url: SRC.trlirnr },
       { label: "Agence fiscale espagnole, non-résidents (en anglais)", url: SRC.aeatNonResident },
     ],
     esPath: "/servicios/representacion-fiscal/",

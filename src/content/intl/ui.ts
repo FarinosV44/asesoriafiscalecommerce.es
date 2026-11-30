@@ -1,4 +1,7 @@
+import { countryCodes, needCodes } from "./codes";
 import type { FormLocale } from "./types";
+
+export { countryCodes, needCodes };
 
 /** Textos de interfaz por idioma. Revisión lingüística pendiente (docs/LEGAL-REVIEW.md, inbound). */
 export type Ui = {
@@ -128,7 +131,6 @@ const needLabels = {
   nl: ["Gemachtigde vertegenwoordiger EPR", "Registratie verpakkingen", "Spaans btw-nummer", "Fiscaal vertegenwoordiger", "GPSR / productveiligheid", "Advocaat e-commerce", "Verkopen op Amazon Spanje", "Weet ik nog niet"],
   es: ["Representante autorizado EPR", "Registro de envases", "Alta en el IVA español", "Representante fiscal", "GPSR / seguridad de producto", "Abogado ecommerce", "Vender en Amazon España", "Aún no lo sé"],
 };
-export const needCodes = ["epr-rep", "packaging", "vat", "fiscal-rep", "gpsr", "lawyer", "amazon", "unsure"] as const;
 
 const salesLabels = {
   en: ["To consumers (B2C)", "To businesses (B2B)", "Both"],
@@ -792,11 +794,6 @@ export const ui: Record<FormLocale, Ui> = {
   },
 };
 
-/** Países de establecimiento habituales de las empresas que venden en España. */
-export const countryCodes = [
-  "DE", "FR", "IT", "PT", "NL", "BE", "AT", "IE", "PL", "SE", "DK", "FI", "CZ", "LU",
-  "GB", "CH", "NO", "US", "CA", "CN", "HK", "TW", "KR", "JP", "TR", "IN", "AU", "AE", "IL", "OTHER",
-] as const;
 
 const regionNames = (locale: FormLocale) => new Intl.DisplayNames([locale], { type: "region" });
 

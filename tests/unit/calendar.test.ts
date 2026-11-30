@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildCalendar, nextBusinessDay, toIcs } from "@/rules/calendar";
 
-const base = { entity: "sociedad", oss: false, ioss: false, intraEu: false, intrastat: false, employees: false } as const;
+const base = { esVatNonResident: false, oss: false, ioss: false, intraEu: false, intrastat: false } as const;
 
 describe("calendario fiscal", () => {
   it("traslada al lunes el plazo que acaba en fin de semana", () => {
@@ -10,28 +10,30 @@ describe("calendario fiscal", () => {
     expect(nextBusinessDay("2026-04-20")).toBe("2026-04-20"); // lunes
   });
 
-  it("una sociedad sin opciones tiene 303 trimestral, 390, 202 y 200", () => {
-    const c = buildCalendar(2027, base);
-    const models = new Set(c.map((d) => d.model));
-    expect(models).toEqual(new Set(["303", "390", "202", "200"]));
+  it("sin obligaciones internacionales no sale ningún plazo (D-044)", () => {
+    expect(buildCalendar(2027, base)).toEqual([]);
+  });
+
+  it("no calcula plazos nacionales: ni 130, 111, 115, 190, renta ni Sociedades (D-044)", () => {
+    const models = new Set(buildCalendar(2027, { esVatNonResident: true, oss: true, ioss: true, intraEu: true, intrastat: true }).map((d) => d.model));
+    for (const m of ["130", "111", "115", "190", "100", "200", "202"]) expect(models.has(m)).toBe(false);
+  });
+
+  it("empresa no establecida con IVA español: 303 trimestral y 390", () => {
+    const c = buildCalendar(2027, { ...base, esVatNonResident: true });
+    expect(new Set(c.map((d) => d.model))).toEqual(new Set(["303", "390"]));
     expect(c.filter((d) => d.model === "303")).toHaveLength(4);
     expect(c.find((d) => d.model === "303" && d.period === "4T 2026")?.date).toBe("2027-02-01"); // 30/01/2027 es sábado
-    expect(c.find((d) => d.model === "200")?.date).toBe("2027-07-26"); // 25/07/2027 es domingo
   });
 
-  it("un autónomo lleva 130 en lugar de 202 y 200, y la renta", () => {
-    const models = new Set(buildCalendar(2027, { ...base, entity: "autonomo" }).map((d) => d.model));
-    expect(models.has("130")).toBe(true);
-    expect(models.has("100")).toBe(true);
-    expect(models.has("202")).toBe(false);
-    expect(models.has("200")).toBe(false);
-  });
-
-  it("OSS trimestral al final del mes siguiente e IOSS mensual", () => {
+  it("OSS trimestral e IOSS mensual: último día del mes siguiente, sin traslado aunque sea inhábil", () => {
+    // Reglamento de Ejecución (UE) 282/2011, art. 60 ter, y guía OSS de la Comisión: el plazo del 369 no se mueve.
     const c = buildCalendar(2027, { ...base, oss: true, ioss: true });
     const oss = c.filter((d) => d.model === "369" && d.key.startsWith("oss"));
-    expect(oss.map((d) => d.date)).toEqual(["2027-02-01", "2027-04-30", "2027-08-02", "2027-11-02"]);
-    expect(c.filter((d) => d.key.startsWith("ioss"))).toHaveLength(12);
+    expect(oss.map((d) => d.date)).toEqual(["2027-01-31", "2027-04-30", "2027-07-31", "2027-10-31"]);
+    const ioss = c.filter((d) => d.key.startsWith("ioss"));
+    expect(ioss).toHaveLength(12);
+    expect(ioss[0]?.date).toBe("2027-01-31"); // diciembre de 2026: vence el domingo 31/01/2027
   });
 
   it("Intrastat del 1 al 12 de cada mes y 349 trimestral", () => {
@@ -41,14 +43,14 @@ describe("calendario fiscal", () => {
   });
 
   it("sale ordenado por fecha y solo con fechas del año pedido", () => {
-    const c = buildCalendar(2027, { ...base, entity: "autonomo", oss: true, ioss: true, intraEu: true, intrastat: true, employees: true });
+    const c = buildCalendar(2027, { esVatNonResident: true, oss: true, ioss: true, intraEu: true, intrastat: true });
     const dates = c.map((d) => d.date);
     expect([...dates].sort()).toEqual(dates);
     for (const d of dates) expect(d.startsWith("2027-")).toBe(true);
   });
 
   it("genera un .ics válido con un evento por plazo", () => {
-    const c = buildCalendar(2027, base);
+    const c = buildCalendar(2027, { ...base, esVatNonResident: true });
     const ics = toIcs(c, "2026-11-28T10:00:00Z");
     expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
     expect(ics.trimEnd().endsWith("END:VCALENDAR")).toBe(true);

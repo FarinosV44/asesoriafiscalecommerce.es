@@ -1,4 +1,5 @@
 import { hubPath, intlPages, intlPath, privacySlug } from "@/content/intl";
+import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intlLocales } from "@/content/intl/types";
 import type { LangLink } from "./lang-switch";
 
@@ -15,6 +16,14 @@ export function buildLangMap(): Record<string, Record<string, string>> {
     if (p.esPath) eq.es = p.esPath;
     map[intlPath(p)] = eq;
     if (p.esPath) map[p.esPath] = eq;
+  }
+  // Herramientas gratuitas: la española y la inglesa son equivalentes; el resto de idiomas no tiene herramientas y va a su portada.
+  map[TOOLS_EN_HUB] = { ...hubs, en: TOOLS_EN_HUB, es: "/herramientas/" };
+  map["/herramientas/"] = map[TOOLS_EN_HUB];
+  for (const t of toolsEn) {
+    const eq = { ...hubs, en: toolEnPath(t), es: `/herramientas/${t.esSlug}/` };
+    map[toolEnPath(t)] = eq;
+    map[`/herramientas/${t.esSlug}/`] = eq;
   }
   return map;
 }

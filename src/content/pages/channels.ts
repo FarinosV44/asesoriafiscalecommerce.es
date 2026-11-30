@@ -69,11 +69,11 @@ export const channelPages = [
   mk({
     slug: "etsy",
     navLabel: "Etsy",
-    metaTitle: "Vender en Etsy desde España: alta, IVA y DAC7",
+    metaTitle: "Vender en Etsy desde España: IVA, ventas a la UE y DAC7",
     metaDescription:
       "Qué necesitas para vender en Etsy como artesano o tienda: alta fiscal, IVA de tus ventas, facturas de Etsy desde Irlanda, ROI, DAC7 y envases.",
     eyebrow: "Marketplaces",
-    h1: "Vender en Etsy desde España: alta, IVA y lo que Etsy cuenta a Hacienda",
+    h1: "Vender en Etsy desde España: IVA, ventas a otros países y lo que Etsy cuenta a Hacienda",
     intro:
       "Muchas tiendas de Etsy empiezan como afición y en algún momento pasan a ser un negocio. La línea la marca la habitualidad, no la plataforma. A partir de ahí hay alta, IVA, facturas de comisiones y, por la DAC7, Etsy ya informa de tus ventas.",
     highlights: [

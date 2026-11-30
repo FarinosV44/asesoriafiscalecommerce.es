@@ -1,5 +1,14 @@
 import type { ContentPage } from "../schema";
 import { pending, S } from "./review";
+import { sisterLive } from "@/lib/sister";
+import { feesByIntent } from "../fees";
+
+/** Importes de la FAQ de representación EPR desde la fuente única (revisión final H5). */
+const eprFee = (i: number): string => {
+  const f = feesByIntent["epr-rep"]![i]!;
+  const n = (v: number) => new Intl.NumberFormat("es-ES").format(v);
+  return f.to ? `entre ${n(f.from)} y ${n(f.to)} €` : `${n(f.from)} €`;
+};
 
 export type Input = Omit<ContentPage, "kind" | "quote"> & { quote: { services?: string[]; markets?: string[]; channel?: string } };
 const svc = (p: Input) => ({ kind: "servicio", ...p }) as const;
@@ -8,15 +17,15 @@ export const services = [
   svc({
     slug: "asesoria-fiscal-ecommerce",
     navLabel: "Asesoría fiscal ecommerce",
-    metaTitle: "Asesoría fiscal online para ecommerce y marketplaces",
+    metaTitle: "Asesoría fiscal ecommerce: IVA en la UE, OSS y marketplaces",
     metaDescription:
-      "Asesoría fiscal especializada en tiendas online y vendedores de Amazon, Shopify y otros marketplaces: IVA, OSS, declaraciones e incidencias con Hacienda.",
+      "Asesoría fiscal para tiendas online y vendedores de Amazon, Shopify y otros marketplaces que venden fuera de España: IVA intracomunitario, OSS e incidencias.",
     eyebrow: "Fiscalidad ecommerce",
-    h1: "Asesoría fiscal online para tiendas y vendedores en marketplaces",
+    h1: "Asesoría fiscal para tiendas online y vendedores de marketplaces que venden fuera de España",
     intro:
       "Una gestoría generalista sabe hacer el modelo 303. Lo que no suele saber es qué pasa cuando Amazon mueve tu stock a Polonia o cuando superas los 10.000 € de ventas a otros países de la UE. Ese es nuestro terreno.",
     highlights: [
-      "IVA nacional e intracomunitario de ventas online",
+      "IVA de las ventas online a otros países y operaciones intracomunitarias",
       "Altas en OSS e IOSS y declaraciones trimestrales",
       "Revisión de los informes de transacciones de Amazon",
       "Defensa ante requerimientos y comprobaciones",
@@ -49,6 +58,12 @@ export const services = [
         ],
       },
     ],
+    referral: {
+      place: "asesoria-fiscal-ecommerce",
+      title: "¿Vendes desde España y necesitas llevar tu IRPF, tu IVA nacional, tu cuota de autónomos o la renta?",
+      text: "Si eres autónomo y casi todas tus ventas son en España, o vendes menos de 10.000 € al año a consumidores de otros países de la UE con el stock en España, tu fiscalidad es sobre todo nacional. Para eso está Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España. Si además vendes en marketplaces de otros países, tienes stock fuera o superas el umbral de la OSS, esa parte la llevamos aquí.",
+      linkLabel: "Ir a Asesoría Fiscal Digital",
+    },
     provider: "mixto",
     faqs: [
       {
@@ -61,7 +76,7 @@ export const services = [
       },
       {
         q: "¿Trabajáis con autónomos o solo con sociedades?",
-        a: "Con ambos. El análisis de IVA es parecido; cambia la tributación directa (IRPF o Impuesto sobre Sociedades).",
+        a: `Con ambos, cuando venden online con operaciones en otros países, OSS o marketplaces. El análisis de IVA es parecido; cambia la tributación directa (IRPF o Impuesto sobre Sociedades). ${sisterLive ? "Si eres autónomo y solo vendes en España, te encaja mejor Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España." : "Si eres autónomo y solo vendes en España, tu caso es de fiscalidad nacional, que no es nuestra especialidad."}`,
       },
     ],
     sources: [S.liva, S.ivaDirective, S.aeatOss, S.dac7],
@@ -267,7 +282,7 @@ export const services = [
         h2: "Representación obligatoria y voluntaria",
         body: [
           "El artículo 164.Uno.7.º de la Ley del IVA obliga a nombrar representante a los sujetos pasivos no establecidos en la Comunidad cuando tengan obligaciones en España, salvo que estén establecidos en un Estado con instrumentos de asistencia mutua análogos a los comunitarios. La Agencia Tributaria indica que hoy esa excepción solo alcanza a Noruega. Las empresas establecidas en la UE que operan en la Península y Baleares no necesitan representante.",
-          "La Ley General Tributaria regula la representación voluntaria (artículo 46) y la de los no residentes (artículo 47), que deben designar representante con domicilio en España cuando operen mediante establecimiento permanente, cuando lo exija la normativa tributaria o cuando lo requiera la Administración por las características de la operación o la cuantía de la renta.",
+          "La Ley General Tributaria regula la representación voluntaria (artículo 46). Su artículo 47 obliga a los no residentes a designar representante solo cuando lo establezca expresamente la normativa tributaria. En el impuesto sobre la renta de no residentes, el artículo 10.1 de su ley lo exige a quien opera en España mediante establecimiento permanente o cuando lo requiera la Administración.",
         ],
         bullets: [
           "Empresa de Reino Unido, Estados Unidos, China o Suiza con IVA español: en general, obligatoria",
@@ -298,7 +313,7 @@ export const services = [
       whenMandatory: [
         "Sujeto pasivo no establecido en la UE que tiene obligaciones de IVA en España (art. 164.Uno.7.º LIVA)",
         "Salvo establecimiento en un país con asistencia mutua análoga: hoy, según la Agencia Tributaria, solo Noruega",
-        "No residentes con establecimiento permanente o cuando lo exija la norma o la Administración (art. 47 LGT)",
+        "Renta de no residentes: con establecimiento permanente en España o a requerimiento de la Administración (art. 10.1 TRLIRNR)",
         "En el resto de casos la representación es voluntaria",
       ],
       modalities: [
@@ -532,7 +547,7 @@ export const services = [
       },
       {
         q: "¿Cuánto cuesta?",
-        a: "Como referencia, el alta cuesta 190 €, la representación anual entre 350 y 490 €, cada declaración 150 € y el paquete integral del primer año entre 590 y 790 €, siempre más IVA. El presupuesto final depende de productos, materiales y canales, y separa nuestros honorarios de las contribuciones del SCRAP y de cualquier tasa.",
+        a: `Como referencia, el alta cuesta ${eprFee(0)}, la representación anual ${eprFee(1)}, cada declaración ${eprFee(2)} y el paquete integral del primer año ${eprFee(3)}, siempre más IVA. El presupuesto final depende de productos, materiales y canales, y separa nuestros honorarios de las contribuciones del SCRAP y de cualquier tasa.`,
       },
       {
         q: "¿Podéis usar vuestros datos en mis etiquetas desde hoy?",

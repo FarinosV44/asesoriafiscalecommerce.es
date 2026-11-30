@@ -7,7 +7,10 @@ import {
   evaluateDac7,
   evaluateFiscalRep,
   evaluateLabelling,
+  fiscalRepEstablishments,
+  fiscalRepTargets,
   labellingCategories,
+  labellingRoles,
   marginCalc,
   type Dac7Input,
   type FiscalRepInput,
@@ -16,38 +19,52 @@ import {
   type Role,
 } from "@/rules/quick-tools";
 import { vatRates, type VatCountry } from "@/rules/vat-rates";
+import { localiseLabellingRule, localiseOption, localiseQuick, type OptionList, type RulesCatalog } from "@/rules/i18n/core";
+import { useToolI18n } from "./tool-i18n";
+import { findingPathEn, needsOfFindings, quoteHrefEn, type IntentNeed } from "@/content/intl/tool-links";
 
 const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
 const box = "border-sand-300 bg-cream-50 grid gap-6 rounded-[1.75rem] border p-6 sm:p-8";
 
-const tone: Record<QuickFinding["level"], { label: string; cls: string }> = {
-  identified: { label: "Te afecta", cls: "bg-coral-600 text-cream-50" },
-  possible: { label: "Probable", cls: "bg-ink-900 text-cream-50" },
-  review: { label: "Revisar", cls: "bg-sand-300 text-ink-900" },
-  not_applicable: { label: "No aplica", cls: "bg-cream-200 text-ink-700" },
+const toneCls: Record<QuickFinding["level"], string> = {
+  identified: "bg-coral-600 text-cream-50",
+  possible: "bg-ink-900 text-cream-50",
+  review: "bg-sand-300 text-ink-900",
+  not_applicable: "bg-cream-200 text-ink-700",
 };
 
-function Findings({ items, quote }: { items: QuickFinding[]; quote: string }) {
+/** En inglés (contexto), `need` es la necesidad del formulario inglés a la que lleva el resultado (en español se usa `quote`, el código de servicio). */
+function Findings({ items, quote, need = "vat", spain }: { items: QuickFinding[]; quote: string; need?: IntentNeed; spain?: boolean }) {
+  const { locale, L, catalog } = useToolI18n();
+  const Q = L.quick;
+  const en = locale === "en";
+  const shown = items.map((f) => localiseQuick(f, locale, catalog));
+  const quoteHref = en
+    ? quoteHrefEn(needsOfFindings(items.filter((f) => f.level !== "not_applicable"), need, { spain }))
+    : `/presupuesto/?desde=herramienta&servicio=${quote}`;
   return (
     <div className="mt-6" aria-live="polite">
       <ul className="grid gap-4" data-testid="quick-findings">
-        {items.map((f) => (
-          <li key={f.title} className="border-sand-300 rounded-[1.25rem] border bg-white/60 p-5">
-            <span className={`rounded-pill inline-block px-3 py-1 text-xs font-semibold ${tone[f.level].cls}`}>{tone[f.level].label}</span>
-            <p className="font-display mt-3 text-lg font-semibold">{f.title}</p>
-            <p className="text-ink-700 mt-1 leading-relaxed">{f.text}</p>
-            {f.link ? (
-              <Link href={f.link} className="text-coral-700 mt-2 inline-block text-sm font-semibold underline-offset-4 hover:underline print:hidden">
-                Ver el servicio
-              </Link>
-            ) : null}
-          </li>
-        ))}
+        {shown.map((f) => {
+          const href = en ? findingPathEn(f, { spain }) : f.link;
+          return (
+            <li key={f.id} className="border-sand-300 rounded-[1.25rem] border bg-white/60 p-5">
+              <span className={`rounded-pill inline-block px-3 py-1 text-xs font-semibold ${toneCls[f.level]}`}>{L.quickTone[f.level]}</span>
+              <p className="font-display mt-3 text-lg font-semibold">{f.title}</p>
+              <p className="text-ink-700 mt-1 leading-relaxed">{f.text}</p>
+              {href ? (
+                <Link href={href} className="text-coral-700 mt-2 inline-block text-sm font-semibold underline-offset-4 hover:underline print:hidden">
+                  {Q.seeService}
+                </Link>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
-      <p className="text-ink-500 mt-5 text-sm leading-relaxed">Resultado orientativo y sujeto a estudio. No sustituye el análisis de tu caso. Nada de lo que marcas sale de tu navegador.</p>
-      <Link href={`/presupuesto/?desde=herramienta&servicio=${quote}`} className="bg-ink-900 text-cream-50 rounded-pill mt-5 inline-flex items-center px-6 py-3 font-semibold print:hidden">
-        Pedir presupuesto con este resultado
+      <p className="text-ink-500 mt-5 text-sm leading-relaxed">{Q.disclaimer}</p>
+      <Link href={quoteHref} className="bg-ink-900 text-cream-50 rounded-pill mt-5 inline-flex items-center px-6 py-3 font-semibold print:hidden">
+        {Q.quoteCta}
       </Link>
     </div>
   );
@@ -77,22 +94,28 @@ export function Dac7Tool() {
   );
 }
 
-const repCountries = [
-  { code: "ES", label: "España" }, { code: "DE", label: "Alemania" }, { code: "FR", label: "Francia" }, { code: "IT", label: "Italia" },
-  { code: "NL", label: "Países Bajos" }, { code: "PL", label: "Polonia" }, { code: "BE", label: "Bélgica" }, { code: "PT", label: "Portugal" },
-  { code: "GB", label: "Reino Unido" }, { code: "CH", label: "Suiza" }, { code: "NO", label: "Noruega" },
-];
+const optsFor = (list: OptionList, base: readonly { code: string; label: string }[], locale: "es" | "en", catalog: RulesCatalog | undefined) =>
+  base.map((o) => ({ code: o.code, label: localiseOption(list, o.code, locale, o.label, catalog) }));
 
 export function FiscalRepTool() {
-  const [est, setEst] = useState<FiscalRepInput["establishment"]>("ES");
+  const { locale, L, catalog } = useToolI18n();
+  const Q = L.quick.fiscalRep;
+  // En español el establecimiento viene marcado (España). En inglés no: hay que elegirlo para ver el resultado.
+  const [est, setEst] = useState<FiscalRepInput["establishment"] | null>(locale === "en" ? null : "ES");
   const [targets, setTargets] = useState<string[]>(["DE"]);
   return (
     <div className="tool-result">
       <div className={box}>
-        <Chips legend="¿Dónde está establecida tu empresa?" options={[{ code: "ES", label: "España" }, { code: "EU", label: "Otro país de la UE" }, { code: "AGREEMENT", label: "Fuera de la UE con acuerdo (p. ej. Reino Unido, Noruega)" }, { code: "NON_EU", label: "Fuera de la UE (China, EE. UU., otros)" }]} value={[est]} onChange={(v) => setEst(v[0] as FiscalRepInput["establishment"])} />
-        <Chips legend="¿En qué países necesitas número de IVA?" multiple options={repCountries} value={targets} onChange={setTargets} />
+        <Chips legend={Q.establishment} options={optsFor("fiscalRepEstablishments", fiscalRepEstablishments, locale, catalog)} value={est ? [est] : []} onChange={(v) => setEst(v[0] as FiscalRepInput["establishment"])} />
+        <Chips legend={Q.targets} multiple multipleHint={locale === "en" ? "· you can tick several" : undefined} options={optsFor("fiscalRepTargets", fiscalRepTargets, locale, catalog)} value={targets} onChange={setTargets} />
       </div>
-      <Findings items={evaluateFiscalRep({ establishment: est, targets })} quote="rep" />
+      {est ? (
+        <Findings items={evaluateFiscalRep({ establishment: est, targets })} quote="rep" need="fiscal-rep" spain={targets.includes("ES")} />
+      ) : (
+        <p className="text-ink-500 mt-6 text-sm leading-relaxed" aria-live="polite">
+          {Q.choose}
+        </p>
+      )}
     </div>
   );
 }
@@ -157,22 +180,26 @@ export function MarginTool() {
 }
 
 export function LabellingTool() {
+  const { locale, L, catalog } = useToolI18n();
+  const Q = L.quick.labelling;
   const [role, setRole] = useState<Role>("importer");
   const [cats, setCats] = useState<LabellingCategory[]>(["electric"]);
   const { findings, rules } = evaluateLabelling(role, cats);
+  const shownRules = rules.map((r) => localiseLabellingRule(r, locale, catalog));
+  const categories = optsFor("labellingCategories", labellingCategories, locale, catalog);
   return (
     <div className="tool-result">
       <div className={box}>
-        <Chips legend="Tu papel" options={[{ code: "manufacturer", label: "Fabricante o marca propia" }, { code: "importer", label: "Importo de fuera de la UE" }, { code: "distributor", label: "Revendo producto de la UE" }]} value={[role]} onChange={(v) => setRole(v[0] as Role)} />
-        <Chips legend="¿Qué es tu producto?" multiple options={labellingCategories} value={cats} onChange={(v) => setCats(v as LabellingCategory[])} />
+        <Chips legend={Q.role} options={optsFor("labellingRoles", labellingRoles, locale, catalog)} value={[role]} onChange={(v) => setRole(v[0] as Role)} />
+        <Chips legend={Q.product} multiple multipleHint={locale === "en" ? "· you can tick several" : undefined} options={categories} value={cats} onChange={(v) => setCats(v as LabellingCategory[])} />
       </div>
-      {rules.length ? (
+      {shownRules.length ? (
         <div className="mt-6">
-          <h2 className="font-display text-xl font-semibold">Normas que se aplican</h2>
+          <h2 className="font-display text-xl font-semibold">{Q.rules}</h2>
           <ul className="mt-3 grid gap-3" data-testid="labelling-rules">
-            {rules.map((r) => (
-              <li key={r.title} className="border-sand-300 border-b pb-3">
-                <p className="font-semibold">{r.title} {r.ce ? <span className="text-coral-700 text-sm">· marcado CE</span> : null}</p>
+            {shownRules.map((r) => (
+              <li key={r.id} className="border-sand-300 border-b pb-3">
+                <p className="font-semibold">{r.title} {r.ce ? <span className="text-coral-700 text-sm">{Q.ce}</span> : null}</p>
                 <p className="text-ink-700 text-[0.95rem] leading-relaxed">{r.text}</p>
                 <a href={r.source.url} rel="noopener noreferrer" target="_blank" className="text-ink-500 text-sm underline">{r.source.label}</a>
               </li>
@@ -180,7 +207,7 @@ export function LabellingTool() {
           </ul>
         </div>
       ) : null}
-      <Findings items={findings} quote="gpsr" />
+      <Findings items={findings} quote="gpsr" need="gpsr" />
     </div>
   );
 }

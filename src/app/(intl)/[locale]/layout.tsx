@@ -10,6 +10,7 @@ import { IntlHeader } from "@/components/intl/intl-header";
 import { buildLangMap, langFallback } from "@/components/intl/lang-map";
 import { JsonLd } from "@/components/seo/json-ld";
 import { intlPagesOf, intlPath } from "@/content/intl";
+import { TOOLS_EN_HUB } from "@/content/intl/tools-en";
 import { htmlLang, intlLocales, isIntlLocale, privacySlug } from "@/content/intl/types";
 import { ui } from "@/content/intl/ui";
 import { isProduction, site } from "@/content/site";
@@ -36,6 +37,8 @@ export default async function IntlLayout({ children, params }: { children: React
   if (!isIntlLocale(locale)) notFound();
   const t = ui[locale];
   const items = intlPagesOf(locale).map((p) => ({ label: p.navLabel, href: intlPath(p), priority: p.key === "gpsr" || p.key === "lawyer" || p.key === "amazon" ? ("P1" as const) : ("P0" as const) }));
+  // Solo el inglés tiene herramientas gratuitas (U2).
+  if (locale === "en") items.push({ label: "Free compliance tools", href: TOOLS_EN_HUB, priority: "P1" });
   return (
     <html lang={htmlLang[locale]} data-scroll-behavior="smooth">
       <body className="min-h-dvh antialiased">

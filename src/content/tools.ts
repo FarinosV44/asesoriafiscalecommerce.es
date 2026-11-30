@@ -1,4 +1,5 @@
 import { S } from "./pages/review";
+import { sisterLive } from "@/lib/sister";
 
 export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat" | "dac7" | "fiscal-rep" | "margin" | "labelling";
 
@@ -213,23 +214,28 @@ export const tools: Tool[] = [
   {
     slug: "calendario-fiscal-ecommerce",
     kind: "calendar",
-    name: "Calendario fiscal del vendedor online",
-    metaTitle: "Calendario fiscal para tiendas online y vendedores de Amazon",
+    name: "Calendario de OSS, IOSS, 349 e Intrastat",
+    metaTitle: "Calendario de OSS, IOSS, 349 e Intrastat para vender en la UE",
     metaDescription:
-      "Tus plazos de IVA, OSS, IOSS, 349, Intrastat, IRPF o Sociedades en un calendario según cómo vendes. Descárgalo en Google Calendar, Outlook o iPhone.",
-    h1: "Calendario fiscal para vender online",
+      "Plazos del modelo 369 (OSS e IOSS), del 349 y de Intrastat según cómo vendes a otros países de la UE. Descárgalos en Google Calendar, Outlook o iPhone.",
+    h1: "Calendario fiscal de la venta online internacional: OSS, IOSS, 349 e Intrastat",
     intro:
-      "Marca cómo vendes y te sale cada plazo del año con su modelo, ya movido si cae en fin de semana o festivo. Lo descargas en tu calendario con un clic.",
+      "Marca qué obligaciones internacionales te aplican y te sale cada plazo del año con su modelo. Los españoles se trasladan si caen en fin de semana o festivo; los de la OSS y el IOSS, no. Lo descargas en tu calendario con un clic.",
     minutes: 1,
     steps: [],
     faqs: [
+      {
+        q: "¿Por qué no salen el 303, el 130 ni la renta?",
+        // D-044 y revisión final H3: el despacho hermano solo se nombra con la derivación encendida (src/lib/sister.ts).
+        a: `Porque son plazos nacionales: dependen de tu actividad en España, no de vender fuera. Este calendario se centra en lo que trae vender a otros países. ${sisterLive ? "Los plazos nacionales están en el calendario fiscal de Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España: asesoriafiscaldigital.es/calendario-fiscal/. " : "Los plazos nacionales no se calculan aquí. "}Si tu empresa está fuera de España y tiene NIF de IVA español, marca esa opción y te salen el 303 y el 390.`,
+      },
       {
         q: "¿Sirve para cualquier empresa?",
         a: "Para régimen general y ejercicio natural, que es lo habitual en tiendas online. Si facturas más de 6 millones o estás en el SII, el IVA es mensual y el calendario cambia.",
       },
       {
         q: "¿Incluye los festivos de mi comunidad?",
-        a: "No. Traslada los plazos que acaban en sábado, domingo o festivo nacional. Si en tu comunidad es festivo, el plazo puede acabar un día después.",
+        a: "No. Traslada los plazos españoles que acaban en sábado, domingo o festivo nacional; si en tu comunidad es festivo, pueden acabar un día después. Los de la OSS y el IOSS (modelo 369) no se trasladan nunca: si el último día es domingo, ese domingo es el plazo.",
       },
       {
         q: "¿Se actualiza en mi calendario si cambia algo?",
@@ -246,10 +252,10 @@ export const tools: Tool[] = [
     slug: "calculadora-iva-paises-ue",
     kind: "vat",
     name: "Calculadora de IVA por país de la UE",
-    metaTitle: "Calculadora de IVA de los 27 países de la UE",
+    metaTitle: "Tipos de IVA en la UE: calculadora por país para ventas con OSS",
     metaDescription:
       "Calcula el IVA de una venta en cualquier país de la UE y compara cuánto te queda neto si cobras el mismo precio en todos. Tipos generales de los 27.",
-    h1: "Calculadora de IVA por país de la Unión Europea",
+    h1: "Tipos de IVA de los 27 países de la UE y cuánto te queda en cada uno",
     intro:
       "Escribe un precio, elige el país del comprador y verás el IVA y el neto. Debajo, la comparación con los 27 países para el mismo precio final.",
     minutes: 1,

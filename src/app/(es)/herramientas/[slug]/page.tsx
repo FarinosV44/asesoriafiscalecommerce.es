@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
-import { CalendarTool } from "@/components/tools/calendar-tool";
 import { ShareButton } from "@/components/tools/share-button";
-import { Dac7Tool, FiscalRepTool, LabellingTool, MarginTool } from "@/components/tools/quick-tools";
-import { ToolRunner } from "@/components/tools/tool-runner";
-import { VatTool } from "@/components/tools/vat-tool";
+import { ToolSwitch } from "@/components/tools/tool-switch";
+import { toolEnForEsSlug } from "@/content/intl/tools-en";
 import { getTool, tools } from "@/content/tools";
+import { esToolAlternates } from "@/lib/tools-en-seo";
 import { indexUnreviewed, site } from "@/content/site";
 import { breadcrumbLd, faqLd, meta } from "@/lib/seo";
 import { RULES_REVIEW_STATUS } from "@/rules/engine";
@@ -19,7 +18,15 @@ export const generateStaticParams = () => tools.map((t) => ({ slug: t.slug }));
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const t = getTool((await params).slug);
   if (!t) return {};
-  return meta({ title: t.metaTitle, description: t.metaDescription, path: `/herramientas/${t.slug}/`, index: RULES_REVIEW_STATUS === "approved" || indexUnreviewed });
+  const en = toolEnForEsSlug(t.slug);
+  return meta({
+    title: t.metaTitle,
+    description: t.metaDescription,
+    path: `/herramientas/${t.slug}/`,
+    index: RULES_REVIEW_STATUS === "approved" || indexUnreviewed,
+    // hreflang recíproco con la versión inglesa, si existe y se indexa (D-024).
+    languages: en ? esToolAlternates(en) : undefined,
+  });
 }
 
 export default async function ToolPage({ params }: Params) {
@@ -56,7 +63,7 @@ export default async function ToolPage({ params }: Params) {
           </div>
         </div>
         <div className="lg:col-span-8">
-          {t.kind === "calendar" ? <CalendarTool /> : t.kind === "vat" ? <VatTool /> : t.kind === "dac7" ? <Dac7Tool /> : t.kind === "fiscal-rep" ? <FiscalRepTool /> : t.kind === "margin" ? <MarginTool /> : t.kind === "labelling" ? <LabellingTool /> : <ToolRunner tool={t} />}
+          <ToolSwitch tool={t} />
         </div>
       </section>
       <section className="container-page grid gap-10 pb-8 lg:grid-cols-12 print:hidden">

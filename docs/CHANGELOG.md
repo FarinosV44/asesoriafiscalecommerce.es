@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.0 — sin publicar
+- Servidor MCP de cumplimiento con once herramientas para vendedores internacionales, en inglés y español (D-048).
+- Ocho herramientas gratuitas en inglés en /en/tools/ (D-049).
+- Límites de uso con IP fiable y a prueba de fallos, tope de memoria y cuerpos de 128 KB; la trampa antispam del formulario vuelve a funcionar (D-050).
+- Los enlaces de presupuesto prellenados (MCP y herramientas) se aplican en los formularios, con el diagnóstico evaluado en servidor (D-051).
+- Lógica de las herramientas en un módulo común (`src/rules/dispatch.ts`) para la web y el MCP, sin cambio de criterio.
+- Especialización de ECC (D-046): delimitación permanente con Asesoría Fiscal Digital en CLAUDE.md, reparto de palabras clave (docs/SEO-SEGMENTATION.md) y matriz jurídica de servicios (docs/LEGAL-MATRIX.md). Titles que dejan de competir con AFD: asesoría fiscal ecommerce, tipos de IVA de la UE, Etsy; «responsible person» en la página GPSR en inglés.
+- Derivación a Asesoría Fiscal Digital (D-044, PR #66) con los arreglos de su revisión: apagada hasta que el dominio funcione (`NEXT_PUBLIC_SISTER_LIVE`); el IVA solo cuenta como servicio de ECC si hay ventas fuera de España.
+- Calendario (reglas 2026.11-c3): el modelo 369 de la OSS y el IOSS vence el último día del mes aunque sea inhábil; antes se trasladaba al lunes.
+- Representación fiscal: corregida la cita del art. 47 LGT.
+- Honorarios publicados un 20–25 % más altos (D-047).
+
+## Incluido en 0.11.0 (antes rama feat/delimitacion-asesoria-fiscal-digital, PR #66)
+Los importes citados abajo como «sin cambio» subieron después por D-047.
+- Delimitación con Asesoría Fiscal Digital (D-044): ECC deja de competir por las búsquedas de autónomos en España y deriva solo cuando hay necesidad real.
+- Asesoría fiscal ecommerce: meta, destacado y FAQ con el ángulo de venta internacional, OSS y marketplaces; bloque contextual hacia Asesoría Fiscal Digital para IRPF, IVA nacional, cuota y renta. La fila de 49 €/mes cambia solo la etiqueta, no el importe.
+- Calendario fiscal: solo OSS, IOSS, 349, Intrastat y el 303/390 de empresas no establecidas (reglas 2026.11-c2); los plazos nacionales enlazan al calendario de Asesoría Fiscal Digital. Nuevo title, H1 y meta sin «autónomos».
+- Presupuesto: aviso de derivación si la empresa está en España y vende menos de 10.000 € fuera, o si solo vende en España; no con urgencias, stock fuera ni servicios exclusivos de ECC.
+- Pruebas: unitarias de la condición de derivación y de los enlaces UTM, calendario reescrito; tres E2E nuevas.
+
 ## 0.10.1 — 2026-11-30
 - Revisión visual de todo el sitemap a 320, 375, 768, 1024, 1280, 1366, 1536 y 1920 px con `scripts/visual-audit.mjs` (solapes, desbordes, texto recortado y palabras partidas).
 - Corregido: antetítulos de varias líneas, numeración del bloque Amazon del blog, etiquetas de novedades normativas, buscador del panel en móvil, cabeceras a 320 px, enlaces de herramientas en la columna oscura, llamadas a la acción de los artículos (el enlace pasa a su propia línea), correo de contacto partido, cabecera de los formularios de presupuesto y resultados de la calculadora de IVA en móviles pequeños.
