@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { intlPages } from "@/content/intl";
-import { expansionTextEn } from "@/content/intl/tool-labels";
+import { expansionTextEn } from "@/content/intl/tool-labels-en";
 import { intentPathEn, needOfFinding, needsOfFindings, quoteHrefEn } from "@/content/intl/tool-links";
 import { esToolOf, getToolEn, hubEn, toolEnForEsSlug, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { channels, establishments, markets } from "@/content/catalog";
@@ -56,7 +56,11 @@ describe("herramientas en inglés (U2)", () => {
   });
 
   it("de un hallazgo al formulario inglés: necesidad, ruta y #quote", () => {
-    expect(needOfFinding({ id: "vat-DE", service: "vat" })).toBe("vat");
+    // Hallazgos de otros países no enlazan a páginas de España
+    for (const id of ["vat-DE", "vat-FR", "vat-gb", "vat-other", "eori", "pack-de", "pack-fr", "pack-it", "pack-nl", "pack-gb", "pack-BE", "stock-transfers"])
+      expect(needOfFinding({ id, service: id.startsWith("pack") ? "epr" : "vat" }), id).toBeUndefined();
+    expect(needOfFinding({ id: "vat-ES", service: "vat" })).toBe("vat");
+    expect(needOfFinding({ id: "pack-es", service: "epr" })).toBe("packaging");
     expect(needOfFinding({ id: "ppwr-ar", service: "epr" })).toBe("epr-rep");
     expect(needOfFinding({ id: "efn", service: "oss" })).toBe("amazon");
     expect(needOfFinding({ id: "dac7", service: "tax" })).toBeUndefined();

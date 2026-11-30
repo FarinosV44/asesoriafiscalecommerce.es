@@ -5,7 +5,7 @@ import { Breadcrumbs, CtaBand, Eyebrow } from "@/components/sections/blocks";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Icon } from "@/components/ui/icon";
 import { hubPath } from "@/content/intl";
-import { hubEn, TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
+import { hubEn, TOOLS_EN_HUB, toolEnPath, toolLocales, toolsEn } from "@/content/intl/tools-en";
 import { ogLocale } from "@/content/intl/types";
 import { ui } from "@/content/intl/ui";
 import { site } from "@/content/site";
@@ -17,7 +17,7 @@ type Props = { params: Promise<{ locale: string }> };
 
 /** Solo existe /en/tools/. Los demás idiomas dan 404 (ver tools/[slug]/page.tsx). */
 export const dynamicParams = false;
-export const generateStaticParams = () => [{ locale: "en" }];
+export const generateStaticParams = () => toolLocales.map((locale) => ({ locale }));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;

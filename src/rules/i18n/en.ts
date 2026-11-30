@@ -7,10 +7,9 @@
  * Inglés para un vendedor de fuera de España: se dice «Spanish VAT», «Producer Register», «Form 369»; los términos españoles
  * sin equivalente (LSSI, CPNP, IDU, LUCID) se conservan entre paréntesis o como nombre propio.
  */
-import { CALENDAR_VERSION } from "../calendar";
-import { RULES_VERSION, type Level } from "../engine";
-import { QUICK_RULES_VERSION, type QuickParams } from "../quick-tools";
-import type { DeadlinePrefix, FindingParams, OptionList, RulesCatalog } from "./index";
+import type { Level } from "../engine";
+import type { QuickParams } from "../quick-tools";
+import type { DeadlinePrefix, FindingParams, OptionList, RulesCatalog } from "./core";
 
 type Text = { title: string; detail: string };
 type Quick = { title: string; text: string };
@@ -116,11 +115,11 @@ const findings: Record<string, Text> = {
   },
   batt: {
     title: "Batteries",
-    detail: "Registration as a battery producer and membership of a collection scheme in each country, also for batteries built into appliances.",
+    detail: "Registration as a battery producer and membership of a compliance scheme (producer responsibility organisation) in each country, also for batteries built into appliances.",
   },
   "gpsr-na": {
     title: "General product safety (GPSR)",
-    detail: "The GPSR applies to physical consumer products placed on the EU market.",
+    detail: "The GPSR applies to physical consumer products placed or made available on the EU market.",
   },
   "gpsr-listing": {
     title: "Safety information on your product listings (GPSR)",
@@ -209,8 +208,8 @@ const findingsByLevel: Record<string, Partial<Record<Level, Text>>> = {
         "Legal notice (Spanish LSSI), terms of sale, right of withdrawal, warranties, privacy (GDPR) and cookies, adapted to the countries where you sell.",
     },
     not_applicable: {
-      title: "Legal texts for an own shop",
-      detail: "You did not indicate an own shop. On marketplaces the platform provides the sales terms, although you remain responsible for the warranties.",
+      title: "Legal texts for your own shop",
+      detail: "You did not indicate your own shop. On marketplaces the platform provides the sales terms, although you remain responsible for the warranties.",
     },
   },
 };
@@ -334,7 +333,8 @@ function quick(id: string, p: QuickParams): Quick | undefined {
       title: p.count ? `Country-by-country review (${p.count})` : "Country-by-country review",
       text: "Each state decides whether it requires a representative and whether the representative is jointly liable. Some also ask for a guarantee.",
     };
-  // `dac7-*` no se ofrece en inglés (herramienta de Asesoría Fiscal Digital): sin entrada, sale en español con `fallback`.
+  // `dac7-*` no se ofrece en inglés en esta fase (el evaluador DAC7 es de ECC, pero se dirige a vendedores en España): sin entrada,
+  // sale en español con `fallback`. Cuando se ofrezca, hay que traducir sus ids aquí.
   return quickFixed[id];
 }
 
@@ -342,7 +342,7 @@ function quick(id: string, p: QuickParams): Quick | undefined {
 
 const deadlineTitles: Record<DeadlinePrefix, string> = {
   "303": "Quarterly VAT return",
-  "349": "Intra-EU transactions return",
+  "349": "EC Sales List (Modelo 349)",
   oss: "One-Stop Shop (OSS) return",
   ioss: "Import One-Stop Shop (IOSS) return",
   intrastat: "Intrastat statistical declaration",
@@ -395,7 +395,7 @@ const options: Record<OptionList, Record<string, string>> = {
     amazon_paneu: "Amazon Pan-European FBA",
     amazon_fbm: "Amazon FBM",
     shopify: "Shopify",
-    woocommerce: "WooCommerce or another own shop",
+    woocommerce: "WooCommerce or another shop of your own",
     tiktok: "TikTok Shop",
     miravia: "Miravia",
     etsy_ebay: "Etsy or eBay",
@@ -466,7 +466,7 @@ const options: Record<OptionList, Record<string, string>> = {
   labellingRoles: {
     manufacturer: "Manufacturer or own brand",
     importer: "I import from outside the EU",
-    distributor: "I resell EU-made products",
+    distributor: "I resell products bought within the EU",
   },
   crossBorder: {
     none: "I don't sell to other countries",
@@ -560,7 +560,9 @@ function source(url: string): { label: string; url: string } | undefined {
 }
 
 export const en: RulesCatalog = {
-  forVersions: { engine: RULES_VERSION, quick: QUICK_RULES_VERSION, calendar: CALENDAR_VERSION },
+  // A mano a propósito: no se toman de las constantes vivas, para que un cambio de versión en las reglas haga fallar catalogMatchesRules
+  // hasta que se revise este archivo (y se regeneren las huellas de tests/unit/fixtures).
+  forVersions: { engine: "2026.11-r2", quick: "2026.11-q1", calendar: "2026.11-c3" },
   finding,
   quick,
   deadlineTitle: (prefix) => deadlineTitles[prefix],

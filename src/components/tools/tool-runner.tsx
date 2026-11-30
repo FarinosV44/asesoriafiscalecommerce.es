@@ -9,7 +9,7 @@ import { channels, establishments, markets, type EstablishmentCode, type MarketC
 import type { Tool } from "@/content/tools";
 import { cn } from "@/lib/cn";
 import { evalKindForTool, runEvaluation } from "@/rules/dispatch";
-import { disclaimer, localiseFinding, localiseOption, type OptionList } from "@/rules/i18n";
+import { disclaimer, localiseFinding, localiseOption, type OptionList } from "@/rules/i18n/core";
 import { crossBorderOptions } from "@/rules/quick-tools";
 import {
   auditQuestions,
@@ -27,7 +27,7 @@ import { Chips } from "@/components/forms/fields";
 import { saveDiagnosis } from "@/components/forms/diagnosis";
 import { useEmbedded, useLeaveTarget } from "./embed-context";
 import { ExpansionResult, ExpansionTable } from "./expansion-result";
-import { toolLabels, type ToolLocale } from "@/content/intl/tool-labels";
+import { useToolI18n } from "./tool-i18n";
 import { findingPathEn, needsOfFindings, quoteHrefEn, type IntentNeed } from "@/content/intl/tool-links";
 import { track } from "@/lib/analytics";
 
@@ -42,16 +42,16 @@ const levelStyle: Record<Level, string> = {
 type Opt = { code: string; label: string };
 
 /**
- * `locale` por defecto "es" (herramientas españolas y widgets). En inglés, `tool` sigue siendo la herramienta española
- * (tipo de evaluación y pasos), `need` es la necesidad del formulario inglés a la que lleva el resultado y `withPlan`
- * añade la tabla de trámites por país al resultado.
+ * El idioma lo da el contexto (`useToolI18n`): español por defecto (herramientas españolas y widgets). En inglés, `tool` sigue
+ * siendo la herramienta española (tipo de evaluación y pasos), `need` es la necesidad del formulario inglés a la que lleva el
+ * resultado y `withPlan` añade la tabla de trámites por país al resultado.
  */
-export function ToolRunner({ tool, locale = "es", need = "vat", withPlan = false }: { tool: Tool; locale?: ToolLocale; need?: IntentNeed; withPlan?: boolean }) {
-  const L = toolLabels[locale];
+export function ToolRunner({ tool, need = "vat", withPlan = false }: { tool: Tool; need?: IntentNeed; withPlan?: boolean }) {
+  const { locale, L, catalog } = useToolI18n();
   const R = L.runner;
   const en = locale === "en";
   const mh = en ? "· you can tick several" : undefined;
-  const opts = (list: OptionList, base: readonly Opt[]): Opt[] => base.map((o) => ({ code: o.code, label: localiseOption(list, o.code, locale, o.label) }));
+  const opts = (list: OptionList, base: readonly Opt[]): Opt[] => base.map((o) => ({ code: o.code, label: localiseOption(list, o.code, locale, o.label, catalog) }));
   const router = useRouter();
   const embedded = useEmbedded();
   const leave = useLeaveTarget();
@@ -59,12 +59,15 @@ export function ToolRunner({ tool, locale = "es", need = "vat", withPlan = false
   const [a, setA] = useState<Answers>(emptyAnswers);
   const [audit, setAudit] = useState<Record<string, AuditAnswer>>({});
   const [done, setDone] = useState(false);
+  // En español el establecimiento viene marcado (España, como siempre). En inglés no: quien vende desde fuera tiene que elegirlo.
+  const [pickedEst, setPickedEst] = useState(!en);
+  const [estError, setEstError] = useState(false);
   const isAudit = tool.kind === "audit";
   const total = isAudit ? 1 : tool.steps.length;
 
   // Los hallazgos se calculan en español (las reglas); el texto inglés se aplica solo al mostrarlos. Al presupuesto viajan los originales.
   const findings = useMemo(() => (done ? (isAudit ? evaluateAudit(audit) : runEvaluation(evalKindForTool(tool.kind), a)) : []), [done, isAudit, audit, tool, a]);
-  const shown = useMemo(() => findings.map((f) => localiseFinding(f, locale)), [findings, locale]);
+  const shown = useMemo(() => findings.map((f) => localiseFinding(f, locale, catalog)), [findings, locale, catalog]);
 
   const upd = <K extends keyof Answers>(k: K, v: Answers[K]) => setA((s) => ({ ...s, [k]: v }));
 
@@ -88,7 +91,7 @@ export function ToolRunner({ tool, locale = "es", need = "vat", withPlan = false
   }
 
   if (done && tool.kind === "expansion") {
-    return <ExpansionResult plan={expansionPlan(a)} onQuote={toQuote} onRestart={() => (setDone(false), setI(0))} locale={locale} />;
+    return <ExpansionResult plan={expansionPlan(a)} onQuote={toQuote} onRestart={() => (setDone(false), setI(0))}  />;
   }
 
   if (done) {
@@ -151,10 +154,10 @@ export function ToolRunner({ tool, locale = "es", need = "vat", withPlan = false
             <h3 id="plan-title" className="font-display text-xl font-semibold">
               {R.planTitle}
             </h3>
-            <ExpansionTable plan={expansionPlan(a)} locale={locale} />
+            <ExpansionTable plan={expansionPlan(a)}  />
           </section>
         ) : null}
-        <p className="text-ink-500 mt-8 text-sm leading-relaxed">{disclaimer(locale, RULES_VERSION).text}</p>
+        <p className="text-ink-500 mt-8 text-sm leading-relaxed">{disclaimer(locale, RULES_VERSION, catalog).text}</p>
         <button type="button" onClick={() => (setDone(false), setI(0))} className="text-ink-900 mt-4 text-sm font-semibold underline print:hidden">
           {R.restart}
         </button>
@@ -201,7 +204,19 @@ export function ToolRunner({ tool, locale = "es", need = "vat", withPlan = false
           <>
             <h2 className="font-display text-2xl font-semibold">{R.stepTitle[step]}</h2>
             {step === "establishment" ? (
-              <Chips legend={R.legend.establishment} options={opts("establishments", establishments)} value={[a.establishment]} onChange={(v) => upd("establishment", v[0] as EstablishmentCode)} />
+              <>
+                <Chips
+                  legend={R.legend.establishment}
+                  options={opts("establishments", establishments)}
+                  value={pickedEst ? [a.establishment] : []}
+                  onChange={(v) => (upd("establishment", v[0] as EstablishmentCode), setPickedEst(true), setEstError(false))}
+                />
+                {estError ? (
+                  <p role="alert" className="text-danger-700 text-sm font-medium">
+                    {R.chooseEstablishment}
+                  </p>
+                ) : null}
+              </>
             ) : null}
             {step === "markets" ? <Chips legend={R.legend.markets} options={opts("markets", markets)} value={a.markets} onChange={(v) => upd("markets", v as MarketCode[])} multiple multipleHint={mh} /> : null}
             {step === "stock" ? (
@@ -265,6 +280,7 @@ export function ToolRunner({ tool, locale = "es", need = "vat", withPlan = false
         )}
         <Button
           onClick={() => {
+            if (step === "establishment" && !pickedEst) return setEstError(true);
             if (i === 0) track("tool_start", { tool: tool.slug });
             if (last) {
               track("tool_result", { tool: tool.slug });

@@ -84,6 +84,9 @@ export default async function IntlLanding({ params }: Props) {
   ];
   const related = p.related.map((k) => intlByKey(locale, k)).filter((x): x is NonNullable<typeof x> => Boolean(x));
   const esTools = p.esTools.map((s) => tools.find((x) => x.slug === s)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  // Herramientas en el idioma de la página primero (hoy solo inglés); las que solo existen en español, aparte y con su nota.
+  const toolsInLocale = locale === "en" ? esTools.flatMap((x) => toolEnForEsSlug(x.slug) ?? []) : [];
+  const toolsInSpanish = esTools.filter((x) => !(locale === "en" && toolEnForEsSlug(x.slug)));
   const dateLocale = { en: "en-GB", fr: "fr-FR", de: "de-DE", it: "it-IT", nl: "nl-NL" }[locale];
   const serviceLd = {
     "@context": "https://schema.org",
@@ -219,25 +222,31 @@ export default async function IntlLanding({ params }: Props) {
           {esTools.length ? (
             <aside className="border-sand-300 rounded-[var(--radius-card)] border p-6">
               <p className="font-display font-semibold">{t.toolsTitle}</p>
-              <ul className="mt-3 grid gap-2 text-[0.93rem]">
-                {esTools.map((x) => {
-                  const inEnglish = locale === "en" ? toolEnForEsSlug(x.slug) : undefined;
-                  return (
+              {toolsInLocale.length ? (
+                <ul className="mt-3 grid gap-2 text-[0.93rem]">
+                  {toolsInLocale.map((x) => (
                     <li key={x.slug}>
-                      {inEnglish ? (
-                        <Link href={toolEnPath(inEnglish)} className="text-ink-700 hover:text-coral-700 underline-offset-4 hover:underline">
-                          {inEnglish.name}
-                        </Link>
-                      ) : (
+                      <Link href={toolEnPath(x)} className="text-ink-700 hover:text-coral-700 underline-offset-4 hover:underline">
+                        {x.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {toolsInSpanish.length ? (
+                <>
+                  <p className={`text-ink-500 text-sm ${toolsInLocale.length ? "mt-4" : "mt-3"}`}>{t.toolsNote}</p>
+                  <ul className="mt-2 grid gap-2 text-[0.93rem]">
+                    {toolsInSpanish.map((x) => (
+                      <li key={x.slug}>
                         <Link href={`/herramientas/${x.slug}/`} hrefLang="es" className="text-ink-700 hover:text-coral-700 underline-offset-4 hover:underline">
                           <span lang="es">{x.name}</span>
                         </Link>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              {esTools.some((x) => !(locale === "en" && toolEnForEsSlug(x.slug))) ? <p className="text-ink-500 mt-3 text-sm">{t.toolsNote}</p> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
             </aside>
           ) : null}
         </div>

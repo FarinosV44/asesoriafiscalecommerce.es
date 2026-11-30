@@ -32,8 +32,15 @@ const linkNeed: Record<string, IntentNeed> = {
 
 export type LinkableFinding = { id: string; service?: string; link?: string };
 
+/**
+ * Hallazgos sobre otros países (IVA, aduanas o envases fuera de España, traslados de stock): las páginas inglesas de servicio son
+ * de España, así que no se enlazan. `vat-ES` y `pack-es` sí son de España.
+ */
+const otherCountry = (id: string): boolean => /^vat-(?!ES$)/.test(id) || /^pack-(?!es$)/.test(id) || id === "eori" || id === "stock-transfers";
+
 /** Necesidad (y por tanto página inglesa) a la que lleva un hallazgo, si tiene una. */
 export function needOfFinding(f: LinkableFinding): IntentNeed | undefined {
+  if (otherCountry(f.id)) return undefined;
   return idNeed[f.id] ?? (f.service ? serviceNeed[f.service] : undefined) ?? (f.link ? linkNeed[f.link] : undefined);
 }
 

@@ -33,6 +33,12 @@ test("índice /en/tools/: ocho herramientas en inglés con enlaces válidos", as
 test("EPR de principio a fin: resultado en inglés y paso al formulario inglés", async ({ page }) => {
   await page.goto("/en/tools/epr-packaging-checker-spain/");
   await expect(page.locator("h1")).toContainText("packaging and EPR registrations");
+  // Sin establecimiento marcado de antemano: el paso no avanza sin elegir
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(main(page).getByRole("alert")).toContainText("Choose where your company is established");
+  await expect(main(page).getByText("Question 1 of 3")).toBeVisible();
+  await main(page).getByText("Outside the EU (China, USA, other)").click();
+  await expect(main(page).getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Next" }).click();
   await main(page).getByText("Germany", { exact: true }).click();
   await main(page).getByText("France", { exact: true }).click();
@@ -44,7 +50,7 @@ test("EPR de principio a fin: resultado en inglés y paso al formulario inglés"
   await expect(main(page).getByText(/Result generated automatically from general rules/)).toBeVisible();
   // Nada en español en el resultado
   expect(await page.locator(".tool-result").innerText()).not.toMatch(/Registro|envases|obligaci/i);
-  await page.getByRole("button", { name: "Request a quote with this result" }).click();
+  await page.locator(".tool-result").getByRole("button", { name: "Request a quote" }).click();
   await expect(page).toHaveURL(/\/en\/packaging-registration-spain\/\?need=packaging.*#quote$/);
   await expect(page.locator("#quote")).toBeVisible();
   await expect(page.locator("#quote")).toContainText("Quote in 3 steps");
@@ -52,10 +58,12 @@ test("EPR de principio a fin: resultado en inglés y paso al formulario inglés"
 
 test("representante fiscal: empresa fuera de la UE que se registra en España", async ({ page }) => {
   await page.goto("/en/tools/fiscal-representative-checker/");
+  // Sin establecimiento marcado de antemano no hay resultado
+  await expect(page.getByTestId("quick-findings")).toHaveCount(0);
   await page.getByText("Outside the EU (China, USA, other)").click();
   await page.getByRole("group", { name: /In which countries/ }).getByText("Spain", { exact: true }).click();
   await expect(page.getByTestId("quick-findings")).toContainText("In Spain you need a fiscal representative");
-  await page.getByRole("link", { name: "Request a quote with this result" }).click();
+  await page.locator(".tool-result").getByRole("link", { name: "Request a quote" }).click();
   await expect(page).toHaveURL(/\/en\/fiscal-representative-spain\/\?need=fiscal-rep.*#quote$/);
   await expect(page.locator("#quote")).toBeVisible();
 });
@@ -76,6 +84,7 @@ test("etiquetado CE, calendario y entrada en el mercado funcionan en inglés", a
   expect((await download).suggestedFilename()).toMatch(/^eu-compliance-calendar-\d{4}\.ics$/);
 
   await page.goto("/en/tools/european-market-entry-assessment/");
+  await main(page).getByText("Outside the EU (China, USA, other)").click();
   for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "See result" }).click();
   await expect(main(page).getByText("Your obligations map")).toBeVisible();
@@ -93,6 +102,7 @@ test("amazon FBA y OSS/IOSS: recorrido completo en inglés", async ({ page }) =>
   await expect(main(page).getByText("Pan-European FBA: Amazon may store stock in Germany, France, Italy, Spain and Poland")).toBeVisible();
 
   await page.goto("/en/tools/oss-ioss-checker/");
+  await main(page).getByText("Another EU country", { exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await main(page).getByText("Germany", { exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();
@@ -124,7 +134,10 @@ test("SEO: hreflang recíproco ES↔EN, sitemap y llms.txt incluyen las herramie
   for (const slug of slugs) expect(llms).toContain(`/api/md/en/tools/${slug}/`);
   const md = await request.get("/api/md/en/tools/gpsr-checker/");
   expect(md.status()).toBe(200);
-  expect(await md.text()).toContain("# GPSR checker");
+  const mdText = await md.text();
+  expect(mdText).toContain("# GPSR checker");
+  expect(mdText).toContain("/en/gpsr-compliance-spain/#quote");
+  expect(mdText).not.toContain("/presupuesto/");
 });
 
 test("los demás idiomas dan 404 en /xx/tools/", async ({ request }) => {
@@ -152,6 +165,7 @@ test("accesibilidad: sin infracciones graves de axe en las rutas inglesas de her
   }
   // Resultado de una herramienta (estado con hallazgos)
   await page.goto("/en/tools/epr-packaging-checker-spain/");
+  await page.locator("#content").getByText("Outside the EU (China, USA, other)").click();
   await page.getByRole("button", { name: "Next" }).click();
   await page.locator("#content").getByText("Germany", { exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();

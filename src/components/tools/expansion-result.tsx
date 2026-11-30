@@ -1,18 +1,19 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { expansionText, toolLabels, type ToolLocale } from "@/content/intl/tool-labels";
+import { useToolI18n } from "./tool-i18n";
 import { tariffs, tariffsPublished } from "@/content/tariffs";
 import { RULES_VERSION, type ExpansionRow } from "@/rules/engine";
-import { localiseOption } from "@/rules/i18n";
+import { localiseOption } from "@/rules/i18n/core";
 
 type Plan = { rows: ExpansionRow[]; oss: boolean };
 
-const eur = (n: number, locale: ToolLocale) => n.toLocaleString(toolLabels[locale].htmlLocale, { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const eur = (n: number, htmlLocale: string) => n.toLocaleString(htmlLocale, { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 
 /** Tabla de trámites por país. En inglés, el plan (que sale en español del motor) se muestra con los textos de tool-labels. */
-export function ExpansionTable({ plan, locale = "es" }: { plan: Plan; locale?: ToolLocale }) {
-  const E = toolLabels[locale].expansion;
+export function ExpansionTable({ plan }: { plan: Plan }) {
+  const { locale, L, catalog } = useToolI18n();
+  const E = L.expansion;
   return (
     <div className="border-sand-300 bg-cream-50 mt-8 overflow-x-auto rounded-2xl border">
       <table className="w-full min-w-[36rem] text-left text-[0.95rem]">
@@ -27,11 +28,11 @@ export function ExpansionTable({ plan, locale = "es" }: { plan: Plan; locale?: T
         <tbody className="divide-sand-300 divide-y">
           {plan.rows.map((r) => (
             <tr key={r.market} className="align-top">
-              <th scope="row" className="font-display px-5 py-4 font-semibold">{localiseOption("markets", r.market, locale, r.name)}</th>
-              <td className="text-ink-700 px-5 py-4">{r.setup.length ? r.setup.map((x) => expansionText(x, locale)).join(" · ") : "—"}</td>
+              <th scope="row" className="font-display px-5 py-4 font-semibold">{localiseOption("markets", r.market, locale, r.name, catalog)}</th>
+              <td className="text-ink-700 px-5 py-4">{r.setup.length ? r.setup.map((x) => L.expansionText(x)).join(" · ") : "—"}</td>
               <td className="text-ink-700 px-5 py-4">
                 {r.recurring.length
-                  ? r.recurring.map((x) => `${expansionText(x.label, locale)}: ${x.perYear[0] === x.perYear[1] ? x.perYear[0] : `${x.perYear[0]}–${x.perYear[1]}`}`).join(" · ")
+                  ? r.recurring.map((x) => `${L.expansionText(x.label)}: ${x.perYear[0] === x.perYear[1] ? x.perYear[0] : `${x.perYear[0]}–${x.perYear[1]}`}`).join(" · ")
                   : "—"}
               </td>
             </tr>
@@ -52,8 +53,9 @@ export function ExpansionTable({ plan, locale = "es" }: { plan: Plan; locale?: T
   );
 }
 
-export function ExpansionResult({ plan, onQuote, onRestart, locale = "es" }: { plan: Plan; onQuote: () => void; onRestart: () => void; locale?: ToolLocale }) {
-  const E = toolLabels[locale].expansion;
+export function ExpansionResult({ plan, onQuote, onRestart }: { plan: Plan; onQuote: () => void; onRestart: () => void }) {
+  const { L } = useToolI18n();
+  const E = L.expansion;
   const setupTotal = plan.rows.reduce((n, r) => n + r.setup.length, 0);
   const minYear = plan.rows.reduce((n, r) => n + r.recurring.reduce((m, x) => m + x.perYear[0], 0), 0) + (plan.oss ? 4 : 0);
   const maxYear = plan.rows.reduce((n, r) => n + r.recurring.reduce((m, x) => m + x.perYear[1], 0), 0) + (plan.oss ? 4 : 0);
@@ -62,7 +64,7 @@ export function ExpansionResult({ plan, onQuote, onRestart, locale = "es" }: { p
     const t = tariffs as Required<{ [K in keyof typeof tariffs]: number }>;
     const vat = plan.rows.reduce((n, r) => n + r.recurring.filter((x) => x.label.startsWith("Declaraciones de IVA")).reduce((m, x) => m + x.perYear[1], 0), 0);
     const epr = plan.rows.reduce((n, r) => n + r.recurring.filter((x) => x.label.includes("envases")).reduce((m, x) => m + x.perYear[1], 0), 0);
-    cost = E.costLine(eur(plan.rows.length * t.setupPerCountry, locale), eur(vat * t.vatFiling + epr * t.eprFiling + (plan.oss ? 4 * t.ossQuarter : 0), locale));
+    cost = E.costLine(eur(plan.rows.length * t.setupPerCountry, L.htmlLocale), eur(vat * t.vatFiling + epr * t.eprFiling + (plan.oss ? 4 * t.ossQuarter : 0), L.htmlLocale));
   }
 
   return (
@@ -91,7 +93,7 @@ export function ExpansionResult({ plan, onQuote, onRestart, locale = "es" }: { p
         </div>
       </div>
 
-      <ExpansionTable plan={plan} locale={locale} />
+      <ExpansionTable plan={plan} />
       <p className="text-ink-500 mt-6 text-sm leading-relaxed">{E.footnote(RULES_VERSION)}</p>
       <button type="button" onClick={onRestart} className="text-ink-900 mt-4 text-sm font-semibold underline print:hidden">{E.restart}</button>
     </div>

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { ShareButton } from "@/components/tools/share-button";
-import { ToolSwitch } from "@/components/tools/tool-switch";
 import { hubPath, intlByKey, intlPath } from "@/content/intl";
-import { esToolOf, getToolEn, quotePathEn, TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
+import { esToolOf, getToolEn, quotePathEn, TOOLS_EN_HUB, toolEnPath, toolLocales, toolsEn } from "@/content/intl/tools-en";
 import { ogLocale } from "@/content/intl/types";
 import { ui } from "@/content/intl/ui";
 import { site } from "@/content/site";
@@ -18,11 +18,19 @@ import { breadcrumbLd, faqLd, meta } from "@/lib/seo";
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
 /**
- * Solo el inglés tiene herramientas: con `dynamicParams = false` y estos parámetros, /fr/tools/x/, /de/tools/x/... dan 404
- * (Next 16, generate-static-params.md: «Disable rendering for unspecified paths»).
+ * El catálogo inglés de reglas y los textos de interfaz ingleses se cargan aquí y no en las páginas españolas ni en /embed/
+ * (medición del JS en el informe de U2). Sigue prerrenderizándose en el servidor.
+ */
+const ToolSwitchEn = dynamic(() => import("@/components/tools/tool-switch-en").then((m) => m.ToolSwitchEn));
+
+/**
+ * Solo los idiomas de `toolLocales` (hoy el inglés) tienen herramientas; con `dynamicParams = false`, /fr/tools/x/, /de/tools/x/...
+ * dan 404 (generate-static-params.md, «Disable rendering for unspecified paths»). Se devuelven los dos parámetros (`locale` y
+ * `slug`) desde la página: la variante «de arriba abajo», que lee `params.locale` del layout y devuelve solo `slug`, no generaba
+ * ninguna página en `next build` (Next 16.4: la tabla de rutas quedaba sin hijos de /[locale]/tools/[slug]).
  */
 export const dynamicParams = false;
-export const generateStaticParams = () => toolsEn.map((t) => ({ locale: "en", slug: t.slug }));
+export const generateStaticParams = () => toolLocales.flatMap((locale) => toolsEn.map((t) => ({ locale, slug: t.slug })));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -70,7 +78,7 @@ export default async function ToolPageEn({ params }: Props) {
           </div>
         </div>
         <div className="lg:col-span-8">
-          <ToolSwitch tool={es} locale="en" need={t.need} withPlan={t.withPlan} />
+          <ToolSwitchEn tool={es} need={t.need} withPlan={t.withPlan} />
         </div>
       </section>
       <section className="container-page grid gap-10 pb-8 lg:grid-cols-12 print:hidden">

@@ -2,7 +2,7 @@ import { legalWatch } from "@/content/legal-watch";
 import { formatDate, pageByPath } from "@/content/registry";
 import { categoryLabel, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
-import { getToolEn, TOOLS_EN_HUB, type ToolEn } from "@/content/intl/tools-en";
+import { getToolEn, quotePathEn, TOOLS_EN_HUB, type ToolEn } from "@/content/intl/tools-en";
 import { getTool, type Tool } from "@/content/tools";
 import { sisterLive, sisterUrl } from "@/lib/sister";
 import { agentCatalog, hubChildren } from "./catalog";
@@ -52,6 +52,12 @@ function toolMd(t: Tool, path: string): string[] {
   ];
 }
 
+const footerEn = (quotePath: string) => [
+  "---",
+  `Source: ${site.name} (${site.url}). General information, not advice: every case needs its own review.`,
+  `Quote: ${site.url}${quotePath}#quote · Phone: ${site.phone} · Email: ${site.email}`,
+];
+
 function toolEnMd(t: ToolEn, path: string): string[] {
   return [
     `# ${t.name}`,
@@ -100,7 +106,9 @@ export function pageMarkdown(rawPath: string): string | null {
     if (children.length) body.push(...children.map((c) => `- [${c.title}](${c.url}): ${c.description}`), "");
     body.push(`URL: ${entry.url}`, "");
   }
-  return [...body, ...footer, ""].join("\n");
+  // Las páginas inglesas de herramientas llevan el pie en inglés y el formulario inglés, no /presupuesto/.
+  const foot = path.startsWith(TOOLS_EN_HUB) ? footerEn(toolEn ? quotePathEn(toolEn) : "/en/") : footer;
+  return [...body, ...foot, ""].join("\n");
 }
 
 /** llms.txt (propuesta llmstxt.org): índice de lo publicado, con enlace a la versión Markdown. */

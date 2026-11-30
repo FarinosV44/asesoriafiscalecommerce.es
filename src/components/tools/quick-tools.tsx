@@ -19,8 +19,8 @@ import {
   type Role,
 } from "@/rules/quick-tools";
 import { vatRates, type VatCountry } from "@/rules/vat-rates";
-import { localiseLabellingRule, localiseOption, localiseQuick, type OptionList } from "@/rules/i18n";
-import { toolLabels, type ToolLocale } from "@/content/intl/tool-labels";
+import { localiseLabellingRule, localiseOption, localiseQuick, type OptionList, type RulesCatalog } from "@/rules/i18n/core";
+import { useToolI18n } from "./tool-i18n";
 import { findingPathEn, needsOfFindings, quoteHrefEn, type IntentNeed } from "@/content/intl/tool-links";
 
 const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
@@ -34,11 +34,12 @@ const toneCls: Record<QuickFinding["level"], string> = {
   not_applicable: "bg-cream-200 text-ink-700",
 };
 
-/** En inglés, `need` es la necesidad del formulario inglés a la que lleva el resultado (en español se usa `quote`, el código de servicio). */
-function Findings({ items, quote, locale = "es", need = "vat" }: { items: QuickFinding[]; quote: string; locale?: ToolLocale; need?: IntentNeed }) {
-  const Q = toolLabels[locale].quick;
+/** En inglés (contexto), `need` es la necesidad del formulario inglés a la que lleva el resultado (en español se usa `quote`, el código de servicio). */
+function Findings({ items, quote, need = "vat" }: { items: QuickFinding[]; quote: string; need?: IntentNeed }) {
+  const { locale, L, catalog } = useToolI18n();
+  const Q = L.quick;
   const en = locale === "en";
-  const shown = items.map((f) => localiseQuick(f, locale));
+  const shown = items.map((f) => localiseQuick(f, locale, catalog));
   const quoteHref = en
     ? quoteHrefEn(needsOfFindings(items.filter((f) => f.level !== "not_applicable"), need))
     : `/presupuesto/?desde=herramienta&servicio=${quote}`;
@@ -49,7 +50,7 @@ function Findings({ items, quote, locale = "es", need = "vat" }: { items: QuickF
           const href = en ? findingPathEn(f) : f.link;
           return (
             <li key={f.id} className="border-sand-300 rounded-[1.25rem] border bg-white/60 p-5">
-              <span className={`rounded-pill inline-block px-3 py-1 text-xs font-semibold ${toneCls[f.level]}`}>{toolLabels[locale].quickTone[f.level]}</span>
+              <span className={`rounded-pill inline-block px-3 py-1 text-xs font-semibold ${toneCls[f.level]}`}>{L.quickTone[f.level]}</span>
               <p className="font-display mt-3 text-lg font-semibold">{f.title}</p>
               <p className="text-ink-700 mt-1 leading-relaxed">{f.text}</p>
               {href ? (
@@ -93,21 +94,28 @@ export function Dac7Tool() {
   );
 }
 
-const optsFor = (list: OptionList, base: readonly { code: string; label: string }[], locale: ToolLocale) =>
-  base.map((o) => ({ code: o.code, label: localiseOption(list, o.code, locale, o.label) }));
+const optsFor = (list: OptionList, base: readonly { code: string; label: string }[], locale: "es" | "en", catalog: RulesCatalog | undefined) =>
+  base.map((o) => ({ code: o.code, label: localiseOption(list, o.code, locale, o.label, catalog) }));
 
-export function FiscalRepTool({ locale = "es" }: { locale?: ToolLocale }) {
-  const Q = toolLabels[locale].quick.fiscalRep;
-  const [est, setEst] = useState<FiscalRepInput["establishment"]>("ES");
+export function FiscalRepTool() {
+  const { locale, L, catalog } = useToolI18n();
+  const Q = L.quick.fiscalRep;
+  // En español el establecimiento viene marcado (España). En inglés no: hay que elegirlo para ver el resultado.
+  const [est, setEst] = useState<FiscalRepInput["establishment"] | null>(locale === "en" ? null : "ES");
   const [targets, setTargets] = useState<string[]>(["DE"]);
   return (
     <div className="tool-result">
       <div className={box}>
-        <Chips legend={Q.establishment} options={optsFor("fiscalRepEstablishments", fiscalRepEstablishments, locale)} value={[est]} onChange={(v) => setEst(v[0] as FiscalRepInput["establishment"])} />
-        <Chips legend={Q.targets} multiple multipleHint={locale === "en" ? "· you can tick several" : undefined} options={optsFor("fiscalRepTargets", fiscalRepTargets, locale)} value={targets} onChange={setTargets} />
-
+        <Chips legend={Q.establishment} options={optsFor("fiscalRepEstablishments", fiscalRepEstablishments, locale, catalog)} value={est ? [est] : []} onChange={(v) => setEst(v[0] as FiscalRepInput["establishment"])} />
+        <Chips legend={Q.targets} multiple multipleHint={locale === "en" ? "· you can tick several" : undefined} options={optsFor("fiscalRepTargets", fiscalRepTargets, locale, catalog)} value={targets} onChange={setTargets} />
       </div>
-      <Findings items={evaluateFiscalRep({ establishment: est, targets })} quote="rep" locale={locale} need="fiscal-rep" />
+      {est ? (
+        <Findings items={evaluateFiscalRep({ establishment: est, targets })} quote="rep" need="fiscal-rep" />
+      ) : (
+        <p className="text-ink-500 mt-6 text-sm leading-relaxed" aria-live="polite">
+          {Q.choose}
+        </p>
+      )}
     </div>
   );
 }
@@ -171,19 +179,19 @@ export function MarginTool() {
   );
 }
 
-export function LabellingTool({ locale = "es" }: { locale?: ToolLocale }) {
-  const Q = toolLabels[locale].quick.labelling;
+export function LabellingTool() {
+  const { locale, L, catalog } = useToolI18n();
+  const Q = L.quick.labelling;
   const [role, setRole] = useState<Role>("importer");
   const [cats, setCats] = useState<LabellingCategory[]>(["electric"]);
   const { findings, rules } = evaluateLabelling(role, cats);
-  const shownRules = rules.map((r) => localiseLabellingRule(r, locale));
-  const categories = labellingCategories.map((c) => ({ code: c.code, label: localiseOption("labellingCategories", c.code, locale, c.label) }));
+  const shownRules = rules.map((r) => localiseLabellingRule(r, locale, catalog));
+  const categories = optsFor("labellingCategories", labellingCategories, locale, catalog);
   return (
     <div className="tool-result">
       <div className={box}>
-        <Chips legend={Q.role} options={optsFor("labellingRoles", labellingRoles, locale)} value={[role]} onChange={(v) => setRole(v[0] as Role)} />
+        <Chips legend={Q.role} options={optsFor("labellingRoles", labellingRoles, locale, catalog)} value={[role]} onChange={(v) => setRole(v[0] as Role)} />
         <Chips legend={Q.product} multiple multipleHint={locale === "en" ? "· you can tick several" : undefined} options={categories} value={cats} onChange={(v) => setCats(v as LabellingCategory[])} />
-
       </div>
       {shownRules.length ? (
         <div className="mt-6">
@@ -199,7 +207,7 @@ export function LabellingTool({ locale = "es" }: { locale?: ToolLocale }) {
           </ul>
         </div>
       ) : null}
-      <Findings items={findings} quote="gpsr" locale={locale} need="gpsr" />
+      <Findings items={findings} quote="gpsr" need="gpsr" />
     </div>
   );
 }

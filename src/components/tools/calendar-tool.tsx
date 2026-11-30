@@ -8,16 +8,16 @@ import { useEmbedded } from "./embed-context";
 import { buildCalendar, CALENDAR_VERSION, toIcs, type CalendarInput } from "@/rules/calendar";
 import { SisterReferral } from "@/components/content/sister-referral";
 import { sister } from "@/content/site";
-import { toolLabels, type ToolLocale } from "@/content/intl/tool-labels";
+import { useToolI18n } from "./tool-i18n";
 import { intentPathEn } from "@/content/intl/tool-links";
-import { localiseDeadline } from "@/rules/i18n";
+import { localiseDeadline } from "@/rules/i18n/core";
 
 /**
  * Calendario fiscal de la venta internacional (issue #24, D-044). Todo se calcula en el navegador; no se envía nada.
  * Los plazos nacionales de quien vende desde España se consultan en el calendario de Asesoría Fiscal Digital.
  */
-export function CalendarTool({ locale = "es" }: { locale?: ToolLocale }) {
-  const L = toolLabels[locale];
+export function CalendarTool() {
+  const { locale, L, catalog } = useToolI18n();
   const C = L.calendar;
   const en = locale === "en";
   const monthFmt = useMemo(() => new Intl.DateTimeFormat(L.htmlLocale, { month: "long", timeZone: "UTC" }), [L.htmlLocale]);
@@ -42,7 +42,7 @@ export function CalendarTool({ locale = "es" }: { locale?: ToolLocale }) {
     intrastat: on.includes("intrastat"),
   };
   // Los plazos se calculan con las reglas (español); el texto inglés se aplica al mostrarlos y al exportar.
-  const list = useMemo(() => (year ? buildCalendar(year, input).map((d) => localiseDeadline(d, locale)) : []), [year, locale, JSON.stringify(input)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => (year ? buildCalendar(year, input).map((d) => localiseDeadline(d, locale, catalog)) : []), [year, locale, catalog, JSON.stringify(input)]); // eslint-disable-line react-hooks/exhaustive-deps
   const next = today ? list.find((d) => d.date >= today) : undefined;
 
   const byMonth = list.reduce<Record<string, typeof list>>((acc, d) => {

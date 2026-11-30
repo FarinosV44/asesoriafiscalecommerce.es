@@ -5,7 +5,7 @@ import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intentPriority, intlLocales } from "@/content/intl/types";
 import { site } from "@/content/site";
 import { agentCatalog } from "@/lib/agent/catalog";
-import { hubToolsAlternates, toolAlternates } from "@/lib/tools-en-seo";
+import { esHubToolsAlternates, esToolAlternates, hubToolsAlternates, toolAlternates } from "@/lib/tools-en-seo";
 
 /**
  * Mismo catálogo que llms.txt, Markdown y MCP: solo lo indexable (src/lib/agent/catalog.ts).
@@ -15,16 +15,20 @@ import { hubToolsAlternates, toolAlternates } from "@/lib/tools-en-seo";
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
   const enToolPaths = new Set<string>([TOOLS_EN_HUB, ...toolsEn.map(toolEnPath)]);
-  const esToolAlternates = new Map<string, Record<string, string>>([
-    ["/herramientas/", hubToolsAlternates()],
-    ...toolsEn.map((t) => [`/herramientas/${t.esSlug}/`, toolAlternates(t)] as const),
-  ]);
+  // Las páginas españolas solo declaran la inglesa si las herramientas se indexan (D-024): `undefined` si no.
+  const hubAlt = esHubToolsAlternates();
+  const esAlternatesByPath = new Map<string, Record<string, string>>();
+  if (hubAlt) esAlternatesByPath.set("/herramientas/", hubAlt);
+  for (const t of toolsEn) {
+    const alt = esToolAlternates(t);
+    if (alt) esAlternatesByPath.set(`/herramientas/${t.esSlug}/`, alt);
+  }
   const catalog = agentCatalog();
   const es = catalog
     .filter((p) => !enToolPaths.has(p.path))
     .map((p) => {
       const content = pageByPath(p.path);
-      const alternates = esToolAlternates.get(p.path);
+      const alternates = esAlternatesByPath.get(p.path);
       return { url: p.url, lastModified: content ? new Date(content.review.updatedAt) : now, ...(alternates ? { alternates: { languages: alternates } } : {}) };
     });
   const enTools = catalog

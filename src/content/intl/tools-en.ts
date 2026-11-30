@@ -248,8 +248,8 @@ const raw: z.input<typeof toolEnSchema>[] = [
     scope: spanishScope,
     faqs: [
       { q: "Is the result a legal report?", a: "No. It is automatic guidance based on general rules. It helps you know what to ask and what to review; the final analysis is done by a professional with your data." },
-      { q: "Are my answers stored?", a: "No, unless you decide to send them with a quote request. The answers stay in your browser." },
-      { q: "Why are there no prices?", a: "Each country and volume changes the cost. We send a fixed quote based on these same answers; you can request it from the result without repeating anything." },
+      { q: "Are my answers stored?", a: "No. The answers stay in your browser and nothing is sent to us. If you later request a quote, the form asks again for the details we need." },
+      { q: "Why are there no prices?", a: "Each country and volume changes the cost. Tell us how you sell through the quote form and we reply with a written quote for your case." },
     ],
     sources: [
       { label: "Council Directive 2006/112/EC on VAT (EUR-Lex)", url: SRC.vatDirective },
@@ -296,7 +296,10 @@ const raw: z.input<typeof toolEnSchema>[] = [
 
 export const toolsEn: ToolEn[] = raw.map((t) => toolEnSchema.parse(t));
 
-export const toolEnPath = (t: Pick<ToolEn, "slug">) => `/en/tools/${t.slug}/`;
+/** Idiomas que tienen herramientas gratuitas propias (hoy solo el inglés). El resto da 404 en /xx/tools/. */
+export const toolLocales = ["en"] as const;
+
+export const toolEnPath =(t: Pick<ToolEn, "slug">) => `/en/tools/${t.slug}/`;
 export const TOOLS_EN_HUB = "/en/tools/";
 export const getToolEn = (slug: string) => toolsEn.find((t) => t.slug === slug);
 export const toolEnForEsSlug = (esSlug: string) => toolsEn.find((t) => t.esSlug === esSlug);
