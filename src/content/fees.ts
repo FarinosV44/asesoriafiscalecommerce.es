@@ -15,7 +15,7 @@ export const feesByIntent: Partial<Record<IntentKey, (Fee | null)[]>> = {
   packaging: [{ from: 230, unit: "once" }, null, { from: 180, unit: "each" }],
   // NIF y alta en IVA · declaraciones periódicas · gestión recurrente
   vat: [{ from: 350, to: 470, unit: "once" }, { from: 110, unit: "each", startingAt: true }, { from: 119, unit: "month", startingAt: true }],
-  // Alta (NIF 190–290 + alta en IVA 290–390) · representación anual · declaraciones · asesoramiento internacional
+  // Alta (NIF y alta en IVA, D-047) · representación anual · declaraciones · asesoramiento internacional
   "fiscal-rep": [{ from: 230, to: 470, unit: "once" }, { from: 590, to: 900, unit: "year" }, { from: 110, unit: "each", startingAt: true }, null],
   // Revisión jurídica · coordinación · persona responsable (según cartera de productos)
   gpsr: [null, null, { from: 590, unit: "year", startingAt: true }],

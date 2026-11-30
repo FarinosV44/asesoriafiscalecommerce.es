@@ -1,5 +1,14 @@
 import type { ContentPage } from "../schema";
 import { pending, S } from "./review";
+import { sisterLive } from "@/lib/sister";
+import { feesByIntent } from "../fees";
+
+/** Importes de la FAQ de representación EPR desde la fuente única (revisión final H5). */
+const eprFee = (i: number): string => {
+  const f = feesByIntent["epr-rep"]![i]!;
+  const n = (v: number) => new Intl.NumberFormat("es-ES").format(v);
+  return f.to ? `entre ${n(f.from)} y ${n(f.to)} €` : `${n(f.from)} €`;
+};
 
 export type Input = Omit<ContentPage, "kind" | "quote"> & { quote: { services?: string[]; markets?: string[]; channel?: string } };
 const svc = (p: Input) => ({ kind: "servicio", ...p }) as const;
@@ -67,7 +76,7 @@ export const services = [
       },
       {
         q: "¿Trabajáis con autónomos o solo con sociedades?",
-        a: "Con ambos, cuando venden online con operaciones en otros países, OSS o marketplaces. El análisis de IVA es parecido; cambia la tributación directa (IRPF o Impuesto sobre Sociedades). Si eres autónomo y solo vendes en España, te encaja mejor Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España.",
+        a: `Con ambos, cuando venden online con operaciones en otros países, OSS o marketplaces. El análisis de IVA es parecido; cambia la tributación directa (IRPF o Impuesto sobre Sociedades). ${sisterLive ? "Si eres autónomo y solo vendes en España, te encaja mejor Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España." : "Si eres autónomo y solo vendes en España, tu caso es de fiscalidad nacional, que no es nuestra especialidad."}`,
       },
     ],
     sources: [S.liva, S.ivaDirective, S.aeatOss, S.dac7],
@@ -538,7 +547,7 @@ export const services = [
       },
       {
         q: "¿Cuánto cuesta?",
-        a: "Como referencia, el alta cuesta 230 €, la representación anual entre 420 y 590 €, cada declaración 180 € y el paquete integral del primer año entre 710 y 950 €, siempre más IVA. El presupuesto final depende de productos, materiales y canales, y separa nuestros honorarios de las contribuciones del SCRAP y de cualquier tasa.",
+        a: `Como referencia, el alta cuesta ${eprFee(0)}, la representación anual ${eprFee(1)}, cada declaración ${eprFee(2)} y el paquete integral del primer año ${eprFee(3)}, siempre más IVA. El presupuesto final depende de productos, materiales y canales, y separa nuestros honorarios de las contribuciones del SCRAP y de cualquier tasa.`,
       },
       {
         q: "¿Podéis usar vuestros datos en mis etiquetas desde hoy?",

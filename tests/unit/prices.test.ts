@@ -21,3 +21,19 @@ describe("tarifas del resto de servicios (D-040)", () => {
     for (const p of pages.filter((p) => p.kind === "servicio")) expect(!!(pricesByEsSlug[p.slug] || feesByEsSlug[p.slug]), p.slug).toBe(true);
   });
 });
+
+describe("FAQ de representación EPR (revisión final H5)", () => {
+  it("toma los importes de fees.ts, sin cifras escritas a mano", async () => {
+    const { pageByPath } = await import("@/content/registry");
+    const { feesByIntent } = await import("@/content/fees");
+    const page = pageByPath("/servicios/representante-autorizado-epr/");
+    const faq = page?.faqs?.find((q) => q.a.startsWith("Como referencia, el alta cuesta"));
+    expect(faq).toBeDefined();
+    const [alta, anual, decl, paquete] = feesByIntent["epr-rep"]!;
+    const n = (v: number) => new Intl.NumberFormat("es-ES").format(v);
+    expect(faq!.a).toContain(`el alta cuesta ${n(alta!.from)} €`);
+    expect(faq!.a).toContain(`entre ${n(anual!.from)} y ${n(anual!.to!)} €`);
+    expect(faq!.a).toContain(`cada declaración ${n(decl!.from)} €`);
+    expect(faq!.a).toContain(`entre ${n(paquete!.from)} y ${n(paquete!.to!)} €`);
+  });
+});

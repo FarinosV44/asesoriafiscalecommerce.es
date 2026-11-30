@@ -146,6 +146,8 @@ test("derivación apagada: ningún enlace al despacho hermano mientras su domini
   for (const p of ["/servicios/asesoria-fiscal-ecommerce/", "/presupuesto/", "/herramientas/calendario-fiscal-ecommerce/"]) {
     await page.goto(p);
     await expect(page.locator("a[href*='asesoriafiscaldigital.es']")).toHaveCount(0);
+    // Tampoco en texto (FAQ, JSON-LD): revisión final H3.
+    expect(await page.content()).not.toMatch(/asesoriafiscaldigital|Asesoría Fiscal Digital/);
   }
 });
 

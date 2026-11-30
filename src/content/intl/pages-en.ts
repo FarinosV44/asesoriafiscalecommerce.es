@@ -333,7 +333,7 @@ export const pagesEn: IntlPageInput[] = [
       {
         h2: "When it is mandatory",
         body: [
-          "Article 164.One.7 of the Spanish VAT Act requires taxable persons not established in the EU to appoint a representative when they must comply with Spanish VAT obligations, unless they are established in a country with mutual assistance instruments comparable to those within the EU. The General Tax Act adds a duty for non-residents operating in Spain to name a representative for tax relations.",
+          "Article 164.One.7 of the Spanish VAT Act requires taxable persons not established in the EU to appoint a representative when they must comply with Spanish VAT obligations, unless they are established in a country with mutual assistance instruments comparable to those within the EU. Under the General Tax Act (article 47), non-residents must appoint a representative only where tax legislation expressly requires it. For non-resident income tax, article 10.1 of that law requires one when the company operates in Spain through a permanent establishment or when the tax authorities request it.",
           "The Tax Agency currently lists only Norway as a country with equivalent mutual assistance, so companies from the UK, the US or China normally need a representative. EU companies selling into mainland Spain and the Balearics do not. Special schemes such as the OSS have their own rules, which we check for your flows.",
         ],
       },

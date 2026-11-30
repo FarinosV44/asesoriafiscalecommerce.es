@@ -11,7 +11,8 @@
 - Representación fiscal: corregida la cita del art. 47 LGT.
 - Honorarios publicados un 20–25 % más altos (D-047).
 
-## Sin publicar (rama feat/delimitacion-asesoria-fiscal-digital)
+## Incluido en 0.11.0 (antes rama feat/delimitacion-asesoria-fiscal-digital, PR #66)
+Los importes citados abajo como «sin cambio» subieron después por D-047.
 - Delimitación con Asesoría Fiscal Digital (D-044): ECC deja de competir por las búsquedas de autónomos en España y deriva solo cuando hay necesidad real.
 - Asesoría fiscal ecommerce: meta, destacado y FAQ con el ángulo de venta internacional, OSS y marketplaces; bloque contextual hacia Asesoría Fiscal Digital para IRPF, IVA nacional, cuota y renta. La fila de 49 €/mes cambia solo la etiqueta, no el importe.
 - Calendario fiscal: solo OSS, IOSS, 349, Intrastat y el 303/390 de empresas no establecidas (reglas 2026.11-c2); los plazos nacionales enlazan al calendario de Asesoría Fiscal Digital. Nuevo title, H1 y meta sin «autónomos».

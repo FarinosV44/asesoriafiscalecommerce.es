@@ -1,4 +1,5 @@
 import { S } from "./pages/review";
+import { sisterLive } from "@/lib/sister";
 
 export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat" | "dac7" | "fiscal-rep" | "margin" | "labelling";
 
@@ -225,7 +226,8 @@ export const tools: Tool[] = [
     faqs: [
       {
         q: "¿Por qué no salen el 303, el 130 ni la renta?",
-        a: "Porque son plazos nacionales: dependen de tu actividad en España, no de vender fuera. Este calendario se centra en lo que trae vender a otros países. Los plazos nacionales están en el calendario fiscal de Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España: asesoriafiscaldigital.es/calendario-fiscal/. Si tu empresa está fuera de España y tiene NIF de IVA español, marca esa opción y te salen el 303 y el 390.",
+        // D-044 y revisión final H3: el despacho hermano solo se nombra con la derivación encendida (src/lib/sister.ts).
+        a: `Porque son plazos nacionales: dependen de tu actividad en España, no de vender fuera. Este calendario se centra en lo que trae vender a otros países. ${sisterLive ? "Los plazos nacionales están en el calendario fiscal de Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España: asesoriafiscaldigital.es/calendario-fiscal/. " : "Los plazos nacionales no se calculan aquí. "}Si tu empresa está fuera de España y tiene NIF de IVA español, marca esa opción y te salen el 303 y el 390.`,
       },
       {
         q: "¿Sirve para cualquier empresa?",

@@ -137,7 +137,7 @@ const raw: z.input<typeof toolEnSchema>[] = [
       },
       {
         q: "What does a fiscal representative actually do?",
-        a: "It deals with the tax authority on your behalf and answers for the VAT, which is why the role should only be taken on after a review of your operations.",
+        a: "It deals with the Spanish Tax Agency on your behalf, receives notifications and files the returns. Your company remains the taxpayer. Because the representative can be held liable in specific cases, the role is only taken on after a review of your operations.",
       },
     ],
     sources: [

@@ -207,7 +207,7 @@ AFD ya se compromete a no trabajar: Amazon, marketplaces, OSS/IOSS, registro de 
 
 ### 7.1 Title y H1 de /servicios/asesoria-fiscal-ecommerce/ (ya conocida)
 Problema: «Asesoría fiscal online para ecommerce y marketplaces» y H1 «Asesoría fiscal online para tiendas…» compiten por «asesoría fiscal online», la palabra de la portada de AFD. Las búsquedas «asesoría fiscal online» y sus variantes «gratis/gratuita/particulares» son de autónomos y particulares; el cliente de ECC no busca así. El árbol de trabajo ya reescribió meta, destacado y FAQ, pero title y H1 siguen igual (SEO.md lo deja «pendiente del propietario»).
-Acción: retitular (sección 8). No se pierde tráfico porque hoy no hay ninguno. La fila de precios «Autónomo con ventas a otros países… (contabilidad, IVA, IRPF y OSS) desde 49 €/mes» y «Alta censal y puesta en marcha (036…)» son solape de **servicio**, no de SEO; siguen pendientes del propietario (D-044).
+Acción: retitular (sección 8). No se pierde tráfico porque hoy no hay ninguno. La fila de precios «Autónomo con ventas a otros países… (contabilidad, IVA, IRPF y OSS) desde 59 €/mes (D-047)» y «Alta censal y puesta en marcha (036…)» son solape de **servicio**, no de SEO; siguen pendientes del propietario (D-044).
 
 ### 7.2 «Vender en Amazon sin ser autónomo» (plan editorial, ya conocida)
 Problema doble: (a) AFD planea «darse de alta en Hacienda sin ser autónomo» (110) y «cuánto puedo facturar sin darme de alta» en su pilar `/alta-autonomo/`, que es la misma pregunta sin Amazon; (b) dentro de ECC, la FAQ de /blog/como-vender-en-amazon/ responde a la misma consulta.
