@@ -55,3 +55,8 @@ Antes de aprobar, el propietario debe decidir:
 
 ## Canales (D-042)
 Amazon FBM, Etsy, eBay, dropshipping y productos digitales: notas de revisión en cada página (`src/content/pages/channels.ts`).
+
+## Pendiente desde 0.11.0
+- Catálogo inglés de las reglas (`src/rules/i18n/en.ts`) y textos de /en/tools/ (`src/content/intl/tools-en.ts`): revisión jurídica y lingüística. Las notas por herramienta están en `review.notes`.
+- Textos de condiciones del MCP (`src/lib/agent/compliance/text.ts`): representación tras estudio y mandato; RAEE y pilas sin representación autorizada.
+- Matriz de servicios: docs/LEGAL-MATRIX.md (seguro y forma societaria antes de firmar mandatos, issue #72).

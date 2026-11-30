@@ -1,6 +1,6 @@
 # Progreso
 
-Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.10.1
+Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
@@ -8,6 +8,13 @@ Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026
 ## En rama feat/delimitacion-asesoria-fiscal-digital (pendiente de integrar)
 - Delimitación con Asesoría Fiscal Digital y venta cruzada con necesidad real (D-044). Verificado en local: typecheck, 86 unitarias, build y 23 E2E en verde (1 omitida por diseño), con capturas del bloque en 390 y 1280 px.
 - Pendiente del propietario: si la cuota de 49 €/mes del autónomo sigue incluyendo el IRPF o pasa a derivarse; si «asesoría fiscal online» (title actual de la página) se considera frontera; si el plan editorial incluye una pieza de calendario 2027 con otra palabra clave.
+
+## Hecho en 0.11.0 (verificado en la rama, sin publicar)
+- Especialización de ECC (D-046): delimitación con Asesoría Fiscal Digital en CLAUDE.md, docs/SEO-SEGMENTATION.md, docs/LEGAL-MATRIX.md; derivación a AFD apagada hasta que su dominio resuelva (NEXT_PUBLIC_SISTER_LIVE).
+- Honorarios +20–25 % (D-047). Calendario c3: el 369 no se traslada.
+- MCP de cumplimiento (D-048), herramientas en inglés (D-049) e IP de cliente a prueba de fallos (D-050). Cada unidad con revisión independiente y, el MCP, auditoría de seguridad.
+- Verificado en la rama: typecheck, 307 unitarias, build y 31 E2E (3 omitidas por entorno).
+- Pendiente: U3 (procedencia ?ref=afd, panel y privacidad, #70); Stripe (#67, falta autorizar la cuenta); reglas nuevas (#71); verificar la cadena de proxies de Hostinger antes de producción; revisión jurídica y lingüística del inglés; slugs ingleses con DinoRANK.
 
 ## Hecho en 0.10.1 (verificado)
 - Revisión visual y favicon (D-043). Typecheck, 77 unitarias, build y 21 E2E en verde (1 omitida por diseño). `scripts/visual-audit.mjs` sin avisos en todo el sitemap de 375 a 1920 px.
