@@ -9,6 +9,7 @@ import { getIntlPage, hubPath, intlAlternates, intlByKey, intlPages, intlPath, i
 import { privacyCopy } from "@/content/intl/privacy";
 import { htmlLang, intlLocales, isIntlLocale, ogLocale, privacySlug, type IntlLocale } from "@/content/intl/types";
 import { ui } from "@/content/intl/ui";
+import { feesByIntent, formatFee } from "@/content/fees";
 import { site } from "@/content/site";
 import { tools } from "@/content/tools";
 import { breadcrumbLd, faqLd, meta } from "@/lib/seo";
@@ -156,9 +157,10 @@ export default async function IntlLanding({ params }: Props) {
           <div className="container-page">
             <h2 className="text-display-md font-bold">{t.modalitiesTitle}</h2>
             <ul className={`mt-8 grid gap-5 md:grid-cols-2 ${{ 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" }[p.modalities.length] ?? ""}`}>
-              {p.modalities.map((m) => (
-                <li key={m.name} className="border-cream-50/15 rounded-[var(--radius-card)] border p-6">
+              {p.modalities.map((m, i) => (
+                <li key={m.name} className="border-cream-50/15 flex flex-col rounded-[var(--radius-card)] border p-6">
                   <p className="font-display text-lg font-semibold">{m.name}</p>
+                  <p className="text-coral-500 font-display mt-1 font-semibold">{formatFee(feesByIntent[p.key]?.[i], locale)}</p>
                   <p className="text-cream-200 mt-2 leading-relaxed">{m.text}</p>
                 </li>
               ))}

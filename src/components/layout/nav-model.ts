@@ -14,8 +14,8 @@ export function buildNav(): { menus: NavMenu[]; links: NavItem[] } {
       {
         label: "Servicios",
         groups: [
-          { title: "Fiscalidad e IVA", items: pick("asesoria-fiscal-ecommerce", "iva-internacional", "oss-ioss", "intrastat-roi-vies", "representacion-fiscal", "recuperacion-iva-extranjero") },
-          { title: "Producto y medio ambiente", items: pick("epr-registro-envases", "representante-autorizado-epr", "gpsr-seguridad-productos") },
+          { title: "Fiscalidad e IVA", items: pick("asesoria-fiscal-ecommerce", "iva-internacional", "oss-ioss", "intrastat-roi-vies", "representacion-fiscal", "importaciones-eori", "recuperacion-iva-extranjero") },
+          { title: "Producto y medio ambiente", items: pick("epr-registro-envases", "representante-autorizado-epr", "raee-aparatos-electricos", "pilas-baterias", "epr-textil", "gpsr-seguridad-productos", "etiquetado-marcado-ce") },
           { title: "Jurídico", items: pick("abogados-ecommerce") },
         ],
         feature: {

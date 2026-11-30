@@ -107,3 +107,18 @@ describe("seis idiomas y oferta comercial (#61–#64)", () => {
     }
   });
 });
+
+describe("honorarios orientativos (D-037)", () => {
+  it("se formatean por idioma, sin IVA, y lo no tarifado queda como presupuesto a medida", async () => {
+    const { formatFee, feesByIntent, feesByEsSlug } = await import("@/content/fees");
+    expect(formatFee({ from: 350, to: 490, unit: "year" }, "es")).toMatch(/^350\s?–490\s?€\/año \+ IVA$/);
+    expect(formatFee({ from: 90, unit: "each", startingAt: true }, "en")).toBe("from €90 per return + VAT");
+    expect(formatFee(null, "de")).toBe("Individuelles Angebot");
+    // Cada lista de honorarios tiene tantas entradas como modalidades en todas las lenguas.
+    for (const p of intlPages) {
+      const f = feesByIntent[p.key];
+      if (f && p.modalities) expect(f.length, `${p.locale} ${p.key}`).toBe(p.modalities.length);
+    }
+    expect(Object.keys(feesByEsSlug).sort()).toEqual(["gpsr-seguridad-productos", "representacion-fiscal", "representante-autorizado-epr"]);
+  });
+});

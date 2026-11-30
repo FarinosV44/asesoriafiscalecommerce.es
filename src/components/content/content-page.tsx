@@ -2,6 +2,7 @@ import Link from "next/link";
 import { QuickQuote } from "@/components/forms/quick-quote";
 import { IntlQuote } from "@/components/intl/intl-quote";
 import { ui } from "@/content/intl/ui";
+import { feesByEsSlug, formatFee } from "@/content/fees";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
@@ -180,7 +181,7 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
         </div>
       </section>
 
-      {page.offer ? <OfferBlock offer={page.offer} /> : null}
+      {page.offer ? <OfferBlock offer={page.offer} slug={page.slug} /> : null}
 
       <section className="container-page grid gap-10 py-16 lg:grid-cols-12 lg:py-20">
         <div className="lg:col-span-4">
@@ -230,7 +231,7 @@ function Checks({ items }: { items: string[] }) {
 }
 
 /** Bloque comercial de los servicios de representación (#61–#63). Sin precios: honorarios separados de costes externos. */
-function OfferBlock({ offer }: { offer: NonNullable<ContentPage["offer"]> }) {
+function OfferBlock({ offer, slug }: { offer: NonNullable<ContentPage["offer"]>; slug: string }) {
   const cols = { 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" }[offer.modalities.length] ?? "";
   return (
     <>
@@ -250,9 +251,10 @@ function OfferBlock({ offer }: { offer: NonNullable<ContentPage["offer"]> }) {
           <Eyebrow>Un único interlocutor en España</Eyebrow>
           <h2 className="text-display-md font-bold">{t.modalitiesTitle}</h2>
           <ul className={`mt-8 grid gap-5 md:grid-cols-2 ${cols}`}>
-            {offer.modalities.map((m) => (
+            {offer.modalities.map((m, i) => (
               <li key={m.name} className="border-cream-50/15 rounded-[var(--radius-card)] border p-6">
                 <p className="font-display text-lg font-semibold">{m.name}</p>
+                <p className="text-coral-500 font-display mt-1 font-semibold">{formatFee(feesByEsSlug[slug]?.[i], "es")}</p>
                 <p className="text-cream-200 mt-2 leading-relaxed">{m.text}</p>
               </li>
             ))}
