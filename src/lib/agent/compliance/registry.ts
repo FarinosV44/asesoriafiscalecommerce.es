@@ -155,7 +155,7 @@ const labellingFromProducts: Partial<Record<string, LabellingCategory>> = {
 
 /** Área y servicio de los hallazgos de las herramientas rápidas, por id. */
 function quickMeta(id: string): { area: AgentFinding["area"]; service?: string } {
-  if (id === "frep-required" || id === "frep-agreement" || id === "frep-per-country") return { area: "fiscal", service: "rep" };
+  if (id.startsWith("frep-required") || id.startsWith("frep-agreement") || id.startsWith("frep-per-country")) return { area: "fiscal", service: "rep" };
   if (id === "frep-oss-ioss") return { area: "fiscal", service: "oss" };
   if (id.startsWith("frep-")) return { area: "fiscal" };
   if (id === "lab-gpsr") return { area: "producto", service: "gpsr" };
