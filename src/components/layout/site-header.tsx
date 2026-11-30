@@ -12,7 +12,7 @@ import type { NavItem, NavMenu } from "./nav-model";
 import { LangSwitch, type LangLink } from "@/components/intl/lang-switch";
 
 const linkClass =
-  "inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-pill px-2.5 text-[0.95rem] font-medium text-ink-900 transition-colors hover:bg-cream-200";
+  "inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-pill px-2 text-[0.93rem] font-medium text-ink-900 transition-colors hover:bg-cream-200";
 
 export function SiteHeader({
   menus,
@@ -66,15 +66,16 @@ export function SiteHeader({
         scrolled || open !== null || mobile ? "bg-cream-100/95 border-sand-300 backdrop-blur" : "border-transparent bg-cream-100",
       )}
     >
-      <div className="container-page flex h-16 items-center justify-between gap-4 lg:h-[4.75rem]">
+      {/* Cabecera algo más ancha que el contenido para que menú, idioma y presupuesto quepan en una línea (D-036). */}
+      <div className="container-page flex h-16 items-center justify-between gap-4 lg:h-[4.75rem] xl:max-w-[84rem]">
         <Link href="/" className="shrink-0 rounded-md" aria-label="European Commerce Compliance, inicio">
           <Logo className="h-8 lg:h-10" />
         </Link>
 
         <nav aria-label="Principal" className="hidden xl:block">
-          <ul className="flex items-center gap-1.5">
+          <ul className="flex items-center gap-0.5">
             {menus.map((m, i) => (
-              <li key={m.label}>
+              <li key={m.label} className="shrink-0">
                 <button
                   type="button"
                   className={cn(linkClass, open === i && "bg-cream-200")}
@@ -87,8 +88,9 @@ export function SiteHeader({
                 </button>
               </li>
             ))}
-            {links.map((l) => (
-              <li key={l.href}>
+            {links.map((l, i) => (
+              // «Quiénes somos» solo desde 1360 px: por debajo no cabe en una línea; sigue en el pie y en el menú móvil.
+              <li key={l.href} className={cn("shrink-0", i > 0 && "hidden min-[1360px]:block")}>
                 <Link href={l.href} className={linkClass}>
                   {l.label}
                 </Link>
@@ -97,11 +99,7 @@ export function SiteHeader({
           </ul>
         </nav>
 
-        <div className="flex items-center gap-2">
-          <a href={site.phoneHref} className="text-ink-900 hidden items-center gap-2 px-2 text-[0.95rem] font-semibold whitespace-nowrap 2xl:inline-flex">
-            <Icon name="phone" className="text-coral-600 size-4.5" />
-            {site.phone}
-          </a>
+        <div className="flex items-center shrink-0 gap-2">
           {langMap && langLinks ? <LangSwitch current="ES" label="Idioma" map={langMap} fallback={langLinks} /> : null}
           <div className="hidden sm:block">
             <ButtonLink href="/presupuesto/" variant="secondary" icon="arrowRight" className="whitespace-nowrap">

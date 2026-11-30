@@ -1,9 +1,12 @@
 # Progreso
 
-Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.7.1
+Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.7.2
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.7.2 (verificado)
+- Cabecera sin solapes (D-036): 58 unitarias, 17 E2E y 1 omitida, capturas a 1280, 1366 y 1536 px revisadas.
 
 ## Hecho en 0.7.1 (verificado)
 - Aviso legal con datos de Praetoria División Jurídica y seguro de RC del letrado (D-035); 58 unitarias y build en verde; página comprobada en local.

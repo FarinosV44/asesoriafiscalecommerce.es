@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.2 — 2026-11-30
+- Cabecera: menú, idioma y presupuesto en una sola línea sin solapes de 1280 a 1920 px (D-036). Prueba E2E de regresión.
+
 ## 0.7.1 — 2026-11-30
 - Aviso legal: nombre comercial Praetoria División Jurídica, administrador y responsable del ejercicio profesional, seguro de responsabilidad civil profesional del letrado y aviso de que PRAETORIA SL está contratando su póliza (D-035). Se retira el marcador «PENDIENTE DE VALIDAR» del dato registral, que no se muestra hasta tenerlo.
 - Menú: «Representante autorizado EPR» en Producto y medio ambiente.
