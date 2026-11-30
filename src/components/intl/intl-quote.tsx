@@ -6,23 +6,12 @@ import { captureEntry, submitLead } from "@/components/forms/lead-source";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { countryCodes, countryLabel, ui } from "@/content/intl/ui";
+import { servicesForNeeds } from "@/content/intl/needs";
 import { privacyHref, type FormLocale } from "@/content/intl/types";
 import { site } from "@/content/site";
 import { track } from "@/lib/analytics";
 import { localErrors } from "./local-errors";
 import { cn } from "@/lib/cn";
-
-/** Necesidad del formulario internacional → servicio del catálogo común (para que el equipo lo filtre igual). */
-const needToService: Record<string, string[]> = {
-  "epr-rep": ["epr", "rep"],
-  packaging: ["epr"],
-  vat: ["vat"],
-  "fiscal-rep": ["rep"],
-  gpsr: ["gpsr"],
-  lawyer: ["legal"],
-  amazon: ["marketplace"],
-  unsure: ["other"],
-};
 
 type Sel = { country: string; role: string[]; channels: string[]; needs: string[]; product: string; sales: string[]; status: string[]; urgency: string[]; materials: string[]; tonnes: string[]; flow: string[]; scheme: string[] };
 const empty: Sel = { country: "", role: [], channels: [], needs: [], product: "", sales: [], status: [], urgency: [], materials: [], tonnes: [], flow: [], scheme: [] };
@@ -82,7 +71,7 @@ export function IntlQuote({ locale, need, id = "quote" }: { locale: FormLocale; 
   async function send() {
     if (!validate(2)) return;
     setState({ status: "sending" });
-    const services = Array.from(new Set(sel.needs.flatMap((n) => needToService[n] ?? [])));
+    const services = servicesForNeeds(sel.needs);
     const urgent = sel.urgency[0] === "deadline" || sel.status[0] === "notice";
     const r = await submitLead({
       funnel: "intl",

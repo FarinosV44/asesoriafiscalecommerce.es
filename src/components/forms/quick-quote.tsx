@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { channels, establishments, labelOf, markets, serviceOptions, situations, volumes } from "@/content/catalog";
 import { site, sister } from "@/content/site";
-import type { Finding } from "@/rules/engine";
 import { cn } from "@/lib/cn";
+import { readDiagnosis, type Diagnosis, type QuoteSelection } from "./diagnosis";
 import { Check, Chips, Field, Honeypot, inputClass } from "./fields";
 import { captureEntry, submitLead } from "./lead-source";
 import { track } from "@/lib/analytics";
@@ -28,19 +28,9 @@ function DomesticReferral({ className, sent = false }: { className?: string; sen
   );
 }
 
-type Selection = {
-  establishment: string[];
-  markets: string[];
-  situation: string[];
-  services: string[];
-  channels: string[];
-  volume: string;
-};
-
-type Diagnosis = { slug: string; name: string; rulesVersion: string; findings: Finding[]; selection: Partial<Selection> };
+type Selection = QuoteSelection;
 
 const STORE = "ecc-quote";
-export const DIAGNOSIS_STORE = "ecc-diagnosis";
 
 const empty: Selection = { establishment: [], markets: [], situation: [], services: [], channels: [], volume: "" };
 
@@ -75,7 +65,7 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
     }
     if (fromTool) {
       try {
-        const d = JSON.parse(sessionStorage.getItem(DIAGNOSIS_STORE) ?? "null") as Diagnosis | null;
+        const d = readDiagnosis();
         if (d) {
           setDiag(d);
           base = {

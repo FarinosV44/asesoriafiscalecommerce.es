@@ -8,28 +8,24 @@ import { Icon } from "@/components/ui/icon";
 import { channels, establishments, markets, type EstablishmentCode, type MarketCode } from "@/content/catalog";
 import type { Tool } from "@/content/tools";
 import { cn } from "@/lib/cn";
+import { evalKindForTool, runEvaluation } from "@/rules/dispatch";
+import { disclaimerEs } from "@/rules/i18n";
 import {
   areaLabel,
   auditQuestions,
   emptyAnswers,
   amazonPrograms,
-  evaluateAll,
-  evaluateAmazon,
   evaluateAudit,
   expansionPlan,
-  evaluateEPR,
-  evaluateFiscal,
-  evaluateProduct,
   levelLabel,
   productTypes,
   RULES_VERSION,
   type Answers,
   type AuditAnswer,
-  type Finding,
   type Level,
 } from "@/rules/engine";
 import { Chips } from "@/components/forms/fields";
-import { DIAGNOSIS_STORE } from "@/components/forms/quick-quote";
+import { saveDiagnosis } from "@/components/forms/diagnosis";
 import { useEmbedded, useLeaveTarget } from "./embed-context";
 import { ExpansionResult } from "./expansion-result";
 import { track } from "@/lib/analytics";
@@ -53,25 +49,6 @@ const levelStyle: Record<Level, string> = {
   not_applicable: "bg-transparent text-ink-500 ring-1 ring-inset ring-sand-300",
 };
 
-function run(tool: Tool, a: Answers): Finding[] {
-  switch (tool.kind) {
-    case "oss":
-      return evaluateFiscal(a).filter((f) => ["oss", "ioss", "non-eu-seller", "rep-es", "stock-transfers"].includes(f.id) || f.id.startsWith("vat-"));
-    case "epr":
-      return evaluateEPR(a);
-    case "gpsr":
-      return evaluateProduct(a);
-    case "fiscal":
-      return evaluateFiscal(a);
-    case "amazon":
-      return evaluateAmazon(a);
-    case "expansion":
-      return evaluateFiscal(a).filter((f) => f.level !== "not_applicable");
-    default:
-      return evaluateAll(a);
-  }
-}
-
 export function ToolRunner({ tool }: { tool: Tool }) {
   const router = useRouter();
   const embedded = useEmbedded();
@@ -83,25 +60,20 @@ export function ToolRunner({ tool }: { tool: Tool }) {
   const isAudit = tool.kind === "audit";
   const total = isAudit ? 1 : tool.steps.length;
 
-  const findings = useMemo(() => (done ? (isAudit ? evaluateAudit(audit) : run(tool, a)) : []), [done, isAudit, audit, tool, a]);
+  const findings = useMemo(() => (done ? (isAudit ? evaluateAudit(audit) : runEvaluation(evalKindForTool(tool.kind), a)) : []), [done, isAudit, audit, tool, a]);
 
   const upd = <K extends keyof Answers>(k: K, v: Answers[K]) => setA((s) => ({ ...s, [k]: v }));
 
   function toQuote() {
     track("tool_to_quote", { tool: tool.slug });
     const services = Array.from(new Set(findings.filter((f) => f.level !== "not_applicable" && f.service).map((f) => f.service!)));
-    try {
-      sessionStorage.setItem(
-        DIAGNOSIS_STORE,
-        JSON.stringify({
-          slug: tool.slug,
-          name: tool.name,
-          rulesVersion: RULES_VERSION,
-          findings: findings.filter((f) => f.level !== "not_applicable"),
-          selection: isAudit ? { services } : { establishment: [a.establishment], markets: a.markets, channels: a.channels, services },
-        }),
-      );
-    } catch {}
+    saveDiagnosis({
+      slug: tool.slug,
+      name: tool.name,
+      rulesVersion: RULES_VERSION,
+      findings: findings.filter((f) => f.level !== "not_applicable"),
+      selection: isAudit ? { services } : { establishment: [a.establishment], markets: a.markets, channels: a.channels, services },
+    });
     // En un widget, el formulario se abre en nuestra web (no se deja enmarcar).
     if (embedded) window.open(`/presupuesto/?desde=widget&utm_source=widget&utm_content=${tool.slug}`, "_blank");
     else router.push("/presupuesto/?desde=herramienta");
@@ -167,7 +139,7 @@ export function ToolRunner({ tool }: { tool: Tool }) {
           })}
         </div>
         <p className="text-ink-500 mt-8 text-sm leading-relaxed">
-          Resultado generado automáticamente con reglas generales (versión {RULES_VERSION}). Es una orientación, no un dictamen: la conclusión sobre tu caso requiere revisión profesional de tus datos.
+          {disclaimerEs(RULES_VERSION)}
         </p>
         <button type="button" onClick={() => (setDone(false), setI(0))} className="text-ink-900 mt-4 text-sm font-semibold underline print:hidden">
           Empezar de nuevo

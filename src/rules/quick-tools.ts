@@ -5,7 +5,14 @@
 export const QUICK_RULES_VERSION = "2026.11-q1";
 
 export type QuickLevel = "identified" | "possible" | "not_applicable" | "review";
-export type QuickFinding = { level: QuickLevel; title: string; text: string; link?: string };
+export type QuickFinding = {
+  /** Identificador estable del hallazgo (no es criterio: no sube QUICK_RULES_VERSION). Clave de las traducciones. */
+  id: string;
+  level: QuickLevel;
+  title: string;
+  text: string;
+  link?: string;
+};
 
 /* ---------- DAC7 (Directiva (UE) 2021/514) ---------- */
 
@@ -22,26 +29,29 @@ export type Dac7Input = {
 export function evaluateDac7(a: Dac7Input): QuickFinding[] {
   const out: QuickFinding[] = [];
   if (a.seller === "listed" || a.seller === "public") {
-    out.push({ level: "not_applicable", title: "La plataforma no tiene que comunicarte", text: "Las entidades públicas y las sociedades cotizadas (y sus filiales) están excluidas de la comunicación DAC7." });
+    out.push({ id: "dac7-excluded", level: "not_applicable", title: "La plataforma no tiene que comunicarte", text: "Las entidades públicas y las sociedades cotizadas (y sus filiales) están excluidas de la comunicación DAC7." });
     return out;
   }
   const goodsBelow = a.activity === "goods" && a.sales < 30 && a.amount <= 2000;
   if (goodsBelow) {
     out.push({
+      id: "dac7-below-threshold",
       level: "not_applicable",
       title: "Por debajo del umbral de la DAC7",
       text: "Con menos de 30 ventas de bienes y no más de 2.000 € en el año, cada plataforma no está obligada a comunicar tus datos. El umbral se cuenta plataforma por plataforma. Hacienda puede conocer tus ingresos por otras vías.",
     });
   } else {
     out.push({
+      id: "dac7-reported",
       level: "identified",
       title: "La plataforma comunicará tus datos a Hacienda",
       text: "Identificación, NIF, cuenta bancaria, número de operaciones, importes por trimestre y comisiones. La comunicación se hace en enero por el año anterior y llega a la Administración de tu país de residencia.",
     });
     if (a.activity !== "goods")
-      out.push({ level: "review", title: "Servicios, alquileres o transporte", text: "Para estas actividades no hay umbral mínimo de 30 operaciones: se comunican desde la primera, salvo excepciones concretas en alquileres de gran volumen." });
+      out.push({ id: "dac7-no-minimum", level: "review", title: "Servicios, alquileres o transporte", text: "Para estas actividades no hay umbral mínimo de 30 operaciones: se comunican desde la primera, salvo excepciones concretas en alquileres de gran volumen." });
   }
   out.push({
+    id: "dac7-reconcile",
     level: a.seller === "individual" && !goodsBelow ? "possible" : "review",
     title: "Comprueba que lo que declaras cuadra",
     text:
@@ -50,7 +60,7 @@ export function evaluateDac7(a: Dac7Input): QuickFinding[] {
         : "Los ingresos que comunica la plataforma se cruzarán con tu contabilidad, tu IVA y el impuesto sobre sociedades.",
     link: "/servicios/asesoria-fiscal-ecommerce/",
   });
-  if (a.platforms > 1) out.push({ level: "review", title: "Vendes en varias plataformas", text: "Cada una comunica por separado. Revisa que la suma de todas cuadre con tus declaraciones." });
+  if (a.platforms > 1) out.push({ id: "dac7-multi-platform", level: "review", title: "Vendes en varias plataformas", text: "Cada una comunica por separado. Revisa que la suma de todas cuadre con tus declaraciones." });
   return out;
 }
 
@@ -65,23 +75,25 @@ export type FiscalRepInput = {
 
 export function evaluateFiscalRep(a: FiscalRepInput): QuickFinding[] {
   const out: QuickFinding[] = [];
-  if (!a.targets.length) return [{ level: "review", title: "Elige al menos un país", text: "Marca los países donde tienes stock, haces ventas locales o te ha pedido el alta un marketplace." }];
+  if (!a.targets.length) return [{ id: "frep-pick-country", level: "review", title: "Elige al menos un país", text: "Marca los países donde tienes stock, haces ventas locales o te ha pedido el alta un marketplace." }];
   if (a.establishment === "ES" || a.establishment === "EU") {
     out.push({
+      id: "frep-eu-no-rep",
       level: "not_applicable",
       title: "Como empresa de la UE, por regla general no necesitas representante fiscal",
       text: "La Directiva del IVA solo permite exigirlo a empresas establecidas fuera de la UE. Te registras directamente en cada país, aunque en la práctica suele hacer falta un gestor local o un agente que presente por ti.",
     });
     if (a.establishment === "ES" && a.targets.includes("ES"))
-      out.push({ level: "not_applicable", title: "España es tu país", text: "Tus obligaciones en España las cumples con tu NIF español." });
+      out.push({ id: "frep-home-es", level: "not_applicable", title: "España es tu país", text: "Tus obligaciones en España las cumples con tu NIF español." });
     const special = a.targets.filter((t) => t === "GB" || t === "NO" || t === "CH");
     if (special.length)
-      out.push({ level: "possible", title: "Países fuera de la UE", text: "En Reino Unido, Noruega o Suiza rigen sus propias normas. Algunos exigen representante o agente a las empresas no establecidas. Hay que revisarlo país por país." });
+      out.push({ id: "frep-non-eu-targets", level: "possible", title: "Países fuera de la UE", text: "En Reino Unido, Noruega o Suiza rigen sus propias normas. Algunos exigen representante o agente a las empresas no establecidas. Hay que revisarlo país por país." });
     return out;
   }
   const euTargets = a.targets.filter((t) => !["GB", "NO", "CH"].includes(t));
   if (a.establishment === "AGREEMENT") {
     out.push({
+      id: "frep-agreement",
       level: "review",
       title: "Depende del acuerdo de asistencia mutua",
       text: "Varios Estados, entre ellos España, no exigen representante a empresas de países con instrumentos de asistencia mutua equivalentes a los de la UE. Hay que comprobar el acuerdo de tu país con cada Estado donde te registras.",
@@ -89,6 +101,7 @@ export function evaluateFiscalRep(a: FiscalRepInput): QuickFinding[] {
     });
   } else {
     out.push({
+      id: "frep-required",
       level: "identified",
       title: euTargets.includes("ES") ? "En España necesitas representante fiscal" : "Lo más probable es que necesites representante fiscal",
       text: "La empresa no está establecida en la UE ni en un país con asistencia mutua. España y la mayoría de Estados exigen nombrar un representante que responde ante Hacienda del IVA.",
@@ -96,8 +109,8 @@ export function evaluateFiscalRep(a: FiscalRepInput): QuickFinding[] {
     });
   }
   if (euTargets.length > 1)
-    out.push({ level: "review", title: `Revisión por país (${euTargets.length})`, text: "Cada Estado decide si exige representante y si responde solidariamente. Algunos piden además una garantía." });
-  out.push({ level: "possible", title: "IOSS y OSS de no establecidos", text: "Para el IOSS, una empresa de fuera de la UE necesita un intermediario establecido en la UE, salvo excepciones por acuerdo." });
+    out.push({ id: "frep-per-country", level: "review", title: `Revisión por país (${euTargets.length})`, text: "Cada Estado decide si exige representante y si responde solidariamente. Algunos piden además una garantía." });
+  out.push({ id: "frep-oss-ioss", level: "possible", title: "IOSS y OSS de no establecidos", text: "Para el IOSS, una empresa de fuera de la UE necesita un intermediario establecido en la UE, salvo excepciones por acuerdo." });
   return out;
 }
 
@@ -148,22 +161,22 @@ export type Role = "manufacturer" | "importer" | "distributor";
 
 const eurlex = (celex: string) => `https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:${celex}`;
 
-export type LabellingRule = { title: string; ce: boolean; text: string; source: { label: string; url: string } };
+export type LabellingRule = { id: string; title: string; ce: boolean; text: string; source: { label: string; url: string } };
 
 const rules: Record<LabellingCategory, LabellingRule[]> = {
   electric: [
-    { title: "Baja tensión (Directiva 2014/35/UE)", ce: true, text: "Aparatos entre 50 y 1.000 V en alterna. Exige evaluación de conformidad, declaración UE y marcado CE.", source: { label: "Directiva 2014/35/UE (EUR-Lex)", url: eurlex("32014L0035") } },
-    { title: "Compatibilidad electromagnética (Directiva 2014/30/UE)", ce: true, text: "Casi todos los aparatos electrónicos.", source: { label: "Directiva 2014/30/UE (EUR-Lex)", url: eurlex("32014L0030") } },
-    { title: "Sustancias peligrosas RoHS (Directiva 2011/65/UE)", ce: true, text: "Límites de plomo, mercurio, cadmio y otras sustancias. Forma parte del marcado CE.", source: { label: "Directiva 2011/65/UE (EUR-Lex)", url: eurlex("32011L0065") } },
-    { title: "Contenedor tachado y registro RAEE", ce: false, text: "Símbolo del contenedor tachado y registro como productor de aparatos en cada país donde vendes.", source: { label: "Directiva 2012/19/UE (EUR-Lex)", url: eurlex("32012L0019") } },
+    { id: "lvd", title: "Baja tensión (Directiva 2014/35/UE)", ce: true, text: "Aparatos entre 50 y 1.000 V en alterna. Exige evaluación de conformidad, declaración UE y marcado CE.", source: { label: "Directiva 2014/35/UE (EUR-Lex)", url: eurlex("32014L0035") } },
+    { id: "emc", title: "Compatibilidad electromagnética (Directiva 2014/30/UE)", ce: true, text: "Casi todos los aparatos electrónicos.", source: { label: "Directiva 2014/30/UE (EUR-Lex)", url: eurlex("32014L0030") } },
+    { id: "rohs", title: "Sustancias peligrosas RoHS (Directiva 2011/65/UE)", ce: true, text: "Límites de plomo, mercurio, cadmio y otras sustancias. Forma parte del marcado CE.", source: { label: "Directiva 2011/65/UE (EUR-Lex)", url: eurlex("32011L0065") } },
+    { id: "weee", title: "Contenedor tachado y registro RAEE", ce: false, text: "Símbolo del contenedor tachado y registro como productor de aparatos en cada país donde vendes.", source: { label: "Directiva 2012/19/UE (EUR-Lex)", url: eurlex("32012L0019") } },
   ],
-  radio: [{ title: "Equipos radioeléctricos (Directiva 2014/53/UE)", ce: true, text: "Sustituye a baja tensión y compatibilidad electromagnética para estos equipos. Desde 2025 incluye requisitos de ciberseguridad para muchos aparatos conectados.", source: { label: "Directiva 2014/53/UE (EUR-Lex)", url: eurlex("32014L0053") } }],
-  battery: [{ title: "Pilas y baterías (Reglamento (UE) 2023/1542)", ce: false, text: "Etiquetado con el contenedor tachado, composición y capacidad; registro de productor de pilas. El marcado CE de baterías se va aplicando por fases.", source: { label: "Reglamento (UE) 2023/1542 (EUR-Lex)", url: eurlex("32023R1542") } }],
-  toy: [{ title: "Seguridad de los juguetes", ce: true, text: "Marcado CE, advertencias en la lengua del país y trazabilidad. El nuevo reglamento de juguetes sustituirá a la Directiva 2009/48/CE con un pasaporte digital del producto.", source: { label: "Directiva 2009/48/CE (EUR-Lex)", url: eurlex("32009L0048") } }],
-  cosmetic: [{ title: "Cosméticos (Reglamento (CE) 1223/2009)", ce: false, text: "Sin marcado CE. Exige persona responsable en la UE, notificación en el portal CPNP, expediente de información y etiquetado en español.", source: { label: "Reglamento (CE) 1223/2009 (EUR-Lex)", url: eurlex("32009R1223") } }],
-  textile: [{ title: "Etiquetado textil (Reglamento (UE) 1007/2011)", ce: false, text: "Sin marcado CE. Composición de fibras con los nombres del reglamento y en la lengua del país. El calzado tiene su propio etiquetado de materiales.", source: { label: "Reglamento (UE) 1007/2011 (EUR-Lex)", url: eurlex("32011R1007") } }],
-  ppe: [{ title: "Equipos de protección individual (Reglamento (UE) 2016/425)", ce: true, text: "Marcado CE y, según la categoría, intervención de un organismo notificado.", source: { label: "Reglamento (UE) 2016/425 (EUR-Lex)", url: eurlex("32016R0425") } }],
-  machine: [{ title: "Máquinas (Reglamento (UE) 2023/1230)", ce: true, text: "Sustituye a la Directiva de máquinas a partir del 20 de enero de 2027. Hasta entonces se aplica la Directiva 2006/42/CE.", source: { label: "Reglamento (UE) 2023/1230 (EUR-Lex)", url: eurlex("32023R1230") } }],
+  radio: [{ id: "red", title: "Equipos radioeléctricos (Directiva 2014/53/UE)", ce: true, text: "Sustituye a baja tensión y compatibilidad electromagnética para estos equipos. Desde 2025 incluye requisitos de ciberseguridad para muchos aparatos conectados.", source: { label: "Directiva 2014/53/UE (EUR-Lex)", url: eurlex("32014L0053") } }],
+  battery: [{ id: "battery", title: "Pilas y baterías (Reglamento (UE) 2023/1542)", ce: false, text: "Etiquetado con el contenedor tachado, composición y capacidad; registro de productor de pilas. El marcado CE de baterías se va aplicando por fases.", source: { label: "Reglamento (UE) 2023/1542 (EUR-Lex)", url: eurlex("32023R1542") } }],
+  toy: [{ id: "toy-safety", title: "Seguridad de los juguetes", ce: true, text: "Marcado CE, advertencias en la lengua del país y trazabilidad. El nuevo reglamento de juguetes sustituirá a la Directiva 2009/48/CE con un pasaporte digital del producto.", source: { label: "Directiva 2009/48/CE (EUR-Lex)", url: eurlex("32009L0048") } }],
+  cosmetic: [{ id: "cosmetics", title: "Cosméticos (Reglamento (CE) 1223/2009)", ce: false, text: "Sin marcado CE. Exige persona responsable en la UE, notificación en el portal CPNP, expediente de información y etiquetado en español.", source: { label: "Reglamento (CE) 1223/2009 (EUR-Lex)", url: eurlex("32009R1223") } }],
+  textile: [{ id: "textile", title: "Etiquetado textil (Reglamento (UE) 1007/2011)", ce: false, text: "Sin marcado CE. Composición de fibras con los nombres del reglamento y en la lengua del país. El calzado tiene su propio etiquetado de materiales.", source: { label: "Reglamento (UE) 1007/2011 (EUR-Lex)", url: eurlex("32011R1007") } }],
+  ppe: [{ id: "ppe", title: "Equipos de protección individual (Reglamento (UE) 2016/425)", ce: true, text: "Marcado CE y, según la categoría, intervención de un organismo notificado.", source: { label: "Reglamento (UE) 2016/425 (EUR-Lex)", url: eurlex("32016R0425") } }],
+  machine: [{ id: "machinery", title: "Máquinas (Reglamento (UE) 2023/1230)", ce: true, text: "Sustituye a la Directiva de máquinas a partir del 20 de enero de 2027. Hasta entonces se aplica la Directiva 2006/42/CE.", source: { label: "Reglamento (UE) 2023/1230 (EUR-Lex)", url: eurlex("32023R1230") } }],
   other: [],
 };
 
@@ -174,21 +187,22 @@ export function evaluateLabelling(role: Role, cats: LabellingCategory[]): { find
   const ce = list.some((r) => r.ce);
   findings.push(
     ce
-      ? { level: "identified", title: "Tu producto necesita marcado CE", text: "Antes de venderlo tiene que haber evaluación de conformidad, expediente técnico y declaración UE de conformidad firmada por el fabricante." }
-      : { level: "not_applicable", title: "En principio no lleva marcado CE", text: "No por eso queda libre de requisitos: tiene que ser seguro (GPSR) y cumplir su normativa de etiquetado." },
+      ? { id: "lab-ce", level: "identified", title: "Tu producto necesita marcado CE", text: "Antes de venderlo tiene que haber evaluación de conformidad, expediente técnico y declaración UE de conformidad firmada por el fabricante." }
+      : { id: "lab-no-ce", level: "not_applicable", title: "En principio no lleva marcado CE", text: "No por eso queda libre de requisitos: tiene que ser seguro (GPSR) y cumplir su normativa de etiquetado." },
   );
   findings.push({
+    id: "lab-gpsr",
     level: "identified",
     title: "Seguridad general del producto (GPSR)",
     text: "Nombre y dirección postal del fabricante y, si está fuera de la UE, del operador responsable en la UE; identificación del producto, advertencias en español y ficha online con esos datos.",
     link: "/servicios/gpsr-seguridad-productos/",
   });
   if (role === "importer")
-    findings.push({ level: "identified", title: "Como importador", text: "Compruebas que el fabricante hizo la evaluación, conservas la declaración UE 10 años y pones tu nombre y dirección en el producto o en el envase." });
+    findings.push({ id: "lab-importer", level: "identified", title: "Como importador", text: "Compruebas que el fabricante hizo la evaluación, conservas la declaración UE 10 años y pones tu nombre y dirección en el producto o en el envase." });
   if (role === "distributor")
-    findings.push({ level: "possible", title: "Como distribuidor", text: "Verificas que el producto lleva el marcado y la documentación exigidos antes de venderlo. Si lo vendes con tu marca, pasas a ser fabricante." });
+    findings.push({ id: "lab-distributor", level: "possible", title: "Como distribuidor", text: "Verificas que el producto lleva el marcado y la documentación exigidos antes de venderlo. Si lo vendes con tu marca, pasas a ser fabricante." });
   if (role === "manufacturer")
-    findings.push({ level: "identified", title: "Como fabricante", text: "Haces o encargas la evaluación de conformidad, preparas el expediente técnico y firmas la declaración UE. Si vendes con tu marca un producto fabricado por otro, el fabricante a efectos legales eres tú." });
-  findings.push({ level: "review", title: "Etiquetado en español", text: "Los datos obligatorios, instrucciones y advertencias tienen que ir al menos en castellano para venderse en España (Real Decreto 1468/1988)." });
+    findings.push({ id: "lab-manufacturer", level: "identified", title: "Como fabricante", text: "Haces o encargas la evaluación de conformidad, preparas el expediente técnico y firmas la declaración UE. Si vendes con tu marca un producto fabricado por otro, el fabricante a efectos legales eres tú." });
+  findings.push({ id: "lab-spanish", level: "review", title: "Etiquetado en español", text: "Los datos obligatorios, instrucciones y advertencias tienen que ir al menos en castellano para venderse en España (Real Decreto 1468/1988)." });
   return { findings, rules: list };
 }
