@@ -8,7 +8,10 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   // Hostinger: el builder anuncia ~60 CPUs pero limita hilos por proceso; con 60 workers el build aborta (Mobility L-014).
   // globalNotFound: el sitio tiene dos layouts raíz, (es) e (intl)/[locale] (#40).
-  experimental: { cpus: Number(process.env.NEXT_BUILD_CPUS) || 4, globalNotFound: true },
+  // proxyClientMaxBodySize: con proxy.ts Next lee y copia en memoria el cuerpo de cada petición antes de llegar a la ruta (10 MB por
+  // defecto), de modo que el corte de 64 KB de /api/mcp no evita esa lectura. 128 KB limita lo que un cliente puede obligar a retener
+  // y deja margen sobre el mayor envío válido (el formulario de presupuesto con diagnóstico mide unos 54 KB) y sobre una llamada MCP (64 KB).
+  experimental: { cpus: Number(process.env.NEXT_BUILD_CPUS) || 4, globalNotFound: true, proxyClientMaxBodySize: "128kb" },
   async headers() {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },
