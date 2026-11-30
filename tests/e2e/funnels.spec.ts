@@ -215,7 +215,7 @@ test("página española de representante EPR: oferta comercial y formulario de r
 });
 
 test("cabecera en una sola línea, sin elementos superpuestos, de 1280 a 1920 px", async ({ page }) => {
-  for (const width of [1280, 1366, 1536, 1920]) {
+  for (const width of [1280, 1366, 1536, 1680, 1920]) {
     await page.setViewportSize({ width, height: 800 });
     for (const path of ["/", "/en/"]) {
       await page.goto(path);
@@ -233,4 +233,14 @@ test("cabecera en una sola línea, sin elementos superpuestos, de 1280 a 1920 px
       expect(r.right, `${path} a ${width}px`).toBeLessThanOrEqual(width);
     }
   }
+});
+
+test("tarifas: página de precios y honorarios en los servicios sin oferta", async ({ page }) => {
+  await page.goto("/tarifas/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lo que cuesta cada servicio");
+  expect(await page.getByTestId("tariff-card").count()).toBeGreaterThan(15);
+  await expect(page.getByText("desde 49 €/mes + IVA").first()).toBeVisible();
+  await page.goto("/servicios/oss-ioss/");
+  await expect(page.getByTestId("price-box")).toContainText("Alta en la ventanilla única OSS");
+  await expect(page.getByTestId("price-box")).toContainText("120 € + IVA");
 });

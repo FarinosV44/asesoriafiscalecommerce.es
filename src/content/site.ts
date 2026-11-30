@@ -22,7 +22,7 @@ export const site = {
     lawyer: "Juan José Farinós Ibáñez",
     lawyerRole: "Administrador y responsable del ejercicio profesional",
     bar: "Ilustre Colegio de Abogados de Valencia (ICAV)",
-    barNumber: "13981",
+    barNumber: "13.981",
     brand: "EUROPEAN COMMERCE COMPLIANCE",
     /**
      * Seguro de responsabilidad civil profesional (Ley 17/2009, art. 22). Póliza individual del letrado, certificado
@@ -48,4 +48,9 @@ export const site = {
 export const siteEnv: "production" | "staging" =
   (process.env.SITE_ENV ?? (process.env.NODE_ENV === "production" ? "production" : "staging")) === "production" ? "production" : "staging";
 export const isProduction = siteEnv === "production";
-export const indexUnreviewed = process.env.INDEX_UNREVIEWED === "true";
+/**
+ * D-039 (30/11/2026): el propietario decide indexar todo el contenido aunque la revisión formal siga pendiente;
+ * la prioridad es captar. INDEX_UNREVIEWED ya no se lee (el panel de Hostinger lo tenía a `false`); para volver a
+ * cerrar lo no revisado, HOLD_UNREVIEWED=true. Staging sigue entero en `noindex` por SITE_ENV.
+ */
+export const indexUnreviewed = process.env.HOLD_UNREVIEWED !== "true";

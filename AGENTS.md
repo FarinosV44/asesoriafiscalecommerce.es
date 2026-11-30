@@ -8,7 +8,7 @@ Fase 1: captación, diseño, SEO y conversión. No desarrollar área privada, fa
 ## Reglas
 - Todo lo que lee el visitante, en español de España, natural y sin muletillas de IA. Documentación interna, en español.
 - No inventar clientes, testimonios, cifras, colaboradores, certificaciones ni experiencia.
-- Ningún contenido jurídico se marca `approved` sin revisor real (docs/LEGAL-REVIEW.md). Sin aprobar ⇒ `noindex` salvo `INDEX_UNREVIEWED=true`.
+- Ningún contenido jurídico se marca `approved` sin revisor real (docs/LEGAL-REVIEW.md). Desde D-039 (propietario) todo se indexa aunque esté pendiente de revisión; `HOLD_UNREVIEWED=true` vuelve a cerrarlo. El estado de revisión se sigue registrando con honestidad.
 - Reglas de herramientas en `src/rules/engine.ts`; cualquier cambio de criterio sube `RULES_VERSION`.
 - No publicar precios (la calculadora de expansión lee `src/content/tariffs.ts`, vacío). Datos del prestador confirmados en `src/content/site.ts`; el dato registral sigue pendiente.
 - Correo con Resend (`src/lib/email/send.ts`). Confirmación al cliente autorizada tras comprobar el envío. No activar analítica ni producción sin autorización.

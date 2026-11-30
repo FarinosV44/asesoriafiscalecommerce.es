@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — 2026-11-30
+- Todo el contenido se indexa (D-039): sitemap con las páginas en español y en los cinco idiomas, con hreflang.
+- Precios orientativos en el resto de servicios, soluciones, países y marketplaces, igualados a la competencia (D-040), y nueva página /tarifas/ con FAQ.
+- «Quiénes somos»: ficha del letrado responsable con datos estructurados `Person`.
+- Cabecera: «Tarifas» en el menú; «Quiénes somos» pasa al pie.
+
 ## 0.8.0 — 2026-11-30
 - Honorarios orientativos publicados en las modalidades de representación EPR, fiscal y GPSR, en español y en los cinco idiomas extranjeros, con el IVA aparte (D-037).
 - Diez páginas nuevas: RAEE, pilas y baterías, EPR textil, etiquetado y marcado CE, importaciones y EORI, regularizar IVA atrasado, Bélgica, Polonia, WooCommerce y Miravia (D-038). Menú de servicios ampliado.

@@ -22,7 +22,7 @@ export default function SeoPage() {
         <StatCard label="URL en el sitemap" value={s.catalog.length} />
         <StatCard label="Páginas en noindex" value={s.hidden} hint="pendientes de revisión" tone={s.hidden ? "warning" : "neutral"} />
         <StatCard label="Herramientas" value={s.tools} hint={s.toolsIndexable ? "indexables" : "en noindex hasta revisión"} />
-        <StatCard label="Contenido sin revisar abierto" value={s.indexUnreviewed ? "sí" : "no"} hint="INDEX_UNREVIEWED" />
+        <StatCard label="Contenido sin revisar abierto" value={s.indexUnreviewed ? "sí" : "no"} hint="HOLD_UNREVIEWED (D-039)" />
       </StatGrid>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-3">

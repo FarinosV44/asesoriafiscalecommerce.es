@@ -1,4 +1,5 @@
 import { Breadcrumbs, CtaBand, Eyebrow, SectionHeading } from "@/components/sections/blocks";
+import { JsonLd } from "@/components/seo/json-ld";
 import { site } from "@/content/site";
 import { meta } from "@/lib/seo";
 
@@ -9,8 +10,20 @@ export const metadata = meta({
 });
 
 export default function About() {
+  const p = site.provider;
   return (
     <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "Person",
+          name: p.lawyer,
+          jobTitle: `Abogado colegiado n.º ${p.barNumber} del ${p.bar}`,
+          worksFor: { "@type": "LegalService", name: p.tradeName, legalName: p.legalName, taxID: p.taxId },
+          alumniOf: { "@type": "CollegeOrUniversity", name: "Universitat de València" },
+          url: `${site.url}/quienes-somos/`,
+        }}
+      />
       <section className="container-page pt-8 pb-16 lg:pt-12">
         <Breadcrumbs items={[{ name: "Inicio", path: "/" }, { name: "Quiénes somos", path: "/quienes-somos/" }]} />
         <div className="mt-8 max-w-3xl">
@@ -37,7 +50,25 @@ export default function About() {
           </div>
         </div>
       </section>
-      {/* Pendiente: fichas del equipo con nombre, colegiación y especialidad, una vez validadas (docs/LEGAL-REVIEW.md). */}
+      <section className="container-page grid gap-10 py-16 lg:grid-cols-12 lg:py-20" aria-labelledby="letrado">
+        <div className="lg:col-span-4">
+          <Eyebrow>Quién firma</Eyebrow>
+          <h2 id="letrado" className="text-display-md font-bold">{p.lawyer}</h2>
+          <p className="text-ink-700 mt-3 font-medium">Abogado colegiado n.º {p.barNumber} del {p.bar}</p>
+        </div>
+        <div className="text-ink-700 grid gap-4 leading-relaxed lg:col-span-8">
+          <p>
+            Es el letrado responsable de los servicios jurídicos y fiscales de European Commerce Compliance y administrador de {p.legalName}, la sociedad que los presta con el nombre comercial {p.tradeName}.
+          </p>
+          <p>
+            Licenciado en Derecho por la Universitat de València y colegiado en el Colegio de Abogados de Valencia desde 2006. Cada expediente lo revisa y lo firma un abogado; cuando un trámite exige un profesional de otro país, te decimos quién es antes de empezar.
+          </p>
+          <p>
+            Puedes comprobar la colegiación en el{" "}
+            <a href="https://www.abogacia.es/" rel="noopener noreferrer" target="_blank" className="text-coral-700 font-semibold underline underline-offset-4">censo de letrados del Consejo General de la Abogacía (abogacia.es)</a>.
+          </p>
+        </div>
+      </section>
       <CtaBand title="¿Hablamos de tu caso?" text="Te contestamos con un diagnóstico y un presupuesto cerrado." />
     </>
   );
