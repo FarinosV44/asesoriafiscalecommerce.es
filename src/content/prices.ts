@@ -1,0 +1,108 @@
+import { type Fee, feesByIntent } from "./fees";
+
+/**
+ * Honorarios orientativos del resto de servicios (D-040, 30/11/2026). El propietario pidió igualar las tarifas
+ * públicas de la competencia: cada importe se fijó con las referencias de docs/PRICING.md. Sin IVA, sin tasas
+ * oficiales, sin contribuciones a sistemas colectivos (SCRAP) ni costes de terceros. `fee: null` = a medida.
+ * Las páginas con bloque de oferta (`offer`) siguen leyendo `feesByEsSlug`; estas son para el resto.
+ */
+export type PriceItem = { label: string; fee: Fee | null; note?: string };
+
+const vat = feesByIntent.vat!;
+const packaging = feesByIntent.packaging!;
+
+export const pricesByEsSlug: Record<string, PriceItem[]> = {
+  // Servicios
+  "asesoria-fiscal-ecommerce": [
+    { label: "Autónomo que vende online (contabilidad, IVA, IRPF y OSS)", fee: { from: 49, unit: "month", startingAt: true } },
+    { label: "Sociedad limitada con tienda online o marketplace", fee: { from: 129, unit: "month", startingAt: true } },
+    { label: "Alta censal y puesta en marcha (036, OSS si procede)", fee: { from: 90, unit: "once" } },
+  ],
+  "iva-internacional": [
+    { label: "NIF y alta en IVA en otro país de la UE", fee: vat[0] },
+    { label: "Declaraciones periódicas en ese país", fee: vat[1] },
+    { label: "Gestión recurrente por país", fee: vat[2] },
+  ],
+  "oss-ioss": [
+    { label: "Alta en la ventanilla única OSS", fee: { from: 120, unit: "once" } },
+    { label: "Declaración OSS trimestral (modelo 369)", fee: { from: 60, unit: "each", startingAt: true } },
+    { label: "Alta en IOSS", fee: { from: 175, unit: "once" } },
+    { label: "Declaración IOSS mensual", fee: { from: 60, unit: "each", startingAt: true } },
+  ],
+  "intrastat-roi-vies": [
+    { label: "Alta en el ROI (operador intracomunitario)", fee: { from: 90, unit: "once" } },
+    { label: "Modelo 349", fee: { from: 40, unit: "each", startingAt: true } },
+    { label: "Declaración Intrastat mensual", fee: { from: 60, unit: "each", startingAt: true } },
+  ],
+  "epr-registro-envases": [
+    { label: "Registro de productor de envases", fee: packaging[0] },
+    { label: "Contrato con el SCRAP", fee: null, note: "Según material y toneladas" },
+    { label: "Declaraciones de envases", fee: packaging[2] },
+  ],
+  "abogados-ecommerce": [
+    { label: "Consulta jurídica con abogado (videollamada)", fee: { from: 90, unit: "once" } },
+    { label: "Textos legales de tienda online (aviso legal, privacidad, cookies y condiciones de venta)", fee: { from: 290, unit: "once", startingAt: true } },
+    { label: "Revisión de un contrato con proveedor, agencia o marketplace", fee: { from: 190, unit: "once", startingAt: true } },
+    { label: "Reclamaciones y procedimientos", fee: null },
+  ],
+  "recuperacion-iva-extranjero": [
+    { label: "Solicitud de devolución por país y periodo (modelo 360)", fee: { from: 150, unit: "each", startingAt: true } },
+    { label: "Alternativa: a éxito", fee: null, note: "15 % de lo devuelto, mínimo 150 €" },
+  ],
+  "raee-aparatos-electricos": [
+    { label: "Inscripción en el Registro de aparatos eléctricos (RII-AEE)", fee: { from: 200, unit: "once" } },
+    { label: "Declaraciones periódicas", fee: { from: 150, unit: "each", startingAt: true } },
+    { label: "Adhesión a un SCRAP", fee: null, note: "Contribución según categoría y kilos" },
+  ],
+  "pilas-baterias": [
+    { label: "Inscripción como productor de pilas y baterías", fee: { from: 200, unit: "once" } },
+    { label: "Declaraciones periódicas", fee: { from: 150, unit: "each", startingAt: true } },
+    { label: "Adhesión a un SCRAP", fee: null, note: "Contribución según tipo y kilos" },
+  ],
+  "epr-textil": [
+    { label: "Análisis y registro como productor textil", fee: { from: 200, unit: "once" } },
+    { label: "Declaraciones periódicas", fee: { from: 150, unit: "each", startingAt: true } },
+  ],
+  "etiquetado-marcado-ce": [
+    { label: "Revisión de etiquetado y marcado CE por línea de producto", fee: { from: 190, unit: "once", startingAt: true } },
+    { label: "Expediente técnico y declaración UE de conformidad", fee: null },
+  ],
+  "importaciones-eori": [
+    { label: "Alta en el EORI", fee: { from: 60, unit: "once" } },
+    { label: "Revisión de una operación de importación (aranceles, IVA, IOSS)", fee: { from: 150, unit: "once", startingAt: true } },
+  ],
+  // Soluciones
+  "regularizar-iva-ecommerce": [
+    { label: "Diagnóstico de la situación de IVA", fee: { from: 190, unit: "once" } },
+    { label: "Regularización (declaraciones complementarias, altas atrasadas)", fee: null },
+  ],
+  "cuenta-amazon-suspendida": [
+    { label: "Análisis de la suspensión y plan de acción (POA)", fee: { from: 390, unit: "once", startingAt: true } },
+    { label: "Recurso o reclamación posterior", fee: null },
+  ],
+  "fondos-retenidos-amazon": [
+    { label: "Estudio y reclamación de fondos retenidos", fee: { from: 390, unit: "once", startingAt: true } },
+  ],
+  "registro-lucid-alemania": [
+    { label: "Registro en LUCID y coordinación del sistema dual", fee: { from: 150, unit: "once" } },
+    { label: "Comunicación anual de cantidades", fee: { from: 150, unit: "each", startingAt: true } },
+  ],
+  "inspeccion-fiscal-ecommerce": [
+    { label: "Primera revisión del requerimiento o de la comprobación", fee: { from: 190, unit: "once" } },
+    { label: "Defensa en el procedimiento", fee: null },
+  ],
+  "adaptar-tienda-online-normativa": [
+    { label: "Auditoría legal de la tienda online", fee: { from: 390, unit: "once", startingAt: true } },
+    { label: "Textos legales a medida", fee: { from: 290, unit: "once", startingAt: true } },
+  ],
+};
+
+// Países con trámite de IVA propio: mismo criterio que «IVA internacional».
+for (const c of ["alemania", "francia", "italia", "paises-bajos", "belgica", "polonia", "portugal"]) {
+  pricesByEsSlug[c] ??= pricesByEsSlug["iva-internacional"]!;
+}
+
+// Marketplaces y canales: la cuota de asesoría fiscal ecommerce es la referencia.
+for (const m of ["amazon-fba", "amazon-paneuropeo", "shopify", "tiktok-shop", "woocommerce", "miravia"]) {
+  pricesByEsSlug[m] ??= pricesByEsSlug["asesoria-fiscal-ecommerce"]!.slice(0, 2);
+}

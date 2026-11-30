@@ -1,0 +1,18 @@
+# Referencias de precios (D-040)
+
+Consultadas el 30/11/2026. Importes propios sin IVA. Las referencias son tarifas públicas de competidores; donde no hay referencia directa se aplica el mismo nivel que el servicio más parecido.
+
+| Servicio | Nuestro precio | Referencia |
+| --- | --- | --- |
+| Asesoría fiscal ecommerce, autónomo | desde 49 €/mes | Billeo gestoría ecommerce con OSS/IOSS: desde 59 €/mes IVA incluido (≈49 € sin IVA); Legálitas 65 €/mes |
+| Asesoría fiscal ecommerce, sociedad | desde 129 €/mes | Legálitas y gestorías online para SL: 129–159 €/mes |
+| Alta en IVA en otro país | 290–390 € (D-037) | Aprobado por el propietario; proveedores internacionales anuncian desde 75–100 £ solo el registro |
+| Alta OSS / IOSS | 120 € / 175 € | Proveedores de cumplimiento IVA: OSS desde 100 £, IOSS 150 £ |
+| Declaración OSS / IOSS | desde 60 € | Declaraciones periódicas desde 35 £/mes por país |
+| ROI, 349, Intrastat | 90 € / desde 40 € / desde 60 € | Nivel de las declaraciones periódicas |
+| Registro LUCID | 150 € | WEEELOGIC 125 €; EaseCert 400 € IVA incluido |
+| RAEE, pilas, textil | alta desde 200 €, declaraciones desde 150 € | WEEELOGIC: alta RAEE España 200 € (SCRAP y representante aparte) |
+| GPSR persona responsable | desde 490 €/año (D-037) | Mercado 149–549 €/año |
+| Textos legales tienda online | desde 290 € | Despachos y servicios de protección de datos; generadores automáticos desde 20–40 € (sin abogado) |
+| Plan de acción Amazon | desde 390 € | Agencias y abogados de apelaciones: presupuesto a medida; servicios de prevención 500 $/mes |
+| Recuperación de IVA extranjero | desde 150 € por país y periodo, o 15 % a éxito (mín. 150 €) | Práctica habitual de honorarios a éxito |

@@ -21,7 +21,7 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | `https://staging.asesoriafiscalecommerce.es` | `https://asesoriafiscalecommerce.es` |
 | `SITE_ENV` | `staging` (todo `noindex`) | `production` |
-| `INDEX_UNREVIEWED` | `false` | `false` (lo no revisado sigue sin indexar) |
+| `HOLD_UNREVIEWED` | vacío (staging ya es `noindex`) | vacío: todo se indexa (D-039). `true` vuelve a cerrar lo no revisado. `INDEX_UNREVIEWED` ya no se usa |
 | `STAGING_USER` / `STAGING_PASSWORD` | usuario y contraseña para ver la web | vacíos |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | acceso a `/interno/solicitudes/` | igual, distintos de los de staging |
 | `LEADS_DIR` | ruta absoluta fuera de la app, p. ej. `/home/<usuario>/ecc-data/leads` | igual |
@@ -52,5 +52,5 @@ Mismo proceso con `SITE_ENV=production`, sin `STAGING_USER` y con `NEXT_PUBLIC_S
 - `https://asesoriafiscalecommerce.es/robots.txt` debe mostrar `Content-Signal: search=yes, ai-input=yes, ai-train=no`. En staging muestra `Disallow: /` a propósito.
 - `/llms.txt`, `/llms-full.txt` y `/.well-known/mcp/server-card.json` responden 200.
 - Un agente puede conectarse al MCP en `https://asesoriafiscalecommerce.es/api/mcp/` (solo lectura).
-- Mientras el contenido jurídico no esté aprobado, estas vías solo muestran las páginas comerciales. Se abren solas al aprobar cada página, o todas a la vez con `INDEX_UNREVIEWED=true`.
+- Mientras el contenido jurídico no esté aprobado, estas vías solo muestran las páginas comerciales. Desde D-039 están abiertas por defecto; `HOLD_UNREVIEWED=true` las vuelve a cerrar.
 - Después de publicar: dar de alta el sitemap en Google Search Console y Bing Webmaster Tools. Bing alimenta a ChatGPT y Copilot.

@@ -1,9 +1,13 @@
 # Progreso
 
-Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.8.0
+Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.9.0
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.9.0 (verificado)
+- Indexación completa (D-039), tarifas del resto de servicios y página /tarifas/ (D-040), ficha del letrado. 62 unitarias, build y 18 E2E en verde (incluida la cabecera de 1280 a 1920 px); capturas de /tarifas/, /quienes-somos/ y la caja de honorarios.
+- Siguiente: canales FBM, Etsy/eBay, dropshipping y productos digitales (#13); herramientas #21–24; auditoría Lighthouse/axe (#16).
 
 ## Hecho en 0.8.0 (verificado)
 - Honorarios publicados (D-037) y diez páginas nuevas (D-038); plan editorial. 59 unitarias, build, E2E y capturas del menú y de las modalidades con precio.
@@ -56,7 +60,8 @@ Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026
 1. Hostinger: falta conectar el conector de Hostinger en claude.ai o dar acceso SSH/hPanel.
 2. Resend: falta la API key y verificar el dominio en Resend (registros DNS).
 3. Revisión jurídica (documento enlazado en docs/LEGAL-REVIEW.md).
-4. Dato registral de PRAETORIA SL.
+4. Dato registral de PRAETORIA SL (tomo, folio, hoja e inscripción): no está en Mobility ni en praetoriaabogados.es; lo tiene que facilitar el propietario.
+5. Si el panel de Hostinger tiene `HOLD_UNREVIEWED=true`, quitarlo (`INDEX_UNREVIEWED` ya no se usa).
 
 ## Hecho en 0.1.0
 - Logotipo redibujado en vectorial y variantes: horizontal, monograma, negativo, monocromo, favicon, iconos 180/192/512, imagen social (`public/brand/`, `public/og.png`).

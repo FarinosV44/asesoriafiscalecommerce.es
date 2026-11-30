@@ -3,6 +3,7 @@ import { QuickQuote } from "@/components/forms/quick-quote";
 import { IntlQuote } from "@/components/intl/intl-quote";
 import { ui } from "@/content/intl/ui";
 import { feesByEsSlug, formatFee } from "@/content/fees";
+import { type PriceItem, pricesByEsSlug } from "@/content/prices";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
@@ -182,6 +183,7 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
       </section>
 
       {page.offer ? <OfferBlock offer={page.offer} slug={page.slug} /> : null}
+      {!page.offer && page.kind !== "articulo" && pricesByEsSlug[page.slug] ? <PriceBox items={pricesByEsSlug[page.slug]!} /> : null}
 
       <section className="container-page grid gap-10 py-16 lg:grid-cols-12 lg:py-20">
         <div className="lg:col-span-4">
@@ -216,6 +218,30 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
 }
 
 const t = ui.es;
+
+/** Honorarios orientativos de los servicios sin bloque de oferta (D-040). */
+export function PriceBox({ items }: { items: PriceItem[] }) {
+  return (
+    <section className="bg-cream-50 border-sand-300 border-y" aria-labelledby="honorarios">
+      <div className="container-page grid gap-8 py-14 lg:grid-cols-12 lg:py-16">
+        <div className="lg:col-span-4">
+          <Eyebrow>Honorarios</Eyebrow>
+          <h2 id="honorarios" className="text-display-md font-bold">Cuánto cuesta</h2>
+          <p className="text-ink-700 mt-4 leading-relaxed">Importes orientativos, sin IVA. Las tasas oficiales, las contribuciones a sistemas colectivos y los costes de terceros van aparte. Antes de empezar te enviamos un presupuesto cerrado por escrito.</p>
+          <p className="mt-4"><Link href="/tarifas/" className="text-coral-700 font-semibold underline underline-offset-4">Ver todas las tarifas</Link></p>
+        </div>
+        <ul className="divide-sand-300 border-sand-300 divide-y border-y lg:col-span-8" data-testid="price-box">
+          {items.map((it) => (
+            <li key={it.label} className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
+              <span className="text-ink-900">{it.label}</span>
+              <span className="text-coral-600 font-display shrink-0 font-semibold sm:text-right">{it.note ?? formatFee(it.fee, "es")}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
 
 function Checks({ items }: { items: string[] }) {
   return (

@@ -29,6 +29,8 @@ En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status
 ## Páginas internacionales (#40–#47)
 21 páginas en `src/content/intl/pages-{en,fr,de}.ts` y avisos de privacidad en `src/content/intl/privacy.ts`. Cada página tiene cuatro campos en `review`: `legal`, `linguistic`, `capacity` y `status`. Para indexar hacen falta los cuatro aprobados y `reviewer`.
 
+**D-039 (30/11/2026):** por decisión del propietario, todo se indexa ya, también lo pendiente. Los campos de revisión siguen siendo la referencia honesta de lo que falta revisar; no se marcan como aprobados.
+
 Antes de aprobar, el propietario debe decidir:
 1. **Capacidad real** de PRAETORIA SL para actuar como representante autorizado REP de envases (RD 1055/2022 y Reglamento (UE) 2025/40), representante fiscal ante la AEAT (art. 164.Uno.7.º LIVA, art. 47 LGT) y operador económico de la UE a efectos del Reglamento (UE) 2023/988. Si alguno se presta con un colaborador, cambiar el texto de `provider`.
 2. **Idiomas de trabajo** del despacho. Las páginas de abogado no prometen atención en inglés, francés ni alemán: si se confirma, se añade.

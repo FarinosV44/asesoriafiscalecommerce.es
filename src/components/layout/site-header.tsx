@@ -89,8 +89,9 @@ export function SiteHeader({
               </li>
             ))}
             {links.map((l, i) => (
-              // «Quiénes somos» solo desde 1360 px: por debajo no cabe en una línea; sigue en el pie y en el menú móvil.
-              <li key={l.href} className={cn("shrink-0", i > 0 && "hidden min-[1360px]:block")}>
+              // El contenedor no pasa de 84rem, así que caben dos enlaces: «Tarifas» siempre y «Blog» desde 1360 px.
+              // «Quiénes somos» queda en el menú móvil y en el pie.
+              <li key={l.href} className={cn("shrink-0", i === 1 && "hidden min-[1360px]:block", i > 1 && "hidden")}>
                 <Link href={l.href} className={linkClass}>
                   {l.label}
                 </Link>
