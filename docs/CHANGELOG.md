@@ -4,6 +4,7 @@
 - Servidor MCP de cumplimiento con once herramientas para vendedores internacionales, en inglés y español (D-048).
 - Ocho herramientas gratuitas en inglés en /en/tools/ (D-049).
 - Límites de uso con IP fiable y a prueba de fallos, tope de memoria y cuerpos de 128 KB; la trampa antispam del formulario vuelve a funcionar (D-050).
+- Los enlaces de presupuesto prellenados (MCP y herramientas) se aplican en los formularios, con el diagnóstico evaluado en servidor (D-051).
 - Lógica de las herramientas en un módulo común (`src/rules/dispatch.ts`) para la web y el MCP, sin cambio de criterio.
 - Especialización de ECC (D-046): delimitación permanente con Asesoría Fiscal Digital en CLAUDE.md, reparto de palabras clave (docs/SEO-SEGMENTATION.md) y matriz jurídica de servicios (docs/LEGAL-MATRIX.md). Titles que dejan de competir con AFD: asesoría fiscal ecommerce, tipos de IVA de la UE, Etsy; «responsible person» en la página GPSR en inglés.
 - Derivación a Asesoría Fiscal Digital (D-044, PR #66) con los arreglos de su revisión: apagada hasta que el dominio funcione (`NEXT_PUBLIC_SISTER_LIVE`); el IVA solo cuenta como servicio de ECC si hay ventas fuera de España.
