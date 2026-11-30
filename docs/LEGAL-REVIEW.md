@@ -12,7 +12,7 @@ En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status
 ## Pendiente de revisar
 - 25 páginas comerciales (9 servicios, 7 países, 4 marketplaces, 5 soluciones).
 - Reglas `2026.11-r2` de las 8 herramientas.
-- Aviso legal, privacidad y cookies (falta el dato registral de PRAETORIA SL).
+- Aviso legal, privacidad y cookies (falta el dato registral de PRAETORIA SL; seguro del letrado publicado el 30/11/2026, póliza de la sociedad en negociación).
 - Comprobar que todos los enlaces de fuentes oficiales funcionan (algunos apuntan a portadas institucionales).
 
 ## Puntos concretos a verificar

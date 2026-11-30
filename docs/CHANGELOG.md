@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 — 2026-11-30
+- Aviso legal: nombre comercial Praetoria División Jurídica, administrador y responsable del ejercicio profesional, seguro de responsabilidad civil profesional del letrado y aviso de que PRAETORIA SL está contratando su póliza (D-035). Se retira el marcador «PENDIENTE DE VALIDAR» del dato registral, que no se muestra hasta tenerlo.
+- Menú: «Representante autorizado EPR» en Producto y medio ambiente.
+
 ## 0.7.0 — 2026-11-30
 - Ofertas comerciales (#61–#63): nueva página `/servicios/representante-autorizado-epr/`; `/servicios/representacion-fiscal/` y `/servicios/gpsr-seguridad-productos/` rehechas con bloque comercial (para quién, cuándo es obligatorio, modalidades, qué obtienes, documentación, contratación, complementarios), sin precios y con honorarios separados de costes externos.
 - Embudo EPR: preguntas de materiales, toneladas, destino de los envases y SCRAP; formulario de representación también en español.

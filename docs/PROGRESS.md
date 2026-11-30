@@ -1,9 +1,13 @@
 # Progreso
 
-Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.7.0
+Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.7.1
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.7.1 (verificado)
+- Aviso legal con datos de Praetoria División Jurídica y seguro de RC del letrado (D-035); 58 unitarias y build en verde; página comprobada en local.
+- Pendiente: póliza de PRAETORIA SL que cubra EPR, fiscal y GPSR; dato registral.
 
 ## Hecho en 0.7.0 (verificado)
 - #61–#65 y #64: ofertas de representación EPR, fiscal y GPSR; 35 páginas internacionales (IT y NL nuevas); seis idiomas de atención; embudo EPR; 12 artículos Amazon (#49–#60).
