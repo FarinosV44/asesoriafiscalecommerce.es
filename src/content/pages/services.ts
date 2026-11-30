@@ -8,11 +8,11 @@ export const services = [
   svc({
     slug: "asesoria-fiscal-ecommerce",
     navLabel: "Asesoría fiscal ecommerce",
-    metaTitle: "Asesoría fiscal online para ecommerce y marketplaces",
+    metaTitle: "Asesoría fiscal ecommerce: IVA en la UE, OSS y marketplaces",
     metaDescription:
       "Asesoría fiscal para tiendas online y vendedores de Amazon, Shopify y otros marketplaces que venden fuera de España: IVA intracomunitario, OSS e incidencias.",
     eyebrow: "Fiscalidad ecommerce",
-    h1: "Asesoría fiscal online para tiendas y vendedores en marketplaces",
+    h1: "Asesoría fiscal para tiendas online y vendedores de marketplaces que venden fuera de España",
     intro:
       "Una gestoría generalista sabe hacer el modelo 303. Lo que no suele saber es qué pasa cuando Amazon mueve tu stock a Polonia o cuando superas los 10.000 € de ventas a otros países de la UE. Ese es nuestro terreno.",
     highlights: [

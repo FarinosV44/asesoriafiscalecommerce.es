@@ -409,7 +409,7 @@ export const pagesEn: IntlPageInput[] = [
     slug: "gpsr-compliance-spain",
     navLabel: "GPSR and product safety",
     keyword: "GPSR compliance Spain / EU responsible person",
-    metaTitle: "GPSR compliance for selling consumer products in Spain",
+    metaTitle: "GPSR responsible person and compliance for selling in Spain",
     metaDescription:
       "What the General Product Safety Regulation requires to sell in Spain: EU economic operator, online listing information, Spanish-language safety details and recalls.",
     eyebrow: "Spain · Product safety",

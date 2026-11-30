@@ -250,10 +250,10 @@ export const tools: Tool[] = [
     slug: "calculadora-iva-paises-ue",
     kind: "vat",
     name: "Calculadora de IVA por país de la UE",
-    metaTitle: "Calculadora de IVA de los 27 países de la UE",
+    metaTitle: "Tipos de IVA en la UE: calculadora por país para ventas con OSS",
     metaDescription:
       "Calcula el IVA de una venta en cualquier país de la UE y compara cuánto te queda neto si cobras el mismo precio en todos. Tipos generales de los 27.",
-    h1: "Calculadora de IVA por país de la Unión Europea",
+    h1: "Tipos de IVA de los 27 países de la UE y cuánto te queda en cada uno",
     intro:
       "Escribe un precio, elige el país del comprador y verás el IVA y el neto. Debajo, la comparación con los 27 países para el mismo precio final.",
     minutes: 1,
