@@ -10,12 +10,16 @@ import { z } from "zod";
 import { channels, establishments, markets } from "@/content/catalog";
 import { getTool, type Tool } from "@/content/tools";
 import { amazonPrograms, emptyAnswers, productTypes, type Answers } from "./engine";
-import { labellingCategories, type Role } from "./quick-tools";
+import { crossBorderOptions, fiscalRepEstablishments, fiscalRepTargets, labellingCategories, labellingRoles } from "./quick-tools";
 
 const codes = <T extends readonly { code: string }[]>(list: T) => z.enum(list.map((i) => i.code) as [T[number]["code"], ...T[number]["code"][]]);
 
-const marketCode = codes(markets);
-const marketList = z.array(marketCode).max(markets.length);
+const dedupe = <T>(a: T[]): T[] => Array.from(new Set(a));
+
+/** Array de códigos sin repetidos (se quitan, conservando el orden de la primera aparición) y con tamaño acotado. */
+const codeList = <T extends readonly { code: string }[]>(list: T, min = 0) => z.array(codes(list)).min(min).max(list.length).transform(dedupe);
+
+const marketList = (min = 0) => codeList(markets, min);
 
 type Step = Tool["steps"][number];
 
@@ -31,17 +35,21 @@ export const stepFields: Record<Step, readonly (keyof Answers)[]> = {
   amazon: ["amazonProgram"],
 };
 
-/** Todas las respuestas posibles. `establishment` y `markets` son obligatorios; el resto toma el valor de `emptyAnswers`. */
+/**
+ * Todas las respuestas posibles. `establishment` y `markets` son obligatorios; el resto toma el valor de `emptyAnswers`
+ * (también `stockMarkets` = ["ES"]), igual que la interfaz web, para que MCP y web den el mismo resultado con las mismas respuestas.
+ * Los valores por defecto son copias: nadie comparte referencia con `emptyAnswers`.
+ */
 const answersShape = {
   establishment: codes(establishments),
-  markets: marketList.min(1),
-  stockMarkets: marketList.default([]),
-  channels: z.array(codes(channels)).max(channels.length).default([]),
-  crossBorderB2C: z.enum(["none", "lt10k", "gt10k", "unknown"]).default("unknown"),
-  importsLowValue: z.boolean().default(false),
-  products: z.array(codes(productTypes)).min(1).max(productTypes.length).default(["general"]),
-  ownBrand: z.boolean().default(false),
-  manufacturerOutsideEU: z.boolean().default(false),
+  markets: marketList(1),
+  stockMarkets: marketList().default(() => [...emptyAnswers.stockMarkets]),
+  channels: codeList(channels).default(() => [...emptyAnswers.channels] as (typeof channels)[number]["code"][]),
+  crossBorderB2C: codes(crossBorderOptions).default(emptyAnswers.crossBorderB2C),
+  importsLowValue: z.boolean().default(emptyAnswers.importsLowValue),
+  products: codeList(productTypes, 1).default(() => [...emptyAnswers.products]),
+  ownBrand: z.boolean().default(emptyAnswers.ownBrand),
+  manufacturerOutsideEU: z.boolean().default(emptyAnswers.manufacturerOutsideEU),
   amazonProgram: codes(amazonPrograms).optional(),
 };
 
@@ -92,19 +100,15 @@ export const calendarInput = z.strictObject({
 
 /* ---------- Representante fiscal ---------- */
 
-/** Países de la herramienta web (FiscalRepTool): España, UE principales, Reino Unido, Suiza y Noruega. */
-export const fiscalRepTargets = ["ES", "DE", "FR", "IT", "NL", "PL", "BE", "PT", "GB", "CH", "NO"] as const;
-
+/** Códigos y etiquetas en src/rules/quick-tools.ts (`fiscalRepEstablishments`, `fiscalRepTargets`): los mismos que pinta la interfaz. */
 export const fiscalRepInput = z.strictObject({
-  establishment: z.enum(["ES", "EU", "AGREEMENT", "NON_EU"]),
-  targets: z.array(z.enum(fiscalRepTargets)).min(1).max(fiscalRepTargets.length),
+  establishment: codes(fiscalRepEstablishments),
+  targets: codeList(fiscalRepTargets, 1),
 });
 
 /* ---------- Etiquetado y marcado CE ---------- */
 
-export const labellingRoles = ["manufacturer", "importer", "distributor"] as const satisfies readonly Role[];
-
 export const labellingInput = z.strictObject({
-  role: z.enum(labellingRoles),
-  categories: z.array(codes(labellingCategories)).min(1).max(labellingCategories.length),
+  role: codes(labellingRoles),
+  categories: codeList(labellingCategories, 1),
 });

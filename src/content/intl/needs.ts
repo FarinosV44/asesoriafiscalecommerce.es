@@ -1,5 +1,5 @@
-import { serviceOptions } from "@/content/catalog";
-import { needCodes } from "./ui";
+import type { serviceOptions } from "@/content/catalog";
+import { needCodes } from "./codes";
 
 export type NeedCode = (typeof needCodes)[number];
 export type ServiceCode = (typeof serviceOptions)[number]["code"];
@@ -16,7 +16,7 @@ export const needToService: Record<NeedCode, ServiceCode[]> = {
   unsure: ["other"],
 };
 
-/** Servicio del catálogo → necesidades internacionales que lo incluyen (inverso de `needToService`; sin repeticiones y en el orden de `needCodes`). */
+/** Inverso completo: servicio del catálogo → todas las necesidades que lo incluyen, en el orden de `needCodes`. No sirve para elegir página: usa `needsForServices`. */
 export const serviceToNeeds: Partial<Record<ServiceCode, NeedCode[]>> = (() => {
   const out: Partial<Record<ServiceCode, NeedCode[]>> = {};
   for (const need of needCodes) for (const s of needToService[need]) (out[s] ??= []).push(need);
@@ -30,8 +30,25 @@ export function servicesForNeeds(needs: readonly string[]): ServiceCode[] {
   return Array.from(new Set(needs.flatMap((n) => (isNeedCode(n) ? needToService[n] : []))));
 }
 
-/** Necesidades que cubren unos servicios, sin repeticiones. Ignora los servicios sin necesidad equivalente (oss, tax, diagnostic, refund). */
+/**
+ * Necesidad principal de cada servicio: la más específica, es decir, la que cubre menos servicios (a igualdad, la primera de `needCodes`).
+ * `rep` va a `fiscal-rep` y `epr` a `packaging`, no a `epr-rep`, que abarca dos servicios.
+ */
+const primaryNeed = (service: string): NeedCode | undefined =>
+  needCodes
+    .filter((n) => (needToService[n] as string[]).includes(service))
+    .sort((a, b) => needToService[a].length - needToService[b].length)[0];
+
+/**
+ * Necesidades que corresponden a unos servicios: una por servicio, en el orden en que llegan los servicios, sin repeticiones.
+ * Ignora los servicios sin necesidad equivalente (oss, tax, diagnostic, refund). La representación de EPR (`epr-rep`) no se deduce
+ * de ningún servicio: quien la pide tiene que pasar `needs` explícitos.
+ */
 export function needsForServices(services: readonly string[]): NeedCode[] {
-  const set = new Set(services.flatMap((s) => serviceToNeeds[s as ServiceCode] ?? []));
-  return needCodes.filter((n) => set.has(n));
+  const out: NeedCode[] = [];
+  for (const s of services) {
+    const n = primaryNeed(s);
+    if (n && !out.includes(n)) out.push(n);
+  }
+  return out;
 }

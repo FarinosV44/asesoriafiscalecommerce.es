@@ -29,19 +29,25 @@ export const isPackagingId = (id: string): boolean => id.startsWith("pack-") || 
  * `Answers` (calendario, IVA, DAC7, representante fiscal, margen, etiquetado, auditoría) caen en `integral`,
  * igual que el `default` del antiguo `run()`.
  */
-export function evalKindForTool(kind: ToolKind): EvalKind {
-  switch (kind) {
-    case "oss":
-    case "epr":
-    case "gpsr":
-    case "fiscal":
-    case "amazon":
-    case "expansion":
-      return kind;
-    default:
-      return "integral";
-  }
-}
+export const evalKindByTool: Record<ToolKind, EvalKind> = {
+  integral: "integral",
+  oss: "oss",
+  epr: "epr",
+  gpsr: "gpsr",
+  fiscal: "fiscal",
+  amazon: "amazon",
+  expansion: "expansion",
+  audit: "integral",
+  calendar: "integral",
+  vat: "integral",
+  dac7: "integral",
+  "fiscal-rep": "integral",
+  margin: "integral",
+  labelling: "integral",
+};
+
+/** Exhaustivo: si se añade un `ToolKind` y no se asigna aquí, no compila. */
+export const evalKindForTool = (kind: ToolKind): EvalKind => evalKindByTool[kind];
 
 /** Ejecuta las reglas de `kind` sobre las respuestas. Mismo resultado y orden que el antiguo `run()` de tool-runner. */
 export function runEvaluation(kind: EvalKind, a: Answers): Finding[] {

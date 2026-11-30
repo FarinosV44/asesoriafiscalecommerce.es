@@ -2,14 +2,23 @@
  * Capa de traducción de los resultados de las reglas (U0: contrato; U2 rellena el catálogo inglés en `en.ts`).
  *
  * Las reglas emiten sus textos en español. El español es la identidad: no se traduce nada. Para otro idioma, un
- * `RulesCatalog` sustituye títulos, textos, plazos y fuentes por clave estable (el `id` del hallazgo). Si falta una
- * entrada, sale el texto español y el resultado lleva `fallback: true`; una prueba de cobertura (U2) impide que eso
- * llegue a producción. Puro: sin React ni Next.
+ * `RulesCatalog` sustituye títulos, textos, plazos y fuentes por clave estable. Si falta una entrada, sale el texto
+ * español y el resultado lleva `fallback: true`; una prueba de cobertura (U2) impide que eso llegue a producción.
+ * Puro: sin React ni Next.
+ *
+ * Claves de catálogo (una clave, un texto):
+ * - Hallazgos del motor: (`id`, `level`) más `market` en las plantillas `vat-{m}` y `pack-{m}`. Un mismo id puede tener
+ *   varias variantes que difieren en el nivel (`oss` x3, `ioss`, `legal-shop`...). Una prueba recorre todas las variantes.
+ * - Hallazgos rápidos: el `id` (cada variante de texto tiene el suyo) y, si el título lleva un número, `params`.
+ * - Reglas de etiquetado: `LabellingRule.id`, con prefijo `rule-` para no chocar con ningún otro espacio de ids.
  */
 import type { Deadline } from "../calendar";
 import { CALENDAR_VERSION } from "../calendar";
-import { RULES_VERSION, type Finding } from "../engine";
-import { QUICK_RULES_VERSION, type QuickFinding } from "../quick-tools";
+import { RULES_VERSION, type Finding, type Level } from "../engine";
+import { QUICK_RULES_VERSION, type LabellingRule, type QuickFinding, type QuickParams } from "../quick-tools";
+import { disclaimerEs } from "./disclaimer";
+
+export { disclaimerEs };
 
 export type Lang = "es" | "en";
 export const langs: readonly Lang[] = ["es", "en"];
@@ -22,13 +31,21 @@ export type OptionList = "markets" | "establishments" | "channels" | "products" 
 export type DeadlinePrefix = "303" | "349" | "oss" | "ioss" | "intrastat" | "390";
 const deadlinePrefixes: readonly string[] = ["303", "349", "oss", "ioss", "intrastat", "390"];
 
+/** Parámetros de una plantilla de hallazgo del motor. */
+export type FindingParams = {
+  /** Sufijo de mercado de los ids `vat-{m}` y `pack-{m}` (`DE`, `es`...), tal como aparece en el id. */
+  market?: string;
+  /** Nivel del hallazgo: distingue las variantes de un mismo id. */
+  level: Level;
+};
+
 export interface RulesCatalog {
   /** Debe coincidir con RULES_VERSION, QUICK_RULES_VERSION y CALENDAR_VERSION: una prueba falla si cambian las reglas y no el catálogo. */
   forVersions: { engine: string; quick: string; calendar: string };
-  /** Hallazgo de `engine.ts` por id. Las plantillas (`vat-{m}`, `pack-{m}`) reciben `market` con el sufijo del id. */
-  finding(id: string, p: { market?: string }): { title: string; detail: string } | undefined;
-  /** Hallazgo de `quick-tools.ts` por id (DAC7, representante fiscal, etiquetado). */
-  quick(id: string): { title: string; text: string } | undefined;
+  /** Hallazgo de `engine.ts` por (id, nivel). Las plantillas (`vat-{m}`, `pack-{m}`) reciben además `market`. */
+  finding(id: string, p: FindingParams): { title: string; detail: string } | undefined;
+  /** Hallazgo de `quick-tools.ts` (DAC7, representante fiscal, etiquetado) o regla de etiquetado (`rule-*`) por id. `p.count` da el número de `frep-per-country`. */
+  quick(id: string, p: QuickParams): { title: string; text: string } | undefined;
   deadlineTitle(prefix: DeadlinePrefix): string | undefined;
   /** `oss-2027-1` a «Q1 2027»; `ioss-2027-3` a «March 2027». */
   period(deadlineKey: string): string | undefined;
@@ -37,6 +54,8 @@ export interface RulesCatalog {
   source(url: string): { label: string; url: string } | undefined;
   disclaimer(version: string): string;
 }
+
+export type { QuickParams };
 
 /**
  * Catálogos por idioma distinto del español. U2: `import { en } from "./en"` y `{ en }`.
@@ -51,10 +70,6 @@ export function catalogMatchesRules(c: RulesCatalog): boolean {
   return c.forVersions.engine === RULES_VERSION && c.forVersions.quick === QUICK_RULES_VERSION && c.forVersions.calendar === CALENDAR_VERSION;
 }
 
-/** Aviso de las herramientas (el mismo texto que muestra la web española). */
-export const disclaimerEs = (version: string): string =>
-  `Resultado generado automáticamente con reglas generales (versión ${version}). Es una orientación, no un dictamen: la conclusión sobre tu caso requiere revisión profesional de tus datos.`;
-
 export function disclaimer(lang: Lang, version: string, catalog: RulesCatalog | undefined = getCatalog(lang)): { text: string; fallback: boolean } {
   if (lang === "es") return { text: disclaimerEs(version), fallback: false };
   return catalog ? { text: catalog.disclaimer(version), fallback: false } : { text: disclaimerEs(version), fallback: true };
@@ -65,14 +80,22 @@ const marketOf = (id: string): string | undefined => /^(?:vat|pack)-(.+)$/.exec(
 /** `catalog` solo se pasa en pruebas; en producción sale del registro por idioma. */
 export function localiseFinding(f: Finding, lang: Lang, catalog: RulesCatalog | undefined = getCatalog(lang)): Finding & { fallback: boolean } {
   if (lang === "es") return { ...f, fallback: false };
-  const t = catalog?.finding(f.id, { market: marketOf(f.id) });
+  const t = catalog?.finding(f.id, { market: marketOf(f.id), level: f.level });
   return t ? { ...f, title: t.title, detail: t.detail, fallback: false } : { ...f, fallback: true };
 }
 
 export function localiseQuick(f: QuickFinding, lang: Lang, catalog: RulesCatalog | undefined = getCatalog(lang)): QuickFinding & { fallback: boolean } {
   if (lang === "es") return { ...f, fallback: false };
-  const t = catalog?.quick(f.id);
+  const t = catalog?.quick(f.id, f.params ?? {});
   return t ? { ...f, title: t.title, text: t.text, fallback: false } : { ...f, fallback: true };
+}
+
+/** Regla de etiquetado: texto por id (`rule-*`) y fuente por URL. */
+export function localiseLabellingRule(r: LabellingRule, lang: Lang, catalog: RulesCatalog | undefined = getCatalog(lang)): LabellingRule & { fallback: boolean } {
+  if (lang === "es") return { ...r, fallback: false };
+  const t = catalog?.quick(r.id, {});
+  const source = catalog?.source(r.source.url);
+  return t && source ? { ...r, title: t.title, text: t.text, source, fallback: false } : { ...r, fallback: true };
 }
 
 export function localiseDeadline(d: Deadline, lang: Lang, catalog: RulesCatalog | undefined = getCatalog(lang)): Deadline & { fallback: boolean } {

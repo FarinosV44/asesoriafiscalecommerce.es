@@ -11,12 +11,21 @@ import {
   answersInputFor,
   calendarInput,
   fiscalRepInput,
-  fiscalRepTargets,
   labellingInput,
   pickAnswers,
 } from "@/rules/inputs";
-import type { FiscalRepInput } from "@/rules/quick-tools";
-import { evaluateFiscalRep, evaluateLabelling, labellingCategories, type LabellingCategory, type Role } from "@/rules/quick-tools";
+import {
+  crossBorderOptions,
+  evaluateFiscalRep,
+  evaluateLabelling,
+  fiscalRepEstablishments,
+  fiscalRepTargets,
+  labellingCategories,
+  labellingRoles,
+  type FiscalRepInput,
+  type LabellingCategory,
+  type Role,
+} from "@/rules/quick-tools";
 
 const FORBIDDEN = ["name", "email", "phone", "company", "message", "website", "privacy"];
 
@@ -36,7 +45,50 @@ const full: Answers = {
 describe("answersInput", () => {
   it("acepta respuestas válidas y rellena los valores por defecto como emptyAnswers", () => {
     const r = answersInput.parse({ establishment: "ES", markets: ["ES"] });
-    expect(r).toEqual({ establishment: "ES", markets: ["ES"], stockMarkets: [], channels: [], crossBorderB2C: "unknown", importsLowValue: false, products: ["general"], ownBrand: false, manufacturerOutsideEU: false });
+    // Los valores por defecto son los de emptyAnswers (stockMarkets = ["ES"]), como en la interfaz web.
+    expect(r).toEqual({ establishment: "ES", markets: ["ES"], stockMarkets: ["ES"], channels: [], crossBorderB2C: "unknown", importsLowValue: false, products: ["general"], ownBrand: false, manufacturerOutsideEU: false });
+    expect(r).toEqual({ ...emptyAnswers, establishment: "ES", markets: ["ES"] });
+  });
+
+  it("los valores por defecto no comparten referencia con emptyAnswers", () => {
+    const a = answersInput.parse({ establishment: "ES", markets: ["ES"] });
+    a.stockMarkets.push("DE");
+    expect(emptyAnswers.stockMarkets).toEqual(["ES"]);
+    expect(answersInput.parse({ establishment: "ES", markets: ["ES"] }).stockMarkets).toEqual(["ES"]);
+  });
+
+  it("paridad con la web con la entrada mínima: empresa fuera de la UE vendiendo en Alemania conserva vat-ES y rep-es", () => {
+    // Revisión de U0: con stockMarkets = [] el MCP perdía vat-ES y rep-es respecto a la interfaz.
+    const mcp = answersFromInput(answersInputFor("evaluador-fiscalidad-internacional").parse({ establishment: "NON_EU", markets: ["DE"] }));
+    const web: Answers = { ...emptyAnswers, establishment: "NON_EU", markets: ["DE"] }; // lo que hace ToolRunner: parte de emptyAnswers
+    expect(runEvaluation("fiscal", mcp)).toEqual(runEvaluation("fiscal", web));
+    const ids = runEvaluation("fiscal", mcp).map((f) => f.id);
+    expect(ids).toContain("vat-ES");
+    expect(ids).toContain("rep-es");
+  });
+
+  it("para cada herramienta, la entrada mínima da el mismo resultado que la web con las mismas respuestas", () => {
+    for (const t of tools.filter((x) => x.steps.length)) {
+      const fields = answersFieldsFor(t.slug);
+      const minimal: Record<string, unknown> = {};
+      if (fields.includes("establishment")) minimal.establishment = "NON_EU";
+      if (fields.includes("markets")) minimal.markets = ["DE", "ES"];
+      const viaMcp = answersFromInput(answersInputFor(t.slug).parse(minimal) as Partial<Answers>);
+      const viaWeb: Answers = { ...emptyAnswers };
+      if (minimal.establishment) viaWeb.establishment = "NON_EU";
+      if (minimal.markets) viaWeb.markets = ["DE", "ES"];
+      expect(viaMcp, t.slug).toEqual(viaWeb);
+    }
+  });
+
+  it("quita repetidos en todos los arrays (conserva el orden de la primera aparición)", () => {
+    const r = answersInput.parse({ establishment: "ES", markets: ["DE", "ES", "DE"], stockMarkets: ["ES", "ES"], channels: ["other", "other", "shopify"], products: ["toys", "toys"] });
+    expect(r.markets).toEqual(["DE", "ES"]);
+    expect(r.stockMarkets).toEqual(["ES"]);
+    expect(r.channels).toEqual(["other", "shopify"]);
+    expect(r.products).toEqual(["toys"]);
+    expect(fiscalRepInput.parse({ establishment: "NON_EU", targets: ["ES", "ES", "DE"] }).targets).toEqual(["ES", "DE"]);
+    expect(labellingInput.parse({ role: "importer", categories: ["toy", "toy", "ppe"] }).categories).toEqual(["toy", "ppe"]);
   });
 
   it("rechaza códigos desconocidos, campos extra y datos de contacto", () => {
@@ -157,7 +209,40 @@ describe("fiscalRepInput", () => {
     expect(fiscalRepInput.safeParse({ establishment: "NON_EU", targets: ["XX"] }).success).toBe(false);
     expect(fiscalRepInput.safeParse({ establishment: "MARS", targets: ["ES"] }).success).toBe(false);
     expect(fiscalRepInput.safeParse({ establishment: "ES", targets: ["ES"], company: "x" }).success).toBe(false);
-    expect(fiscalRepTargets).toContain("ES");
+    expect(fiscalRepTargets.map((c) => c.code)).toContain("ES");
+  });
+});
+
+describe("una sola fuente de códigos y etiquetas (rules/quick-tools.ts) para interfaz y esquemas", () => {
+  const codesOf = (l: readonly { code: string }[]) => l.map((i) => i.code);
+  const enumOf = (schema: z.ZodType, key?: string) => {
+    const js = z.toJSONSchema(schema, { io: "input" }) as { properties?: Record<string, { enum?: string[]; items?: { enum?: string[] } }> };
+    const p = key ? js.properties![key] : (js as { enum?: string[] });
+    return (p as { enum?: string[]; items?: { enum?: string[] } }).items?.enum ?? (p as { enum?: string[] }).enum;
+  };
+
+  it("los esquemas aceptan exactamente los códigos de las listas que pinta la interfaz", () => {
+    expect(enumOf(fiscalRepInput, "targets")).toEqual(codesOf(fiscalRepTargets));
+    expect(enumOf(fiscalRepInput, "establishment")).toEqual(codesOf(fiscalRepEstablishments));
+    expect(enumOf(labellingInput, "role")).toEqual(codesOf(labellingRoles));
+    expect(enumOf(labellingInput, "categories")).toEqual(codesOf(labellingCategories));
+    expect(enumOf(answersInput, "crossBorderB2C")).toEqual(codesOf(crossBorderOptions));
+  });
+
+  it("completitud: las listas cubren todos los valores de los tipos (no compila si falta o sobra uno)", () => {
+    expectTypeOf<(typeof fiscalRepEstablishments)[number]["code"]>().toEqualTypeOf<FiscalRepInput["establishment"]>();
+    expectTypeOf<(typeof labellingRoles)[number]["code"]>().toEqualTypeOf<Role>();
+    expectTypeOf<(typeof crossBorderOptions)[number]["code"]>().toEqualTypeOf<Answers["crossBorderB2C"]>();
+    expectTypeOf<(typeof labellingCategories)[number]["code"]>().toEqualTypeOf<LabellingCategory>();
+    for (const l of [fiscalRepTargets, fiscalRepEstablishments, labellingRoles, crossBorderOptions]) {
+      expect(new Set(codesOf(l)).size).toBe(l.length);
+      for (const i of l) expect(i.label.length).toBeGreaterThan(2);
+    }
+  });
+
+  it("cada código de las listas es aceptado por evaluateFiscalRep / evaluateLabelling sin error", () => {
+    for (const e of fiscalRepEstablishments) expect(evaluateFiscalRep({ establishment: e.code, targets: ["ES"] }).length).toBeGreaterThan(0);
+    for (const r of labellingRoles) expect(evaluateLabelling(r.code, ["other"]).findings.length).toBeGreaterThan(0);
   });
 });
 

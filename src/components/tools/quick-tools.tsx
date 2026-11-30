@@ -7,7 +7,10 @@ import {
   evaluateDac7,
   evaluateFiscalRep,
   evaluateLabelling,
+  fiscalRepEstablishments,
+  fiscalRepTargets,
   labellingCategories,
+  labellingRoles,
   marginCalc,
   type Dac7Input,
   type FiscalRepInput,
@@ -77,20 +80,14 @@ export function Dac7Tool() {
   );
 }
 
-const repCountries = [
-  { code: "ES", label: "España" }, { code: "DE", label: "Alemania" }, { code: "FR", label: "Francia" }, { code: "IT", label: "Italia" },
-  { code: "NL", label: "Países Bajos" }, { code: "PL", label: "Polonia" }, { code: "BE", label: "Bélgica" }, { code: "PT", label: "Portugal" },
-  { code: "GB", label: "Reino Unido" }, { code: "CH", label: "Suiza" }, { code: "NO", label: "Noruega" },
-];
-
 export function FiscalRepTool() {
   const [est, setEst] = useState<FiscalRepInput["establishment"]>("ES");
   const [targets, setTargets] = useState<string[]>(["DE"]);
   return (
     <div className="tool-result">
       <div className={box}>
-        <Chips legend="¿Dónde está establecida tu empresa?" options={[{ code: "ES", label: "España" }, { code: "EU", label: "Otro país de la UE" }, { code: "AGREEMENT", label: "Fuera de la UE con acuerdo (p. ej. Reino Unido, Noruega)" }, { code: "NON_EU", label: "Fuera de la UE (China, EE. UU., otros)" }]} value={[est]} onChange={(v) => setEst(v[0] as FiscalRepInput["establishment"])} />
-        <Chips legend="¿En qué países necesitas número de IVA?" multiple options={repCountries} value={targets} onChange={setTargets} />
+        <Chips legend="¿Dónde está establecida tu empresa?" options={fiscalRepEstablishments} value={[est]} onChange={(v) => setEst(v[0] as FiscalRepInput["establishment"])} />
+        <Chips legend="¿En qué países necesitas número de IVA?" multiple options={fiscalRepTargets} value={targets} onChange={setTargets} />
       </div>
       <Findings items={evaluateFiscalRep({ establishment: est, targets })} quote="rep" />
     </div>
@@ -163,7 +160,7 @@ export function LabellingTool() {
   return (
     <div className="tool-result">
       <div className={box}>
-        <Chips legend="Tu papel" options={[{ code: "manufacturer", label: "Fabricante o marca propia" }, { code: "importer", label: "Importo de fuera de la UE" }, { code: "distributor", label: "Revendo producto de la UE" }]} value={[role]} onChange={(v) => setRole(v[0] as Role)} />
+        <Chips legend="Tu papel" options={labellingRoles} value={[role]} onChange={(v) => setRole(v[0] as Role)} />
         <Chips legend="¿Qué es tu producto?" multiple options={labellingCategories} value={cats} onChange={(v) => setCats(v as LabellingCategory[])} />
       </div>
       {rules.length ? (

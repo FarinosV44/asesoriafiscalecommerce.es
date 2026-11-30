@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { intlByKey, intlPath } from "@/content/intl";
+import { parseQuotePrefillLight } from "@/lib/prefill-light";
 import { intentKeys } from "@/content/intl/types";
 import { needCodes } from "@/content/intl/ui";
 import { needToService, needsForServices, servicesForNeeds, serviceToNeeds } from "@/content/intl/needs";
@@ -169,6 +172,21 @@ describe("buildQuoteUrl / parseQuotePrefill (inglés)", () => {
     expect(p.campaign).toBe("request_authorised_representative");
   });
 
+  it("una petición de representación fiscal sin needs va a la página de representación fiscal, no a la de EPR", () => {
+    const u = new URL(buildQuoteUrl(ORIGIN, { lang: "en", services: ["rep"], campaign: "request_authorised_representative" }));
+    expect(u.pathname).toBe("/en/fiscal-representative-spain/");
+    expect(u.searchParams.get("need")).toBe("fiscal-rep");
+    // La representación EPR se pide con needs explícitos.
+    const epr = new URL(buildQuoteUrl(ORIGIN, { lang: "en", services: ["epr", "rep"], needs: ["epr-rep"], campaign: "request_authorised_representative" }));
+    expect(epr.pathname).toBe("/en/epr-authorised-representative-spain/");
+  });
+
+  it("origin debe ser un origen http(s) limpio (la URL fija del sitio): rechaza esquemas raros y rutas", () => {
+    for (const o of ["javascript:alert(1)", "ftp://x.es", "no es una url", "https://x.es/ruta", "https://user:pw@x.es", "https://x.es?a=1"]) expect(() => buildQuoteUrl(o, es), o).toThrow();
+    expect(buildQuoteUrl("http://localhost:3300", es).startsWith("http://localhost:3300/presupuesto/?")).toBe(true);
+    expect(buildQuoteUrl("https://asesoriafiscalecommerce.es/", es).startsWith("https://asesoriafiscalecommerce.es/presupuesto/?")).toBe(true);
+  });
+
   it("sin needs, se derivan de services; sin nada, página general", () => {
     const u = new URL(buildQuoteUrl(ORIGIN, { lang: "en", services: ["gpsr"], campaign: "check_gpsr_requirements" }));
     expect(u.searchParams.get("need")).toBe("gpsr");
@@ -189,6 +207,58 @@ describe("buildQuoteUrl / parseQuotePrefill (inglés)", () => {
     const p = parseQuotePrefill({ materials: "plastic,uranio", tonnes: "mucho", flow: "both", scheme: "quizá" });
     expect(p.eprFunnel).toEqual({ materials: ["plastic"], flow: "both" });
     expect(parseQuotePrefill({ tonnes: "mucho" }).eprFunnel).toBeUndefined();
+  });
+});
+
+describe("analizador ligero para el navegador (prefill-light)", () => {
+  /** Módulos alcanzables por importaciones de valor (los `import type` se borran al compilar). */
+  function reachable(entry: string): Set<string> {
+    const seen = new Set<string>();
+    const resolve = (from: string, spec: string): string | undefined => {
+      const base = spec.startsWith("@/") ? path.join(SRC, spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(from), spec) : undefined;
+      if (!base) return undefined; // paquete externo
+      return [".ts", ".tsx", "/index.ts", "/index.tsx"].map((e) => base + e).find((f) => fs.existsSync(f));
+    };
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const src = fs.readFileSync(file, "utf8");
+      for (const m of src.matchAll(/(?:^|\n)(?:import|export)\s+([^;]*?)\s*from\s+"([^"]+)";/g)) {
+        if (/^type\s/.test(m[1])) continue;
+        const target = resolve(file, m[2]);
+        if (target) visit(target);
+      }
+    };
+    visit(path.join(SRC, entry));
+    return seen;
+  }
+  const SRC = path.resolve(import.meta.dirname, "../../src");
+  const rel = (s: Set<string>) => [...s].map((f) => path.relative(SRC, f).replace(/\\/g, "/"));
+
+  it("no arrastra reglas, herramientas ni textos de interfaz internacional al bundle del cliente", () => {
+    const files = rel(reachable("lib/prefill-light.ts"));
+    expect(files).toContain("lib/prefill-light.ts");
+    expect(files).toContain("content/catalog.ts");
+    for (const heavy of ["rules/engine.ts", "rules/inputs.ts", "rules/quick-tools.ts", "content/tools.ts", "content/intl/ui.ts", "content/intl/index.ts", "lib/prefill.ts"]) expect(files, heavy).not.toContain(heavy);
+  });
+
+  it("la parte de servidor sí usa las reglas (comprobación de que el rastreador funciona)", () => {
+    expect(rel(reachable("lib/prefill.ts"))).toContain("rules/inputs.ts");
+  });
+
+  it("lee necesidad, país y embudo EPR, y no lee el diagnóstico", () => {
+    const sp = new URL(buildQuoteUrl(ORIGIN, { lang: "en", services: [], needs: ["epr-rep"], country: "CN", eprFunnel: { materials: ["glass"], tonnes: "gt50" }, campaign: "check_epr_obligations" })).searchParams;
+    expect(parseQuotePrefillLight(sp)).toEqual({ services: [], markets: [], channels: [], needs: ["epr-rep"], country: "CN", eprFunnel: { materials: ["glass"], tonnes: "gt50" }, campaign: "check_epr_obligations" });
+    const esLight = parseQuotePrefillLight(new URL(buildQuoteUrl(ORIGIN, es)).searchParams);
+    expect(esLight).not.toHaveProperty("diagnosis");
+    expect(esLight.services).toEqual(["epr", "rep"]);
+  });
+
+  it("la parte de servidor devuelve lo mismo que la ligera más el diagnóstico", () => {
+    const sp = new URL(buildQuoteUrl(ORIGIN, es)).searchParams;
+    const { diagnosis, ...rest } = parseQuotePrefill(sp);
+    expect(rest).toEqual(parseQuotePrefillLight(sp));
+    expect(diagnosis?.tool).toBe("evaluador-epr-envases");
   });
 });
 
@@ -229,11 +299,19 @@ describe("needs.ts: necesidad ⇄ servicio", () => {
     const legacy = (needs: string[]) => Array.from(new Set(needs.flatMap((n) => (needToService as Record<string, string[]>)[n] ?? [])));
     for (const needs of [[], ["epr-rep"], ["epr-rep", "packaging", "vat"], ["unsure", "lawyer", "amazon"], ["x", "gpsr"]]) expect(servicesForNeeds(needs)).toEqual(legacy(needs));
   });
-  it("el inverso es coherente", () => {
+  it("el inverso completo es coherente", () => {
     expect(serviceToNeeds.epr).toEqual(["epr-rep", "packaging"]);
     expect(serviceToNeeds.rep).toEqual(["epr-rep", "fiscal-rep"]);
-    expect(needsForServices(["rep", "vat", "oss", "tax"])).toEqual(["epr-rep", "vat", "fiscal-rep"]);
-    expect(needsForServices([])).toEqual([]);
     for (const [service, needs] of Object.entries(serviceToNeeds)) for (const n of needs!) expect(needToService[n]).toContain(service);
+  });
+  it("needsForServices elige la necesidad más específica de cada servicio: representación fiscal no acaba en la página EPR", () => {
+    expect(needsForServices(["rep"])).toEqual(["fiscal-rep"]);
+    expect(needsForServices(["epr"])).toEqual(["packaging"]);
+    expect(needsForServices(["rep", "vat", "oss", "tax"])).toEqual(["fiscal-rep", "vat"]);
+    expect(needsForServices(["legal", "marketplace", "gpsr", "other", "legal"])).toEqual(["lawyer", "amazon", "gpsr", "unsure"]);
+    expect(needsForServices([])).toEqual([]);
+    // epr-rep solo se pide explícitamente (needs), nunca se deduce de un servicio.
+    for (const s of serviceOptions) expect(needsForServices([s.code])).not.toContain("epr-rep");
+    expect(needsForServices(["rep"])).not.toContain("epr-rep");
   });
 });

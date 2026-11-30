@@ -1,32 +1,40 @@
 /**
  * Contrato de los enlaces de presupuesto prellenados (architecture.md 1.6). Los usa el servidor MCP (U1) para
- * construirlos y los formularios (U3) para leerlos. Puro: sin React ni Next, válido en servidor y en navegador.
+ * construirlos y las páginas de servidor (U3) para leerlos con diagnóstico. Puro: sin React ni Next.
+ *
+ * SOLO SERVIDOR: arrastra las reglas (engine, inputs) y las herramientas para validar el diagnóstico. Los formularios
+ * del navegador usan `src/lib/prefill-light.ts` (necesidad, país, embudo EPR, códigos de catálogo), que no las importa.
  *
  * Privacidad por construcción: el constructor solo escribe códigos de catálogo (enums) y la campaña; no existe
- * parámetro para nombre, correo, teléfono, empresa ni texto libre. El lector descarta en silencio cualquier valor
- * que no esté en el catálogo. Un enlace nunca lleva hallazgos: el diagnóstico viaja como respuestas codificadas y
- * se recalcula en el servidor con las reglas vigentes.
+ * parámetro para nombre, correo, teléfono, empresa ni texto libre. Un enlace nunca lleva hallazgos: el diagnóstico
+ * viaja como respuestas codificadas y se recalcula en el servidor con las reglas vigentes.
  */
-import { channels, establishments, markets, serviceOptions, situations, volumes, type EstablishmentCode, type MarketCode } from "@/content/catalog";
+import { channels, markets, serviceOptions, type EstablishmentCode, type MarketCode } from "@/content/catalog";
 import { needsForServices, type NeedCode, type ServiceCode } from "@/content/intl/needs";
-import { countryCodes, needCodes } from "@/content/intl/ui";
 import { getTool } from "@/content/tools";
 import type { Answers } from "@/rules/engine";
 import { answersFromInput, answersInputFor, pickAnswers } from "@/rules/inputs";
+import {
+  CAMPAIGN,
+  PREFILL_UTM,
+  eprFunnelCodes,
+  list,
+  needCount,
+  one,
+  parseQuotePrefillLight,
+  raw,
+  sets,
+  type ChannelCode,
+  type EprFunnel,
+  type IntlCountryCode,
+  type ParsedPrefillLight,
+  type SearchParams,
+  type SituationCode,
+  type VolumeCode,
+} from "./prefill-light";
 
-export type ChannelCode = (typeof channels)[number]["code"];
-export type VolumeCode = (typeof volumes)[number]["code"];
-export type SituationCode = (typeof situations)[number]["code"];
-export type IntlCountryCode = (typeof countryCodes)[number];
-
-/** Códigos del embudo EPR del formulario internacional (los mismos que acepta src/lib/leads/schema.ts, `intl`). */
-export const eprFunnelCodes = {
-  materials: ["paper", "plastic", "glass", "metal", "wood", "composite"],
-  tonnes: ["lt1", "1-15", "15-50", "gt50", "unknown"],
-  flow: ["household", "commercial", "both"],
-  scheme: ["yes", "no", "unknown"],
-} as const;
-export type EprFunnel = { materials?: string[]; tonnes?: string; flow?: string; scheme?: string };
+export { PREFILL_PARAMS, PREFILL_UTM, eprFunnelCodes } from "./prefill-light";
+export type { ChannelCode, EprFunnel, IntlCountryCode, SearchParams, SituationCode, VolumeCode } from "./prefill-light";
 
 export type QuotePrefill = {
   lang: "es" | "en";
@@ -38,7 +46,10 @@ export type QuotePrefill = {
   situation?: SituationCode;
   /** Solo EN. */
   country?: IntlCountryCode;
-  /** Solo EN. Si faltan, se derivan de `services`. */
+  /**
+   * Solo EN. Si faltan, se deducen de `services` (una necesidad por servicio, la más específica: `rep` va a `fiscal-rep`
+   * y `epr` a `packaging`). La representación de EPR (`epr-rep`) no se deduce: hay que pasarla aquí.
+   */
   needs?: NeedCode[];
   /** Solo EN. */
   eprFunnel?: EprFunnel;
@@ -50,23 +61,8 @@ export type QuotePrefill = {
   path?: string;
 };
 
-export type ParsedPrefill = {
-  services: ServiceCode[];
-  markets: MarketCode[];
-  establishment?: EstablishmentCode;
-  channels: ChannelCode[];
-  volume?: VolumeCode;
-  situation?: SituationCode;
-  country?: IntlCountryCode;
-  needs: NeedCode[];
-  eprFunnel?: EprFunnel;
-  diagnosis?: { tool: string; answers: Answers };
-  campaign?: string;
-};
+export type ParsedPrefill = ParsedPrefillLight & { diagnosis?: { tool: string; answers: Answers } };
 
-export type SearchParams = Record<string, string | string[] | undefined> | URLSearchParams;
-
-export const PREFILL_UTM = { source: "mcp", medium: "ai-agent" } as const;
 export const QUOTE_PATH_ES = "/presupuesto/";
 /** Página inglesa con formulario (`#quote`) de cada necesidad. Una prueba comprueba que existen en src/content/intl/pages-en.ts. */
 export const QUOTE_PATH_EN: Record<Exclude<NeedCode, "unsure">, string> = {
@@ -80,29 +76,8 @@ export const QUOTE_PATH_EN: Record<Exclude<NeedCode, "unsure">, string> = {
 };
 export const QUOTE_PATH_EN_DEFAULT = QUOTE_PATH_EN.vat;
 
-/** Nombres de parámetro que escribe el constructor. Cualquier otro (contacto, texto libre) es imposible por diseño. */
-export const PREFILL_PARAMS = {
-  es: ["servicios", "mercados", "establecimiento", "canales", "volumen", "situacion", "diagnostico", "respuestas"],
-  en: ["need", "country", "materials", "tonnes", "flow", "scheme"],
-  utm: ["utm_source", "utm_medium", "utm_campaign"],
-} as const;
-
-const MAX_LIST_CHARS = 200;
 const MAX_ANSWERS_CHARS = 1500;
-const CAMPAIGN = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const SAFE_PATH = /^\/(?:[a-z0-9_-]+\/)*$/i;
-
-const codeSet = (list: readonly { code: string }[]) => new Set(list.map((i) => i.code));
-const sets = {
-  services: codeSet(serviceOptions),
-  markets: codeSet(markets),
-  establishment: codeSet(establishments),
-  channels: codeSet(channels),
-  volume: codeSet(volumes),
-  situation: codeSet(situations),
-  country: new Set<string>(countryCodes),
-  need: new Set<string>(needCodes),
-};
 
 /* ---------- base64url (servidor y navegador) ---------- */
 
@@ -127,34 +102,6 @@ export function decodeAnswers(s: string): unknown {
 
 /* ---------- lectura ---------- */
 
-const raw = (sp: SearchParams, k: string): string | undefined => {
-  if (sp instanceof URLSearchParams) return sp.get(k) ?? undefined;
-  const v = sp[k];
-  return Array.isArray(v) ? v[0] : v;
-};
-
-function list<T extends string>(value: string | undefined, allowed: Set<string>, max: number): T[] {
-  if (!value || value.length > MAX_LIST_CHARS) return [];
-  const out: T[] = [];
-  for (const part of value.split(",")) {
-    const v = part.trim();
-    if (allowed.has(v) && !out.includes(v as T)) out.push(v as T);
-    if (out.length >= max) break;
-  }
-  return out;
-}
-
-const one = <T extends string>(value: string | undefined, allowed: Set<string>): T | undefined => (value && allowed.has(value) ? (value as T) : undefined);
-
-function parseEprFunnel(sp: SearchParams): EprFunnel | undefined {
-  const materials = list<string>(raw(sp, "materials"), new Set(eprFunnelCodes.materials), eprFunnelCodes.materials.length);
-  const tonnes = one<string>(raw(sp, "tonnes"), new Set(eprFunnelCodes.tonnes));
-  const flow = one<string>(raw(sp, "flow"), new Set(eprFunnelCodes.flow));
-  const scheme = one<string>(raw(sp, "scheme"), new Set(eprFunnelCodes.scheme));
-  if (!materials.length && !tonnes && !flow && !scheme) return undefined;
-  return { ...(materials.length ? { materials } : {}), ...(tonnes ? { tonnes } : {}), ...(flow ? { flow } : {}), ...(scheme ? { scheme } : {}) };
-}
-
 function parseDiagnosis(sp: SearchParams): ParsedPrefill["diagnosis"] {
   const tool = raw(sp, "diagnostico");
   const encoded = raw(sp, "respuestas");
@@ -165,36 +112,32 @@ function parseDiagnosis(sp: SearchParams): ParsedPrefill["diagnosis"] {
   return parsed.success ? { tool, answers: answersFromInput(parsed.data as Partial<Answers>) } : undefined;
 }
 
-/** Lee los parámetros de un enlace prellenado. Descarta en silencio códigos desconocidos; nunca lanza. */
+/** Como `parseQuotePrefillLight` más el diagnóstico (se valida con las reglas). Descarta en silencio lo desconocido; nunca lanza. */
 export function parseQuotePrefill(sp: SearchParams): ParsedPrefill {
-  const services = list<ServiceCode>(raw(sp, "servicios"), sets.services, serviceOptions.length);
-  // `servicio` (singular) es el parámetro de las herramientas rápidas (D-041): se sigue aceptando.
-  const legacy = one<ServiceCode>(raw(sp, "servicio"), sets.services);
-  if (legacy && !services.includes(legacy)) services.unshift(legacy);
-  const campaign = raw(sp, "utm_campaign");
-  const eprFunnel = parseEprFunnel(sp);
   const diagnosis = parseDiagnosis(sp);
-  return {
-    services,
-    markets: list<MarketCode>(raw(sp, "mercados"), sets.markets, markets.length),
-    establishment: one<EstablishmentCode>(raw(sp, "establecimiento"), sets.establishment),
-    channels: list<ChannelCode>(raw(sp, "canales"), sets.channels, channels.length),
-    volume: one<VolumeCode>(raw(sp, "volumen"), sets.volume),
-    situation: one<SituationCode>(raw(sp, "situacion"), sets.situation),
-    country: one<IntlCountryCode>(raw(sp, "country"), sets.country),
-    needs: list<NeedCode>(raw(sp, "need"), sets.need, needCodes.length),
-    ...(eprFunnel ? { eprFunnel } : {}),
-    ...(diagnosis ? { diagnosis } : {}),
-    ...(campaign && CAMPAIGN.test(campaign) ? { campaign } : {}),
-  };
+  return { ...parseQuotePrefillLight(sp), ...(diagnosis ? { diagnosis } : {}) };
 }
 
 /* ---------- construcción ---------- */
 
 const csv = (v: readonly string[] | undefined, allowed: Set<string>, max: number) => list<string>(v?.join(","), allowed, max).join(",");
 
-/** URL absoluta del formulario con los códigos de `p`. `origin` es el del sitio (https://asesoriafiscalecommerce.es). Lanza si la campaña o la ruta no son seguras. */
+/**
+ * URL absoluta del formulario con los códigos de `p`.
+ *
+ * `origin` debe ser la URL fija del sitio (`site.url`, https://asesoriafiscalecommerce.es), nunca un valor deducido de
+ * cabeceras de la petición (`Host`, `Origin`, `X-Forwarded-*`) ni de datos del usuario: de lo contrario un cliente podría
+ * hacer que el servidor devuelva enlaces a otro dominio. Se rechaza todo lo que no sea un origen http(s) limpio.
+ * Lanza si `origin`, `campaign` o `path` no son seguros.
+ */
 export function buildQuoteUrl(origin: string, p: QuotePrefill): string {
+  let base: URL;
+  try {
+    base = new URL(origin);
+  } catch {
+    throw new Error("origin inválido");
+  }
+  if ((base.protocol !== "https:" && base.protocol !== "http:") || base.pathname !== "/" || base.search || base.hash || base.username || base.password) throw new Error("origin inválido");
   if (!CAMPAIGN.test(p.campaign)) throw new Error("campaign inválida");
   if (p.path !== undefined && !SAFE_PATH.test(p.path)) throw new Error("path inválido");
 
@@ -222,7 +165,7 @@ export function buildQuoteUrl(origin: string, p: QuotePrefill): string {
     }
   } else {
     const needs = p.needs?.length ? p.needs : needsForServices(p.services);
-    const validNeeds = list<NeedCode>(needs.join(","), sets.need, needCodes.length);
+    const validNeeds = list<NeedCode>(needs.join(","), sets.need, needCount);
     const first = validNeeds.find((n): n is Exclude<NeedCode, "unsure"> => n !== "unsure");
     path = p.path ?? (first ? QUOTE_PATH_EN[first] : QUOTE_PATH_EN_DEFAULT);
     put("need", validNeeds.join(","));
@@ -239,7 +182,7 @@ export function buildQuoteUrl(origin: string, p: QuotePrefill): string {
   q.set("utm_medium", PREFILL_UTM.medium);
   q.set("utm_campaign", p.campaign);
 
-  const url = new URL(path, origin);
+  const url = new URL(path, base.origin);
   url.search = q.toString().replace(/%2C/gi, ","); // las comas de las listas se dejan legibles; el lector las acepta de las dos formas
   return p.lang === "es" ? url.toString() : `${url.toString()}#quote`;
 }

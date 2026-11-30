@@ -9,7 +9,8 @@ import { channels, establishments, markets, type EstablishmentCode, type MarketC
 import type { Tool } from "@/content/tools";
 import { cn } from "@/lib/cn";
 import { evalKindForTool, runEvaluation } from "@/rules/dispatch";
-import { disclaimerEs } from "@/rules/i18n";
+import { disclaimerEs } from "@/rules/i18n/disclaimer";
+import { crossBorderOptions } from "@/rules/quick-tools";
 import {
   areaLabel,
   auditQuestions,
@@ -198,12 +199,7 @@ export function ToolRunner({ tool }: { tool: Tool }) {
               <>
                 <Chips
                   legend="Ventas a distancia a consumidores de otros países de la UE (año actual o anterior)"
-                  options={[
-                    { code: "none", label: "No vendo a otros países" },
-                    { code: "lt10k", label: "Hasta 10.000 €" },
-                    { code: "gt10k", label: "Más de 10.000 €" },
-                    { code: "unknown", label: "No lo sé" },
-                  ]}
+                  options={crossBorderOptions}
                   value={[a.crossBorderB2C]}
                   onChange={(v) => upd("crossBorderB2C", v[0] as Answers["crossBorderB2C"])}
                 />

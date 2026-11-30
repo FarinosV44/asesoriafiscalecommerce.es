@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { establishments, markets, type EstablishmentCode, type MarketCode } from "@/content/catalog";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { answerMatrix } from "./answers-matrix";
 import { tools, type ToolKind } from "@/content/tools";
-import { ES_VAT_IDS, OSS_IDS, evalKindForTool, isOssId, isPackagingId, runEvaluation, type EvalKind } from "@/rules/dispatch";
+import { ES_VAT_IDS, OSS_IDS, evalKindByTool, evalKindForTool, isOssId, isPackagingId, runEvaluation, type EvalKind } from "@/rules/dispatch";
 import {
   emptyAnswers,
   evaluateAll,
@@ -34,42 +34,6 @@ function legacyRun(kind: ToolKind, a: Answers): Finding[] {
     default:
       return evaluateAll(a);
   }
-}
-
-/** Matriz determinista de respuestas: producto cartesiano acotado de las variables que mueven las reglas. */
-function answerMatrix(): Answers[] {
-  const out: Answers[] = [];
-  const marketSets: MarketCode[][] = [["ES"], ["ES", "FR"], ["DE", "FR", "IT"], ["GB", "NL", "PL"], ["OTHER_EU", "NON_EU"], markets.map((m) => m.code)];
-  const stockSets: MarketCode[][] = [[], ["ES"], ["ES", "DE"], ["GB", "OTHER_EU"], ["FR", "IT", "PL"]];
-  const channelSets: string[][] = [[], ["shopify"], ["amazon_fba"], ["amazon_paneu", "etsy_ebay"], ["woocommerce", "tiktok", "miravia"]];
-  const volumes: Answers["crossBorderB2C"][] = ["none", "lt10k", "gt10k", "unknown"];
-  const productSets: Answers["products"][] = [["general"], ["digital"], ["electronics", "batteries"], ["textiles", "toys", "cosmetics"], ["food"]];
-  const programs: Answers["amazonProgram"][] = [undefined, "local", "efn", "paneu", "multi"];
-  let n = 0;
-  for (const establishment of establishments.map((e) => e.code as EstablishmentCode)) {
-    for (const m of marketSets) {
-      for (const s of stockSets) {
-        const channels = channelSets[n % channelSets.length];
-        const crossBorderB2C = volumes[n % volumes.length];
-        const products = productSets[n % productSets.length];
-        const amazonProgram = programs[n % programs.length];
-        out.push({
-          establishment,
-          markets: m,
-          stockMarkets: s,
-          channels,
-          crossBorderB2C,
-          importsLowValue: n % 2 === 0,
-          products,
-          ownBrand: n % 3 === 0,
-          manufacturerOutsideEU: n % 4 < 2,
-          amazonProgram,
-        });
-        n++;
-      }
-    }
-  }
-  return out;
 }
 
 const matrix = answerMatrix();
@@ -125,6 +89,14 @@ describe("dispatch: equivalencia exacta con el run() anterior de tool-runner", (
     const before = JSON.stringify(a);
     for (const k of ["integral", "oss", "epr", "gpsr", "fiscal", "amazon", "expansion", "es-vat", "packaging"] as const) runEvaluation(k, a);
     expect(JSON.stringify(a)).toBe(before);
+  });
+});
+
+describe("dispatch: evalKindForTool es exhaustivo", () => {
+  it("evalKindByTool cubre todos los ToolKind (si se añade un kind sin asignar, no compila)", () => {
+    expectTypeOf(evalKindByTool).toEqualTypeOf<Record<ToolKind, EvalKind>>();
+    for (const t of tools) expect(Object.keys(evalKindByTool)).toContain(t.kind);
+    for (const k of Object.keys(evalKindByTool) as ToolKind[]) expect(evalKindForTool(k)).toBe(evalKindByTool[k]);
   });
 });
 
