@@ -356,7 +356,7 @@ export const services = [
       { label: "Agencia Tributaria, modelo 036: causa de representación", url: "https://sede.agenciatributaria.gob.es/Sede/eu_es/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/capitulo-03-representantes/causa-representacion.html" },
     ],
     related: ["/servicios/iva-internacional/", "/servicios/representante-autorizado-epr/", "/paises/espana/"],
-    tools: ["evaluador-fiscalidad-internacional"],
+    tools: ["evaluador-representante-fiscal", "evaluador-fiscalidad-internacional"],
     quote: { services: ["rep"], markets: ["ES"] },
     review: { ...pending("España", "Verificar literal del art. 164.Uno.7.º LIVA (excepción Canarias/Ceuta/Melilla), supuestos especiales de responsabilidad del representante y casos Reino Unido/Irlanda del Norte."), updatedAt: "2026-11-30" },
   }),

@@ -244,3 +244,41 @@ test("tarifas: página de precios y honorarios en los servicios sin oferta", asy
   await expect(page.getByTestId("price-box")).toContainText("Alta en la ventanilla única OSS");
   await expect(page.getByTestId("price-box")).toContainText("120 € + IVA");
 });
+
+test("herramientas rápidas: DAC7, margen, representante fiscal y etiquetado", async ({ page }) => {
+  await page.goto("/herramientas/evaluador-dac7/");
+  await expect(page.getByTestId("quick-findings")).toContainText("comunicará tus datos");
+  await page.getByLabel("Ventas en el año (en una plataforma)").fill("10");
+  await page.getByLabel("Importe en euros").fill("500");
+  await expect(page.getByTestId("quick-findings")).toContainText("Por debajo del umbral");
+  await page.goto("/herramientas/calculadora-margen-marketplace/");
+  await page.getByLabel("Precio de venta con IVA (€)").fill("121");
+  await expect(page.getByTestId("margin-result")).toContainText("100,00");
+  await page.goto("/herramientas/evaluador-representante-fiscal/");
+  await page.getByText("Fuera de la UE (China, EE. UU., otros)").click();
+  await page.getByRole("group", { name: /En qué países/ }).getByText("España", { exact: true }).click();
+  await expect(page.getByTestId("quick-findings")).toContainText("En España necesitas representante fiscal");
+  await page.goto("/herramientas/evaluador-etiquetado-marcado-ce/");
+  await expect(page.getByTestId("labelling-rules")).toContainText("2014/35/UE");
+});
+
+test("canales nuevos con honorarios", async ({ page }) => {
+  for (const slug of ["amazon-fbm", "etsy", "ebay", "dropshipping", "productos-digitales-saas"]) {
+    const r = await page.goto(`/marketplaces/${slug}/`);
+    expect(r?.status(), slug).toBe(200);
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.getByTestId("price-box")).toBeVisible();
+  }
+});
+
+test("accesibilidad: sin infracciones graves de axe en páginas clave", async ({ page }) => {
+  const { default: AxeBuilder } = await import("@axe-core/playwright");
+  // Sin animaciones de entrada: axe mediría colores a mitad de transición.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of ["/", "/tarifas/", "/servicios/oss-ioss/", "/marketplaces/dropshipping/", "/herramientas/calculadora-margen-marketplace/", "/presupuesto/"]) {
+    await page.goto(path);
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    const serious = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious.map((v) => `${v.id}: ${v.nodes.length}`), path).toEqual([]);
+  }
+});

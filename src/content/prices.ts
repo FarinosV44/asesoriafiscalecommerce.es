@@ -71,6 +71,11 @@ export const pricesByEsSlug: Record<string, PriceItem[]> = {
     { label: "Alta en el EORI", fee: { from: 60, unit: "once" } },
     { label: "Revisión de una operación de importación (aranceles, IVA, IOSS)", fee: { from: 150, unit: "once", startingAt: true } },
   ],
+  "productos-digitales-saas": [
+    { label: "Alta en la ventanilla única OSS", fee: { from: 120, unit: "once" } },
+    { label: "Declaración OSS trimestral (modelo 369)", fee: { from: 60, unit: "each", startingAt: true } },
+    { label: "Condiciones de venta y suscripción para producto digital", fee: { from: 290, unit: "once", startingAt: true } },
+  ],
   // Soluciones
   "regularizar-iva-ecommerce": [
     { label: "Diagnóstico de la situación de IVA", fee: { from: 190, unit: "once" } },
@@ -103,6 +108,6 @@ for (const c of ["alemania", "francia", "italia", "paises-bajos", "belgica", "po
 }
 
 // Marketplaces y canales: la cuota de asesoría fiscal ecommerce es la referencia.
-for (const m of ["amazon-fba", "amazon-paneuropeo", "shopify", "tiktok-shop", "woocommerce", "miravia"]) {
+for (const m of ["amazon-fba", "amazon-paneuropeo", "shopify", "tiktok-shop", "woocommerce", "miravia", "amazon-fbm", "etsy", "ebay", "dropshipping"]) {
   pricesByEsSlug[m] ??= pricesByEsSlug["asesoria-fiscal-ecommerce"]!.slice(0, 2);
 }

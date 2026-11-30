@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CalendarTool } from "@/components/tools/calendar-tool";
 import { EmbedFrame } from "@/components/tools/embed-context";
+import { Dac7Tool, FiscalRepTool, LabellingTool, MarginTool } from "@/components/tools/quick-tools";
 import { ToolRunner } from "@/components/tools/tool-runner";
 import { VatTool } from "@/components/tools/vat-tool";
 import { getTool, tools } from "@/content/tools";
@@ -30,7 +31,7 @@ export default async function EmbedPage({ params }: Params) {
     <EmbedFrame>
       <div className="mx-auto grid max-w-4xl gap-6 p-4 sm:p-6">
         <h1 className="font-display text-xl font-semibold">{t.name}</h1>
-        {t.kind === "calendar" ? <CalendarTool /> : t.kind === "vat" ? <VatTool /> : <ToolRunner tool={t} />}
+        {t.kind === "calendar" ? <CalendarTool /> : t.kind === "vat" ? <VatTool /> : t.kind === "dac7" ? <Dac7Tool /> : t.kind === "fiscal-rep" ? <FiscalRepTool /> : t.kind === "margin" ? <MarginTool /> : t.kind === "labelling" ? <LabellingTool /> : <ToolRunner tool={t} />}
         <p className="border-sand-300 text-ink-700 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-sm">
           <span>
             Herramienta de{" "}

@@ -15,7 +15,7 @@ export type ConsentCopy = { text: string; more: string; moreHref: string; accept
 
 const esCopy: ConsentCopy = {
   text: "Usamos cookies técnicas para que la web funcione. Con tu permiso, también usaremos cookies de analítica para saber qué páginas resultan útiles.",
-  more: "Más información",
+  more: "Más información sobre cookies",
   moreHref: "/cookies/",
   accept: "Aceptar",
   reject: "Rechazar",

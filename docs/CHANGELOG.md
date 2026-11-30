@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 — 2026-11-30
+- Cinco páginas de canal: Amazon FBM, Etsy, eBay, dropshipping y productos digitales o SaaS (D-042).
+- Cuatro herramientas gratuitas: DAC7, representante fiscal, margen en marketplaces y etiquetado y marcado CE (D-041), enlazadas desde sus páginas.
+- Accesibilidad: contraste corregido en la portada y en el banner de cookies; prueba E2E con axe.
+
 ## 0.9.0 — 2026-11-30
 - Todo el contenido se indexa (D-039): sitemap con las páginas en español y en los cinco idiomas, con hreflang.
 - Precios orientativos en el resto de servicios, soluciones, países y marketplaces, igualados a la competencia (D-040), y nueva página /tarifas/ con FAQ.
