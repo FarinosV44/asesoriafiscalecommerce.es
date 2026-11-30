@@ -8,9 +8,10 @@ import type { IntentKey } from "@/content/intl/types";
 import { pricesByEsSlug } from "@/content/prices";
 import { getPage, pathOf } from "@/content/registry";
 import type { Lang } from "@/rules/i18n";
+import { intentOfService } from "./envelope";
 import type { ToolContext } from "./types";
 
-export type FeeRow = { label: string; fee: string };
+export type FeeRow = { label: string; fee: string; service?: string };
 
 /** Páginas españolas con bloque de modalidades (`offer`) y sus honorarios en `feesByEsSlug`. */
 const esOfferSlug: Partial<Record<IntentKey, string>> = {
@@ -48,15 +49,12 @@ function esPrices(slug: string, ctx: ToolContext): FeeRow[] {
   return items.map((it) => ({ label: it.label, fee: it.note ?? formatFee(it.fee, "es") }));
 }
 
-/** Servicio del catálogo (`serviceOptions`) a intención con página inglesa. */
-const serviceIntent: Partial<Record<string, IntentKey>> = { vat: "vat", epr: "packaging", rep: "fiscal-rep", gpsr: "gpsr" };
 /** Servicio del catálogo a página española de precios, para los que no tienen intención inglesa. */
 const serviceEsSlug: Partial<Record<string, string>> = { oss: "oss-ioss", tax: "asesoria-fiscal-ecommerce", legal: "abogados-ecommerce", refund: "recuperacion-iva-extranjero" };
 
 /** Honorarios de un servicio. En inglés solo los que tienen página inglesa; los demás no se traducen. */
 export function serviceFees(lang: Lang, service: string, ctx: ToolContext): FeeRow[] {
-  const intent = serviceIntent[service];
-  if (intent) return intentFees(lang, intent, ctx);
-  const slug = serviceEsSlug[service];
-  return lang === "es" && slug ? esPrices(slug, ctx) : [];
+  const intent = intentOfService(service);
+  const rows = intent ? intentFees(lang, intent, ctx) : serviceEsSlug[service] && lang === "es" ? esPrices(serviceEsSlug[service]!, ctx) : [];
+  return rows.map((r) => ({ ...r, service }));
 }

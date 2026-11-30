@@ -2,6 +2,7 @@ import { site } from "@/content/site";
 import { agentCatalog, toolsIndexable } from "@/lib/agent/catalog";
 import { pageMarkdown } from "@/lib/agent/markdown";
 import { handleMcpMessage, type McpDeps } from "@/lib/agent/mcp";
+import { clientIp } from "@/lib/client-ip";
 import { allow } from "@/lib/leads/rate-limit";
 
 /** Endpoint MCP de solo lectura: sin estado, sin autenticación, solo contenido público. No se registran cuerpos ni argumentos. */
@@ -32,21 +33,56 @@ const baseDeps: McpDeps = {
 /** Dependencias de una petición: añade el límite de las herramientas de enlace, que depende de la IP. */
 const depsFor = (ip: string): McpDeps => ({ ...baseDeps, limit: (_tool, kind) => kind === "check" || allow(`mcp-link:${ip}`, LINKS_PER_10_MIN, 10 * 60_000) });
 
-export async function POST(req: Request) {
-  // Protección contra DNS rebinding (transporte MCP): un navegador solo puede llamar desde este sitio.
-  const origin = req.headers.get("origin");
-  if (origin) {
-    let host: string | null = null;
-    try {
-      host = new URL(origin).host;
-    } catch {}
-    if (host !== new URL(site.url).host && host !== req.headers.get("host")) return new Response("Forbidden origin\n", { status: 403, headers: noStore });
+/**
+ * Orígenes de navegador permitidos: el del sitio y, para desarrollo, los de MCP_ALLOWED_ORIGINS (separados por comas).
+ * Comparar el Origin con la cabecera Host no protege del rebinding de DNS (el atacante controla las dos), de ahí la lista fija.
+ */
+const allowedOrigins = new Set(
+  [site.url, ...(process.env.MCP_ALLOWED_ORIGINS ?? "").split(",")]
+    .map((o) => {
+      try {
+        return new URL(o.trim()).origin;
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean),
+);
+
+/** Lee el cuerpo como mucho `MAX_BODY` bytes (no caracteres). `null` = demasiado grande; se deja de leer y se cancela la conexión. */
+async function readBody(req: Request): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
   }
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+export async function POST(req: Request) {
+  // Protección contra DNS rebinding (transporte MCP): un navegador solo puede llamar desde un origen permitido.
+  const origin = req.headers.get("origin");
+  if (origin !== null) {
+    let normalised = "";
+    try {
+      normalised = new URL(origin).origin;
+    } catch {}
+    if (!allowedOrigins.has(normalised)) return new Response("Forbidden origin\n", { status: 403, headers: noStore });
+  }
+  const ip = clientIp(req.headers);
   if (!allow(`mcp:${ip}`, PER_MINUTE, 60_000)) return new Response("Too many requests\n", { status: 429, headers: { ...noStore, "Retry-After": "60" } });
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return new Response("Payload too large\n", { status: 413, headers: noStore });
-  const text = await req.text();
-  if (text.length > MAX_BODY) return new Response("Payload too large\n", { status: 413, headers: noStore });
+  const text = await readBody(req);
+  if (text === null) return new Response("Payload too large\n", { status: 413, headers: noStore });
   let msg: unknown;
   try {
     msg = JSON.parse(text);

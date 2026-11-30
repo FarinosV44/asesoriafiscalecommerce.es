@@ -39,13 +39,13 @@ export const linkDisclaimer: Bi = {
 };
 
 export const notOffered: Bi = {
-  en: "Authorised representation for WEEE (electrical and electronic equipment) and for batteries is not offered today. The link leads to the general quote form, where the person can describe the case so it can be studied individually.",
-  es: "La representación autorizada de RAEE (aparatos eléctricos y electrónicos) y de pilas no se ofrece hoy. El enlace lleva al formulario general de presupuesto, donde la persona puede describir el caso para estudiarlo de forma individual.",
+  en: "Acting as authorised representative for WEEE (electrical and electronic equipment) and for batteries is not offered today. Producer registration and declarations for these regimes are quoted separately: the link leads to the general quote form, where the person can describe the case so it can be studied individually.",
+  es: "Actuar como representante autorizado de RAEE (aparatos eléctricos y electrónicos) y de pilas no se ofrece hoy. La inscripción como productor y las declaraciones de estos regímenes se presupuestan aparte: el enlace lleva al formulario general de presupuesto, donde la persona puede describir el caso para estudiarlo de forma individual.",
 };
 
 export const notOfferedNotice: Bi = {
-  en: "Authorised representation for WEEE and batteries is not offered today; the findings on them are information only.",
-  es: "La representación autorizada de RAEE y de pilas no se ofrece hoy; los hallazgos sobre ellas son solo información.",
+  en: "Acting as authorised representative for WEEE and batteries is not offered today. Producer registration for them is quoted separately (see the published fees); the findings on them are information only.",
+  es: "Actuar como representante autorizado de RAEE y de pilas no se ofrece hoy. La inscripción como productor se presupuesta aparte (véanse los honorarios publicados); los hallazgos sobre ellas son solo información.",
 };
 
 export const gpsrConditions: Bi = {
@@ -59,8 +59,8 @@ export const fiscalConditions: Bi = {
 };
 
 export const calendarScope: Bi = {
-  en: "Deadlines follow the Spanish Tax Agency (AEAT) calendar: a deadline that falls on a weekend or a Spanish national holiday moves to the next business day; regional and local holidays are not applied. The calendar covers OSS, IOSS, form 349, Intrastat and, for companies not established in Spain that hold a Spanish VAT number, forms 303 and 390. It does not cover the domestic deadlines of companies selling from Spain.",
-  es: "Los plazos siguen el calendario de la Agencia Tributaria: si el último día cae en fin de semana o en festivo nacional, pasa al siguiente día hábil; no se aplican festivos autonómicos ni locales. Cubre OSS, IOSS, modelo 349, Intrastat y, para empresas no establecidas en España con número de IVA español, los modelos 303 y 390. No cubre los plazos nacionales de quien vende desde España.",
+  en: "Deadlines follow the Spanish Tax Agency (AEAT) calendar: a deadline that falls on a weekend or a Spanish national holiday moves to the next business day, except the OSS/IOSS return (modelo 369), which is due that day even if it is non-working; regional and local holidays are not applied. The calendar covers OSS, IOSS, form 349, Intrastat and, for companies not established in Spain that hold a Spanish VAT number, forms 303 and 390. It does not cover the domestic deadlines of companies selling from Spain.",
+  es: "Los plazos siguen el calendario de la Agencia Tributaria: si el último día cae en fin de semana o en festivo nacional, pasa al siguiente día hábil, salvo la declaración OSS/IOSS (modelo 369), que vence ese día aunque sea inhábil; no se aplican festivos autonómicos ni locales. Cubre OSS, IOSS, modelo 349, Intrastat y, para empresas no establecidas en España con número de IVA español, los modelos 303 y 390. No cubre los plazos nacionales de quien vende desde España.",
 };
 
 export const icsNotice: Bi = {
@@ -78,7 +78,7 @@ export const expansionNotice: Bi = {
   es: "El plan de entrada lista altas y declaraciones por país sin importes; los honorarios se presupuestan a petición.",
 };
 
-/** Nombres de mercado en inglés cuando no hay catálogo `en.ts`. */
+/** Nombres de mercado en inglés cuando no hay catálogo `en.ts`. Al integrar U2: borrar y usar `catalog.option("markets", code)` (ya se prefiere si existe). */
 export const marketNameEn: Record<string, string> = {
   ES: "Spain",
   DE: "Germany",
@@ -96,7 +96,7 @@ export const marketNameEn: Record<string, string> = {
   NON_EU: "Outside the EU",
 };
 
-/** Textos del plan de expansión (los emite `expansionPlan` en español, fuera del catálogo de hallazgos). Una prueba comprueba que no falta ninguno. */
+/** Al integrar U2: mover estos textos al catálogo inglés (o a `expansion-result`) y borrar este mapa. Textos del plan de expansión (los emite `expansionPlan` en español, fuera del catálogo de hallazgos). Una prueba comprueba que no falta ninguno. */
 export const expansionEn: Record<string, string> = {
   "Alta de IVA": "VAT registration",
   "Registro de IVA en HMRC": "VAT registration with HMRC",
@@ -108,7 +108,3 @@ export const expansionEn: Record<string, string> = {
   "Resumen o declaración anual de IVA": "Annual VAT summary or return",
   "Declaración de envases": "Packaging declaration",
 };
-
-/** Mensajes de error de entrada. */
-export const privacyHint =
-  "unknown field. This tool accepts only the listed codes; it never accepts names, email addresses, phone numbers, company names or free text";

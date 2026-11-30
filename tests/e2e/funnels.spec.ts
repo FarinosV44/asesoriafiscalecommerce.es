@@ -181,7 +181,10 @@ test("agentes de IA: llms.txt, Markdown por Accept y MCP", async ({ request }) =
   const md = await request.get("/contacto/", { headers: { Accept: "text/markdown" } });
   expect(md.headers()["content-type"]).toContain("text/markdown");
   const mcp = await request.post("/api/mcp/", { data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
-  expect((await mcp.json()).result.tools).toHaveLength(3);
+  // Cambio de requisito (U1): las 3 de contenido más las 11 de cumplimiento, todas de solo lectura (D-021).
+  const tools = (await mcp.json()).result.tools as { annotations: { readOnlyHint: boolean } }[];
+  expect(tools).toHaveLength(14);
+  expect(tools.every((t) => t.annotations.readOnlyHint)).toBe(true);
 });
 
 test("presupuesto en inglés desde la página EPR: servicio precargado, errores en inglés y referencia", async ({ page }) => {

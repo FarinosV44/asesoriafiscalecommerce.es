@@ -19,7 +19,7 @@ import { buildCalendar, toIcs, type CalendarInput } from "@/rules/calendar";
 import { runEvaluation, type EvalKind } from "@/rules/dispatch";
 import { expansionPlan, type Answers } from "@/rules/engine";
 import { getCatalog, localiseDeadline, localiseLabellingRule, type Lang } from "@/rules/i18n";
-import { answersFieldsFor, answersFromInput, answersInput, answersInputFor, calendarInput, fiscalRepInput, labellingInput } from "@/rules/inputs";
+import { answersFieldsFor, answersFromInput, answersInputFor, calendarInput, fiscalRepInput, labellingInput } from "@/rules/inputs";
 import { evaluateFiscalRep, evaluateLabelling, type LabellingCategory, type Role } from "@/rules/quick-tools";
 import { checkResult, fromEngine, fromQuick, offeringNotices, quoteLink, ruleRefs, type Prefill } from "./envelope";
 import { intentFees, serviceFees, type FeeRow } from "./pricing";
@@ -57,7 +57,7 @@ const langField = z.enum(["en", "es"]).default("en").describe("Language of the a
 const fieldDocs: Record<string, string> = {
   establishment: "Where the selling company is established: ES Spain, EU another EU country, GB United Kingdom, NON_EU outside the EU, NONE no company yet.",
   markets: "Countries where the customers are. OTHER_EU is any other EU country; NON_EU is outside the EU.",
-  stockMarkets: "Countries where goods are stored (own warehouse, logistics partner or Amazon FBA). Omit if none.",
+  stockMarkets: "Countries where you hold stock (own warehouse, logistics partner or Amazon FBA); [] if none. Required: it is never assumed to be Spain.",
   channels: "Sales channels used.",
   crossBorderB2C: "Yearly B2C distance sales from the company's own country to consumers in other EU countries: none, lt10k (under 10,000 EUR), gt10k (over 10,000 EUR) or unknown (default).",
   importsLowValue: "True if consignments of up to 150 EUR are imported from outside the EU to EU consumers (IOSS).",
@@ -81,13 +81,25 @@ type Shape = Record<string, z.ZodType>;
 
 /** Esquema estricto: los campos de `base` documentados, más los extra y `lang`. Rechaza cualquier campo desconocido. */
 function inputOf(base: z.ZodObject, extra: Shape = {}, docs: Record<string, string> = {}): z.ZodObject {
+  return z.strictObject({ ...documented(base, docs), ...extra, lang: langField });
+}
+
+/**
+ * Campos de `base` con su descripción. `stockMarkets` se hace obligatorio: la web lo pregunta y, si faltase, valdría España
+ * (el valor de `emptyAnswers`), con lo que a una empresa sin almacén en España le saldría el alta de IVA español.
+ */
+function documented(base: z.ZodObject, docs: Record<string, string> = {}): Shape {
   const shape: Shape = {};
   for (const [k, v] of Object.entries(base.shape as Shape)) {
+    const field = k === "stockMarkets" && v instanceof z.ZodDefault ? (v.unwrap() as z.ZodType) : v;
     const doc = docs[k] ?? fieldDocs[k];
-    shape[k] = doc ? v.describe(doc) : v;
+    shape[k] = doc ? field.describe(doc) : field;
   }
-  return z.strictObject({ ...shape, ...extra, lang: langField });
+  return shape;
 }
+
+/** Año natural en Madrid: el 31 de diciembre por la noche UTC ya es el año siguiente para quien consulta desde España. */
+const madridYear = (d: Date): number => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric" }).format(d));
 
 const split = (args: Record<string, unknown>) => {
   const { lang, ...rest } = args;
@@ -123,7 +135,7 @@ function evaluation(opts: { name: CheckToolName; slug: string; kind: EvalKind; l
 }
 
 const SUFFIX =
-  " Rule-based guidance from general rules, not legal or tax advice. Accepts only country, channel and product codes; never send names, email addresses, phone numbers or free text. Read-only: nothing is stored or sent. The result includes the rule version, official sources and a pre-filled quote link that a person can open (it submits nothing).";
+  " Rule-based guidance from general rules, not legal or tax advice. Accepts only country, channel and product codes; never send names, email addresses, phone numbers or free text. Read-only: requests and answers are not stored or logged; only in-memory per-IP usage counters are kept, for up to 24 hours, to limit abuse. Nothing is sent. The result includes the rule version, official sources and a pre-filled quote link that a person can open (it submits nothing).";
 
 type CheckDef = {
   name: CheckToolName;
@@ -281,7 +293,7 @@ export const checkTools: ComplianceTool[] = [
     name: "check_amazon_fba_compliance",
     title: "Amazon FBA Spain compliance check",
     description:
-      "For Amazon sellers using FBA with stock in Spain or elsewhere in the EU. Lists the VAT, OSS, EPR and product-safety duties that follow from the logistics programme (single country, EFN, Pan-European FBA, multi-country), the markets and the product types.",
+      "For Amazon sellers using FBA. Lists the VAT, OSS, EPR and product-safety duties that follow from the logistics programme (single country, EFN, Pan-European FBA, multi-country), the markets and the product types. Stock is assumed to be in Spain for the single-country and EFN programmes, and in Amazon's Pan-European storage countries (DE, FR, IT, ES, PL) for Pan-European FBA; it is not an input.",
     input: inputOf(answersInputFor("evaluador-amazon-fba")),
     run(args, ctx) {
       const { lang, rest } = split(args);
@@ -317,20 +329,21 @@ export const checkTools: ComplianceTool[] = [
         if (!t) fallback = true;
         return t ?? s;
       };
-      const rows = expansionPlan(a).rows.map((r) => ({
+      const plan = expansionPlan(a);
+      const rows = plan.rows.map((r) => ({
         market: r.market,
         name: lang === "es" ? r.name : (catalog?.option("markets", r.market) ?? marketNameEn[r.market] ?? r.name),
         setup: r.setup.map(tr),
         recurring: r.recurring.map((x) => ({ label: tr(x.label), perYear: x.perYear })),
       }));
-      return { ...result, langFallback: fallback, extra: { expansion: rows }, notices: [...(result.notices ?? []), expansionNotice[lang]] };
+      return { ...result, langFallback: fallback, extra: { expansion: rows, ossApplies: plan.oss }, notices: [...(result.notices ?? []), expansionNotice[lang]] };
     },
   }),
   check({
     name: "get_compliance_calendar",
     title: "Compliance calendar",
     description:
-      "Deadlines of the international e-commerce obligations in a calendar year: OSS and IOSS returns, intra-EU form 349, Intrastat and, for non-established companies with a Spanish VAT number, forms 303 and 390. Dates follow the Spanish Tax Agency calendar with Spanish national holidays. Set format to ics to also get an iCalendar file.",
+      "Deadlines of the international e-commerce obligations in a calendar year: OSS and IOSS returns, intra-EU form 349, Intrastat and, for non-established companies with a Spanish VAT number, forms 303 and 390. Dates follow the Spanish Tax Agency calendar: a deadline on a non-working day moves to the next business day, except the OSS/IOSS return (modelo 369), which is due that day even if non-working. Set format to ics to also get an iCalendar file.",
     input: inputOf(
       calendarInput.omit({ year: true }),
       { year: calendarInput.shape.year.optional().describe(fieldDocs.year), format: z.enum(["json", "ics"]).default("json").describe("json (default) or ics to also include an iCalendar file") },
@@ -338,7 +351,7 @@ export const checkTools: ComplianceTool[] = [
     run(args, ctx) {
       const { lang, rest } = split(args);
       const { year: asked, format, ...flags } = rest as { year?: number; format: "json" | "ics" } & CalendarInput;
-      const current = ctx.now.getUTCFullYear();
+      const current = madridYear(ctx.now);
       const year = asked ?? current;
       if (year < current - 1 || year > current + 1) throw new ToolInputError([{ field: "year", message: `must be between ${current - 1} and ${current + 1}` }]);
       const localised = buildCalendar(year, flags).map((d) => localiseDeadline(d, lang));
@@ -377,6 +390,8 @@ const linkFrom = (ctx: ToolContext, tool: LinkResult["tool"], lang: Lang, parts:
 const regimes = ["packaging_epr", "fiscal", "gpsr", "weee", "batteries"] as const;
 const regimeNeed: Record<"packaging_epr" | "fiscal" | "gpsr", Exclude<NeedCode, "unsure" | "lawyer" | "amazon" | "vat" | "packaging">> = { packaging_epr: "epr-rep", fiscal: "fiscal-rep", gpsr: "gpsr" };
 
+const regimeService = { packaging_epr: "epr", fiscal: "rep", gpsr: "gpsr" } as const;
+
 const channelCodes = channels.map((c) => c.code) as [ChannelCode, ...ChannelCode[]];
 const channelsField = z.array(z.enum(channelCodes)).max(channels.length).optional().describe("Sales channels used. Only used to pre-fill the quote form.");
 const countryField = z.enum(countryCodes).optional().describe("Country where the company is established. Only used for the English form.");
@@ -386,7 +401,7 @@ const requestRepresentative: ComplianceTool = {
   title: "Request an authorised representative (link only)",
   description:
     "Prepares a pre-filled request for authorised representation in Spain: packaging EPR (packaging_epr), fiscal representation for VAT (fiscal) or the EU responsible person for product safety (gpsr). Does NOT submit anything: it returns a link that a person must open, review, complete with their own contact details and send. weee and batteries are not offered today and return available=false with the general quote link. Never send names, email addresses, phone numbers or free text." +
-    " General information, not legal or tax advice. Read-only; indicative published fees are returned for information.",
+    " General information, not legal or tax advice. Read-only: requests are not stored or logged; only in-memory per-IP usage counters are kept, for up to 24 hours, to limit abuse. Indicative published fees are returned for information.",
   input: z.strictObject({
     regime: z.enum(regimes).describe("packaging_epr, fiscal, gpsr, weee or batteries (the last two are not offered today)"),
     country: countryField,
@@ -417,20 +432,23 @@ const requestRepresentative: ComplianceTool = {
       available: true,
       conditions,
       url: quoteLink(ctx, tool, lang, servicesForNeeds([need]), { needs: [need], ...(country ? { country } : {}), ...(chans ? { channels: chans } : {}), ...(Object.keys(funnel).length ? { eprFunnel: funnel } : {}) }),
-      indicativeFees: intentFees(lang, need, ctx),
+      indicativeFees: intentFees(lang, need, ctx).map((r) => ({ ...r, service: regimeService[regime] })),
     });
   },
 };
 
 const serviceCodes = serviceOptions.map((s) => s.code) as [ServiceCode, ...ServiceCode[]];
-const diagnosisTools = webTools.filter((t) => t.steps.length > 0).map((t) => t.slug) as [string, ...string[]];
+/** Diagnóstico adjunto: una variante por herramienta web con preguntas, cada una con exactamente sus campos (los mismos que su herramienta MCP). */
+const diagnosisVariants = webTools
+  .filter((t) => t.steps.length > 0)
+  .map((t) => z.strictObject({ tool: z.literal(t.slug), answers: z.strictObject(documented(answersInputFor(t.slug))) })) as unknown as [z.ZodObject, ...z.ZodObject[]];
 
 const requestQuote: ComplianceTool = {
   name: "request_compliance_quote",
   title: "Request a compliance quote (link only)",
   description:
     "Prepares a pre-filled quote request for one to six services (VAT, OSS/IOSS, EPR and packaging, GPSR, representation, legal, marketplace issues and others). Does NOT submit anything: it returns a link to the quote form that a person must open, review, complete with their own contact details and send. Optionally attaches the answers of a previous check (diagnosis); the form recalculates the findings itself and never accepts findings from the link. Never send names, email addresses, phone numbers or free text." +
-    " General information, not legal or tax advice. Read-only; indicative published fees are returned for information.",
+    " General information, not legal or tax advice. Read-only: requests are not stored or logged; only in-memory per-IP usage counters are kept, for up to 24 hours, to limit abuse. Indicative published fees are returned for information.",
   input: z.strictObject({
     services: z.array(z.enum(serviceCodes)).min(1).max(6).describe("Services needed. vat VAT registration and returns; oss OSS/IOSS; tax e-commerce tax advice; epr EPR and packaging; gpsr product safety; rep representation; legal e-commerce law; marketplace suspensions and claims; diagnostic full diagnosis; refund foreign VAT refund; other unsure."),
     markets: z.array(z.enum(markets.map((m) => m.code) as [string, ...string[]])).max(markets.length).optional().describe("Countries where the customers are."),
@@ -440,7 +458,7 @@ const requestQuote: ComplianceTool = {
     situation: z.enum(situations.map((s) => s.code) as [string, ...string[]]).optional().describe("Where the company is: starting, expanding, regularize, incident or unknown."),
     country: countryField,
     diagnosis: z
-      .strictObject({ tool: z.enum(diagnosisTools).describe("Slug of the web tool the answers belong to"), answers: answersInput.describe("The answers used in the check, as codes") })
+      .discriminatedUnion("tool", diagnosisVariants)
       .optional()
       .describe("Answers of a previous check to attach. Only carried in Spanish (lang es) links."),
     lang: langField,
@@ -457,15 +475,12 @@ const requestQuote: ComplianceTool = {
       volume?: VolumeCode;
       situation?: SituationCode;
       country?: (typeof countryCodes)[number];
-      diagnosis?: { tool: string; answers: Record<string, unknown> };
+      diagnosis?: { tool: string; answers: Partial<Answers> };
     };
     const tool = "request_compliance_quote";
     let attached: { tool: string; answers: Answers } | undefined;
-    if (diagnosis) {
-      const parsed = answersInputFor(diagnosis.tool).safeParse(Object.fromEntries(Object.entries(diagnosis.answers).filter(([k]) => answersFieldsFor(diagnosis.tool).includes(k as keyof Answers))));
-      if (!parsed.success) throw new ToolInputError(parsed.error.issues.map((i) => ({ field: ["diagnosis", "answers", ...i.path].join("."), message: i.message })));
-      attached = { tool: diagnosis.tool, answers: answersFromInput(parsed.data as Partial<Answers>) };
-    }
+    // Las respuestas ya llegan validadas por la variante de su herramienta; las que no lleva toman el valor de la web.
+    if (diagnosis) attached = { tool: diagnosis.tool, answers: answersFromInput(diagnosis.answers) };
     const rows: FeeRow[] = [];
     for (const s of services) for (const r of serviceFees(lang, s, ctx)) if (!rows.some((x) => x.label === r.label)) rows.push(r);
     const needs = needsForServices(services);

@@ -7,7 +7,7 @@ import { intlByKey, intlPath } from "@/content/intl";
 import type { IntentKey } from "@/content/intl/types";
 import { getTool } from "@/content/tools";
 import { buildQuoteUrl, type QuotePrefill } from "@/lib/prefill";
-import type { ServiceCode } from "@/content/intl/needs";
+import { needsForServices, type ServiceCode } from "@/content/intl/needs";
 import { CALENDAR_VERSION } from "@/rules/calendar";
 import { RULES_VERSION, type Answers, type Finding } from "@/rules/engine";
 import { disclaimer, getCatalog, localiseFinding, localiseQuick, type Lang } from "@/rules/i18n";
@@ -23,14 +23,20 @@ const serviceCodes = new Set<string>(serviceOptions.map((s) => s.code));
 
 /* ---------- enlaces a páginas del sitio ---------- */
 
-const intentByService: Record<string, IntentKey> = { epr: "packaging", vat: "vat", rep: "fiscal-rep", gpsr: "gpsr", legal: "lawyer", marketplace: "amazon" };
 /** Excepciones por id: la página inglesa que mejor responde al hallazgo (architecture.md 1.4). */
-const intentById: Record<string, IntentKey> = { "ppwr-ar": "epr-rep", "vat-es": "vat", "vat-ES": "vat", "rep-es": "fiscal-rep", "non-eu-seller": "fiscal-rep" };
+const intentById: Record<string, IntentKey> = { "ppwr-ar": "epr-rep", "vat-ES": "vat", "rep-es": "fiscal-rep", "non-eu-seller": "fiscal-rep" };
+
+/** Intención (página inglesa) de un servicio del catálogo: la necesidad principal de `needsForServices`, la misma que usa el prellenado. */
+export const intentOfService = (service: string | undefined): IntentKey | undefined => {
+  if (!service) return undefined;
+  const need = needsForServices([service]).find((n) => n !== "unsure");
+  return need as IntentKey | undefined;
+};
 
 /** URL absoluta de la página que explica un hallazgo, en el idioma pedido, solo si está publicada. */
 export function findingUrl(lang: Lang, f: { id: string; service?: string; link?: string }, ctx: ToolContext): string | undefined {
   if (lang === "es") return f.link && ctx.isListed(f.link) ? `${ctx.origin}${f.link}` : undefined;
-  const key = intentById[f.id] ?? (f.service ? intentByService[f.service] : undefined);
+  const key = intentById[f.id] ?? intentOfService(f.service);
   const page = key ? intlByKey("en", key) : undefined;
   return page && ctx.isListed(intlPath(page)) ? `${ctx.origin}${intlPath(page)}` : undefined;
 }
@@ -115,7 +121,7 @@ export function sourcesFor(slug: string, lang: Lang, extra: Source[] = []): Sour
   return out;
 }
 
-/** Herramienta gratuita equivalente. Las páginas inglesas llegan con U2; hasta entonces, la española. */
+/** Herramienta gratuita equivalente. Las páginas inglesas llegan con U2; hasta entonces, la española. Al integrar U2: en inglés, `toolEnForEsSlug(slug)` y la URL `/en/tools/...` si es indexable. */
 export const toolPageFor = (origin: string, slug: string): string => `${origin}/herramientas/${slug}/`;
 
 export function disclaimerFor(lang: Lang, rules: { version: string }[]): string {

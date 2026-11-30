@@ -4,7 +4,7 @@ import { categoryLabel, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
 import { getTool, type Tool } from "@/content/tools";
 import { sisterLive, sisterUrl } from "@/lib/sister";
-import { agentCatalog, hubChildren } from "./catalog";
+import { agentCatalog, hubChildren, toolsIndexable } from "./catalog";
 
 /**
  * Versión Markdown de cada página para agentes de IA (portado de Mobility, #186). Se genera desde
@@ -93,7 +93,9 @@ export function llmsTxt(): string {
     `> Servicios fiscales, de EPR, cumplimiento de productos y jurídicos para empresas de comercio electrónico en España y Europa. Respaldo jurídico de ${site.legalBacking}. Contacto: ${site.phone}, ${site.email}.`,
     "",
     "Cada enlace apunta a la versión Markdown de la página. También responde en Markdown cualquier URL del sitio pedida con `Accept: text/markdown`.",
-    `Servidor MCP de solo lectura: ${site.url}/api/mcp/ (ficha en ${site.url}/.well-known/mcp/server-card.json). Además de las páginas, ofrece comprobaciones de cumplimiento para vendedores internacionales (EPR, GPSR, IVA español, representación fiscal, envases, Amazon FBA, OSS/IOSS, entrada en mercados, calendario) y enlaces de presupuesto prellenados; ninguna herramienta envía solicitudes.`,
+    `Servidor MCP de solo lectura: ${site.url}/api/mcp/ (ficha en ${site.url}/.well-known/mcp/server-card.json).` +
+      // Las comprobaciones de cumplimiento solo se anuncian cuando están publicadas (D-021).
+      (toolsIndexable() ? " Además de las páginas, ofrece comprobaciones de cumplimiento para vendedores internacionales (EPR, GPSR, IVA español, representación fiscal, envases, Amazon FBA, OSS/IOSS, entrada en mercados, calendario) y enlaces de presupuesto prellenados; ninguna herramienta envía solicitudes." : ""),
     "",
     ...group("Secciones", ["inicio", "seccion"]),
     ...group("Páginas", ["pagina", "novedades"]),

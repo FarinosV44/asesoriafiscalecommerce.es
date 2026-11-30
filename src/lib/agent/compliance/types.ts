@@ -56,11 +56,12 @@ export const complianceResultSchema = z.object({
             market: z.string(),
             name: z.string(),
             setup: z.array(z.string()),
-            recurring: z.array(z.object({ label: z.string(), perYear: z.tuple([z.number(), z.number()]) })),
+            recurring: z.array(z.object({ label: z.string(), perYear: z.array(z.number()).length(2).describe("[min, max] filings per year") })),
           }),
         )
         .optional()
         .describe("Set-up steps and recurring filings per country. No amounts: fees are quoted on request."),
+      ossApplies: z.boolean().optional().describe("True if the answers point to OSS registration (EU distance sales above the 10,000 EUR threshold)"),
       deadlines: z.array(z.object({ key: z.string(), date: z.string(), model: z.string(), title: z.string(), period: z.string() })).optional(),
       ics: z.string().optional().describe("iCalendar text, only when format is ics"),
       labelling: z.array(z.object({ id: z.string(), title: z.string(), ce: z.boolean(), text: z.string(), source: source })).optional(),
@@ -90,7 +91,7 @@ export const linkResultSchema = z.object({
   conditions: z.string().optional().describe("Conditions under which the firm takes on the role"),
   available: z.boolean().describe("False for regimes that are not offered today; the link then leads to the general quote form"),
   notice: z.string().optional(),
-  indicativeFees: z.array(z.object({ label: z.string(), fee: z.string() })).describe("Published indicative fees, before VAT and official fees"),
+  indicativeFees: z.array(z.object({ label: z.string(), fee: z.string(), service: z.string().optional().describe("Service code the fee belongs to") })).describe("Published indicative fees, before VAT and official fees"),
   disclaimer: z.string(),
 });
 export type LinkResult = z.infer<typeof linkResultSchema>;
