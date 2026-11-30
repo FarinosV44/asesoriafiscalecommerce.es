@@ -58,9 +58,9 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
           },
         ]}
       />
-      <section className="relative overflow-hidden">
+      <section className="relative overflow-x-clip">
         <div className="container-page grid gap-10 pt-8 pb-14 lg:grid-cols-12 lg:gap-12 lg:pt-12 lg:pb-20">
-          <div className="lg:col-span-7">
+          <div className="lg:sticky lg:top-28 lg:col-span-7 lg:self-start">
             <Breadcrumbs items={crumbs} />
             <div className="mt-8">
               <Eyebrow>{page.eyebrow}</Eyebrow>
@@ -146,12 +146,13 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
                   </ul>
                 ) : null}
                 {s.cta ? (
-                  <p className="border-coral-500 bg-cream-100 mt-6 max-w-3xl rounded-r-xl border-l-4 p-4">
-                    <span className="text-ink-900">{s.cta.text}</span>{" "}
-                    <Link href={s.cta.href} className="text-coral-700 font-semibold underline underline-offset-4" data-cta="article">
+                  <div className="border-coral-500 bg-cream-100 mt-6 max-w-3xl rounded-r-xl border-l-4 p-4 sm:p-5">
+                    <p className="text-ink-900 leading-relaxed">{s.cta.text}</p>
+                    <Link href={s.cta.href} className="text-coral-700 mt-2 inline-flex items-center gap-1.5 font-semibold underline underline-offset-4" data-cta="article">
                       {s.cta.label}
+                      <Icon name="arrowRight" className="size-4 shrink-0" />
                     </Link>
-                  </p>
+                  </div>
                 ) : null}
               </div>
             ))}
@@ -168,8 +169,8 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
                 <ul className="mt-3 grid gap-2">
                   {tools.map((t) => (
                     <li key={t!.slug}>
-                      <Link href={`/herramientas/${t!.slug}/`} className="text-cream-50 inline-flex items-center gap-2 font-medium underline-offset-4 hover:underline">
-                        <Icon name="checklist" className="text-coral-500 size-4.5" />
+                      <Link href={`/herramientas/${t!.slug}/`} className="text-cream-50 flex items-start gap-2.5 leading-snug font-medium underline-offset-4 hover:underline">
+                        <Icon name="checklist" className="text-coral-500 mt-0.5 size-4.5 shrink-0" />
                         {t!.name}
                       </Link>
                     </li>
@@ -198,7 +199,7 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
       {related.length ? (
         <section className="container-page pb-4">
           <p className="font-display text-xl font-semibold">También te puede interesar</p>
-          <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className={`mt-5 grid gap-4 sm:grid-cols-2 ${related.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             {related.map(({ path: p, page: rp }) => (
               <li key={p}>
                 <Link href={p} className="group border-sand-300 bg-cream-50 hover:border-ink-900 flex h-full flex-col justify-between rounded-[var(--radius-card)] border p-6 transition-colors">
@@ -230,7 +231,7 @@ export function PriceBox({ items }: { items: PriceItem[] }) {
           <p className="text-ink-700 mt-4 leading-relaxed">Importes orientativos, sin IVA. Las tasas oficiales, las contribuciones a sistemas colectivos y los costes de terceros van aparte. Antes de empezar te enviamos un presupuesto cerrado por escrito.</p>
           <p className="mt-4"><Link href="/tarifas/" className="text-coral-700 font-semibold underline underline-offset-4">Ver todas las tarifas</Link></p>
         </div>
-        <ul className="divide-sand-300 border-sand-300 divide-y border-y lg:col-span-8" data-testid="price-box">
+        <ul className="divide-sand-300 border-sand-300 divide-y self-start border-y lg:col-span-8" data-testid="price-box">
           {items.map((it) => (
             <li key={it.label} className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
               <span className="text-ink-900">{it.label}</span>
@@ -258,7 +259,7 @@ function Checks({ items }: { items: string[] }) {
 
 /** Bloque comercial de los servicios de representación (#61–#63). Sin precios: honorarios separados de costes externos. */
 function OfferBlock({ offer, slug }: { offer: NonNullable<ContentPage["offer"]>; slug: string }) {
-  const cols = { 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" }[offer.modalities.length] ?? "";
+  const cols = { 2: "", 3: "lg:grid-cols-3", 4: "xl:grid-cols-4" }[offer.modalities.length] ?? "";
   return (
     <>
       <section className="container-page grid gap-12 py-16 lg:grid-cols-2 lg:py-20">

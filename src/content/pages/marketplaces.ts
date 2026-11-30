@@ -7,7 +7,7 @@ export const marketplaces = [
   mk({
     slug: "amazon-fba",
     navLabel: "Amazon FBA",
-    metaTitle: "Asesoría para vendedores de Amazon FBA: IVA y obligaciones",
+    metaTitle: "Gestoría y asesoría fiscal para vendedores de Amazon FBA",
     metaDescription:
       "Asesoría fiscal y jurídica para vendedores de Amazon FBA: IVA de las ventas, informes de transacciones, almacenes en otros países, EPR, GPSR e incidencias de cuenta.",
     eyebrow: "Marketplace · Amazon FBA",

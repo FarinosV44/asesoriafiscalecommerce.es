@@ -10,7 +10,7 @@ const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], var
 export const metadata: Metadata = {
   title: { default: "Superadmin", template: "%s · Superadmin ECC" },
   robots: { index: false, follow: false, nocache: true },
-  icons: { icon: "/brand/favicon.svg" },
+  icons: { icon: "/brand/favicon.svg?v=2" },
 };
 
 export const viewport: Viewport = { themeColor: "#fbfaf7" };

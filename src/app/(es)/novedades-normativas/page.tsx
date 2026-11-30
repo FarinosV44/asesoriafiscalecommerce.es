@@ -37,10 +37,10 @@ export default function LegalWatchPage() {
             return (
               <li key={it.id} className="relative">
                 <span aria-hidden="true" className={`absolute top-1.5 -left-[2.4rem] size-3.5 rounded-full ring-4 ring-cream-100 ${inForce ? "bg-ink-900" : "bg-coral-500"}`} />
-                <p className="text-sm">
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
                   <time dateTime={it.date} className="text-ink-900 font-semibold">{formatDate(it.date)}</time>
-                  <span className={`rounded-pill ml-3 px-2.5 py-0.5 text-xs font-semibold ${inForce ? "bg-ink-900 text-cream-50" : "bg-coral-500 text-ink-900"}`}>{inForce ? "En vigor" : "Próximamente"}</span>
-                  {it.verified ? null : <span className="text-ink-500 ml-3 text-xs">Fecha pendiente de verificación</span>}
+                  <span className={`rounded-pill px-2.5 py-0.5 text-xs font-semibold ${inForce ? "bg-ink-900 text-cream-50" : "bg-coral-500 text-ink-900"}`}>{inForce ? "En vigor" : "Próximamente"}</span>
+                  {it.verified ? null : <span className="text-ink-500 text-xs">Fecha pendiente de verificación</span>}
                 </p>
                 <h2 className="font-display mt-2 text-2xl font-semibold">{it.title}</h2>
                 <p className="text-ink-700 mt-3 max-w-3xl leading-relaxed">{it.summary}</p>

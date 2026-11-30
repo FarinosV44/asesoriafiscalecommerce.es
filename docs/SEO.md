@@ -202,3 +202,14 @@ Todos en `noindex` hasta revisión. Clics de artículo a servicio marcados con `
 | vender Amazon Polonia IVA | /paises/polonia/ | #12 |
 | tienda WooCommerce legal | /marketplaces/woocommerce/ | #13 |
 | vender en Miravia | /marketplaces/miravia/ | #13 |
+
+## Revisión con DinoRANK (30/11/2026, v0.10.1)
+- Estado: 0 palabras posicionadas y 0 backlinks. DinoRANK no tiene conectada la propiedad de Search Console ni el proyecto dado de alta: canibalizaciones, auditoría, tracking y LLMs devuelven «not_found». Para usarlos, el propietario tiene que dar de alta el proyecto y conectar GSC en DinoRANK (puede tener coste).
+- Corrección al estudio anterior: «número iva intracomunitario» tiene 880 búsquedas al mes en España (unas 900 más en variantes), no 40.500, que era el genérico «número iva».
+- Nuevas: «modelo 369» 1.300 (+210 +90 +70), competencia 0,07; «asesoría fiscal online» 390 + 210 (CPC 4,70 €); «ioss que es» 480 y «sistema ioss» 260; «vender en amazon sin ser autónomo» ~600 en variantes; «normativa gpsr» 90 y «gpsr amazon» 90; «registro de productores de producto» ~180 en variantes; «gestoría amazon» 70.
+- «ioss» con 27.100 no es fiable (mezclado con «ios»).
+- Demanda 0 de EPR y envases en DE, FR y NL; IT 10. Las páginas de representación convierten, pero no traerán tráfico orgánico.
+- Aplicado: titles de OSS-IOSS (modelo 369), asesoría fiscal online (title y H1), GPSR (normativa y Amazon), EPR (registro de productores de producto) y Amazon FBA (gestoría); sección «Modelo 369: plazos y cómo se presenta». Quitado el « | ECC» duplicado en dos titles (la plantilla ya lo añade).
+- Canibalizaciones resueltas por title: «cuenta amazon suspendida» queda para /soluciones/cuenta-amazon-suspendida/ (el artículo pasa a «motivos frecuentes»); «LUCID» queda para /soluciones/registro-lucid-alemania/ (la ficha de Alemania pasa a «registro y declaraciones»).
+- Pendiente: artículos de número IVA intracomunitario, IOSS y Amazon sin ser autónomo (plan editorial); bloque «GPSR en Amazon»; enlazar «amazon bélgica» (390) desde /paises/belgica/; primeros enlaces externos.
+- Seguimiento propuesto si se activa el tracking: modelo 369, número iva intracomunitario, asesoría fiscal online, oss iva, ioss que es, normativa gpsr, gpsr amazon, registro de productores de producto envases, gestoría amazon, cuenta amazon suspendida, representante fiscal, lucid alemania, iva en francia, iva portugues, intrastat; spanish vat number (GB), tva espagne (FR), umsatzsteuer spanien (DE), partita iva spagnola (IT).

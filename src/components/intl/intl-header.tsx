@@ -52,9 +52,9 @@ export function IntlHeader({
 
   return (
     <header ref={ref} className="bg-cream-100/95 border-sand-300 sticky top-0 z-50 border-b backdrop-blur">
-      <div className="container-page flex h-16 items-center justify-between gap-4 lg:h-[4.75rem]">
+      <div className="container-page flex h-16 items-center justify-between gap-2 sm:gap-4 lg:h-[4.75rem]">
         <Link href={`/${locale}/`} className="shrink-0 rounded-md" aria-label={`European Commerce Compliance, ${homeLabel}`}>
-          <Logo className="h-8 lg:h-10" />
+          <Logo className="h-7 min-[360px]:h-8 lg:h-10" />
         </Link>
         <nav aria-label={menuLabel} className="hidden lg:block">
           <button
@@ -68,7 +68,7 @@ export function IntlHeader({
             <Icon name="chevronDown" className={cn("size-4 transition-transform", open && "rotate-180")} />
           </button>
         </nav>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <a href={site.phoneHref} className="text-ink-900 hidden items-center gap-2 px-2 text-[0.95rem] font-semibold whitespace-nowrap xl:inline-flex">
             <Icon name="phone" className="text-coral-600 size-4.5" />
             {site.phone}

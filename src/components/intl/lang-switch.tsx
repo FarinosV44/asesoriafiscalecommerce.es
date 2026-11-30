@@ -47,7 +47,7 @@ export function LangSwitch({
         aria-label={label}
         onClick={() => setOpen(!open)}
         className={cn(
-          "inline-flex min-h-11 items-center gap-1.5 rounded-pill px-3 text-[0.9rem] font-semibold uppercase",
+          "inline-flex min-h-11 items-center gap-1 rounded-pill px-2 text-[0.9rem] sm:gap-1.5 sm:px-3 font-semibold uppercase",
           tone === "dark" ? "text-cream-50 hover:bg-cream-50/10" : "text-ink-900 hover:bg-cream-200",
         )}
       >

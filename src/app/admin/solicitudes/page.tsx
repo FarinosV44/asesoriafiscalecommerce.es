@@ -49,9 +49,9 @@ export default async function LeadsPage({ searchParams }: Props) {
 
       <form className="mt-5 flex flex-wrap items-end gap-2" role="search">
         {estado ? <input type="hidden" name="estado" value={estado} /> : null}
-        <label className="grid gap-1 text-xs">
+        <label className="grid w-full gap-1 text-xs sm:w-auto">
           <span className="text-ink-500">Buscar por referencia, nombre, empresa, correo o teléfono</span>
-          <input name="q" defaultValue={q} className="border-sand-500 min-h-9 w-80 max-w-full border bg-white px-2 text-sm" />
+          <input name="q" defaultValue={q} className="border-sand-500 min-h-9 w-full border sm:w-80 bg-white px-2 text-sm" />
         </label>
         <button type="submit" className={buttonPrimary}>Buscar</button>
       </form>

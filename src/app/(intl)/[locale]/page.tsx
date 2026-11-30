@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { fitWordsStyle } from "@/lib/fit-words";
 import { notFound } from "next/navigation";
 import { IntlExpress } from "@/components/intl/intl-express";
 import { IntlQuote } from "@/components/intl/intl-quote";
@@ -51,7 +52,9 @@ export default async function Hub({ params }: Props) {
       <section className="container-page grid gap-12 pt-12 pb-16 lg:grid-cols-12 lg:pt-20 lg:pb-24">
         <div className="lg:col-span-7">
           <Eyebrow>{c.eyebrow}</Eyebrow>
-          <h1 className="text-display-xl font-bold">{c.h1}</h1>
+          <div className="fit-words-box">
+            <h1 className="text-display-xl font-bold" style={fitWordsStyle(c.h1)}>{c.h1}</h1>
+          </div>
           <p className="text-ink-700 mt-6 max-w-2xl text-lg leading-relaxed">{c.intro}</p>
           <p className="text-ink-900 mt-4 font-semibold">{t.served}</p>
           <dl className="mt-10 grid gap-5 sm:grid-cols-2">

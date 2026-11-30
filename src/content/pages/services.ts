@@ -8,11 +8,11 @@ export const services = [
   svc({
     slug: "asesoria-fiscal-ecommerce",
     navLabel: "Asesoría fiscal ecommerce",
-    metaTitle: "Asesoría fiscal para ecommerce y vendedores online | ECC",
+    metaTitle: "Asesoría fiscal online para ecommerce y marketplaces",
     metaDescription:
       "Asesoría fiscal especializada en tiendas online y vendedores de Amazon, Shopify y otros marketplaces: IVA, OSS, declaraciones e incidencias con Hacienda.",
     eyebrow: "Fiscalidad ecommerce",
-    h1: "Asesoría fiscal para tiendas online y vendedores en marketplaces",
+    h1: "Asesoría fiscal online para tiendas y vendedores en marketplaces",
     intro:
       "Una gestoría generalista sabe hacer el modelo 303. Lo que no suele saber es qué pasa cuando Amazon mueve tu stock a Polonia o cuando superas los 10.000 € de ventas a otros países de la UE. Ese es nuestro terreno.",
     highlights: [
@@ -130,9 +130,9 @@ export const services = [
   svc({
     slug: "oss-ioss",
     navLabel: "OSS e IOSS",
-    metaTitle: "OSS e IOSS: alta y declaraciones de la ventanilla única",
+    metaTitle: "Modelo 369: alta en OSS e IOSS y declaración",
     metaDescription:
-      "Te damos de alta en la ventanilla única OSS o IOSS, presentamos el modelo 369 y revisamos si superas el umbral de 10.000 € de ventas a distancia en la UE.",
+      "Alta en la ventanilla única del IVA (OSS o IOSS) y presentación del modelo 369 de tus ventas a otros países de la UE. Plazos, requisitos y honorarios.",
     eyebrow: "Ventanilla única",
     h1: "Alta en OSS e IOSS y presentación del modelo 369",
     intro:
@@ -155,6 +155,13 @@ export const services = [
         h2: "IOSS: importaciones de bajo valor",
         body: [
           "El régimen de importación se aplica a envíos de bienes importados de fuera de la UE con un valor intrínseco de hasta 150 €. El vendedor cobra el IVA en el momento de la venta y la mercancía se despacha sin que el cliente pague a la llegada. Si tu empresa está fuera de la UE, normalmente necesitas un intermediario establecido en la Unión.",
+        ],
+      },
+      {
+        h2: "Modelo 369: plazos y cómo se presenta",
+        body: [
+          "El alta en la ventanilla única se pide en la sede electrónica de la Agencia Tributaria con el modelo 035. Después, el IVA de cada Estado de consumo se declara en el modelo 369, desglosado por país y por tipo impositivo.",
+          "En el régimen de la Unión el modelo 369 es trimestral y se presenta hasta el último día del mes siguiente al trimestre: 30 de abril, 31 de julio, 31 de octubre y 31 de enero. En IOSS es mensual, con el mismo plazo de un mes. Si en un periodo no hay ventas, se presenta igualmente la declaración sin actividad.",
         ],
       },
       {
@@ -363,7 +370,7 @@ export const services = [
   svc({
     slug: "epr-registro-envases",
     navLabel: "EPR y registro de envases",
-    metaTitle: "EPR y registro de envases para tiendas online en Europa",
+    metaTitle: "Registro de productores de producto (envases) y EPR",
     metaDescription:
       "Responsabilidad ampliada del productor para ecommerce: registro de envases en España, LUCID en Alemania, IDU en Francia y adaptación al nuevo reglamento europeo.",
     eyebrow: "EPR y medio ambiente",
@@ -546,9 +553,9 @@ export const services = [
   svc({
     slug: "gpsr-seguridad-productos",
     navLabel: "GPSR y seguridad de productos",
-    metaTitle: "GPSR: cumplimiento y representante autorizado en la UE",
+    metaTitle: "Normativa GPSR: qué exige para vender online y en Amazon",
     metaDescription:
-      "Revisión jurídica GPSR de fichas, etiquetas y documentos, coordinación del cumplimiento y, previa evaluación, representante autorizado o persona responsable UE.",
+      "Qué exige el Reglamento (UE) 2023/988 para vender online y en Amazon. Revisamos fichas y etiquetas y, previa evaluación, actuamos como persona responsable en la UE.",
     eyebrow: "Cumplimiento de productos",
     h1: "Cumplimiento GPSR y representante autorizado en la UE",
     intro:
@@ -711,7 +718,7 @@ export const services = [
   svc({
     slug: "recuperacion-iva-extranjero",
     navLabel: "Recuperación de IVA extranjero",
-    metaTitle: "Recuperación de IVA soportado en el extranjero | ECC",
+    metaTitle: "Recuperación de IVA soportado en el extranjero",
     metaDescription:
       "Solicitamos la devolución del IVA que pagas en otros países de la UE por ferias, servicios o compras. Plazo hasta el 30 de septiembre del año siguiente.",
     eyebrow: "Devoluciones",

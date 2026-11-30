@@ -67,7 +67,7 @@ const homeFaqs = [
   },
   {
     q: "¿Publicáis precios?",
-    a: "Cada caso depende de los países, los canales y el volumen. Te damos un presupuesto cerrado por escrito antes de empezar.",
+    a: "Sí. En la página de tarifas están los honorarios orientativos de cada servicio. El importe final depende de los países, los canales y el volumen, y te lo damos cerrado y por escrito antes de empezar.",
   },
   {
     q: "¿Quién está detrás?",
@@ -84,10 +84,10 @@ export default function Home() {
   return (
     <>
       <JsonLd data={faqLd(homeFaqs)} />
-      <section className="relative overflow-hidden">
+      <section className="relative overflow-x-clip">
         <div aria-hidden="true" className="bg-coral-500/8 pointer-events-none absolute -top-40 -right-40 size-[38rem] rounded-full blur-3xl" />
         <div className="container-page relative grid items-start gap-10 pt-10 pb-16 lg:grid-cols-12 lg:gap-12 lg:pt-16 lg:pb-24">
-          <div className="lg:col-span-7 lg:pt-6">
+          <div className="lg:sticky lg:top-28 lg:col-span-7 lg:self-start lg:pt-6">
             <Eyebrow>Fiscalidad · EPR · Producto · Derecho</Eyebrow>
             <h1 className="text-display-xl animate-[settle-in_600ms_var(--ease-out-soft)_both] font-bold">
               Asesoría fiscal y jurídica para <span className="text-coral-600">ecommerce internacional</span>
@@ -236,18 +236,18 @@ export default function Home() {
 
       <section className="container-page py-16 lg:py-24">
         <div className="grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-5">
+          <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
             <SectionHeading
               eyebrow="Herramientas gratuitas"
               title="Sabe qué te toca antes de hablar con nadie"
               intro="Evaluadores con reglas revisables y resultado inmediato, sin dejar el correo. Si quieres, conviertes el resultado en una solicitud de presupuesto sin repetir datos."
             />
             <ButtonLink href="/herramientas/" variant="ghost" className="mt-8" icon="arrowRight">
-              Ver todas las herramientas
+              Ver las {tools.length} herramientas
             </ButtonLink>
           </div>
           <ul className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-            {tools.map((t, i) => (
+            {tools.slice(0, 7).map((t, i) => (
               <li key={t.slug} className={i === 0 ? "sm:col-span-2" : undefined}>
                 <Link
                   href={`/herramientas/${t.slug}/`}
@@ -339,7 +339,7 @@ export default function Home() {
                 ["Teléfono", site.phone],
                 ["Correo", site.email],
               ].map(([k, v]) => (
-                <div key={k} className="border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6">
+                <div key={k} className={`border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6 ${k === "Correo" || k === "Teléfono" ? "sm:col-span-2" : ""}`}>
                   <dt className="text-ink-500 text-sm">{k}</dt>
                   <dd className="font-display mt-1 text-[1.05rem] font-semibold [overflow-wrap:anywhere]">{v}</dd>
                 </div>
