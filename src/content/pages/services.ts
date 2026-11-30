@@ -273,7 +273,7 @@ export const services = [
         h2: "Representación obligatoria y voluntaria",
         body: [
           "El artículo 164.Uno.7.º de la Ley del IVA obliga a nombrar representante a los sujetos pasivos no establecidos en la Comunidad cuando tengan obligaciones en España, salvo que estén establecidos en un Estado con instrumentos de asistencia mutua análogos a los comunitarios. La Agencia Tributaria indica que hoy esa excepción solo alcanza a Noruega. Las empresas establecidas en la UE que operan en la Península y Baleares no necesitan representante.",
-          "La Ley General Tributaria regula la representación voluntaria (artículo 46) y la de los no residentes (artículo 47), que deben designar representante con domicilio en España cuando operen mediante establecimiento permanente, cuando lo exija la normativa tributaria o cuando lo requiera la Administración por las características de la operación o la cuantía de la renta.",
+          "La Ley General Tributaria regula la representación voluntaria (artículo 46). Su artículo 47 obliga a los no residentes a designar representante solo cuando lo establezca expresamente la normativa tributaria. En el impuesto sobre la renta de no residentes, el artículo 10.1 de su ley lo exige a quien opera en España mediante establecimiento permanente o cuando lo requiera la Administración.",
         ],
         bullets: [
           "Empresa de Reino Unido, Estados Unidos, China o Suiza con IVA español: en general, obligatoria",
@@ -304,7 +304,7 @@ export const services = [
       whenMandatory: [
         "Sujeto pasivo no establecido en la UE que tiene obligaciones de IVA en España (art. 164.Uno.7.º LIVA)",
         "Salvo establecimiento en un país con asistencia mutua análoga: hoy, según la Agencia Tributaria, solo Noruega",
-        "No residentes con establecimiento permanente o cuando lo exija la norma o la Administración (art. 47 LGT)",
+        "Renta de no residentes: con establecimiento permanente en España o a requerimiento de la Administración (art. 10.1 TRLIRNR)",
         "En el resto de casos la representación es voluntaria",
       ],
       modalities: [

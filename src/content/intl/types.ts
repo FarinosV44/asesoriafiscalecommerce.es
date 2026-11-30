@@ -103,6 +103,7 @@ export const SRC = {
   ppwr: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32025R0040",
   liva: "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740",
   lgt: "https://www.boe.es/buscar/act.php?id=BOE-A-2003-23186",
+  trlirnr: "https://www.boe.es/buscar/act.php?id=BOE-A-2004-4527",
   aeatNonResident: "https://sede.agenciatributaria.gob.es/Sede/en_gb/no-residentes.html",
   vatDirective: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32006L0112",
   oss: "https://vat-one-stop-shop.ec.europa.eu/index_en",

@@ -389,7 +389,7 @@ export const pagesFr: IntlPageInput[] = [
     ],
     sources: [
       { label: "Loi 37/1992 sur la TVA, art. 164 (BOE, en espagnol)", url: SRC.liva },
-      { label: "Loi générale fiscale, art. 47 (BOE, en espagnol)", url: SRC.lgt },
+      { label: "Loi sur l’impôt des non-résidents, art. 10 (BOE, en espagnol)", url: SRC.trlirnr },
       { label: "Agence fiscale espagnole, non-résidents (en anglais)", url: SRC.aeatNonResident },
     ],
     esPath: "/servicios/representacion-fiscal/",

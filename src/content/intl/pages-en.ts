@@ -394,7 +394,7 @@ export const pagesEn: IntlPageInput[] = [
     ],
     sources: [
       { label: "Spanish VAT Act, art. 164 (BOE, in Spanish)", url: SRC.liva },
-      { label: "General Tax Act, art. 47 (BOE, in Spanish)", url: SRC.lgt },
+      { label: "Non-Resident Income Tax Act, art. 10 (BOE, in Spanish)", url: SRC.trlirnr },
       { label: "Spanish Tax Agency, non-residents (in English)", url: SRC.aeatNonResident },
     ],
     esPath: "/servicios/representacion-fiscal/",

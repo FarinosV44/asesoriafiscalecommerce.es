@@ -389,7 +389,7 @@ export const pagesDe: IntlPageInput[] = [
     ],
     sources: [
       { label: "Spanisches Umsatzsteuergesetz, Art. 164 (BOE, Spanisch)", url: SRC.liva },
-      { label: "Ley General Tributaria, Art. 47 (BOE, Spanisch)", url: SRC.lgt },
+      { label: "Gesetz über die Einkommensteuer von Gebietsfremden, Art. 10 (BOE, Spanisch)", url: SRC.trlirnr },
       { label: "Spanische Steuerverwaltung, Nichtansässige (Englisch)", url: SRC.aeatNonResident },
     ],
     esPath: "/servicios/representacion-fiscal/",
