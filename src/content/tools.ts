@@ -1,6 +1,6 @@
 import { S } from "./pages/review";
 
-export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat";
+export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat" | "dac7" | "fiscal-rep" | "margin" | "labelling";
 
 export type Tool = {
   slug: string;
@@ -265,6 +265,74 @@ export const tools: Tool[] = [
       },
     ],
     sources: [{ label: "Comisión Europea, base de datos TEDB de tipos de IVA", url: "https://ec.europa.eu/taxation_customs/tedb/" }, S.ivaDirective, S.ossPortal],
+  },
+  {
+    slug: "evaluador-dac7",
+    kind: "dac7",
+    name: "Evaluador DAC7 para vendedores en plataformas",
+    metaTitle: "¿Informa Amazon, Etsy o eBay de mis ventas? Evaluador DAC7",
+    metaDescription:
+      "Comprueba si el marketplace donde vendes comunicará tus datos e ingresos a Hacienda por la DAC7: umbral de 30 ventas y 2.000 €, excepciones y qué revisar.",
+    h1: "¿Comunicará la plataforma mis ventas a Hacienda?",
+    intro: "Cuatro datos y sabrás si Amazon, Etsy, eBay, Wallapop o cualquier marketplace tiene que informar de ti por la DAC7, y qué conviene revisar antes de que llegue esa información.",
+    minutes: 1,
+    steps: [],
+    faqs: [
+      { q: "¿El umbral de 30 ventas es por plataforma?", a: "Sí. Cada plataforma lo cuenta con sus propios datos. Si vendes en tres, cada una decide por separado." },
+      { q: "¿Que no me comuniquen significa que no tengo que declarar?", a: "No. La DAC7 solo regula lo que informa la plataforma. Tus obligaciones fiscales dependen de si vendes con habitualidad." },
+    ],
+    sources: [S.dac7, S.lgt],
+  },
+  {
+    slug: "evaluador-representante-fiscal",
+    kind: "fiscal-rep",
+    name: "Evaluador de representante fiscal",
+    metaTitle: "¿Necesito representante fiscal para el IVA? Evaluador gratis",
+    metaDescription:
+      "Comprueba si tu empresa necesita representante fiscal para registrarse a efectos de IVA en España u otros países de la UE, según dónde está establecida.",
+    h1: "¿Necesito representante fiscal para registrarme en el IVA?",
+    intro: "Depende de dónde esté establecida tu empresa y de en qué países te registras. Marca las dos cosas y verás la regla general y las excepciones que hay que revisar.",
+    minutes: 1,
+    steps: [],
+    faqs: [
+      { q: "¿Una empresa española necesita representante fiscal en Alemania?", a: "Por regla general no. Se registra directamente, aunque en la práctica conviene un asesor local que presente las declaraciones." },
+      { q: "¿Y una empresa china que vende en Amazon.es?", a: "Sí. Las empresas establecidas fuera de la UE y sin acuerdo de asistencia mutua tienen que nombrar representante fiscal en España." },
+    ],
+    sources: [S.ivaDirective, S.liva],
+  },
+  {
+    slug: "calculadora-margen-marketplace",
+    kind: "margin",
+    name: "Calculadora de margen en Amazon, Shopify y marketplaces",
+    metaTitle: "Calculadora de margen para Amazon y Shopify con IVA",
+    metaDescription:
+      "Calcula el beneficio real por unidad en Amazon, Shopify u otro marketplace: IVA del país, comisión editable, tarifas fijas, envío y publicidad.",
+    h1: "Calculadora de margen por unidad en marketplaces",
+    intro: "Pon tu precio, el coste y las comisiones que te cobran. Verás cuánto te queda de verdad después del IVA del país del comprador.",
+    minutes: 1,
+    steps: [],
+    faqs: [
+      { q: "¿Amazon calcula la comisión con o sin IVA?", a: "La tarifa por referencia de Amazon se calcula sobre el precio total que paga el cliente, IVA incluido. Por eso la opción viene marcada así." },
+      { q: "¿Por qué el IVA cambia según el país?", a: "Si superas los 10.000 € de ventas a consumidores de otros países de la UE, cobras el IVA del país del comprador y te queda menos neto." },
+    ],
+    sources: [S.amazonPricing, { label: "Comisión Europea, base de datos TEDB de tipos de IVA", url: "https://ec.europa.eu/taxation_customs/tedb/" }],
+  },
+  {
+    slug: "evaluador-etiquetado-marcado-ce",
+    kind: "labelling",
+    name: "Evaluador de etiquetado y marcado CE",
+    metaTitle: "¿Mi producto necesita marcado CE? Evaluador de etiquetado",
+    metaDescription:
+      "Comprueba qué normas de marcado CE y etiquetado se aplican a tu producto según lo que es y si lo fabricas, importas o revendes. Con fuentes oficiales.",
+    h1: "¿Qué marcado y etiquetado necesita mi producto?",
+    intro: "Elige qué es tu producto y qué papel tienes. Verás las directivas y reglamentos que se le aplican, si lleva marcado CE y qué te toca como fabricante, importador o distribuidor.",
+    minutes: 2,
+    steps: [],
+    faqs: [
+      { q: "¿El marcado CE lo pone cualquiera?", a: "Lo pone el fabricante después de evaluar la conformidad. Poner el marcado sin haberlo hecho es una infracción." },
+      { q: "¿Los textiles llevan marcado CE?", a: "No. Llevan etiqueta de composición. Pero tienen que ser seguros y cumplir el GPSR como cualquier producto." },
+    ],
+    sources: [S.gpsr, S.surveillance, { label: "Real Decreto 1468/1988 sobre etiquetado de productos industriales (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-1988-29001" }],
   },
 ];
 

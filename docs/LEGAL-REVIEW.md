@@ -48,3 +48,10 @@ Antes de aprobar, el propietario debe decidir:
 **Idiomas (#64).** Atención en seis idiomas publicada como capacidad del despacho. Ningún texto atribuye nivel nativo. Ninguna traducción ha tenido revisión nativa.
 
 **Operativa (#65).** Matriz, checklist, protocolo de aceptación, renovación y cese, modelos de mandato y calendario en el documento privado enlazado arriba. Bloqueos reales: seguro de RC por actividad y territorio, objeto social, validación de los mandatos.
+
+
+## Herramientas rápidas (D-041)
+`src/rules/quick-tools.ts`, versión `2026.11-q1`, revisión pendiente. Puntos a confirmar: umbral DAC7 (30 ventas / 2.000 €) y exclusiones; excepción de representante fiscal por acuerdos de asistencia mutua (art. 164.Uno.7.º LIVA); fechas de aplicación del Reglamento de máquinas y de los requisitos de ciberseguridad de la RED.
+
+## Canales (D-042)
+Amazon FBM, Etsy, eBay, dropshipping y productos digitales: notas de revisión en cada página (`src/content/pages/channels.ts`).

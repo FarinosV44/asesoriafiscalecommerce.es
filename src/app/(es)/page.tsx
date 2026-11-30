@@ -253,7 +253,7 @@ export default function Home() {
                   href={`/herramientas/${t.slug}/`}
                   className={`group flex h-full flex-col rounded-[var(--radius-card)] border p-6 transition-colors ${i === 0 ? "bg-coral-500 border-coral-500 text-ink-900" : "border-sand-300 bg-cream-50 hover:border-ink-900"}`}
                 >
-                  <span className="text-xs font-semibold tracking-[0.12em] uppercase opacity-80">{t.minutes} min · sin registro</span>
+                  <span className={`text-xs font-semibold tracking-[0.12em] uppercase ${i === 0 ? "" : "text-ink-700"}`}>{t.minutes} min · sin registro</span>
                   <span className="font-display mt-2 text-xl font-semibold">{t.name}</span>
                   {i === 0 ? <span className="mt-2 max-w-lg">{t.intro}</span> : null}
                   <Icon name="arrowRight" className="mt-4 size-5 transition-transform group-hover:translate-x-1" />
@@ -287,7 +287,7 @@ export default function Home() {
           <ol className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((s) => (
               <li key={s.n} className="border-ink-900 border-t-2 pt-5">
-                <span className="text-coral-600 font-display text-sm font-bold tracking-widest">{s.n}</span>
+                <span className="text-coral-700 font-display text-sm font-bold tracking-widest">{s.n}</span>
                 <p className="font-display mt-2 text-xl font-semibold">{s.title}</p>
                 <p className="text-ink-700 mt-2">{s.text}</p>
               </li>

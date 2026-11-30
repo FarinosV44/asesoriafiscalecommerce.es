@@ -1,9 +1,13 @@
 # Progreso
 
-Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.9.0
+Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.10.0
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.10.0 (verificado)
+- Canales #13 (D-042), herramientas #21–23 (D-041), auditoría axe y Lighthouse #16. 75 unitarias, build y 21 E2E en verde.
+- Siguiente: revisión jurídica de las reglas rápidas y de los canales; Search Console con el sitemap nuevo; evaluadores PPWR y buscador de registros oficiales (#22) y estimación arancelaria (#23) si se priorizan.
 
 ## Hecho en 0.9.0 (verificado)
 - Indexación completa (D-039), tarifas del resto de servicios y página /tarifas/ (D-040), ficha del letrado. 62 unitarias, build y 18 E2E en verde (incluida la cabecera de 1280 a 1920 px); capturas de /tarifas/, /quienes-somos/ y la caja de honorarios.

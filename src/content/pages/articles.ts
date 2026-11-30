@@ -126,7 +126,7 @@ export const articles = [
     ],
     sources: [S.dac7, S.lgt],
     related: ["/servicios/asesoria-fiscal-ecommerce/", "/soluciones/inspeccion-fiscal-ecommerce/"],
-    tools: ["evaluador-fiscalidad-internacional"],
+    tools: ["evaluador-dac7", "evaluador-fiscalidad-internacional"],
     quote: { services: ["tax"] },
     review: pending("UE y España"),
     article: { publishedAt: "2026-11-21", category: "fiscalidad", readingMinutes: 4 },
