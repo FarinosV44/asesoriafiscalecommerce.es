@@ -4,6 +4,7 @@
  */
 import { serviceOptions } from "@/content/catalog";
 import { intlByKey, intlPath } from "@/content/intl";
+import { toolEnForEsSlug, toolEnPath } from "@/content/intl/tools-en";
 import type { IntentKey } from "@/content/intl/types";
 import { getTool } from "@/content/tools";
 import { buildQuoteUrl, type QuotePrefill } from "@/lib/prefill";
@@ -12,7 +13,7 @@ import { CALENDAR_VERSION } from "@/rules/calendar";
 import { RULES_VERSION, type Answers, type Finding } from "@/rules/engine";
 import { disclaimer, getCatalog, localiseFinding, localiseQuick, type Lang } from "@/rules/i18n";
 import { QUICK_RULES_VERSION, type QuickFinding } from "@/rules/quick-tools";
-import { disclaimerEnFallback, nextStepNote, notOfferedNotice } from "./text";
+import { nextStepNote, notOfferedNotice } from "./text";
 import type { AgentFinding, CheckToolName, ComplianceResult, Source, ToolContext } from "./types";
 
 export type RulesetId = "engine" | "quick" | "calendar";
@@ -121,13 +122,14 @@ export function sourcesFor(slug: string, lang: Lang, extra: Source[] = []): Sour
   return out;
 }
 
-/** Herramienta gratuita equivalente. Las páginas inglesas llegan con U2; hasta entonces, la española. Al integrar U2: en inglés, `toolEnForEsSlug(slug)` y la URL `/en/tools/...` si es indexable. */
-export const toolPageFor = (origin: string, slug: string): string => `${origin}/herramientas/${slug}/`;
+/** Herramienta gratuita equivalente: en inglés, la página /en/tools/ si existe y está publicada; si no, la española. */
+export function toolPageFor(ctx: ToolContext, slug: string, lang: Lang): string {
+  const en = lang === "en" ? toolEnForEsSlug(slug) : undefined;
+  return en && ctx.isListed(toolEnPath(en)) ? `${ctx.origin}${toolEnPath(en)}` : `${ctx.origin}/herramientas/${slug}/`;
+}
 
-export function disclaimerFor(lang: Lang, rules: { version: string }[]): string {
-  const version = rules.map((r) => r.version).join(" + ");
-  const d = disclaimer(lang, version);
-  return lang === "en" && d.fallback ? disclaimerEnFallback(version) : d.text;
+export function disclaimerFor(lang: Lang, rules: { version: string }[]): { text: string; fallback: boolean } {
+  return disclaimer(lang, rules.map((r) => r.version).join(" + "));
 }
 
 /* ---------- siguiente paso ---------- */
@@ -161,19 +163,20 @@ export type CheckParts = {
 export function checkResult(ctx: ToolContext, p: CheckParts): ComplianceResult {
   const services = p.services ?? servicesOf(p.findings);
   const diagnosis = p.answers && getTool(p.slug)?.steps.length ? { diagnosis: { tool: p.slug, answers: p.answers } } : {};
+  const notice = disclaimerFor(p.lang, p.rules);
   const quoteUrl = quoteLink(ctx, p.tool, p.lang, services, { ...p.prefill, ...diagnosis });
   return {
     tool: p.tool,
     lang: p.lang,
-    langFallback: p.fallback,
+    langFallback: p.fallback || notice.fallback,
     rules: p.rules,
     summary: summarise(p.findings),
     findings: p.findings,
     ...(p.extra ? { extra: p.extra } : {}),
     ...(p.notices?.length ? { notices: p.notices } : {}),
     sources: sourcesFor(p.slug, p.lang, p.extraSources),
-    toolPage: toolPageFor(ctx.origin, p.slug),
+    toolPage: toolPageFor(ctx, p.slug, p.lang),
     nextStep: { quoteUrl, submitted: false, note: nextStepNote[p.lang] },
-    disclaimer: disclaimerFor(p.lang, p.rules),
+    disclaimer: notice.text,
   };
 }

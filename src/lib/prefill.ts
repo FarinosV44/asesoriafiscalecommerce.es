@@ -120,7 +120,7 @@ export function parseQuotePrefill(sp: SearchParams): ParsedPrefill {
 
 /* ---------- construcción ---------- */
 
-const csv = (v: readonly string[] | undefined, allowed: Set<string>, max: number) => list<string>(v?.join(","), allowed, max).join(",");
+const csv = (v: readonly string[] | undefined, allowed: ReadonlySet<string>, max: number) => list<string>(v?.join(","), allowed, max).join(",");
 
 /**
  * URL absoluta del formulario con los códigos de `p`.
@@ -164,7 +164,7 @@ export function buildQuoteUrl(origin: string, p: QuotePrefill): string {
       }
     }
   } else {
-    const needs = p.needs?.length ? p.needs : needsForServices(p.services);
+    const needs = p.needs?.length ? p.needs : needsForServices(p.services, { establishment: p.establishment });
     const validNeeds = list<NeedCode>(needs.join(","), sets.need, needCount);
     const first = validNeeds.find((n): n is Exclude<NeedCode, "unsure"> => n !== "unsure");
     path = p.path ?? (first ? QUOTE_PATH_EN[first] : QUOTE_PATH_EN_DEFAULT);

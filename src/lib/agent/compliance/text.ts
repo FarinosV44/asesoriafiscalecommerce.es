@@ -29,10 +29,6 @@ export const personMustDo: Record<Lang, string[]> = {
   ],
 };
 
-/** El aviso de las reglas en inglés mientras no exista el catálogo `en.ts` (U2). Con catálogo se usa el suyo. */
-export const disclaimerEnFallback = (version: string): string =>
-  `Automated guidance from general rules (version ${version}). It is not legal or tax advice, does not create a client relationship and does not replace a professional review of your case.`;
-
 export const linkDisclaimer: Bi = {
   en: "Fees are indicative, before VAT, and exclude official fees, collective-scheme contributions and third-party costs. This is general information, not legal or tax advice, and not an offer: the firm accepts each engagement after reviewing the case.",
   es: "Los honorarios son orientativos, sin IVA, y no incluyen tasas oficiales, contribuciones a sistemas colectivos ni costes de terceros. Es información general, no asesoramiento jurídico ni fiscal, y no es una oferta: el despacho acepta cada encargo tras revisar el caso.",
@@ -63,11 +59,6 @@ export const calendarScope: Bi = {
   es: "Los plazos siguen el calendario de la Agencia Tributaria: si el último día cae en fin de semana o en festivo nacional, pasa al siguiente día hábil, salvo la declaración OSS/IOSS (modelo 369), que vence ese día aunque sea inhábil; no se aplican festivos autonómicos ni locales. Cubre OSS, IOSS, modelo 349, Intrastat y, para empresas no establecidas en España con número de IVA español, los modelos 303 y 390. No cubre los plazos nacionales de quien vende desde España.",
 };
 
-export const icsNotice: Bi = {
-  en: "The calendar file (iCalendar) has its event texts in Spanish.",
-  es: "El archivo de calendario (iCalendar) lleva los textos de los eventos en español.",
-};
-
 export const labellingMapNotice: Bi = {
   en: "No labelling categories were given, so they were inferred from the product types (electronics, batteries, textiles, toys, cosmetics). Radio equipment, protective equipment and machinery are only considered if you list them in labellingCategories.",
   es: "No se indicaron categorías de etiquetado: se han deducido de los tipos de producto (electrónica, pilas, textil, juguetes, cosmética). Los equipos radio, de protección y las máquinas solo se consideran si los indicas en labellingCategories.",
@@ -76,35 +67,4 @@ export const labellingMapNotice: Bi = {
 export const expansionNotice: Bi = {
   en: "The market-entry plan lists set-up steps and recurring filings per country without amounts; fees are quoted on request.",
   es: "El plan de entrada lista altas y declaraciones por país sin importes; los honorarios se presupuestan a petición.",
-};
-
-/** Nombres de mercado en inglés cuando no hay catálogo `en.ts`. Al integrar U2: borrar y usar `catalog.option("markets", code)` (ya se prefiere si existe). */
-export const marketNameEn: Record<string, string> = {
-  ES: "Spain",
-  DE: "Germany",
-  FR: "France",
-  IT: "Italy",
-  PT: "Portugal",
-  NL: "Netherlands",
-  BE: "Belgium",
-  PL: "Poland",
-  AT: "Austria",
-  SE: "Sweden",
-  IE: "Ireland",
-  GB: "United Kingdom",
-  OTHER_EU: "Other EU countries",
-  NON_EU: "Outside the EU",
-};
-
-/** Al integrar U2: mover estos textos al catálogo inglés (o a `expansion-result`) y borrar este mapa. Textos del plan de expansión (los emite `expansionPlan` en español, fuera del catálogo de hallazgos). Una prueba comprueba que no falta ninguno. */
-export const expansionEn: Record<string, string> = {
-  "Alta de IVA": "VAT registration",
-  "Registro de IVA en HMRC": "VAT registration with HMRC",
-  "LUCID y contrato con sistema dual": "LUCID registration and contract with a dual system",
-  "Adhesión a eco-organismo e IDU de envases": "Eco-organisation membership and packaging IDU",
-  "Registro EPR de envases (según país)": "Packaging EPR registration (country-specific)",
-  "EORI británico y operativa aduanera": "UK EORI and customs procedures",
-  "Declaraciones de IVA (mensuales o trimestrales)": "VAT returns (monthly or quarterly)",
-  "Resumen o declaración anual de IVA": "Annual VAT summary or return",
-  "Declaración de envases": "Packaging declaration",
 };

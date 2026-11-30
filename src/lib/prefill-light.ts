@@ -52,8 +52,8 @@ export const PREFILL_PARAMS = {
 export const CAMPAIGN = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const MAX_LIST_CHARS = 200;
 
-const codeSet = (list: readonly { code: string }[]) => new Set(list.map((i) => i.code));
-export const sets = {
+const codeSet = (list: readonly { code: string }[]): ReadonlySet<string> => new Set(list.map((i) => i.code));
+export const sets: Record<"services" | "markets" | "establishment" | "channels" | "volume" | "situation" | "country" | "need", ReadonlySet<string>> = {
   services: codeSet(serviceOptions),
   markets: codeSet(markets),
   establishment: codeSet(establishments),
@@ -72,7 +72,7 @@ export const raw = (sp: SearchParams, k: string): string | undefined => {
 };
 
 /** Lista separada por comas: solo códigos permitidos, sin repetidos, con máximo. */
-export function list<T extends string>(value: string | undefined, allowed: Set<string>, max: number): T[] {
+export function list<T extends string>(value: string | undefined, allowed: ReadonlySet<string>, max: number): T[] {
   if (!value || value.length > MAX_LIST_CHARS) return [];
   const out: T[] = [];
   for (const part of value.split(",")) {
@@ -83,7 +83,7 @@ export function list<T extends string>(value: string | undefined, allowed: Set<s
   return out;
 }
 
-export const one = <T extends string>(value: string | undefined, allowed: Set<string>): T | undefined => (value && allowed.has(value) ? (value as T) : undefined);
+export const one = <T extends string>(value: string | undefined, allowed: ReadonlySet<string>): T | undefined => (value && allowed.has(value) ? (value as T) : undefined);
 
 function parseEprFunnel(sp: SearchParams): EprFunnel | undefined {
   const materials = list<string>(raw(sp, "materials"), new Set(eprFunnelCodes.materials), eprFunnelCodes.materials.length);

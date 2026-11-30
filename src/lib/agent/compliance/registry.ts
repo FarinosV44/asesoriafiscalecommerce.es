@@ -18,21 +18,19 @@ import { eprFunnelCodes, type ChannelCode, type EprFunnel, type SituationCode, t
 import { buildCalendar, toIcs, type CalendarInput } from "@/rules/calendar";
 import { runEvaluation, type EvalKind } from "@/rules/dispatch";
 import { expansionPlan, type Answers } from "@/rules/engine";
-import { getCatalog, localiseDeadline, localiseLabellingRule, type Lang } from "@/rules/i18n";
+import { expansionTextEn } from "@/content/intl/tool-labels-en";
+import { localiseDeadline, localiseLabellingRule, localiseOption, type Lang } from "@/rules/i18n";
 import { answersFieldsFor, answersFromInput, answersInputFor, calendarInput, fiscalRepInput, labellingInput } from "@/rules/inputs";
 import { evaluateFiscalRep, evaluateLabelling, type LabellingCategory, type Role } from "@/rules/quick-tools";
 import { checkResult, fromEngine, fromQuick, offeringNotices, quoteLink, ruleRefs, type Prefill } from "./envelope";
 import { intentFees, serviceFees, type FeeRow } from "./pricing";
 import {
   calendarScope,
-  expansionEn,
   expansionNotice,
   fiscalConditions,
   gpsrConditions,
-  icsNotice,
   labellingMapNotice,
   linkDisclaimer,
-  marketNameEn,
   notOffered,
   personMustDo,
 } from "./text";
@@ -321,18 +319,22 @@ export const checkTools: ComplianceTool[] = [
       const { lang, rest } = split(args);
       const result = evaluation({ name: "assess_european_market_entry", slug: "evaluador-obligaciones-ecommerce", kind: "integral", lang, rest, ctx });
       const a = answersFromInput(rest as Partial<Answers>);
-      const catalog = getCatalog(lang);
       let fallback = result.langFallback;
       const tr = (s: string) => {
         if (lang === "es") return s;
-        const t = expansionEn[s];
+        const t = expansionTextEn[s];
         if (!t) fallback = true;
         return t ?? s;
+      };
+      const marketName = (code: string, es: string) => {
+        const n = localiseOption("markets", code, lang, es);
+        if (lang !== "es" && n === es) fallback = true;
+        return n;
       };
       const plan = expansionPlan(a);
       const rows = plan.rows.map((r) => ({
         market: r.market,
-        name: lang === "es" ? r.name : (catalog?.option("markets", r.market) ?? marketNameEn[r.market] ?? r.name),
+        name: marketName(r.market, r.name),
         setup: r.setup.map(tr),
         recurring: r.recurring.map((x) => ({ label: tr(x.label), perYear: x.perYear })),
       }));
@@ -359,7 +361,6 @@ export const checkTools: ComplianceTool[] = [
       const services: ServiceCode[] = [...(flags.oss || flags.ioss ? (["oss"] as const) : []), ...(flags.esVatNonResident ? (["vat"] as const) : [])];
       const notices = [calendarScope[lang]];
       if (!deadlines.length) notices.push(lang === "es" ? "No hay plazos con las obligaciones indicadas: marca al menos una (esVatNonResident, oss, ioss, intraEu o intrastat)." : "No deadlines for the obligations given: set at least one of esVatNonResident, oss, ioss, intraEu or intrastat.");
-      if (format === "ics") notices.push(icsNotice[lang]);
       return checkResult(ctx, {
         tool: "get_compliance_calendar",
         slug: "calendario-fiscal-ecommerce",
@@ -367,7 +368,7 @@ export const checkTools: ComplianceTool[] = [
         fallback: localised.some((d) => d.fallback),
         rules: ruleRefs("calendar"),
         findings: [],
-        extra: { deadlines, ...(format === "ics" ? { ics: toIcs(localised.map(({ fallback: _f, ...d }) => d), ctx.now.toISOString()) } : {}) },
+        extra: { deadlines, ...(format === "ics" ? { ics: toIcs(localised.map(({ fallback: _f, ...d }) => d), ctx.now.toISOString(), lang) } : {}) },
         notices,
         services,
       });
@@ -483,7 +484,7 @@ const requestQuote: ComplianceTool = {
     if (diagnosis) attached = { tool: diagnosis.tool, answers: answersFromInput(diagnosis.answers) };
     const rows: FeeRow[] = [];
     for (const s of services) for (const r of serviceFees(lang, s, ctx)) if (!rows.some((x) => x.label === r.label)) rows.push(r);
-    const needs = needsForServices(services);
+    const needs = needsForServices(services, { establishment });
     return linkFrom(ctx, tool, lang, {
       available: true,
       ...(attached && lang === "en" ? { notice: "The diagnosis is only carried in Spanish links (lang es); the English form does not take it." } : {}),

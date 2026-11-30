@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// Cada prueba recarga los módulos y reconstruye el mapa del sitio (todo el contenido): con toda la batería en paralelo pasa de los 5 s por defecto.
+vi.setConfig({ testTimeout: 30_000 });
+
 /**
  * hreflang de las herramientas: solo equivalentes reales (D-024) y solo si las herramientas se indexan (misma puerta que el
  * catálogo: `toolsIndexable()` = reglas aprobadas o INDEX_UNREVIEWED). La puerta se simula explícitamente para que la prueba no

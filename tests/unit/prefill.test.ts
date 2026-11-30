@@ -289,4 +289,16 @@ describe("needs.ts: necesidad ⇄ servicio", () => {
     for (const s of serviceOptions) expect(needsForServices([s.code])).not.toContain("epr-rep");
     expect(needsForServices(["rep"])).not.toContain("epr-rep");
   });
+  it("epr + rep pedidos a la vez, sin necesidades explícitas, son el representante de EPR (epr-rep), salvo empresas establecidas en España", () => {
+    expect(needsForServices(["epr", "rep"])).toEqual(["epr-rep"]);
+    expect(needsForServices(["epr", "rep"], { establishment: "NON_EU" })).toEqual(["epr-rep"]);
+    expect(needsForServices(["rep", "vat", "epr"])).toEqual(["epr-rep", "vat"]);
+    expect(needsForServices(["epr", "rep"], { establishment: "ES" })).toEqual(["packaging", "fiscal-rep"]);
+    expect(needsForServices(["epr"])).toEqual(["packaging"]);
+    expect(needsForServices(["rep", "gpsr"])).toEqual(["fiscal-rep", "gpsr"]);
+    const url = (establishment?: "ES" | "NON_EU") => buildQuoteUrl(ORIGIN, { lang: "en", services: ["epr", "rep"], ...(establishment ? { establishment } : {}), campaign: "t" });
+    expect(new URL(url()).searchParams.get("need")).toBe("epr-rep");
+    expect(new URL(url("NON_EU")).pathname).toBe("/en/epr-authorised-representative-spain/");
+    expect(new URL(url("ES")).searchParams.get("need")).toBe("packaging,fiscal-rep");
+  });
 });

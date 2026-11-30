@@ -42,13 +42,20 @@ const primaryNeed = (service: string): NeedCode | undefined =>
 /**
  * Necesidades que corresponden a unos servicios: una por servicio, en el orden en que llegan los servicios, sin repeticiones.
  * Ignora los servicios sin necesidad equivalente (oss, tax, diagnostic, refund). La representación de EPR (`epr-rep`) no se deduce
- * de ningún servicio: quien la pide tiene que pasar `needs` explícitos.
+ * de un servicio solo; sí del par `epr` + `rep` pedido a la vez (el representante de EPR), salvo que la empresa esté establecida en
+ * España (`establishment` = ES), donde son dos trámites distintos (registro de envases y representación fiscal).
  */
-export function needsForServices(services: readonly string[]): NeedCode[] {
+export function needsForServices(services: readonly string[], opts: { establishment?: string } = {}): NeedCode[] {
   const out: NeedCode[] = [];
   for (const s of services) {
     const n = primaryNeed(s);
     if (n && !out.includes(n)) out.push(n);
+  }
+  if (opts.establishment !== "ES" && services.includes("epr") && services.includes("rep")) {
+    const at = Math.min(...(["packaging", "fiscal-rep"] as NeedCode[]).map((n) => out.indexOf(n)).filter((i) => i >= 0));
+    const rest = out.filter((n) => n !== "packaging" && n !== "fiscal-rep");
+    rest.splice(Math.min(at, rest.length), 0, "epr-rep");
+    return rest;
   }
   return out;
 }

@@ -6,8 +6,7 @@ import { complianceTools } from "@/lib/agent/compliance/registry";
 import { complianceResultSchema, complianceToolNames, linkResultSchema } from "@/lib/agent/compliance/types";
 import { runEvaluation } from "@/rules/dispatch";
 import { emptyAnswers, expansionPlan, RULES_VERSION, type Answers } from "@/rules/engine";
-import { getCatalog } from "@/rules/i18n";
-import { expansionEn } from "@/lib/agent/compliance/text";
+import { expansionTextEn } from "@/content/intl/tool-labels-en";
 
 const NOW = new Date("2027-03-10T10:00:00Z");
 const ORIGIN = "https://asesoriafiscalecommerce.es";
@@ -128,7 +127,9 @@ describe("herramientas de comprobación", () => {
     expect(parsed.rules.length).toBeGreaterThan(0);
     expect(parsed.rules.every((x) => x.version.length > 0)).toBe(true);
     expect(parsed.sources.length).toBeGreaterThan(0);
-    expect(parsed.disclaimer).toMatch(/not legal or tax advice/i);
+    expect(parsed.disclaimer).toMatch(/guidance, not a legal opinion/i);
+    expect(parsed.langFallback, name).toBe(false); // el catálogo inglés (U2) cubre todo lo que salen en la muestra
+    expect(JSON.stringify(parsed.findings.map((x) => [x.title, x.detail]))).not.toMatch(/ de |Registro|Inscripción| el /);
     expect(parsed.nextStep.submitted).toBe(false);
     expect(parsed.nextStep.quoteUrl).toContain("utm_source=mcp");
     expect(parsed.nextStep.quoteUrl).toContain(`utm_campaign=${name}`);
@@ -173,7 +174,8 @@ describe("herramientas de comprobación", () => {
     const r = sc("check_gpsr_requirements", { ...(samples.check_gpsr_requirements as object), role: "importer", labellingCategories: ["electric", "battery"] });
     expect(r.extra.labelling.map((x: { id: string }) => x.id)).toEqual(expect.arrayContaining(["rule-lvd", "rule-battery"]));
     expect(r.notices.join(" ")).toMatch(/not offered today/);
-    if (!getCatalog("en")) expect(r.langFallback).toBe(true);
+    expect(r.langFallback).toBe(false);
+    expect(r.extra.labelling.map((x: { title: string }) => x.title).join(" ")).toMatch(/Low Voltage|Batteries/i);
   });
   it("errores de entrada: isError con el campo concreto", () => {
     const r = call("check_epr_obligations", { establishment: "MARS", markets: [], products: ["general"] });
@@ -183,15 +185,17 @@ describe("herramientas de comprobación", () => {
     const bad = call("check_epr_obligations", { establishment: "ES", markets: ["ES", "XX"], products: ["general"] });
     expect(JSON.parse(bad.content[0].text).issues[0].field).toBe("markets[1]");
   });
-  it("lang es: texto de las reglas sin marcar de reserva; lang en sin catálogo cae al español con langFallback", () => {
+  it("lang es en español y lang en en inglés, ambos sin langFallback", () => {
     const es = sc("check_epr_obligations", { ...(samples.check_epr_obligations as object), lang: "es" });
     expect(es.lang).toBe("es");
     expect(es.langFallback).toBe(false);
     expect(es.disclaimer).toMatch(/no un dictamen/);
     const en = sc("check_epr_obligations", samples.check_epr_obligations);
-    // Hasta que U2 aporte el catálogo inglés, las reglas salen en español y se avisa.
-    if (!getCatalog("en")) expect(en.langFallback).toBe(true);
-    expect(en.disclaimer).toMatch(/not legal or tax advice/i);
+    expect(en.langFallback).toBe(false);
+    expect(en.disclaimer).toMatch(/guidance, not a legal opinion/i);
+    expect(en.findings[0].title).toMatch(/packaging/i);
+    expect(en.findings[0].title).not.toMatch(/Registro/);
+    expect(es.findings[0].title).toMatch(/Registro de envases/);
   });
   it("RAEE y pilas: la respuesta dice que la representación no se ofrece hoy", () => {
     const r = sc("check_epr_obligations", samples.check_epr_obligations);
@@ -238,7 +242,7 @@ describe("herramientas de comprobación", () => {
           for (const row of plan.rows) [...row.setup, ...row.recurring.map((x) => x.label)].forEach((s) => seen.add(s));
         }
     expect(seen.size).toBeGreaterThan(5);
-    for (const s of seen) expect(expansionEn[s], s).toBeDefined();
+    for (const s of seen) expect(expansionTextEn[s], s).toBeDefined();
   });
 });
 
@@ -291,7 +295,11 @@ describe("herramientas de enlace: nunca envían (D-021)", () => {
   });
   it("request_compliance_quote: servicios, códigos y diagnóstico recalculable (solo en español)", () => {
     const en = assertLink(sc("request_compliance_quote", samples.request_compliance_quote), "request_compliance_quote");
-    expect(en.url.searchParams.get("need")).toBe("packaging,fiscal-rep");
+    // epr + rep sin necesidades explícitas, empresa fuera de España: el representante de EPR, no dos trámites sueltos.
+    expect(en.url.searchParams.get("need")).toBe("epr-rep");
+    expect(en.url.pathname).toBe("/en/epr-authorised-representative-spain/");
+    const inSpain = assertLink(sc("request_compliance_quote", { services: ["epr", "rep"], establishment: "ES" }), "request_compliance_quote");
+    expect(inSpain.url.searchParams.get("need")).toBe("packaging,fiscal-rep");
     const es = assertLink(
       sc("request_compliance_quote", { services: ["vat"], lang: "es", diagnosis: { tool: "evaluador-epr-envases", answers: { establishment: "NON_EU", markets: ["DE"], products: ["general"] } } }),
       "request_compliance_quote",
@@ -429,6 +437,23 @@ describe("textos y contenido", () => {
     const f = r.findings.find((x: { id: string }) => x.id === "vat-es");
     expect(f).toBeDefined();
     expect(f.url).toBeUndefined();
+  });
+  it("en inglés, la herramienta equivalente es la de /en/tools/; en español, la española; sin versión inglesa o sin publicar, la española", () => {
+    const en = sc("check_epr_obligations", samples.check_epr_obligations);
+    expect(en.toolPage).toBe("https://asesoriafiscalecommerce.es/en/tools/epr-packaging-checker-spain/");
+    expect(sc("check_epr_obligations", { ...(samples.check_epr_obligations as object), lang: "es" }).toolPage).toBe("https://asesoriafiscalecommerce.es/herramientas/evaluador-epr-envases/");
+    const unlisted = { ...baseDeps, listed: (p: string) => !p.startsWith("/en/tools/") };
+    expect(sc("check_epr_obligations", samples.check_epr_obligations, unlisted).toolPage).toBe("https://asesoriafiscalecommerce.es/herramientas/evaluador-epr-envases/");
+    // Solo la comprobación del IVA español no tiene herramienta inglesa propia: todas las demás enlazan a /en/tools/.
+    const spanishOnly = Object.keys(samples).filter((n) => !n.startsWith("request_") && !/\/en\/tools\/[a-z-]+\/$/.test(sc(n, samples[n]).toolPage));
+    expect(spanishOnly).toEqual(["check_spanish_vat_registration"]);
+  });
+  it("el calendario ics en inglés lleva el texto de los eventos en inglés", () => {
+    const en = sc("get_compliance_calendar", { oss: true, year: 2027, format: "ics" });
+    expect(en.extra.ics).toMatch(/X-WR-CALNAME:[^\r\n]*(Tax|Compliance|calendar)/i);
+    expect(en.extra.ics).not.toMatch(/Calendario fiscal/);
+    expect(en.notices.join(" ")).not.toMatch(/event texts in Spanish/);
+    expect(sc("get_compliance_calendar", { oss: true, year: 2027, format: "ics", lang: "es" }).extra.ics).toMatch(/Calendario/);
   });
   it("el calendario por defecto usa el año en hora de Madrid", () => {
     const nye = { ...baseDeps, now: () => new Date("2026-12-31T23:30:00Z") };
