@@ -8,8 +8,9 @@ import type { Tool } from "@/content/tools";
 import { en } from "@/rules/i18n/en";
 
 /**
- * Herramienta en inglés. Este módulo es el único que trae el catálogo inglés de reglas y los textos de interfaz ingleses al
- * navegador; las páginas /en/tools/ lo cargan con `next/dynamic` y el resto del sitio, no.
+ * Herramienta en inglés. Este módulo es el único que importa el catálogo inglés de reglas y los textos de interfaz ingleses, y solo
+ * lo importan las páginas /en/tools/: el resto del sitio no los alcanza (la separación viene de partir los módulos, no de cargar
+ * en diferido; según la doc de Next, `next/dynamic` desde un Server Component no divide el código).
  * `tool` es la herramienta española (tipo de evaluación y pasos).
  */
 export function ToolSwitchEn({ tool, need, withPlan }: { tool: Tool; need?: IntentNeed; withPlan?: boolean }) {

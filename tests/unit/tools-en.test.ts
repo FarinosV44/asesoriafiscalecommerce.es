@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { intlPages } from "@/content/intl";
 import { expansionTextEn } from "@/content/intl/tool-labels-en";
-import { intentPathEn, needOfFinding, needsOfFindings, quoteHrefEn } from "@/content/intl/tool-links";
+import { findingPathEn, intentPathEn, needOfFinding, needsOfFindings, quoteHrefEn } from "@/content/intl/tool-links";
 import { esToolOf, getToolEn, hubEn, toolEnForEsSlug, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { channels, establishments, markets } from "@/content/catalog";
 import { tools } from "@/content/tools";
@@ -9,6 +9,7 @@ import { QUOTE_PATH_EN } from "@/lib/prefill";
 import { toolAlternates } from "@/lib/tools-en-seo";
 import { buildCalendar, toIcs } from "@/rules/calendar";
 import { emptyAnswers, expansionPlan, productTypes, type Answers } from "@/rules/engine";
+import { evaluateFiscalRep } from "@/rules/quick-tools";
 import { localiseDeadline } from "@/rules/i18n";
 import { evaluateFiscal } from "@/rules/engine";
 
@@ -72,6 +73,41 @@ describe("herramientas en inglés (U2)", () => {
     expect(quoteHrefEn(["fiscal-rep", "vat"])).toBe("/en/fiscal-representative-spain/?need=fiscal-rep,vat#quote");
   });
 
+  it("sin España entre los destinos, los hallazgos genéricos no enlazan a páginas de España", () => {
+    const noSpain = { spain: false };
+    const spain = { spain: true };
+    const cases: [string, string | undefined, string | undefined][] = [
+      ["oss", "oss", undefined],
+      ["ioss", "oss", undefined],
+      ["non-eu-seller", "rep", undefined],
+      ["ppwr-ar", "epr", undefined],
+      ["frep-agreement", undefined, "/servicios/representacion-fiscal/"],
+      ["frep-required-es", undefined, "/servicios/representacion-fiscal/"],
+      ["frep-required-other", undefined, "/servicios/representacion-fiscal/"],
+    ];
+    for (const [id, service, link] of cases) expect(needOfFinding({ id, service, link }, noSpain), `${id} sin España`).toBeUndefined();
+    // Con España sí enlazan, salvo frep-required-other, que por construcción es el caso sin España
+    expect(needOfFinding({ id: "oss", service: "oss" }, spain)).toBe("vat");
+    expect(needOfFinding({ id: "non-eu-seller", service: "rep" }, spain)).toBe("fiscal-rep");
+    expect(needOfFinding({ id: "frep-agreement", link: "/servicios/representacion-fiscal/" }, spain)).toBe("fiscal-rep");
+    expect(needOfFinding({ id: "frep-required-es", link: "/servicios/representacion-fiscal/" }, spain)).toBe("fiscal-rep");
+    expect(needOfFinding({ id: "frep-required-other", link: "/servicios/representacion-fiscal/" }, spain)).toBeUndefined();
+    expect(needOfFinding({ id: "frep-required-other", link: "/servicios/representacion-fiscal/" })).toBeUndefined();
+    // Sin contexto (etiquetado, que no pregunta países) se enlaza
+    expect(needOfFinding({ id: "lab-gpsr", link: "/servicios/gpsr-seguridad-productos/" })).toBe("gpsr");
+    // Los resultados reales: NON_EU hacia Alemania no enlaza; hacia España, sí
+    const de = evaluateFiscalRep({ establishment: "NON_EU", targets: ["DE"] });
+    expect(de.map((f) => findingPathEn(f, { spain: false })).filter(Boolean)).toEqual([]);
+    expect(de.map((f) => findingPathEn(f)).filter(Boolean)).toEqual([]); // frep-required-other no enlaza ni sin contexto
+    const es = evaluateFiscalRep({ establishment: "NON_EU", targets: ["ES", "DE"] });
+    expect(es.map((f) => findingPathEn(f, { spain: true })).filter(Boolean)).toEqual(["/en/fiscal-representative-spain/"]);
+    // Y el formulario no suma necesidades de España cuando no hay España
+    const fs = evaluateFiscal({ ...emptyAnswers, establishment: "EU", markets: ["DE", "FR"], stockMarkets: [], crossBorderB2C: "gt10k" });
+    expect(needsOfFindings(fs, "vat", { spain: false })).toEqual(["vat"]);
+    const fsEs = evaluateFiscal({ ...emptyAnswers, establishment: "NON_EU", markets: ["ES"], stockMarkets: ["ES"] });
+    expect(needsOfFindings(fsEs, "vat", { spain: true })).toContain("fiscal-rep");
+  });
+
   it("hreflang recíproco entre la herramienta española y la inglesa, con x-default inglés", () => {
     const t = toolsEn[0];
     const alt = toolAlternates(t);
@@ -99,14 +135,16 @@ describe("herramientas en inglés (U2)", () => {
   });
 
   it("el archivo .ics inglés usa textos ingleses y el español no cambia", () => {
-    const list = buildCalendar(2027, { esVatNonResident: false, oss: true, ioss: false, intraEu: false, intrastat: false }).map((d) => localiseDeadline(d, "en"));
+    const list = buildCalendar(2027, { esVatNonResident: false, oss: true, ioss: false, intraEu: true, intrastat: false }).map((d) => localiseDeadline(d, "en"));
     const en = toIcs(list, "2026-11-30T10:00:00Z", "en");
     expect(en).toContain("X-WR-CALNAME:EU e-commerce compliance calendar");
     expect(en).toContain("SUMMARY:Form 369 · One-Stop Shop (OSS) return (Q1 2027)");
+    expect(en).toContain("SUMMARY:Form 349 · EC Sales List (Q1 2027)");
     expect(en).not.toMatch(/Modelo|Calendario/);
-    const es = toIcs(buildCalendar(2027, { esVatNonResident: false, oss: true, ioss: false, intraEu: false, intrastat: false }), "2026-11-30T10:00:00Z");
+    const es = toIcs(buildCalendar(2027, { esVatNonResident: false, oss: true, ioss: false, intraEu: true, intrastat: false }), "2026-11-30T10:00:00Z");
     expect(es).toContain("X-WR-CALNAME:Calendario fiscal ecommerce");
     expect(es).toContain("Modelo 369");
+    expect(es).toContain("Modelo 349");
   });
 
   it("las herramientas españolas siguen siendo las 14 de siempre", () => {

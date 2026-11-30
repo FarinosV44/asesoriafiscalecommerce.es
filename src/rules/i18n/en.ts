@@ -342,7 +342,7 @@ function quick(id: string, p: QuickParams): Quick | undefined {
 
 const deadlineTitles: Record<DeadlinePrefix, string> = {
   "303": "Quarterly VAT return",
-  "349": "EC Sales List (Modelo 349)",
+  "349": "EC Sales List",
   oss: "One-Stop Shop (OSS) return",
   ioss: "Import One-Stop Shop (IOSS) return",
   intrastat: "Intrastat statistical declaration",

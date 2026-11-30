@@ -1,7 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { intlByKey, intlPath } from "@/content/intl";
+import { reachable, rel } from "./import-graph";
 import { parseQuotePrefillLight } from "@/lib/prefill-light";
 import { intentKeys } from "@/content/intl/types";
 import { needCodes } from "@/content/intl/ui";
@@ -211,30 +210,6 @@ describe("buildQuoteUrl / parseQuotePrefill (inglés)", () => {
 });
 
 describe("analizador ligero para el navegador (prefill-light)", () => {
-  /** Módulos alcanzables por importaciones de valor (los `import type` se borran al compilar). */
-  function reachable(entry: string): Set<string> {
-    const seen = new Set<string>();
-    const resolve = (from: string, spec: string): string | undefined => {
-      const base = spec.startsWith("@/") ? path.join(SRC, spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(from), spec) : undefined;
-      if (!base) return undefined; // paquete externo
-      return [".ts", ".tsx", "/index.ts", "/index.tsx"].map((e) => base + e).find((f) => fs.existsSync(f));
-    };
-    const visit = (file: string) => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      const src = fs.readFileSync(file, "utf8");
-      for (const m of src.matchAll(/(?:^|\n)(?:import|export)\s+([^;]*?)\s*from\s+"([^"]+)";/g)) {
-        if (/^type\s/.test(m[1])) continue;
-        const target = resolve(file, m[2]);
-        if (target) visit(target);
-      }
-    };
-    visit(path.join(SRC, entry));
-    return seen;
-  }
-  const SRC = path.resolve(import.meta.dirname, "../../src");
-  const rel = (s: Set<string>) => [...s].map((f) => path.relative(SRC, f).replace(/\\/g, "/"));
-
   it("no arrastra reglas, herramientas ni textos de interfaz internacional al bundle del cliente", () => {
     const files = rel(reachable("lib/prefill-light.ts"));
     expect(files).toContain("lib/prefill-light.ts");

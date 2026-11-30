@@ -10,7 +10,6 @@ import { areaLabel, levelLabel, type Area, type Level } from "@/rules/engine";
 import type { QuickLevel } from "@/rules/quick-tools";
 
 export type ToolLocale = "es" | "en";
-export const toolLocales: readonly ToolLocale[] = ["es", "en"];
 
 type Step = Tool["steps"][number];
 type Opt = { code: string; label: string };

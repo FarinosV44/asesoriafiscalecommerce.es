@@ -62,6 +62,8 @@ export function ToolRunner({ tool, need = "vat", withPlan = false }: { tool: Too
   // En español el establecimiento viene marcado (España, como siempre). En inglés no: quien vende desde fuera tiene que elegirlo.
   const [pickedEst, setPickedEst] = useState(!en);
   const [estError, setEstError] = useState(false);
+  // Las páginas inglesas de servicio son de España: sin España entre los destinos ni el stock, los hallazgos no enlazan a ellas.
+  const linkCtx = { spain: a.markets.includes("ES") || a.stockMarkets.includes("ES") };
   const isAudit = tool.kind === "audit";
   const total = isAudit ? 1 : tool.steps.length;
 
@@ -82,7 +84,7 @@ export function ToolRunner({ tool, need = "vat", withPlan = false }: { tool: Too
       selection: isAudit ? { services } : { establishment: [a.establishment], markets: a.markets, channels: a.channels, services },
     });
     if (en) {
-      router.push(quoteHrefEn(needsOfFindings(findings.filter((f) => f.level !== "not_applicable"), need)));
+      router.push(quoteHrefEn(needsOfFindings(findings.filter((f) => f.level !== "not_applicable"), need, linkCtx)));
       return;
     }
     // En un widget, el formulario se abre en nuestra web (no se deja enmarcar).
@@ -91,7 +93,7 @@ export function ToolRunner({ tool, need = "vat", withPlan = false }: { tool: Too
   }
 
   if (done && tool.kind === "expansion") {
-    return <ExpansionResult plan={expansionPlan(a)} onQuote={toQuote} onRestart={() => (setDone(false), setI(0))}  />;
+    return <ExpansionResult plan={expansionPlan(a)} onQuote={toQuote} onRestart={() => (setDone(false), setI(0))} />;
   }
 
   if (done) {
@@ -137,8 +139,8 @@ export function ToolRunner({ tool, need = "vat", withPlan = false }: { tool: Too
                       </div>
                       <p className="font-display mt-2 text-lg font-semibold">{f.title}</p>
                       <p className="text-ink-700 mt-1 leading-relaxed">{f.detail}</p>
-                      {(en ? findingPathEn(f) : f.link) ? (
-                        <Link href={(en ? findingPathEn(f) : f.link)!} {...leave} className="text-coral-700 mt-2 inline-flex items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline print:hidden">
+                      {(en ? findingPathEn(f, linkCtx) : f.link) ? (
+                        <Link href={(en ? findingPathEn(f, linkCtx) : f.link)!} {...leave} className="text-coral-700 mt-2 inline-flex items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline print:hidden">
                           {R.seeService} <Icon name="arrowRight" className="size-4" />
                         </Link>
                       ) : null}
@@ -154,7 +156,7 @@ export function ToolRunner({ tool, need = "vat", withPlan = false }: { tool: Too
             <h3 id="plan-title" className="font-display text-xl font-semibold">
               {R.planTitle}
             </h3>
-            <ExpansionTable plan={expansionPlan(a)}  />
+            <ExpansionTable plan={expansionPlan(a)} />
           </section>
         ) : null}
         <p className="text-ink-500 mt-8 text-sm leading-relaxed">{disclaimer(locale, RULES_VERSION, catalog).text}</p>

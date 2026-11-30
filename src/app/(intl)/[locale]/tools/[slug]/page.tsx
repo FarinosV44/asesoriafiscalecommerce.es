@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { ShareButton } from "@/components/tools/share-button";
+// El catálogo inglés y los textos ingleses solo entran por aquí: ni las páginas españolas ni /embed/ importan tool-switch-en.tsx
+// (lo comprueba tests/unit/import-graph.test.ts). La separación viene de partir los módulos, no de `next/dynamic`.
+import { ToolSwitchEn } from "@/components/tools/tool-switch-en";
 import { hubPath, intlByKey, intlPath } from "@/content/intl";
 import { esToolOf, getToolEn, quotePathEn, TOOLS_EN_HUB, toolEnPath, toolLocales, toolsEn } from "@/content/intl/tools-en";
 import { ogLocale } from "@/content/intl/types";
@@ -16,12 +18,6 @@ import { toolAlternates } from "@/lib/tools-en-seo";
 import { breadcrumbLd, faqLd, meta } from "@/lib/seo";
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
-
-/**
- * El catálogo inglés de reglas y los textos de interfaz ingleses se cargan aquí y no en las páginas españolas ni en /embed/
- * (medición del JS en el informe de U2). Sigue prerrenderizándose en el servidor.
- */
-const ToolSwitchEn = dynamic(() => import("@/components/tools/tool-switch-en").then((m) => m.ToolSwitchEn));
 
 /**
  * Solo los idiomas de `toolLocales` (hoy el inglés) tienen herramientas; con `dynamicParams = false`, /fr/tools/x/, /de/tools/x/...

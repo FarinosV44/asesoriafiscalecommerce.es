@@ -50,7 +50,7 @@ test("EPR de principio a fin: resultado en inglés y paso al formulario inglés"
   await expect(main(page).getByText(/Result generated automatically from general rules/)).toBeVisible();
   // Nada en español en el resultado
   expect(await page.locator(".tool-result").innerText()).not.toMatch(/Registro|envases|obligaci/i);
-  await page.locator(".tool-result").getByRole("button", { name: "Request a quote" }).click();
+  await page.locator(".tool-result").getByRole("button", { name: "Request a quote", exact: true }).click();
   await expect(page).toHaveURL(/\/en\/packaging-registration-spain\/\?need=packaging.*#quote$/);
   await expect(page.locator("#quote")).toBeVisible();
   await expect(page.locator("#quote")).toContainText("Quote in 3 steps");
@@ -63,7 +63,7 @@ test("representante fiscal: empresa fuera de la UE que se registra en España", 
   await page.getByText("Outside the EU (China, USA, other)").click();
   await page.getByRole("group", { name: /In which countries/ }).getByText("Spain", { exact: true }).click();
   await expect(page.getByTestId("quick-findings")).toContainText("In Spain you need a fiscal representative");
-  await page.locator(".tool-result").getByRole("link", { name: "Request a quote" }).click();
+  await page.locator(".tool-result").getByRole("link", { name: "Request a quote", exact: true }).click();
   await expect(page).toHaveURL(/\/en\/fiscal-representative-spain\/\?need=fiscal-rep.*#quote$/);
   await expect(page.locator("#quote")).toBeVisible();
 });

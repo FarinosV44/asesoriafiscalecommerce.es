@@ -38,23 +38,32 @@ export type LinkableFinding = { id: string; service?: string; link?: string };
  */
 const otherCountry = (id: string): boolean => /^vat-(?!ES$)/.test(id) || /^pack-(?!es$)/.test(id) || id === "eori" || id === "stock-transfers";
 
+/**
+ * Contexto del resultado. `spain: false` = ningún destino ni stock en España: las páginas de servicio son de España, así que no se
+ * enlaza ningún hallazgo (IVA genérico, OSS, representante fiscal...). Sin contexto (etiquetado, que no pregunta países) se enlaza.
+ */
+export type LinkContext = { spain?: boolean };
+
+/** `frep-required-other` es, por construcción, el caso sin España entre los destinos. */
+const neverSpain = new Set(["frep-required-other"]);
+
 /** Necesidad (y por tanto página inglesa) a la que lleva un hallazgo, si tiene una. */
-export function needOfFinding(f: LinkableFinding): IntentNeed | undefined {
-  if (otherCountry(f.id)) return undefined;
+export function needOfFinding(f: LinkableFinding, ctx?: LinkContext): IntentNeed | undefined {
+  if (ctx?.spain === false || neverSpain.has(f.id) || otherCountry(f.id)) return undefined;
   return idNeed[f.id] ?? (f.service ? serviceNeed[f.service] : undefined) ?? (f.link ? linkNeed[f.link] : undefined);
 }
 
 /** Página inglesa de un hallazgo (sin formulario) o `undefined`. */
-export const findingPathEn = (f: LinkableFinding): string | undefined => {
-  const need = needOfFinding(f);
+export const findingPathEn = (f: LinkableFinding, ctx?: LinkContext): string | undefined => {
+  const need = needOfFinding(f, ctx);
   return need ? intentPathEn[need] : undefined;
 };
 
 /** Necesidades de un conjunto de hallazgos, sin repeticiones y empezando por `main`. */
-export function needsOfFindings(findings: readonly LinkableFinding[], main: IntentNeed): IntentNeed[] {
+export function needsOfFindings(findings: readonly LinkableFinding[], main: IntentNeed, ctx?: LinkContext): IntentNeed[] {
   const set = new Set<IntentNeed>([main]);
   for (const f of findings) {
-    const n = needOfFinding(f);
+    const n = needOfFinding(f, ctx);
     if (n) set.add(n);
   }
   return [...set];

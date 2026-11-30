@@ -35,19 +35,19 @@ const toneCls: Record<QuickFinding["level"], string> = {
 };
 
 /** En inglés (contexto), `need` es la necesidad del formulario inglés a la que lleva el resultado (en español se usa `quote`, el código de servicio). */
-function Findings({ items, quote, need = "vat" }: { items: QuickFinding[]; quote: string; need?: IntentNeed }) {
+function Findings({ items, quote, need = "vat", spain }: { items: QuickFinding[]; quote: string; need?: IntentNeed; spain?: boolean }) {
   const { locale, L, catalog } = useToolI18n();
   const Q = L.quick;
   const en = locale === "en";
   const shown = items.map((f) => localiseQuick(f, locale, catalog));
   const quoteHref = en
-    ? quoteHrefEn(needsOfFindings(items.filter((f) => f.level !== "not_applicable"), need))
+    ? quoteHrefEn(needsOfFindings(items.filter((f) => f.level !== "not_applicable"), need, { spain }))
     : `/presupuesto/?desde=herramienta&servicio=${quote}`;
   return (
     <div className="mt-6" aria-live="polite">
       <ul className="grid gap-4" data-testid="quick-findings">
         {shown.map((f) => {
-          const href = en ? findingPathEn(f) : f.link;
+          const href = en ? findingPathEn(f, { spain }) : f.link;
           return (
             <li key={f.id} className="border-sand-300 rounded-[1.25rem] border bg-white/60 p-5">
               <span className={`rounded-pill inline-block px-3 py-1 text-xs font-semibold ${toneCls[f.level]}`}>{L.quickTone[f.level]}</span>
@@ -110,7 +110,7 @@ export function FiscalRepTool() {
         <Chips legend={Q.targets} multiple multipleHint={locale === "en" ? "· you can tick several" : undefined} options={optsFor("fiscalRepTargets", fiscalRepTargets, locale, catalog)} value={targets} onChange={setTargets} />
       </div>
       {est ? (
-        <Findings items={evaluateFiscalRep({ establishment: est, targets })} quote="rep" need="fiscal-rep" />
+        <Findings items={evaluateFiscalRep({ establishment: est, targets })} quote="rep" need="fiscal-rep" spain={targets.includes("ES")} />
       ) : (
         <p className="text-ink-500 mt-6 text-sm leading-relaxed" aria-live="polite">
           {Q.choose}

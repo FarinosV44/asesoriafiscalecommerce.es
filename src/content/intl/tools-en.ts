@@ -299,7 +299,7 @@ export const toolsEn: ToolEn[] = raw.map((t) => toolEnSchema.parse(t));
 /** Idiomas que tienen herramientas gratuitas propias (hoy solo el inglés). El resto da 404 en /xx/tools/. */
 export const toolLocales = ["en"] as const;
 
-export const toolEnPath =(t: Pick<ToolEn, "slug">) => `/en/tools/${t.slug}/`;
+export const toolEnPath = (t: Pick<ToolEn, "slug">) => `/en/tools/${t.slug}/`;
 export const TOOLS_EN_HUB = "/en/tools/";
 export const getToolEn = (slug: string) => toolsEn.find((t) => t.slug === slug);
 export const toolEnForEsSlug = (esSlug: string) => toolsEn.find((t) => t.esSlug === esSlug);

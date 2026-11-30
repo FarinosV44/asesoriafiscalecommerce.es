@@ -82,7 +82,7 @@ export const toolLabelsEn: ToolLabels = {
     countries: "Countries with filings",
     setups: "Initial registrations",
     returns: "Returns per year",
-    cost: "The cost depends on your volumes: we quote a fixed fee based on these same answers.",
+    cost: "The cost depends on your volumes: tell us how you sell and we quote a fixed fee.",
     costLine: (setup, perYear) => `Indicative cost: ${setup} to get set up and up to ${perYear} a year.`,
     quoteCta: "Request a quote",
     save: "Save or print",
