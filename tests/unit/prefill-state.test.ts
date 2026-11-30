@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { reachable, rel } from "./import-graph";
-import { applyPrefill, intlSelectionFromPrefill, quoteSelectionFromPrefill } from "@/lib/prefill-state";
+import { applyPrefill, intlSelectionFromPrefill, quoteSelectionFromPrefill, servicesToAddFromPrefill } from "@/lib/prefill-state";
 import { parseQuotePrefillLight } from "@/lib/prefill-light";
+import { getTool } from "@/content/tools";
+import { evalKindForTool, runEvaluation } from "@/rules/dispatch";
 import { RULES_VERSION, emptyAnswers, type Answers } from "@/rules/engine";
 import { buildQuoteUrl, diagnosisFromPrefill, parseQuotePrefill } from "@/lib/prefill";
 
@@ -26,9 +28,20 @@ describe("parámetros → selección del presupuesto español", () => {
     expect(quoteSelectionFromPrefill(parseQuotePrefillLight(sp("desde=herramienta&utm_source=x")))).toEqual({});
   });
 
-  it("mantiene ?servicio= (herramientas rápidas) y lo suma a ?servicios=", () => {
-    expect(quoteSelectionFromPrefill(parseQuotePrefillLight(sp("servicio=oss")))).toEqual({ services: ["oss"] });
-    expect(quoteSelectionFromPrefill(parseQuotePrefillLight(sp("servicio=oss&servicios=epr")))).toEqual({ services: ["oss", "epr"] });
+  it("?servicio= (herramientas rápidas) se suma a lo que haya; solo ?servicios= sustituye", () => {
+    const only = parseQuotePrefillLight(sp("servicio=oss"));
+    expect(only.legacyService).toBe("oss");
+    expect(quoteSelectionFromPrefill(only)).toEqual({});
+    expect(servicesToAddFromPrefill(only)).toEqual(["oss"]);
+    const both = parseQuotePrefillLight(sp("servicio=oss&servicios=epr"));
+    expect(quoteSelectionFromPrefill(both)).toEqual({ services: ["epr"] });
+    expect(servicesToAddFromPrefill(both)).toEqual(["oss"]);
+    // Si el singular ya está en la lista explícita, es parte de ella
+    const inList = parseQuotePrefillLight(sp("servicio=oss&servicios=oss,epr"));
+    expect(inList.legacyService).toBeUndefined();
+    expect(quoteSelectionFromPrefill(inList)).toEqual({ services: ["oss", "epr"] });
+    expect(servicesToAddFromPrefill(inList)).toEqual([]);
+    expect(servicesToAddFromPrefill(parseQuotePrefillLight(sp("servicio=inventado")))).toEqual([]);
   });
 
   it("descarta códigos desconocidos y no lee ningún dato personal de la URL", () => {
@@ -80,22 +93,28 @@ describe("diagnóstico de la URL → diagnóstico guardado (servidor)", () => {
   const answers: Answers = { ...emptyAnswers, establishment: "NON_EU", markets: ["DE", "FR"], channels: ["amazon_fba"], products: ["electronics"], ownBrand: true };
   const url = (a: Answers, tool = "evaluador-epr-envases") => new URL(buildQuoteUrl(ORIGIN, { lang: "es", services: ["epr"], diagnosis: { tool, answers: a }, campaign: "t" })).searchParams;
 
-  it("tiene el formato de saveDiagnosis, sin hallazgos", () => {
+  it("tiene el formato de saveDiagnosis, con los hallazgos calculados en servidor como hace toQuote", () => {
     const parsed = parseQuotePrefill(url(answers));
     const d = diagnosisFromPrefill(parsed.diagnosis!);
     expect(d.slug).toBe("evaluador-epr-envases");
     expect(d.name).toMatch(/EPR/);
     expect(d.rulesVersion).toBe(RULES_VERSION);
-    expect(d.findings).toEqual([]);
+    const expected = runEvaluation(evalKindForTool(getTool("evaluador-epr-envases")!.kind), parsed.diagnosis!.answers).filter((f) => f.level !== "not_applicable");
+    expect(expected.length).toBeGreaterThan(0);
+    expect(d.findings).toEqual(expected);
+    expect(d.findings.some((f) => f.level === "not_applicable")).toBe(false);
     expect(Object.keys(d).sort()).toEqual(["findings", "name", "rulesVersion", "selection", "slug"]);
   });
 
-  it("la selección sale solo de lo que pregunta la herramienta (no de los valores por defecto)", () => {
+  it("la selección sale de lo que pregunta la herramienta y de los servicios de los hallazgos", () => {
     // El evaluador de EPR pregunta establecimiento, mercados y productos: los canales no se prefijan.
     const epr = diagnosisFromPrefill(parseQuotePrefill(url(answers)).diagnosis!);
-    expect(epr.selection).toEqual({ establishment: ["NON_EU"], markets: ["DE", "FR"] });
+    const services = Array.from(new Set(epr.findings.filter((f) => f.service).map((f) => f.service!)));
+    expect(services.length).toBeGreaterThan(0);
+    expect(epr.selection).toEqual({ establishment: ["NON_EU"], markets: ["DE", "FR"], services });
     const integral = diagnosisFromPrefill(parseQuotePrefill(url(answers, "evaluador-obligaciones-ecommerce")).diagnosis!);
-    expect(integral.selection).toEqual({ establishment: ["NON_EU"], markets: ["DE", "FR"], channels: ["amazon_fba"] });
+    expect(integral.selection).toMatchObject({ establishment: ["NON_EU"], markets: ["DE", "FR"], channels: ["amazon_fba"] });
+    expect(integral.selection.services?.length).toBeGreaterThan(0);
   });
 
   it("una herramienta que no pregunta por establecimiento no lo prefija con el valor por defecto", () => {

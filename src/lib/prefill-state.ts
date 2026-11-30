@@ -30,7 +30,9 @@ export type IntlSelectionPrefill = {
 
 export function quoteSelectionFromPrefill(p: ParsedPrefillLight): QuoteSelectionPrefill {
   const out: QuoteSelectionPrefill = {};
-  if (p.services.length) out.services = [...p.services];
+  // `servicio` (singular) no sustituye: se suma aparte (servicesToAddFromPrefill), como hacían las herramientas rápidas.
+  const services = p.services.filter((s) => s !== p.legacyService);
+  if (services.length) out.services = services;
   if (p.markets.length) out.markets = [...p.markets];
   if (p.establishment) out.establishment = [p.establishment];
   if (p.channels.length) out.channels = [...p.channels];
@@ -38,6 +40,9 @@ export function quoteSelectionFromPrefill(p: ParsedPrefillLight): QuoteSelection
   if (p.situation) out.situation = [p.situation];
   return out;
 }
+
+/** Servicios que el enlace suma a lo ya marcado sin sustituirlo (`?servicio=` de las herramientas rápidas, D-041). */
+export const servicesToAddFromPrefill = (p: ParsedPrefillLight): string[] => (p.legacyService ? [p.legacyService] : []);
 
 export function intlSelectionFromPrefill(p: ParsedPrefillLight): IntlSelectionPrefill {
   const out: IntlSelectionPrefill = {};

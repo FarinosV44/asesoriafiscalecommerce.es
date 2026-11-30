@@ -65,30 +65,50 @@ test("español: servicios, mercados, establecimiento, canales, volumen y situaci
   await expect(page.getByLabel("Correo electrónico")).toHaveValue("");
 });
 
-test("español: con diagnóstico, se valida en servidor y se ofrece adjuntarlo sin hallazgos", async ({ page }) => {
+test("español: con diagnóstico, se evalúa en servidor y la solicitud lleva los hallazgos (sin enviar de verdad)", async ({ page }) => {
   const url = buildQuoteUrl(ORIGIN, {
     lang: "es",
     services: ["epr"],
     diagnosis: { tool: "evaluador-epr-envases", answers: { ...emptyAnswers, establishment: "NON_EU", markets: ["DE", "FR"], products: ["electronics"], ownBrand: true } },
     campaign: "check_epr_obligations",
   });
+  // Se intercepta el envío: no llega al servidor y no gasta el límite de solicitudes por IP.
+  let sent: Record<string, any> | undefined;
+  await page.route("**/api/leads/", async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, reference: "ECC-20260101-ABC123" }) });
+  });
   await page.goto(local(url));
   // Sin establecimiento ni mercados en parámetros: salen del diagnóstico
   await expect(page.getByText(/Diagnóstico de «Evaluador EPR/)).toBeVisible();
-  await expect(page.getByText("Hemos rellenado los datos que venían en el enlace")).toBeVisible();
+  await expect(page.getByText(/\d+ obligaciones identificadas, \d+ a revisar/)).toBeVisible();
   await expect(radio(page, "Fuera de la UE (China, EE. UU., otros)")).toBeChecked();
   await expect(box(page, "Alemania")).toBeChecked();
   await expect(box(page, "Francia")).toBeChecked();
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(box(page, "EPR y registro de envases")).toBeChecked();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("checkbox", { name: /Indicar en la solicitud el diagnóstico «Evaluador EPR/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Adjuntar a la solicitud el resultado del diagnóstico \([1-9]\d* puntos\)/ })).toBeChecked();
+  await page.getByLabel("Nombre").fill("Prueba enlace");
+  await page.getByLabel("Correo electrónico").fill("enlace@example.com");
+  await page.getByLabel(/He leído la/).check();
+  await page.waitForTimeout(2100); // trampa de tiempo antibots
+  await page.getByRole("button", { name: "Enviar solicitud" }).click();
+  await expect(page.getByText("ECC-20260101-ABC123")).toBeVisible();
+  expect(sent?.funnel).toBe("tool");
+  expect(sent?.tool.slug).toBe("evaluador-epr-envases");
+  expect(sent?.tool.rulesVersion).toMatch(/^\d{4}\.\d{2}-r\d+$/);
+  expect(sent?.tool.findings.length).toBeGreaterThan(0);
+  expect(sent?.tool.findings.every((f: { level: string; area: string; title: string }) => f.level && f.area && f.title && f.level !== "not_applicable")).toBe(true);
+  expect(sent?.services).toEqual(["epr"]); // los parámetros explícitos mandan sobre los servicios del diagnóstico
+  expect(sent?.establishment).toBe("NON_EU");
 });
 
-test("español: los parámetros del enlace mandan sobre el diagnóstico y sobre lo marcado antes en la sesión", async ({ page }) => {
-  // Marcado previo en la sesión (otra visita): Italia y OSS
+test("español: los parámetros del enlace mandan sobre el diagnóstico y sobre lo marcado antes; lo que no traen se conserva", async ({ page }) => {
+  // Marcado previo en la sesión (otra visita): Italia, OSS y situación
   await page.goto("/presupuesto/");
   await pick(page, "Italia");
+  await pick(page, "Voy a empezar a vender");
   await page.getByRole("button", { name: "Continuar" }).click();
   await pick(page, "OSS / IOSS");
   const url = buildQuoteUrl(ORIGIN, {
@@ -101,22 +121,49 @@ test("español: los parámetros del enlace mandan sobre el diagnóstico y sobre 
   await page.goto(local(url));
   await expect(box(page, "Portugal")).toBeChecked();
   await expect(box(page, "Italia")).not.toBeChecked();
-  await expect(box(page, "Alemania")).not.toBeChecked();
+  await expect(box(page, "Alemania")).not.toBeChecked(); // los parámetros explícitos tapan los mercados del diagnóstico
   await expect(radio(page, "Otro país de la UE")).toBeChecked(); // del diagnóstico: el enlace no trae establecimiento
+  await expect(radio(page, "Voy a empezar a vender")).toBeChecked(); // la sesión se conserva donde el enlace no dice nada
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(box(page, "Seguridad y cumplimiento de productos (GPSR)")).toBeChecked();
   await expect(box(page, "OSS / IOSS")).not.toBeChecked();
 });
 
-test("español: sin parámetros el formulario está vacío, y ?servicio= y ?desde= siguen funcionando", async ({ page }) => {
+test("español: ?servicio= de las herramientas rápidas suma a lo marcado en la sesión; solo ?servicios= sustituye", async ({ page }) => {
   await page.goto("/presupuesto/");
   await expect(page.locator("fieldset input:checked")).toHaveCount(0);
-  await page.evaluate(() => sessionStorage.clear());
-  await page.goto("/presupuesto/?servicio=oss&desde=herramienta");
   await pick(page, "Alemania");
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(box(page, "OSS / IOSS")).toBeChecked();
+  await pick(page, "OSS / IOSS");
+  await page.goto("/presupuesto/?desde=herramienta&servicio=gpsr");
+  await expect(box(page, "Alemania")).toBeChecked();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(box(page, "Seguridad y cumplimiento de productos (GPSR)")).toBeChecked();
+  await expect(box(page, "OSS / IOSS")).toBeChecked(); // suma, no sustituye
   await expect(page.getByText(/Diagnóstico de «/)).toHaveCount(0);
+  // Solo ?servicios= (plural) sustituye
+  await page.goto("/presupuesto/?servicios=vat");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(box(page, "Registro y declaraciones de IVA")).toBeChecked();
+  await expect(box(page, "OSS / IOSS")).not.toBeChecked();
+  await expect(box(page, "Seguridad y cumplimiento de productos (GPSR)")).not.toBeChecked();
+});
+
+test("español: al recargar el mismo enlace manda la sesión, no la URL", async ({ page }) => {
+  const url = buildQuoteUrl(ORIGIN, { lang: "es", services: ["epr"], markets: ["DE", "FR"], establishment: "NON_EU", campaign: "t" });
+  await page.goto(local(url));
+  await expect(box(page, "Francia")).toBeChecked();
+  await pick(page, "Francia"); // la persona corrige el enlace
+  await pick(page, "Italia");
+  await expect(box(page, "Francia")).not.toBeChecked();
+  await page.reload();
+  await expect(box(page, "Alemania")).toBeChecked();
+  await expect(box(page, "Francia")).not.toBeChecked();
+  await expect(box(page, "Italia")).toBeChecked();
+  // Un enlace distinto en la misma pestaña sí se aplica
+  await page.goto(local(buildQuoteUrl(ORIGIN, { lang: "es", services: ["vat"], markets: ["PT"], campaign: "t" })));
+  await expect(box(page, "Portugal")).toBeChecked();
+  await expect(box(page, "Alemania")).not.toBeChecked();
 });
 
 test("español: códigos desconocidos y datos personales en la URL se ignoran", async ({ page }) => {
@@ -194,4 +241,15 @@ test("inglés: la página sin parámetros solo marca su necesidad", async ({ pag
   await card.getByRole("button", { name: "Continue" }).click();
   await expect(card.getByRole("checkbox", { checked: true })).toHaveCount(1);
   await expect(box(card, "Spanish VAT registration")).toBeChecked();
+});
+
+test("inglés: si el enlace trae necesidades, son las suyas y la de la página no se suma", async ({ page }) => {
+  await page.goto("/en/epr-authorised-representative-spain/?need=vat,gpsr&country=DE#quote");
+  const card = page.locator("#quote");
+  await expect(card.getByLabel("Where is your company established?")).toHaveValue("DE");
+  await card.getByRole("button", { name: "Continue" }).click();
+  await expect(box(card, "Spanish VAT registration")).toBeChecked();
+  await expect(box(card, "GPSR / product safety")).toBeChecked();
+  await expect(box(card, "EPR authorised representative")).not.toBeChecked();
+  await expect(card.getByRole("checkbox", { checked: true })).toHaveCount(2);
 });

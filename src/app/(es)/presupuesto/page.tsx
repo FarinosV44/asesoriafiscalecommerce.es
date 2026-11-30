@@ -3,7 +3,7 @@ import { Breadcrumbs, Eyebrow } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { site } from "@/content/site";
 import { diagnosisFromPrefill, parseQuotePrefill } from "@/lib/prefill";
-import { quoteSelectionFromPrefill } from "@/lib/prefill-state";
+import { quoteSelectionFromPrefill, servicesToAddFromPrefill } from "@/lib/prefill-state";
 import { meta } from "@/lib/seo";
 
 export const metadata = meta({
@@ -14,13 +14,13 @@ export const metadata = meta({
 
 export default async function QuotePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
-  // Enlaces prellenados (MCP, herramientas rápidas D-041): solo códigos del catálogo, sin datos personales. `servicio` (singular) lo recoge el analizador.
-  // El diagnóstico se valida aquí, en servidor, con las reglas vigentes; al cliente solo llegan la selección y un diagnóstico sin hallazgos.
+  // Enlaces prellenados (MCP, herramientas rápidas D-041): solo códigos del catálogo, sin datos personales.
+  // El diagnóstico se valida y se evalúa aquí, en servidor, con las reglas vigentes; al cliente llegan la selección y el diagnóstico con sus hallazgos.
   const parsed = parseQuotePrefill(sp);
   const selection = quoteSelectionFromPrefill(parsed);
+  const addServices = servicesToAddFromPrefill(parsed); // `servicio` (singular) suma; solo `servicios` sustituye
   const diagnosis = parsed.diagnosis ? diagnosisFromPrefill(parsed.diagnosis) : undefined;
-  // En el cliente, el diagnóstico aporta su selección (establecimiento, mercados, canales) y los parámetros explícitos van por encima.
-  const prefill = Object.keys(selection).length || diagnosis ? { selection, ...(diagnosis ? { diagnosis } : {}) } : undefined;
+  const prefill = Object.keys(selection).length || addServices.length || diagnosis ? { selection, addServices, ...(diagnosis ? { diagnosis } : {}) } : undefined;
   return (
     <section className="container-page grid gap-12 pt-8 pb-20 lg:grid-cols-12 lg:pt-12">
       <div className="lg:col-span-5">

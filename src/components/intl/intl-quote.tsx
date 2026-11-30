@@ -37,11 +37,12 @@ export function IntlQuote({ locale, need, id = "quote" }: { locale: FormLocale; 
 
   useEffect(() => {
     captureEntry();
-    // La página (estática) aporta su necesidad; un enlace prellenado (MCP, herramientas) añade las suyas, el país y el embudo EPR.
+    // La página (estática) aporta su necesidad; un enlace prellenado (MCP, herramientas) trae las suyas (que sustituyen), el país y el embudo EPR.
     // Se lee de la URL en el navegador y no en el servidor: leer searchParams volvería dinámicas las páginas internacionales.
     const pre = intlSelectionFromPrefill(parseQuotePrefillLight(new URLSearchParams(window.location.search)));
     setSel((s) => {
-      const needs = Array.from(new Set([...(need ? [need] : []), ...(pre.needs ?? s.needs)]));
+      // Si el enlace trae necesidades, son las suyas (la de la página solo es la de reserva); si no, la de la página.
+      const needs = pre.needs ?? Array.from(new Set([...(need ? [need] : []), ...s.needs]));
       return applyPrefill(s, { ...pre, needs });
     });
   }, [need]);

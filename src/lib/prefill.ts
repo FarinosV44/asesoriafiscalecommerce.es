@@ -13,6 +13,7 @@ import { channels, markets, serviceOptions, type EstablishmentCode, type MarketC
 import { needsForServices, type NeedCode, type ServiceCode } from "@/content/intl/needs";
 import type { Diagnosis } from "@/components/forms/diagnosis";
 import { getTool } from "@/content/tools";
+import { evalKindForTool, runEvaluation } from "@/rules/dispatch";
 import { RULES_VERSION, type Answers } from "@/rules/engine";
 import { answersFieldsFor, answersFromInput, answersInputFor, pickAnswers } from "@/rules/inputs";
 import {
@@ -120,19 +121,23 @@ export function parseQuotePrefill(sp: SearchParams): ParsedPrefill {
 }
 
 /**
- * Diagnóstico de un enlace como el diagnóstico guardado por las herramientas (`saveDiagnosis`), para que `QuickQuote` lo adjunte.
- * Sin hallazgos: el enlace solo lleva respuestas y aquí no se evalúa nada ni viaja texto libre; el equipo ve la herramienta y la
- * versión de reglas. La selección sale solo de los campos que pregunta la herramienta, no de los valores por defecto de `Answers`.
+ * Diagnóstico de un enlace como el que guarda una herramienta al pedir presupuesto (`toQuote` en tool-runner.tsx): los hallazgos se
+ * calculan aquí, en servidor, con las reglas vigentes y las respuestas ya validadas (zod estricto), sin los no aplicables; los
+ * servicios salen de esos hallazgos. Nada viaja en la URL salvo las respuestas. La selección toma solo los campos que pregunta
+ * la herramienta, no los valores por defecto de `Answers`.
  */
 export function diagnosisFromPrefill(d: NonNullable<ParsedPrefill["diagnosis"]>): Diagnosis {
   const tool = getTool(d.tool);
   if (!tool) throw new Error(`Herramienta desconocida: ${d.tool}`);
+  const findings = runEvaluation(evalKindForTool(tool.kind), d.answers).filter((f) => f.level !== "not_applicable");
+  const services = Array.from(new Set(findings.filter((f) => f.service).map((f) => f.service!)));
   const asked = new Set(answersFieldsFor(d.tool));
   const selection: Diagnosis["selection"] = {};
   if (asked.has("establishment")) selection.establishment = [d.answers.establishment];
   if (asked.has("markets") && d.answers.markets.length) selection.markets = [...d.answers.markets];
   if (asked.has("channels") && d.answers.channels.length) selection.channels = [...d.answers.channels];
-  return { slug: tool.slug, name: tool.name, rulesVersion: RULES_VERSION, findings: [], selection };
+  if (services.length) selection.services = services;
+  return { slug: tool.slug, name: tool.name, rulesVersion: RULES_VERSION, findings, selection };
 }
 
 /* ---------- construcción ---------- */
