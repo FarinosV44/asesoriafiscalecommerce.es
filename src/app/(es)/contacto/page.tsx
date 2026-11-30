@@ -30,7 +30,7 @@ export default function Contact() {
           <li>
             <a href={`mailto:${site.email}`} className="border-sand-300 bg-cream-50 hover:border-ink-900 flex items-center gap-4 rounded-[var(--radius-card)] border p-5">
               <span className="bg-ink-900 text-cream-50 inline-flex size-11 items-center justify-center rounded-full"><Icon name="mail" /></span>
-              <span><span className="text-ink-500 block text-sm">Correo</span><span className="font-display text-xl font-semibold break-all">{site.email}</span></span>
+              <span><span className="text-ink-500 block text-sm">Correo</span><span className="font-display text-[0.9rem] font-semibold [overflow-wrap:anywhere] min-[360px]:text-base min-[400px]:text-lg sm:text-xl">{site.email}</span></span>
             </a>
           </li>
         </ul>

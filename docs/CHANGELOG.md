@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.1 — 2026-11-30
+- Revisión visual de todo el sitemap a 320, 375, 768, 1024, 1280, 1366, 1536 y 1920 px con `scripts/visual-audit.mjs` (solapes, desbordes, texto recortado y palabras partidas).
+- Corregido: antetítulos de varias líneas, numeración del bloque Amazon del blog, etiquetas de novedades normativas, buscador del panel en móvil, cabeceras a 320 px, enlaces de herramientas en la columna oscura, llamadas a la acción de los artículos (el enlace pasa a su propia línea), correo de contacto partido, cabecera de los formularios de presupuesto y resultados de la calculadora de IVA en móviles pequeños.
+- Títulos en alemán y neerlandés: si llevan una palabra compuesta muy larga, el cuerpo del H1 baja lo justo para que quepa (`src/lib/fit-words.ts`); separación silábica en neerlandés como ya tenía el alemán. Modalidades a cuatro columnas solo desde 1280 px.
+- Portada: la FAQ «¿Publicáis precios?» remite a la página de tarifas (D-037/D-040); el botón de herramientas indica cuántas hay y la columna de texto acompaña al desplazarse en escritorio.
+- Interlineado algo más abierto en los titulares grandes.
+- Favicon rehecho (D-043): ya no se ve cortado por arriba.
+- SEO con DinoRANK: titles de OSS-IOSS (modelo 369), asesoría fiscal online, GPSR, EPR y Amazon FBA; sección sobre los plazos del modelo 369; dos canibalizaciones resueltas; « | ECC» duplicado corregido. Detalle en docs/SEO.md.
+
 ## 0.10.0 — 2026-11-30
 - Cinco páginas de canal: Amazon FBM, Etsy, eBay, dropshipping y productos digitales o SaaS (D-042).
 - Cuatro herramientas gratuitas: DAC7, representante fiscal, margen en marketplaces y etiquetado y marcado CE (D-041), enlazadas desde sus páginas.

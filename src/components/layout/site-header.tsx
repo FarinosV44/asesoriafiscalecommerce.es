@@ -67,9 +67,9 @@ export function SiteHeader({
       )}
     >
       {/* Cabecera algo más ancha que el contenido para que menú, idioma y presupuesto quepan en una línea (D-036). */}
-      <div className="container-page flex h-16 items-center justify-between gap-4 lg:h-[4.75rem] xl:max-w-[84rem]">
+      <div className="container-page flex h-16 items-center justify-between gap-2 sm:gap-4 lg:h-[4.75rem] xl:max-w-[84rem]">
         <Link href="/" className="shrink-0 rounded-md" aria-label="European Commerce Compliance, inicio">
-          <Logo className="h-8 lg:h-10" />
+          <Logo className="h-7 min-[360px]:h-8 lg:h-10" />
         </Link>
 
         <nav aria-label="Principal" className="hidden xl:block">
@@ -100,7 +100,7 @@ export function SiteHeader({
           </ul>
         </nav>
 
-        <div className="flex items-center shrink-0 gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {langMap && langLinks ? <LangSwitch current="ES" label="Idioma" map={langMap} fallback={langLinks} /> : null}
           <div className="hidden sm:block">
             <ButtonLink href="/presupuesto/" variant="secondary" icon="arrowRight" className="whitespace-nowrap">

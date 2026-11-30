@@ -1,9 +1,14 @@
 # Progreso
 
-Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.10.0
+Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.10.1
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.10.1 (verificado)
+- Revisión visual y favicon (D-043). Typecheck, 77 unitarias, build y 21 E2E en verde (1 omitida por diseño). `scripts/visual-audit.mjs` sin avisos en todo el sitemap de 375 a 1920 px.
+- No verificado: a 320 px quedan tres palabras de 28 a 31 letras en alemán y neerlandés («Produktsicherheitsverordnung», «producentenverantwoordelijkheid») que dependen de la separación con guion del navegador; el Chrome de pruebas no trae diccionario.
+- SEO con DinoRANK aplicado en titles, una sección nueva y dos canibalizaciones (docs/SEO.md). Pendiente del propietario: dar de alta el proyecto y conectar GSC en DinoRANK, y conseguir los primeros enlaces externos. Siguientes piezas: número IVA intracomunitario, IOSS y Amazon sin ser autónomo.
 
 ## Hecho en 0.10.0 (verificado)
 - Canales #13 (D-042), herramientas #21–23 (D-041), auditoría axe y Lighthouse #16. 75 unitarias, build y 21 E2E en verde.

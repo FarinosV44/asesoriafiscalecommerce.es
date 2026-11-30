@@ -29,7 +29,7 @@ export default function BlogIndex() {
       </section>
       <section aria-labelledby="amazon-cluster" className="container-page pb-12">
         <div className="bg-ink-900 text-cream-50 rounded-[var(--radius-card)] p-8 lg:p-10">
-          <Eyebrow>Guía para vendedores de Amazon</Eyebrow>
+          <Eyebrow tone="dark">Guía para vendedores de Amazon</Eyebrow>
           <h2 id="amazon-cluster" className="text-display-md font-bold">Vender en Amazon, de la primera venta a Europa</h2>
           <p className="text-cream-200 mt-3 max-w-3xl leading-relaxed">
             Doce guías prácticas: empezar, suspensiones, fichas, cuentas y marcas, envíos, tarifas, stock y requisitos para vender en Francia, Alemania, Italia y Reino Unido.
@@ -38,7 +38,7 @@ export default function BlogIndex() {
             {amazonArticles.map((a, i) => (
               <li key={a.slug}>
                 <Link href={`/blog/${a.slug}/`} className="text-cream-50 hover:text-coral-500 flex gap-2 underline-offset-4 hover:underline">
-                  <span className="text-coral-500 tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="text-coral-500 shrink-0 tabular-nums">{String(i + 1).padStart(2, "0")}</span>
                   {a.navLabel}
                 </Link>
               </li>

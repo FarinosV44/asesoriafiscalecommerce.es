@@ -169,8 +169,8 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
 
   return (
     <div ref={top} className={cn(shell, "relative scroll-mt-28")}>
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <div className="flex flex-col-reverse gap-1 min-[360px]:flex-row min-[360px]:items-start min-[360px]:justify-between min-[360px]:gap-4">
+        <div className="min-w-0">
           <p className="text-coral-700 text-xs font-semibold tracking-[0.14em] uppercase">Presupuesto en 3 pasos · sin registro</p>
           <h2 className={cn("font-display mt-2 font-semibold", variant === "card" ? "text-2xl" : "text-3xl")}>{steps[step]}</h2>
         </div>

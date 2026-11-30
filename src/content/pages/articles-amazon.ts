@@ -123,7 +123,7 @@ export const amazonArticles = [
   art({
     slug: "motivos-suspension-cuenta-vendedor-amazon",
     navLabel: "Por qué Amazon suspende cuentas de vendedor y cómo recurrir",
-    metaTitle: "Cuenta de vendedor Amazon suspendida: motivos y recurso",
+    metaTitle: "Por qué Amazon suspende cuentas de vendedor: motivos frecuentes",
     metaDescription:
       "Por qué Amazon suspende o desactiva cuentas de vendedor, cómo leer la notificación, qué incluir en el recurso y qué vías quedan si no funciona.",
     eyebrow: "Guía Amazon",

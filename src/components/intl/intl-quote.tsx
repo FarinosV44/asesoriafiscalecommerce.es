@@ -138,8 +138,8 @@ export function IntlQuote({ locale, need, id = "quote" }: { locale: FormLocale; 
 
   return (
     <div id={id} ref={top} className={cn(shell, "relative scroll-mt-28")} lang={locale}>
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <div className="flex flex-col-reverse gap-1 min-[360px]:flex-row min-[360px]:items-start min-[360px]:justify-between min-[360px]:gap-4">
+        <div className="min-w-0">
           <p className="text-coral-700 text-xs font-semibold tracking-[0.14em] uppercase">{t.eyebrow}</p>
           <h2 className="font-display mt-2 text-2xl font-semibold">{t.steps[step]}</h2>
         </div>

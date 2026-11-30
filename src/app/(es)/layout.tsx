@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   title: { default: "European Commerce Compliance", template: "%s | ECC" },
   applicationName: site.name,
   robots: isProduction ? undefined : { index: false, follow: false },
-  icons: { icon: "/brand/favicon.svg", apple: "/brand/apple-touch-icon.png" },
+  icons: { icon: "/brand/favicon.svg?v=2", apple: "/brand/apple-touch-icon.png?v=2" },
 };
 
 export const viewport: Viewport = { themeColor: "#FBF5EC" };

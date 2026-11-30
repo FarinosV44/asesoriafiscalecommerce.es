@@ -49,7 +49,7 @@ export function VatTool() {
             <p className="text-coral-500 text-xs font-semibold tracking-[0.14em] uppercase">
               {c.name} · tipo general {pct(c.rate)}
             </p>
-            <dl className="mt-5 grid grid-cols-3 gap-4">
+            <dl className="mt-5 grid gap-4 min-[360px]:grid-cols-3">
               {[
                 ["Sin IVA", b.net],
                 ["IVA", b.vat],

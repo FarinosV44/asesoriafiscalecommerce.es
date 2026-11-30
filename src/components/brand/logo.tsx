@@ -52,13 +52,13 @@ export function Logo({
   const c = palette[tone];
   if (variant === "mark") {
     return (
-      <svg viewBox="0 0 760 325" className={cn("h-10 w-auto", className)} role="img" aria-label={title}>
+      <svg viewBox="0 0 760 325" className={cn("w-auto", className ?? "h-10")} role="img" aria-label={title}>
         <Mark {...c} />
       </svg>
     );
   }
   return (
-    <svg viewBox="0 0 1650 325" className={cn("h-10 w-auto", className)} role="img" aria-label={title}>
+    <svg viewBox="0 0 1650 325" className={cn("w-auto", className ?? "h-10")} role="img" aria-label={title}>
       <Mark {...c} />
       <rect x="770" y="10" width="13" height="292" fill={c.coral} />
       <g fill={c.ink} fontFamily="'Helvetica Neue', Helvetica, Arial, sans-serif">

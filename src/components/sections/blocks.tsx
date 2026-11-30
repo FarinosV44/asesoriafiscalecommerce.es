@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { longestWord } from "@/lib/fit-words";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { ButtonLink } from "@/components/ui/button";
@@ -6,9 +7,9 @@ import { site } from "@/content/site";
 
 export function Eyebrow({ children, tone = "light" }: { children: ReactNode; tone?: "light" | "dark" }) {
   return (
-    <p className={`mb-5 inline-flex items-center gap-2 text-[0.8rem] font-semibold tracking-[0.14em] uppercase ${tone === "dark" ? "text-coral-500" : "text-coral-700"}`}>
-      <span aria-hidden="true" className="bg-coral-500 h-px w-6" />
-      {children}
+    <p className={`eyebrow mb-5 flex items-start gap-2 text-[0.8rem] leading-snug font-semibold tracking-[0.14em] uppercase ${typeof children === "string" && longestWord(children) > 22 ? "max-sm:text-[0.7rem] max-sm:tracking-[0.08em] max-[360px]:tracking-[0.02em]" : ""} ${tone === "dark" ? "text-coral-500" : "text-coral-700"}`}>
+      <span aria-hidden="true" className="bg-coral-500 mt-[0.6em] h-px w-6 shrink-0" />
+      <span>{children}</span>
     </p>
   );
 }
@@ -112,7 +113,7 @@ export function CtaBand({
   return (
     <section className="container-page py-16 lg:py-20">
       <div className="bg-ink-900 text-cream-50 relative overflow-hidden rounded-[2rem] px-6 py-12 sm:px-12 lg:px-16 lg:py-16">
-        <div aria-hidden="true" className="bg-coral-500 absolute top-0 left-0 h-1.5 w-40" />
+        <div aria-hidden="true" className="bg-coral-500 absolute top-0 left-6 h-1.5 w-24 rounded-b-full sm:left-12 lg:left-16" />
         <div className="grid items-end gap-8 lg:grid-cols-12">
           <div className="lg:col-span-8">
             <h2 className="text-display-md font-bold">{title}</h2>

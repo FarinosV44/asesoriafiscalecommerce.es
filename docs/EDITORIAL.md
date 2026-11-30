@@ -13,7 +13,9 @@ Calendario de publicación del blog y de las guías. Cada pieza sale en `noindex
 ## Próximas piezas
 | Semana | Pieza | Palabra clave | Lleva a |
 | --- | --- | --- | --- |
-| 2026-12-07 | Número de IVA intracomunitario: cómo obtenerlo y comprobarlo | número IVA intracomunitario | Intrastat, ROI y VIES |
+| 2026-12-07 | Número de IVA intracomunitario: qué es, cómo obtenerlo y comprobarlo en VIES | número iva intracomunitario (880 + ~900 en variantes) | Intrastat, ROI y VIES |
+| 2026-12-10 | Qué es el IOSS y cuándo conviene | ioss que es (480), sistema ioss (260) | OSS e IOSS (sin ofrecer intermediario, D-029) |
+| 2026-12-17 | Vender en Amazon sin ser autónomo: qué dice Hacienda | vender en amazon sin ser autónomo (~600 en variantes) | Amazon FBA y «Cómo vender en Amazon» |
 | 2026-12-14 | Inversión del sujeto pasivo en ventas online | inversión del sujeto pasivo | Asesoría fiscal |
 | 2026-12-21 | Registro de envases en España: guía para vendedores online | registro productores envases | EPR y representante autorizado |
 | 2027-01-11 | Calendario fiscal del vendedor online en 2027 | calendario fiscal autónomos | Calendario fiscal (herramienta) |

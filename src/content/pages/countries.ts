@@ -62,7 +62,7 @@ export const countries = [
   country({
     slug: "alemania",
     navLabel: "Alemania",
-    metaTitle: "IVA en Alemania para vendedores online: registro y LUCID",
+    metaTitle: "IVA en Alemania para vender online: registro y declaraciones",
     metaDescription:
       "Número de IVA alemán (USt-IdNr.), declaraciones, registro LUCID de envases y sistema dual para vender en Amazon.de y tiendas online en Alemania.",
     eyebrow: "País · Alemania",

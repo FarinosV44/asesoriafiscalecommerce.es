@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { fitWordsStyle } from "@/lib/fit-words";
 import { notFound } from "next/navigation";
 import { IntlQuote } from "@/components/intl/intl-quote";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
@@ -113,7 +114,9 @@ export default async function IntlLanding({ params }: Props) {
           <div className="mt-8">
             <Eyebrow>{p.eyebrow}</Eyebrow>
           </div>
-          <h1 className="text-display-xl font-bold">{p.h1}</h1>
+          <div className="fit-words-box">
+            <h1 className="text-display-xl font-bold" style={fitWordsStyle(p.h1)}>{p.h1}</h1>
+          </div>
           <p className="text-ink-700 mt-6 max-w-2xl text-lg leading-relaxed">{p.intro}</p>
           {list(p.highlights)}
         </div>
@@ -156,7 +159,7 @@ export default async function IntlLanding({ params }: Props) {
         <section className="bg-ink-900 text-cream-50 py-16 lg:py-20">
           <div className="container-page">
             <h2 className="text-display-md font-bold">{t.modalitiesTitle}</h2>
-            <ul className={`mt-8 grid gap-5 md:grid-cols-2 ${{ 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" }[p.modalities.length] ?? ""}`}>
+            <ul className={`mt-8 grid gap-5 md:grid-cols-2 ${{ 2: "", 3: "lg:grid-cols-3", 4: "xl:grid-cols-4" }[p.modalities.length] ?? ""}`}>
               {p.modalities.map((m, i) => (
                 <li key={m.name} className="border-cream-50/15 flex flex-col rounded-[var(--radius-card)] border p-6">
                   <p className="font-display text-lg font-semibold">{m.name}</p>
