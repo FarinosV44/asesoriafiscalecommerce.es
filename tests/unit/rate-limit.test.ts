@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientIp } from "@/lib/client-ip";
+import { clientIp, isPublicClientKey, limitIp } from "@/lib/client-ip";
 import { allow, MAX_KEYS, rateLimitSize } from "@/lib/leads/rate-limit";
 
 describe("limitador", () => {
@@ -70,5 +70,42 @@ describe("clientIp", () => {
   it("cabeceras falsas delante no cambian la clave de la IP real", () => {
     const keys = new Set(Array.from({ length: 50 }, (_, i) => clientIp(h(`10.0.${i}.1, 203.0.113.7`))));
     expect([...keys]).toEqual(["203.0.113.7"]);
+  });
+  it("si XFF trae una sola entrada privada y X-Real-IP es pública, usa X-Real-IP; con varias entradas no", () => {
+    expect(clientIp(h("10.1.1.1", "203.0.113.5"))).toBe("203.0.113.5");
+    expect(clientIp(h("127.0.0.1", "203.0.113.5"))).toBe("203.0.113.5");
+    expect(clientIp(h("10.1.1.1", "10.2.2.2"))).toBe("10.1.1.1");
+    expect(clientIp(h("6.6.6.6, 10.1.1.1", "203.0.113.5"))).toBe("10.1.1.1"); // X-Real-IP puede escribirla el cliente
+  });
+  it("TRUSTED_PROXY_HOPS solo acepta un dígito de 0 a 5; cualquier otra cosa vale 1", () => {
+    const x = h("1.1.1.1, 2.2.2.2, 3.3.3.3");
+    for (const bad of ["", "abc", "-1", "6", "10", "2.5", " 2", "1e1", "0x2"]) expect(clientIp(x, { TRUSTED_PROXY_HOPS: bad }), bad).toBe("3.3.3.3");
+    expect(clientIp(x, { TRUSTED_PROXY_HOPS: "3" })).toBe("1.1.1.1");
+  });
+});
+
+describe("isPublicClientKey y limitIp (a prueba de fallos)", () => {
+  it("reconoce como no identificables loopback, privadas, CGNAT, ULA, link-local, «unknown» y «local»", () => {
+    for (const k of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.1", "192.168.0.1", "100.64.0.1", "100.127.1.1", "169.254.1.1", "0.0.0.0", "unknown", "local"]) expect(isPublicClientKey(k), k).toBe(false);
+    for (const raw of ["::1", "fd12:3456::1", "fe80::1", "::"]) expect(isPublicClientKey(clientIp(h(raw))), raw).toBe(false);
+    for (const k of ["203.0.113.1", "8.8.8.8", "172.32.0.1", "100.128.0.1", "172.15.0.1"]) expect(isPublicClientKey(k), k).toBe(true);
+    expect(isPublicClientKey(clientIp(h("2001:db8:1:2::1")))).toBe(true);
+  });
+  it("limitIp devuelve la IP pública o null, y avisa sin la IP como mucho una vez por minuto", () => {
+    const warns: string[] = [];
+    const orig = console.warn;
+    console.warn = (...a: unknown[]) => void warns.push(a.join(" "));
+    try {
+      const t = 1_000_000_000;
+      expect(limitIp(h("203.0.113.4"), {}, t)).toBe("203.0.113.4");
+      expect(limitIp(h("10.9.9.9"), {}, t)).toBeNull();
+      expect(limitIp(h("10.9.9.8"), {}, t + 1000)).toBeNull();
+      expect(warns).toHaveLength(1);
+      expect(warns[0]).not.toMatch(/10\.9\.9/);
+      expect(limitIp(h(), {}, t + 61_000)).toBeNull();
+      expect(warns).toHaveLength(2);
+    } finally {
+      console.warn = orig;
+    }
   });
 });

@@ -29,9 +29,19 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 | `EMAIL_FROM` | `European Commerce Compliance <solicitudes@asesoriafiscalecommerce.es>` | igual |
 | `EMAIL_TEAM_TO` / `EMAIL_REPLY_TO` | `info@praetoriaabogados.es` | igual |
 | `SEND_CLIENT_CONFIRMATION` | `false` hasta comprobar el primer envío | `true` |
+| `TRUSTED_PROXY_HOPS` | `1` (un dígito de 0 a 5): proxies de confianza delante de la app. Se usa la entrada de `X-Forwarded-For` que está a esa distancia desde la derecha; `0` = solo `X-Real-IP`. **Verifica la cadena de Hostinger en staging antes de producción** (ver debajo) | igual, tras verificarlo |
+| `MCP_ALLOWED_ORIGINS` | vacío (solo desarrollo: orígenes de navegador, separados por comas, que pueden llamar a `/api/mcp/` además del propio sitio) | vacío |
 | `NEXT_PUBLIC_GA_ID` | vacío | ID de GA4 cuando se autorice la analítica |
 
 5. SSL: activa el certificado gratuito. La web envía HSTS, así que no la sirvas por HTTP.
+
+## Verificar la IP del cliente (límites de uso)
+
+`/api/leads` (5 solicitudes cada 10 min por IP) y `/api/mcp` (60/min, 1.000 llamadas/día y 20 enlaces cada 10 min por IP) toman la IP de `X-Forwarded-For` (`src/lib/client-ip.ts`). **No está verificado cómo encadena Hostinger sus proxies.** En staging, antes de producción:
+
+1. Envía varias peticiones al formulario con `X-Forwarded-For: 6.6.6.6` inventada y comprueba que el límite sigue contando por tu IP real (la inventada va a la izquierda y se ignora).
+2. Si ves en el registro `rate_limit_skipped`, la IP que llega es privada, de loopback o no válida: la cadena no es la supuesta y **no se limita por IP** (el formulario conserva honeypot y tiempo mínimo; el MCP aplica un techo compartido). Ajusta `TRUSTED_PROXY_HOPS` (p. ej. `2` con CDN y proxy) hasta que desaparezca.
+3. Un valor que no sea un dígito de 0 a 5 se ignora con un aviso al arrancar y vale `1`.
 
 ## Comprobar el despliegue
 1. Abre `https://<dominio>/api/health/`. No pide contraseña y solo devuelve booleanos. Debe dar `"ok": true` y `"missing": []`. Si algo falta, `missing` dice el **nombre** de la variable.

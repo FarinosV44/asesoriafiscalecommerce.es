@@ -16,7 +16,7 @@ describe("ruta MCP", () => {
     // Sin Origin (clientes que no son navegadores) sigue permitido.
     expect((await post(ping, { "x-forwarded-for": "198.51.100.5" })).status).toBe(200);
   });
-  it("cuerpo: con transferencia por trozos deja de leer al pasar 64 KB y responde 413", async () => {
+  it("cuerpo (la ruta sola; con proxy.ts Next ya acota lo que lee a proxyClientMaxBodySize): con transferencia por trozos deja de leer al pasar 64 KB y responde 413", async () => {
     let pulled = 0;
     const chunk = new Uint8Array(1024).fill(97);
     const stream = new ReadableStream<Uint8Array>({

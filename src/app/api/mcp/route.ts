@@ -2,7 +2,7 @@ import { site } from "@/content/site";
 import { agentCatalog, toolsIndexable } from "@/lib/agent/catalog";
 import { pageMarkdown } from "@/lib/agent/markdown";
 import { handleMcpMessage, type McpDeps } from "@/lib/agent/mcp";
-import { clientIp } from "@/lib/client-ip";
+import { limitIp } from "@/lib/client-ip";
 import { allow } from "@/lib/leads/rate-limit";
 
 /** Endpoint MCP de solo lectura: sin estado, sin autenticación, solo contenido público. No se registran cuerpos ni argumentos. */
@@ -12,6 +12,9 @@ const noStore = { "Cache-Control": "no-store" };
 const PER_MINUTE = 60;
 const CALLS_PER_DAY = 1000;
 const LINKS_PER_10_MIN = 20;
+/** Techos compartidos por todos los clientes sin IP identificable. */
+const ANON_PER_MINUTE = 1200;
+const ANON_LINKS_PER_10_MIN = 400;
 
 const baseDeps: McpDeps = {
   catalog: agentCatalog,
@@ -31,7 +34,10 @@ const baseDeps: McpDeps = {
 };
 
 /** Dependencias de una petición: añade el límite de las herramientas de enlace, que depende de la IP. */
-const depsFor = (ip: string): McpDeps => ({ ...baseDeps, limit: (_tool, kind) => kind === "check" || allow(`mcp-link:${ip}`, LINKS_PER_10_MIN, 10 * 60_000) });
+const depsFor = (ip: string | null): McpDeps => ({
+  ...baseDeps,
+  limit: (_tool, kind) => kind === "check" || (ip ? allow(`mcp-link:${ip}`, LINKS_PER_10_MIN, 10 * 60_000) : allow("mcp-anon-link", ANON_LINKS_PER_10_MIN, 10 * 60_000)),
+});
 
 /**
  * Orígenes de navegador permitidos: el del sitio y, para desarrollo, los de MCP_ALLOWED_ORIGINS (separados por comas).
@@ -79,8 +85,9 @@ export async function POST(req: Request) {
     } catch {}
     if (!allowedOrigins.has(normalised)) return new Response("Forbidden origin\n", { status: 403, headers: noStore });
   }
-  const ip = clientIp(req.headers);
-  if (!allow(`mcp:${ip}`, PER_MINUTE, 60_000)) return new Response("Too many requests\n", { status: 429, headers: { ...noStore, "Retry-After": "60" } });
+  // Sin IP identificable (cadena de proxies inesperada) no hay límite por IP: se aplica un techo compartido, alto, solo a este endpoint.
+  const ip = limitIp(req.headers);
+  if (!(ip ? allow(`mcp:${ip}`, PER_MINUTE, 60_000) : allow("mcp-anon", ANON_PER_MINUTE, 60_000))) return new Response("Too many requests\n", { status: 429, headers: { ...noStore, "Retry-After": "60" } });
   const text = await readBody(req);
   if (text === null) return new Response("Payload too large\n", { status: 413, headers: noStore });
   let msg: unknown;
@@ -89,7 +96,7 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400, headers: noStore });
   }
-  if ((msg as { method?: unknown } | null)?.method === "tools/call" && !allow(`mcp-day:${ip}`, CALLS_PER_DAY, 24 * 60 * 60_000))
+  if ((msg as { method?: unknown } | null)?.method === "tools/call" && ip && !allow(`mcp-day:${ip}`, CALLS_PER_DAY, 24 * 60 * 60_000))
     return new Response("Too many requests\n", { status: 429, headers: { ...noStore, "Retry-After": "3600" } });
   const reply = handleMcpMessage(msg, depsFor(ip));
   if (reply === null) return new Response(null, { status: 202, headers: noStore });

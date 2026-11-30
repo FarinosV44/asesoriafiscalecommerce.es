@@ -135,7 +135,7 @@ function evaluation(opts: { name: CheckToolName; slug: string; kind: EvalKind; l
 }
 
 const SUFFIX =
-  " Rule-based guidance from general rules, not legal or tax advice. Accepts only country, channel and product codes; never send names, email addresses, phone numbers or free text. Read-only: requests and answers are not stored or logged; only in-memory per-IP usage counters are kept, for up to 24 hours, to limit abuse. Nothing is sent. The result includes the rule version, official sources and a pre-filled quote link that a person can open (it submits nothing).";
+  " Rule-based guidance from general rules, not legal or tax advice. Accepts only country, channel and product codes; never send names, email addresses, phone numbers or free text. Read-only: requests and answers are not stored or logged by this application (the hosting provider may keep standard access logs); only in-memory per-IP usage counters are kept, for up to about 24 hours, to limit abuse. Nothing is sent. The result includes the rule version, official sources and a pre-filled quote link that a person can open (it submits nothing).";
 
 type CheckDef = {
   name: CheckToolName;
@@ -401,7 +401,7 @@ const requestRepresentative: ComplianceTool = {
   title: "Request an authorised representative (link only)",
   description:
     "Prepares a pre-filled request for authorised representation in Spain: packaging EPR (packaging_epr), fiscal representation for VAT (fiscal) or the EU responsible person for product safety (gpsr). Does NOT submit anything: it returns a link that a person must open, review, complete with their own contact details and send. weee and batteries are not offered today and return available=false with the general quote link. Never send names, email addresses, phone numbers or free text." +
-    " General information, not legal or tax advice. Read-only: requests are not stored or logged; only in-memory per-IP usage counters are kept, for up to 24 hours, to limit abuse. Indicative published fees are returned for information.",
+    " General information, not legal or tax advice. Read-only: requests are not stored or logged by this application (the hosting provider may keep standard access logs); only in-memory per-IP usage counters are kept, for up to about 24 hours, to limit abuse. Indicative published fees are returned for information.",
   input: z.strictObject({
     regime: z.enum(regimes).describe("packaging_epr, fiscal, gpsr, weee or batteries (the last two are not offered today)"),
     country: countryField,
@@ -448,7 +448,7 @@ const requestQuote: ComplianceTool = {
   title: "Request a compliance quote (link only)",
   description:
     "Prepares a pre-filled quote request for one to six services (VAT, OSS/IOSS, EPR and packaging, GPSR, representation, legal, marketplace issues and others). Does NOT submit anything: it returns a link to the quote form that a person must open, review, complete with their own contact details and send. Optionally attaches the answers of a previous check (diagnosis); the form recalculates the findings itself and never accepts findings from the link. Never send names, email addresses, phone numbers or free text." +
-    " General information, not legal or tax advice. Read-only: requests are not stored or logged; only in-memory per-IP usage counters are kept, for up to 24 hours, to limit abuse. Indicative published fees are returned for information.",
+    " General information, not legal or tax advice. Read-only: requests are not stored or logged by this application (the hosting provider may keep standard access logs); only in-memory per-IP usage counters are kept, for up to about 24 hours, to limit abuse. Indicative published fees are returned for information.",
   input: z.strictObject({
     services: z.array(z.enum(serviceCodes)).min(1).max(6).describe("Services needed. vat VAT registration and returns; oss OSS/IOSS; tax e-commerce tax advice; epr EPR and packaging; gpsr product safety; rep representation; legal e-commerce law; marketplace suspensions and claims; diagnostic full diagnosis; refund foreign VAT refund; other unsure."),
     markets: z.array(z.enum(markets.map((m) => m.code) as [string, ...string[]])).max(markets.length).optional().describe("Countries where the customers are."),

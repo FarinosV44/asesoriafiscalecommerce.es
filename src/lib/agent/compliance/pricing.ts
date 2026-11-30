@@ -55,6 +55,9 @@ const serviceEsSlug: Partial<Record<string, string>> = { oss: "oss-ioss", tax: "
 /** Honorarios de un servicio. En inglés solo los que tienen página inglesa; los demás no se traducen. */
 export function serviceFees(lang: Lang, service: string, ctx: ToolContext): FeeRow[] {
   const intent = intentOfService(service);
-  const rows = intent ? intentFees(lang, intent, ctx) : serviceEsSlug[service] && lang === "es" ? esPrices(serviceEsSlug[service]!, ctx) : [];
+  let rows = intent ? intentFees(lang, intent, ctx) : [];
+  // Servicios con intención pero sin honorarios por intención (p. ej. legal): la lista de precios española.
+  const slug = serviceEsSlug[service];
+  if (!rows.length && lang === "es" && slug) rows = esPrices(slug, ctx);
   return rows.map((r) => ({ ...r, service }));
 }

@@ -434,10 +434,36 @@ describe("textos y contenido", () => {
     const nye = { ...baseDeps, now: () => new Date("2026-12-31T23:30:00Z") };
     expect(call("get_compliance_calendar", { oss: true }, nye).structuredContent.extra.deadlines[0].date).toMatch(/^2027-/);
   });
-  it("no se promete que no se guarda nada: se avisa de los contadores en memoria", () => {
+  it("no se promete que no se guarda nada: la aplicación no guarda ni registra, el proveedor puede tener registros de acceso y hay contadores en memoria unas 24 horas", () => {
     for (const t of complianceToolList()) {
       expect(t.description, t.name).not.toMatch(/nothing is stored/i);
-      expect(t.description, t.name).toMatch(/counters/);
+      expect(t.description, t.name).toMatch(/not stored or logged by this application/);
+      expect(t.description, t.name).toMatch(/hosting provider may keep standard access logs/);
+      expect(t.description, t.name).toMatch(/counters.*up to about 24 hours/);
     }
+  });
+  it("request_compliance_quote da honorarios de cada servicio con lista de precios, en español y en inglés", () => {
+    const withFeesEs = ["vat", "oss", "tax", "epr", "gpsr", "rep", "legal", "refund"];
+    for (const s of withFeesEs) {
+      const es = sc("request_compliance_quote", { services: [s], lang: "es" });
+      expect(es.indicativeFees.length, `es/${s}`).toBeGreaterThan(0);
+      for (const row of es.indicativeFees) expect(row.service).toBe(s);
+    }
+    // En inglés solo hay lista para los servicios con página inglesa de precios.
+    for (const s of ["vat", "epr", "gpsr", "rep"]) expect(sc("request_compliance_quote", { services: [s], lang: "en" }).indicativeFees.length, `en/${s}`).toBeGreaterThan(0);
+    for (const s of ["oss", "tax", "legal", "refund"]) expect(sc("request_compliance_quote", { services: [s], lang: "en" }).indicativeFees, `en/${s}`).toEqual([]);
+  });
+  it("estructura: ningún esquema publicado (entrada o salida) usa prefixItems, items en forma de array ni additionalItems", () => {
+    const bad = (node: unknown, where: string): string[] => {
+      if (Array.isArray(node)) return node.flatMap((n, i) => bad(n, `${where}[${i}]`));
+      if (!node || typeof node !== "object") return [];
+      const o = node as Record<string, unknown>;
+      const here = [];
+      if ("prefixItems" in o) here.push(`${where}.prefixItems`);
+      if ("additionalItems" in o) here.push(`${where}.additionalItems`);
+      if (Array.isArray(o.items)) here.push(`${where}.items(array)`);
+      return [...here, ...Object.entries(o).flatMap(([k, v]) => bad(v, `${where}.${k}`))];
+    };
+    for (const t of complianceToolList()) expect([...bad(t.inputSchema, `${t.name}.in`), ...bad(t.outputSchema, `${t.name}.out`)]).toEqual([]);
   });
 });
