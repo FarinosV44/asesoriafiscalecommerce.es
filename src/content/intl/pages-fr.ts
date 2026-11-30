@@ -1,7 +1,7 @@
 import { SRC, pendingIntl, type IntlPageInput } from "./types";
 
 const provider =
-  "Praetoria Abogados (PRAETORIA SL, El Puig de Santa María, Valence, Espagne). L'avocat responsable est inscrit au barreau de Valence (ICAV n° 13981). Toute mission de représentation n'est acceptée qu'après étude du dossier et signature d'un mandat écrit. Si une tâche relève d'un autre professionnel habilité, nous vous indiquons lequel avant de commencer.";
+  "PRAETORIA SL (Praetoria Abogados, El Puig de Santa María, Valence) assure directement la représentation autorisée REP et la représentation fiscale, après vérification des conditions de votre dossier et signature d'un mandat écrit. Pour la sécurité des produits (RSGP), nous conseillons directement et n'acceptons le rôle de personne responsable qu'après une évaluation individuelle, avec des partenaires techniques spécialisés si le produit l'exige. L'avocat responsable est inscrit au barreau de Valence (ICAV n° 13981).";
 
 export const pagesFr: IntlPageInput[] = [
   {
@@ -26,14 +26,15 @@ export const pagesFr: IntlPageInput[] = [
     forWhom: [
       "E-commerçants français ou belges qui livrent directement des clients en Espagne",
       "Marques hors UE vendant sur Amazon.es ou sur leur propre site",
-      "Fabricants qui fournissent des revendeurs espagnols sans filiale locale",
+      "Vendeurs sur marketplace à qui Amazon ou une autre plateforme demande un numéro d’inscription espagnol",
     ],
     sections: [
       {
         h2: "Quand l'Espagne attend un représentant autorisé",
         body: [
           "Le décret royal 1055/2022 considère comme producteur celui qui met en premier les produits emballés sur le marché espagnol, y compris le vendeur établi dans un autre pays qui vend à distance à des consommateurs espagnols. Ce producteur peut remplir ses obligations par l'intermédiaire d'un représentant autorisé établi en Espagne.",
-          "Le règlement (UE) 2025/40 sur les emballages, applicable de manière générale à partir du 12 août 2026, impose la désignation d'un représentant autorisé pour la REP dans chaque État membre où le producteur fournit des emballages sans y être établi. Certaines obligations s'appliquent à des dates ultérieures, que nous vérifions pour votre cas.",
+          "Le règlement (UE) 2025/40, applicable depuis le 12 août 2026, impose au producteur qui met des emballages à disposition pour la première fois dans un État membre où il n'est pas établi de désigner, par mandat écrit, un représentant autorisé pour la REP (article 45). La note interprétative du ministère espagnol de juillet 2026 confirme qu'un fabricant établi à l'étranger qui vend directement aux utilisateurs finaux en Espagne doit en désigner un. Si vous vendez à un importateur ou distributeur espagnol, c'est en général lui le producteur.",
+          "En pratique, le représentant doit disposer d'un NIF espagnol et agit au moyen d'un certificat électronique de représentant ou du registre électronique des procurations. Une succursale ne suffit pas ; une filiale espagnole évite la désignation. Une proposition de la Commission européenne visant à suspendre une partie de cette obligation est en discussion et n'est pas en vigueur.",
         ],
       },
       {
@@ -69,6 +70,8 @@ export const pagesFr: IntlPageInput[] = [
       { title: "Devis et mandat écrits", text: "Périmètre, livrables, qui agit et quelles données vous fournissez." },
       { title: "Inscription et déclarations", text: "Nous déposons l'inscription et tenons le calendrier des déclarations." },
     ],
+    modalities: [{"name": "Inscription et mise en place", "text": "Nous confirmons votre statut de producteur en Espagne, préparons la représentation (NIF espagnol et procuration électronique) et vous inscrivons au registre des producteurs, section emballages."}, {"name": "Représentation annuelle", "text": "Nous agissons comme votre mandataire en Espagne : échanges avec le ministère, demandes, rappels et renouvellements, dans le cadre du mandat écrit."}, {"name": "Déclarations d'emballages", "text": "Déclaration annuelle des emballages mis sur le marché espagnol par matériau, ou déclaration simplifiée si vos volumes le permettent."}, {"name": "Formule annuelle complète", "text": "Mise en place, mandat, coordination avec votre éco-organisme (SCRAP) et déclaration annuelle, avec un seul interlocuteur en Espagne."}],
+    outcomes: ["Numéro d'inscription espagnol à communiquer à Amazon, aux plateformes et aux clients", "Mandat écrit précisant ce que nous faisons et les données que vous fournissez", "Adhésion à un éco-organisme coordonnée, contributions présentées à part", "Calendrier des déclarations et renouvellements", "Un interlocuteur pour tout courrier des autorités espagnoles"],
     notThis:
       "Le mandataire REP n'est ni le représentant fiscal pour la TVA, ni l'opérateur économique exigé par le règlement sur la sécurité des produits (RSGP).",
     provider,
@@ -92,6 +95,7 @@ export const pagesFr: IntlPageInput[] = [
       { label: "Registre des producteurs, section emballages (MITECO, en espagnol)", url: SRC.miteco },
       { label: "Décret royal 110/2015 sur les équipements électriques (BOE)", url: SRC.raee },
     ],
+    esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
@@ -166,6 +170,8 @@ export const pagesFr: IntlPageInput[] = [
       { title: "Inscription et adhésion", text: "Dépôt de l'inscription et coordination avec le système collectif." },
       { title: "Déclarations annuelles", text: "Préparation avec vos chiffres et rappel des échéances." },
     ],
+    modalities: [{"name": "Inscription", "text": "Vérification du statut de producteur et inscription au registre espagnol des producteurs, section emballages."}, {"name": "Inscription et éco-organisme", "text": "Inscription et coordination de l'adhésion à un système collectif (SCRAP) pour les emballages ménagers."}, {"name": "Suivi des déclarations", "text": "Déclaration annuelle et mises à jour quand vos produits, matériaux ou canaux changent."}],
+    outcomes: ["Numéro d'inscription à présenter aux marketplaces", "Vision claire des emballages concernés et de qui les déclare", "Adhésion à l'éco-organisme coordonnée", "Rappels avant chaque échéance"],
     notThis:
       "L'enregistrement des emballages n'est pas la désignation d'un représentant autorisé et ne couvre ni la TVA ni la sécurité des produits.",
     provider,
@@ -264,6 +270,8 @@ export const pagesFr: IntlPageInput[] = [
       { title: "Immatriculation", text: "Préparation et dépôt auprès de l'administration fiscale espagnole." },
       { title: "Déclarations", text: "Dépôts périodiques avec un calendrier partagé." },
     ],
+    modalities: [{"name": "NIF et immatriculation TVA", "text": "NIF espagnol pour votre société et immatriculation à la TVA par le modèle 036."}, {"name": "Déclarations périodiques", "text": "Déclarations de TVA et récapitulatif annuel lorsque vous nous les confiez, rapprochés de vos rapports de marketplace."}, {"name": "Suivi fiscal récurrent", "text": "Déclarations, notifications de l'administration et modifications de votre immatriculation, mois après mois."}],
+    outcomes: ["Numéro de TVA espagnol et, le cas échéant, inscription au VIES", "Calendrier des déclarations adapté à vos opérations", "Notifications électroniques reçues et expliquées", "Un interlocuteur face à l'administration fiscale espagnole"],
     notThis:
       "L'immatriculation à la TVA espagnole n'est pas l'inscription à l'OSS en France et ne couvre pas la REP emballages ni la sécurité des produits.",
     provider,
@@ -321,7 +329,7 @@ export const pagesFr: IntlPageInput[] = [
         h2: "Quand elle est obligatoire",
         body: [
           "L'article 164.Un.7 de la loi espagnole sur la TVA impose aux assujettis non établis dans l'UE de désigner un représentant lorsqu'ils ont des obligations de TVA en Espagne, sauf s'ils sont établis dans un pays disposant d'instruments d'assistance mutuelle comparables à ceux de l'UE. La loi générale fiscale prévoit en outre une obligation de désigner un représentant pour les non-résidents qui opèrent en Espagne.",
-          "Le cas de la Suisse, du Royaume-Uni ou d'autres pays doit être vérifié au cas par cas.",
+          "L'administration fiscale espagnole ne cite aujourd'hui que la Norvège comme pays disposant d'une assistance mutuelle équivalente : une entreprise suisse, britannique ou américaine a donc en principe besoin d'un représentant. Les entreprises de l'UE qui vendent en Espagne péninsulaire et aux Baléares n'en ont pas besoin. Les régimes spéciaux comme l'OSS ont leurs propres règles, que nous vérifions pour vos flux.",
         ],
       },
       {
@@ -331,7 +339,7 @@ export const pagesFr: IntlPageInput[] = [
           "Représentation fiscale obligatoire pour l'immatriculation à la TVA",
           "Représentant facultatif pour recevoir les notifications en Espagne",
           "Conseil fiscal sans représentation",
-          "Intermédiaire IOSS pour les importations de faible valeur, régime distinct",
+          "Intermédiaire IOSS pour les importations de faible valeur : régime distinct que nous n’assumons pas à ce stade",
         ],
       },
       {
@@ -361,8 +369,9 @@ export const pagesFr: IntlPageInput[] = [
       { title: "Contrat écrit", text: "Périmètre, responsabilités, garanties et honoraires." },
       { title: "Immatriculation et représentation", text: "Nous déposons et devenons votre interlocuteur." },
     ],
-    notThis:
-      "Le représentant fiscal n'est ni le mandataire REP (emballages, électronique), ni l'opérateur économique du règlement sur la sécurité des produits.",
+    modalities: [{"name": "Mise en place", "text": "Nous vérifions si la représentation est obligatoire ou volontaire dans votre cas, préparons les pouvoirs et déposons la déclaration censitaire désignant le représentant."}, {"name": "Représentation fiscale annuelle", "text": "Nous recevons les notifications et agissons auprès de l'administration fiscale espagnole dans le cadre du mandat."}, {"name": "Déclarations et suivi récurrent", "text": "Déclarations périodiques, demandes et modifications, lorsque vous les confiez."}, {"name": "Conseil fiscal international", "text": "Analyse de vos opérations entre pays, avec des partenaires fiscalistes spécialisés lorsque le dossier l'exige."}],
+    outcomes: ["Représentant enregistré auprès de l'administration fiscale espagnole", "Notifications reçues, expliquées et traitées dans les délais", "Calendrier des déclarations confiées", "Mandat écrit : périmètre, durée et fin de mission"],
+    notThis: "Un représentant fiscal n'est ni intermédiaire IOSS, ni représentant en douane, ni importateur ; nous n'assumons pas ces rôles à ce stade. La représentation ordinaire ne transfère pas toute votre responsabilité fiscale : vous restez le redevable et le mandat précise ce que fait chacun.",
     provider,
     faqs: [
       {
@@ -457,8 +466,9 @@ export const pagesFr: IntlPageInput[] = [
       { title: "Devis écrit", text: "Documents et textes à préparer, avec le prestataire de chaque partie." },
       { title: "Mise en œuvre", text: "Annonces corrigées et procédures en place." },
     ],
-    notThis:
-      "L'opérateur économique RSGP n'est ni votre représentant fiscal ni votre mandataire REP. Le marquage CE relève d'une procédure de conformité distincte.",
+    modalities: [{"name": "Revue juridique RSGP", "text": "Revue de vos fiches, étiquettes et informations de sécurité au regard du règlement (UE) 2023/988."}, {"name": "Coordination de la conformité", "text": "Revue documentaire, plan d'action et coordination avec des partenaires techniques si un produit nécessite des essais ou une expertise sectorielle."}, {"name": "Personne responsable dans l'UE", "text": "Uniquement après une évaluation individuelle de la documentation technique, du risque, de notre capacité et de l'assurance. Notre nom et notre adresse ne figurent sur les produits qu'après signature du mandat."}],
+    outcomes: ["Liste de ce que chaque fiche et étiquette doit indiquer", "Plan des documents à compléter, produit par produit", "Répartition claire des rôles : fabricant, importateur, mandataire", "Interlocuteur des autorités et marketplaces, si nous acceptons le rôle"],
+    notThis: "Nous sommes un cabinet d'avocats, pas un bureau d'ingénierie, un laboratoire d'essais ni un organisme de certification. Conseiller sur le RSGP n'est pas la même chose qu'agir comme mandataire ou comme personne responsable dans l'UE.",
     provider,
     faqs: [
       {
@@ -479,6 +489,7 @@ export const pagesFr: IntlPageInput[] = [
       { label: "Règlement (UE) 2019/1020 sur la surveillance du marché (EUR-Lex)", url: SRC.surveillance.replace("/EN/", "/FR/") },
       { label: "Safety Gate, système d'alerte rapide de l'UE", url: SRC.safetyGate },
     ],
+    esPath: "/servicios/gpsr-seguridad-productos/",
     related: ["epr-rep", "amazon", "lawyer"],
     esTools: ["evaluador-gpsr"],
     quote: { service: "gpsr", need: "gpsr" },
@@ -552,6 +563,10 @@ export const pagesFr: IntlPageInput[] = [
     provider,
     faqs: [
       {
+        q: "Pouvons-nous travailler avec vous en français ?",
+        a: "Oui. Le cabinet travaille en espagnol, anglais, français, italien, allemand et néerlandais. Les actes devant les autorités et tribunaux espagnols sont rédigés en espagnol.",
+      },
+      {
         q: "Pouvez-vous nous représenter devant les tribunaux espagnols ?",
         a: "Praetoria Abogados est un cabinet d'avocats espagnol. L'opportunité d'une action en justice et son coût sont étudiés et convenus avec vous au préalable.",
       },
@@ -573,7 +588,7 @@ export const pagesFr: IntlPageInput[] = [
     related: ["amazon", "gpsr", "fiscal-rep"],
     esTools: ["auditoria-juridica-tienda-online"],
     quote: { service: "legal", need: "lawyer" },
-    review: pendingIntl("Relecture linguistique FR. Confirmer les langues de travail avant toute mention « parlant français »."),
+    review: pendingIntl("Langues de travail confirmées le 29/11/2026 (ES, EN, FR, IT, DE, NL), sans niveau individuel affirmé. Relecture linguistique FR en attente."),
   },
   {
     key: "amazon",

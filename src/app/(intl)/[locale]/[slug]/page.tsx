@@ -13,7 +13,7 @@ import { site } from "@/content/site";
 import { tools } from "@/content/tools";
 import { breadcrumbLd, faqLd, meta } from "@/lib/seo";
 
-const crumbLabel: Record<IntlLocale, string> = { en: "Breadcrumb", fr: "Fil d'Ariane", de: "Brotkrümelnavigation" };
+const crumbLabel: Record<IntlLocale, string> = { en: "Breadcrumb", fr: "Fil d'Ariane", de: "Brotkrümelnavigation", it: "Percorso", nl: "Kruimelpad" };
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
@@ -81,7 +81,7 @@ export default async function IntlLanding({ params }: Props) {
   ];
   const related = p.related.map((k) => intlByKey(locale, k)).filter((x): x is NonNullable<typeof x> => Boolean(x));
   const esTools = p.esTools.map((s) => tools.find((x) => x.slug === s)).filter((x): x is NonNullable<typeof x> => Boolean(x));
-  const dateLocale = { en: "en-GB", fr: "fr-FR", de: "de-DE" }[locale];
+  const dateLocale = { en: "en-GB", fr: "fr-FR", de: "de-DE", it: "it-IT", nl: "nl-NL" }[locale];
   const serviceLd = {
     "@context": "https://schema.org",
     "@type": "Service",
@@ -151,6 +151,33 @@ export default async function IntlLanding({ params }: Props) {
         </div>
       </section>
 
+      {p.modalities ? (
+        <section className="bg-ink-900 text-cream-50 py-16 lg:py-20">
+          <div className="container-page">
+            <h2 className="text-display-md font-bold">{t.modalitiesTitle}</h2>
+            <ul className={`mt-8 grid gap-5 md:grid-cols-2 ${{ 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" }[p.modalities.length] ?? ""}`}>
+              {p.modalities.map((m) => (
+                <li key={m.name} className="border-cream-50/15 rounded-[var(--radius-card)] border p-6">
+                  <p className="font-display text-lg font-semibold">{m.name}</p>
+                  <p className="text-cream-200 mt-2 leading-relaxed">{m.text}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="text-cream-200/90 mt-8 max-w-3xl text-[0.95rem] leading-relaxed">{t.feesNote}</p>
+          </div>
+        </section>
+      ) : null}
+
+      {p.outcomes ? (
+        <section className="container-page py-16 lg:py-20">
+          <h2 className="text-display-md font-bold">{t.outcomesTitle}</h2>
+          <div className="mt-2 grid gap-8 lg:grid-cols-2">
+            {list(p.outcomes)}
+            <p className="border-coral-500 text-ink-700 self-start border-l-2 pl-4 leading-relaxed">{t.acceptanceNote}</p>
+          </div>
+        </section>
+      ) : null}
+
       <section className="container-page pb-16 lg:pb-20">
         <h2 className="text-display-md font-bold">{t.processTitle}</h2>
         <ol className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
@@ -172,6 +199,7 @@ export default async function IntlLanding({ params }: Props) {
         <div className="border-sand-300 rounded-[var(--radius-card)] border p-8">
           <h2 className="font-display text-2xl font-semibold">{t.providerTitle}</h2>
           <p className="text-ink-700 mt-4 leading-relaxed">{p.provider}</p>
+          <p className="text-ink-900 mt-4 font-semibold">{t.served}</p>
         </div>
       </section>
 

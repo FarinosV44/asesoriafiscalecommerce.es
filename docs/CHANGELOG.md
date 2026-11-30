@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — 2026-11-30
+- Ofertas comerciales (#61–#63): nueva página `/servicios/representante-autorizado-epr/`; `/servicios/representacion-fiscal/` y `/servicios/gpsr-seguridad-productos/` rehechas con bloque comercial (para quién, cuándo es obligatorio, modalidades, qué obtienes, documentación, contratación, complementarios), sin precios y con honorarios separados de costes externos.
+- Embudo EPR: preguntas de materiales, toneladas, destino de los envases y SCRAP; formulario de representación también en español.
+- Italiano y neerlandés (#64): 14 páginas nuevas, portadas `/it/` y `/nl/`, privacidad, correos y formularios localizados; hreflang de cinco idiomas con equivalentes españoles en EPR, fiscal y GPSR.
+- Las 21 páginas EN/FR/DE se actualizan con la prestación directa, modalidades, resultados, nota MITECO de julio de 2026, excepción de Noruega y exclusión de IOSS, aduanas e importador.
+- Atención en seis idiomas visible en portadas, páginas, pies y formularios.
+- Blog: doce guías para vendedores de Amazon (#49–#60), índice del clúster en `/blog/`, tablas y llamadas a la acción dentro del artículo.
+- Todo el contenido nuevo en `noindex` hasta revisión.
+
 ## 0.6.0 — 2026-11-29
 - Panel de superadmin en `/admin/` con el estilo del back office de Mobility (barra lateral por grupos, cabeceras, paneles, tarjetas de cifras): resumen, solicitudes con búsqueda, filtro por estado y ficha con cambio de estado y reintento de correos, contenido y revisión jurídica, SEO e IA, y ajustes del servidor. Protegido con `ADMIN_USER`/`ADMIN_PASSWORD`, `noindex` y fuera de robots.
 - Producción por defecto en un servidor compilado (D-027) y verificación de Search Console; sitemap enviado y 10 URL con indexación solicitada el 29/11/2026.

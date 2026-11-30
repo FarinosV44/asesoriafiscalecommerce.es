@@ -28,6 +28,7 @@ export function SiteFooter() {
             <p className="mt-6 max-w-sm leading-relaxed">
               Fiscalidad, EPR, cumplimiento de productos y servicios jurídicos para empresas que venden online en España y Europa.
             </p>
+            <p className="text-cream-200/80 mt-3 text-sm">Te atendemos en español, inglés, francés, italiano, alemán y neerlandés.</p>
             <p className="text-cream-200/80 mt-4 text-sm">
               Respaldo jurídico de {site.legalBacking}. Desarrollo tecnológico de {site.techPartner}.
             </p>
@@ -73,6 +74,8 @@ export function SiteFooter() {
             <li><a href="/en/" hrefLang="en" lang="en" className="hover:underline">English</a></li>
             <li><a href="/fr/" hrefLang="fr" lang="fr" className="hover:underline">Français</a></li>
             <li><a href="/de/" hrefLang="de" lang="de" className="hover:underline">Deutsch</a></li>
+            <li><a href="/it/" hrefLang="it" lang="it" className="hover:underline">Italiano</a></li>
+            <li><a href="/nl/" hrefLang="nl" lang="nl" className="hover:underline">Nederlands</a></li>
           </ul>
         </div>
       </div>

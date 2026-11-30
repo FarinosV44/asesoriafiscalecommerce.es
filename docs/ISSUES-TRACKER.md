@@ -38,3 +38,9 @@ Estados: **Hecho (pendiente de revisión)** = implementado y probado, falta vali
 | 40 | Captación internacional EN/FR/DE (arquitectura, formularios, SEO) | 1 | Hecho, pendiente de revisión | Rama feature/40-inbound-intl · v0.5.0 |
 | 41–44 | EPR, envases, IVA y representante fiscal (P0) | 1 | Hecho, pendiente de revisión | noindex hasta capacidad confirmada |
 | 45–47 | Abogado ecommerce, GPSR, Amazon España (P1) | 1 | Hecho, pendiente de revisión | noindex |
+| 48–60 | Clúster blog Amazon: 12 artículos | 1 | Hecho, pendiente de revisión | v0.7.0 · noindex |
+| 61 | Oferta representación EPR | 1 | Hecho, pendiente de revisión y seguro | /servicios/representante-autorizado-epr/ + 5 idiomas |
+| 62 | Oferta representante fiscal | 1 | Hecho, pendiente de revisión | /servicios/representacion-fiscal/ + 5 idiomas |
+| 63 | Oferta GPSR | 1 | Hecho, pendiente de revisión técnica y seguro | /servicios/gpsr-seguridad-productos/ + 5 idiomas |
+| 64 | Italiano y neerlandés, seis idiomas | 1 | Hecho, pendiente de revisión nativa | 14 páginas IT/NL |
+| 65 | Protocolo de aceptación | 1 | Borradores entregados | Documento privado, fuera del repo |

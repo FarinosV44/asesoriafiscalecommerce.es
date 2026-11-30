@@ -13,6 +13,8 @@ const links = [
   { lang: "en", text: "Page not found", cta: "Go to the English home page", href: "/en/" },
   { lang: "fr", text: "Page introuvable", cta: "Aller à l'accueil en français", href: "/fr/" },
   { lang: "de", text: "Seite nicht gefunden", cta: "Zur deutschen Startseite", href: "/de/" },
+  { lang: "it", text: "Pagina non trovata", cta: "Vai alla home in italiano", href: "/it/" },
+  { lang: "nl", text: "Pagina niet gevonden", cta: "Naar de Nederlandse startpagina", href: "/nl/" },
 ];
 
 /** 404 para rutas sin coincidencia: el sitio tiene varias raíces (español e internacional), ver experimental.globalNotFound. */

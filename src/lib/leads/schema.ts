@@ -10,7 +10,7 @@ const text = (max: number) => z.string().trim().max(max);
 export const leadSchema = z.object({
   funnel: z.enum(["quick", "tool", "express", "intl"]),
   /** Idioma de la página desde la que se envía (#40). */
-  locale: z.enum(["es", "en", "fr", "de"]).default("es"),
+  locale: z.enum(["es", "en", "fr", "de", "it", "nl"]).default("es"),
   name: text(120).min(2, "Indica tu nombre"),
   email: z.email("Revisa el correo electrónico").max(160).optional().or(z.literal("")),
   phone: text(40).regex(/^[+\d\s().-]*$/, "Revisa el teléfono").optional().or(z.literal("")),
@@ -41,6 +41,11 @@ export const leadSchema = z.object({
       sales: z.enum(["b2c", "b2b", "both"]).optional(),
       status: z.enum(["planning", "unregistered", "registered", "notice"]).optional(),
       urgency: z.enum(["weeks", "months", "deadline"]).optional(),
+      /** Embudo EPR (#61): materiales, toneladas aproximadas al año y destino de los envases. */
+      materials: z.array(z.enum(["paper", "plastic", "glass", "metal", "wood", "composite"])).max(6).default([]),
+      tonnes: z.enum(["lt1", "1-15", "15-50", "gt50", "unknown"]).optional(),
+      flow: z.enum(["household", "commercial", "both"]).optional(),
+      scheme: z.enum(["yes", "no", "unknown"]).optional(),
     })
     .optional(),
   sourcePage: text(300).default("/"),

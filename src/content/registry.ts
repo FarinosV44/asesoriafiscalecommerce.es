@@ -1,4 +1,5 @@
 import { articles } from "./pages/articles";
+import { amazonArticles } from "./pages/articles-amazon";
 import { countries } from "./pages/countries";
 import { marketplaces } from "./pages/marketplaces";
 import { services } from "./pages/services";
@@ -6,7 +7,7 @@ import { solutions } from "./pages/solutions";
 import { kindBase, pageSchema, type ContentPage, type PageKind } from "./schema";
 import { indexUnreviewed } from "./site";
 
-export const pages: ContentPage[] = [...services, ...countries, ...marketplaces, ...solutions, ...articles].map((p) =>
+export const pages: ContentPage[] = [...services, ...countries, ...marketplaces, ...solutions, ...articles, ...amazonArticles].map((p) =>
   pageSchema.parse(p),
 );
 

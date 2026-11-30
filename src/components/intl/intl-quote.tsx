@@ -6,7 +6,7 @@ import { captureEntry, submitLead } from "@/components/forms/lead-source";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { countryCodes, countryLabel, ui } from "@/content/intl/ui";
-import { privacySlug, type IntlLocale } from "@/content/intl/types";
+import { privacyHref, type FormLocale } from "@/content/intl/types";
 import { site } from "@/content/site";
 import { track } from "@/lib/analytics";
 import { localErrors } from "./local-errors";
@@ -24,14 +24,14 @@ const needToService: Record<string, string[]> = {
   unsure: ["other"],
 };
 
-type Sel = { country: string; role: string[]; channels: string[]; needs: string[]; product: string; sales: string[]; status: string[]; urgency: string[] };
-const empty: Sel = { country: "", role: [], channels: [], needs: [], product: "", sales: [], status: [], urgency: [] };
+type Sel = { country: string; role: string[]; channels: string[]; needs: string[]; product: string; sales: string[]; status: string[]; urgency: string[]; materials: string[]; tonnes: string[]; flow: string[]; scheme: string[] };
+const empty: Sel = { country: "", role: [], channels: [], needs: [], product: "", sales: [], status: [], urgency: [], materials: [], tonnes: [], flow: [], scheme: [] };
 
 /**
  * Presupuesto internacional en 3 pasos (#40). Sin documentos ni datos de terceros; el servicio y el idioma llegan precargados.
  * Envía al mismo /api/leads con funnel "intl" y el idioma, para medir por idioma, servicio y origen sin datos personales en analítica.
  */
-export function IntlQuote({ locale, need, id = "quote" }: { locale: IntlLocale; need?: string; id?: string }) {
+export function IntlQuote({ locale, need, id = "quote" }: { locale: FormLocale; need?: string; id?: string }) {
   const t = ui[locale].form;
   const [step, setStep] = useState(0);
   const [sel, setSel] = useState<Sel>(empty);
@@ -49,6 +49,8 @@ export function IntlQuote({ locale, need, id = "quote" }: { locale: IntlLocale; 
     if (need) setSel((s) => ({ ...s, needs: s.needs.includes(need) ? s.needs : [need, ...s.needs] }));
   }, [need]);
 
+  // Embudo EPR (#61): preguntas de envases solo si se pide representación EPR o registro de envases.
+  const isEpr = sel.needs.includes("epr-rep") || sel.needs.includes("packaging");
   const set = <K extends keyof Sel>(k: K, v: Sel[K]) => setSel((s) => ({ ...s, [k]: v }));
   // Los nombres de país salen de Intl.DisplayNames, que difiere entre Node y el navegador: se generan tras montar para no romper la hidratación.
   const [countries, setCountries] = useState<{ code: string; label: string }[]>([]);
@@ -98,6 +100,7 @@ export function IntlQuote({ locale, need, id = "quote" }: { locale: IntlLocale; 
         sales: sel.sales[0],
         status: sel.status[0],
         urgency: sel.urgency[0],
+        ...(isEpr ? { materials: sel.materials, tonnes: sel.tonnes[0], flow: sel.flow[0], scheme: sel.scheme[0] } : {}),
       },
       privacy,
       marketing,
@@ -180,6 +183,15 @@ export function IntlQuote({ locale, need, id = "quote" }: { locale: IntlLocale; 
             <Chips legend={t.sales} options={t.salesOptions} value={sel.sales} onChange={(v) => set("sales", v)} />
             <Chips legend={t.status} options={t.statusOptions} value={sel.status} onChange={(v) => set("status", v)} />
             <Chips legend={t.urgency} options={t.urgencyOptions} value={sel.urgency} onChange={(v) => set("urgency", v)} />
+            {isEpr ? (
+              <fieldset className="border-sand-300 grid gap-5 rounded-xl border p-4">
+                <legend className="font-display px-1 font-semibold">{t.epr.title}</legend>
+                <Chips legend={t.epr.materials} options={t.epr.materialOptions} value={sel.materials} onChange={(v) => set("materials", v)} multiple multipleHint="" />
+                <Chips legend={t.epr.tonnes} options={t.epr.tonnesOptions} value={sel.tonnes} onChange={(v) => set("tonnes", v)} />
+                <Chips legend={t.epr.flow} options={t.epr.flowOptions} value={sel.flow} onChange={(v) => set("flow", v)} />
+                <Chips legend={t.epr.scheme} options={t.epr.schemeOptions} value={sel.scheme} onChange={(v) => set("scheme", v)} />
+              </fieldset>
+            ) : null}
           </>
         ) : null}
 
@@ -213,7 +225,7 @@ export function IntlQuote({ locale, need, id = "quote" }: { locale: IntlLocale; 
             </Field>
             <Check id="iq-privacy" checked={privacy} onChange={setPrivacy} error={errors.privacy}>
               {pre}
-              <a href={`/${locale}/${privacySlug[locale]}/`} className="text-coral-700 underline" target="_blank" rel="noopener">
+              <a href={privacyHref(locale)} className="text-coral-700 underline" target="_blank" rel="noopener">
                 {link}
               </a>
               {post}

@@ -17,6 +17,7 @@ export function IntlFooter({ locale }: { locale: IntlLocale }) {
             <Logo tone="negative" className="h-10" />
             <p className="mt-6 max-w-sm leading-relaxed">{t.footerTagline}</p>
             <p className="text-cream-200/80 mt-4 text-sm">{t.footerBacking}</p>
+            <p className="text-cream-200/80 mt-2 text-sm">{t.served}</p>
             <ul className="mt-6 grid gap-2">
               <li>
                 <a href={site.phoneHref} className="text-cream-50 inline-flex items-center gap-2 font-semibold hover:underline">

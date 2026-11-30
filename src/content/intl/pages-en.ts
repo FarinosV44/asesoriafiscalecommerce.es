@@ -1,7 +1,7 @@
 import { SRC, pendingIntl, type IntlPageInput } from "./types";
 
 const provider =
-  "Praetoria Abogados (PRAETORIA SL, El Puig de Santa María, Valencia). The responsible lawyer is registered with the Valencia Bar (ICAV no. 13981). Any representative role is only accepted after reviewing your case and signing a written mandate. If a task needs another qualified provider, we tell you who before we start.";
+  "PRAETORIA SL (Praetoria Abogados, El Puig de Santa María, Valencia) provides EPR authorised representation and fiscal representation directly, once we have checked the requirements of your case and signed a written mandate. For product safety (GPSR) we advise directly and take on a responsible-person role only after an individual assessment, with specialised technical partners where the product needs them. The responsible lawyer is registered with the Valencia Bar (ICAV no. 13981).";
 
 export const pagesEn: IntlPageInput[] = [
   {
@@ -26,14 +26,15 @@ export const pagesEn: IntlPageInput[] = [
     forWhom: [
       "Online shops in other EU countries shipping directly to Spanish consumers",
       "Brands outside the EU selling through Amazon.es or their own website",
-      "Manufacturers supplying Spanish retailers without a local subsidiary",
+      "Marketplace sellers asked by Amazon or other platforms for a Spanish registration number",
     ],
     sections: [
       {
         h2: "When Spain expects an authorised representative",
         body: [
           "Royal Decree 1055/2022 defines the producer as whoever first places packaged products on the Spanish market, including sellers established in another country who sell at a distance to Spanish end users. Those producers can meet their obligations through an authorised representative established in Spain.",
-          "The EU Packaging and Packaging Waste Regulation (EU) 2025/40, generally applicable from 12 August 2026, requires producers that supply packaging in a Member State where they are not established to appoint an authorised representative for EPR there. Some obligations phase in on later dates, which we confirm for your case.",
+          "Regulation (EU) 2025/40, applicable since 12 August 2026, requires producers that make packaging available for the first time in a Member State where they are not established to appoint an authorised representative for EPR there by written mandate (Article 45). The Spanish Ministry's interpretive note of July 2026 confirms that a manufacturer established abroad that sells directly to end users in Spain must appoint one. If you sell to a Spanish importer or distributor, that company is usually the producer instead.",
+          "In practice the representative needs a Spanish tax ID and acts through a representative digital certificate or the electronic register of powers of attorney. A branch is not enough; a Spanish subsidiary avoids the need. A European Commission proposal to suspend part of this obligation is still being discussed and is not law today.",
         ],
       },
       {
@@ -74,6 +75,8 @@ export const pagesEn: IntlPageInput[] = [
       { title: "Written quote and mandate", text: "Scope, deliverables, who acts and the information you will provide." },
       { title: "Registration and reporting", text: "We file the registration and keep a calendar of declarations." },
     ],
+    modalities: [{"name": "Registration and set-up", "text": "We confirm you are the producer in Spain, prepare the representation (Spanish tax ID and electronic power of attorney) and register you in the Producer Register, packaging section."}, {"name": "Annual representation", "text": "We act as your authorised representative in Spain: Ministry communications, requests, reminders and renewals, all within the written mandate."}, {"name": "Packaging declarations", "text": "Annual report of packaging placed on the Spanish market by material, or the simplified declaration where your volumes allow it."}, {"name": "All-in annual package", "text": "Set-up, mandate, coordination with your collective scheme (SCRAP) and the annual declaration, with one contact in Spain."}],
+    outcomes: ["Spanish producer registration number to give Amazon, platforms and customers", "Written mandate stating exactly what we do and what data you provide", "Membership of a collective scheme coordinated, with its contributions kept separate", "Calendar of declarations and renewals", "One contact for any letter from the Spanish authorities"],
     notThis:
       "An EPR authorised representative is not a fiscal representative for VAT, nor the EU economic operator required for product safety (GPSR). Each role has its own rules and may be held by different providers.",
     provider,
@@ -97,6 +100,7 @@ export const pagesEn: IntlPageInput[] = [
       { label: "Producer Register, packaging section (MITECO, in Spanish)", url: SRC.miteco },
       { label: "Royal Decree 110/2015 on electrical and electronic equipment (BOE)", url: SRC.raee },
     ],
+    esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
@@ -171,6 +175,8 @@ export const pagesEn: IntlPageInput[] = [
       { title: "Registration and membership", text: "We file the registration and coordinate the scheme." },
       { title: "Yearly reporting", text: "We prepare the declaration with your figures and remind you of deadlines." },
     ],
+    modalities: [{"name": "Registration", "text": "Producer status check and registration in the Spanish Producer Register, packaging section."}, {"name": "Registration and scheme", "text": "Registration plus coordination of your membership of a collective scheme (SCRAP) for household packaging."}, {"name": "Ongoing reporting", "text": "Annual packaging declaration and updates when your products, materials or channels change."}],
+    outcomes: ["Registration number you can show marketplaces", "Clear view of which packaging counts and who declares it", "Collective scheme membership coordinated", "Reminders before each declaration"],
     notThis:
       "Packaging registration is not the same as appointing an authorised representative, and it does not cover VAT or product safety duties.",
     provider,
@@ -269,6 +275,8 @@ export const pagesEn: IntlPageInput[] = [
       { title: "Registration", text: "We prepare and file the forms with the Spanish Tax Agency." },
       { title: "Ongoing returns", text: "Periodic filings with a shared calendar." },
     ],
+    modalities: [{"name": "NIF and VAT registration", "text": "Spanish tax ID (NIF) for your company and registration for VAT with form 036."}, {"name": "Periodic returns", "text": "VAT returns and the annual summary when you hire us for them, reconciled with your marketplace reports."}, {"name": "Ongoing tax management", "text": "Returns, notices from the Tax Agency and changes to your registration, handled month by month."}],
+    outcomes: ["Spanish VAT number and, where it applies, entry in the intra-EU register (VIES)", "Calendar of returns adapted to your operations", "Electronic notices received and explained", "One contact for the Spanish Tax Agency"],
     notThis:
       "VAT registration is not the same as OSS registration in your own country, and it does not cover packaging EPR or product safety obligations.",
     provider,
@@ -326,7 +334,7 @@ export const pagesEn: IntlPageInput[] = [
         h2: "When it is mandatory",
         body: [
           "Article 164.One.7 of the Spanish VAT Act requires taxable persons not established in the EU to appoint a representative when they must comply with Spanish VAT obligations, unless they are established in a country with mutual assistance instruments comparable to those within the EU. The General Tax Act adds a duty for non-residents operating in Spain to name a representative for tax relations.",
-          "Whether your country is covered by those exceptions has to be checked case by case, particularly for the UK after Brexit.",
+          "The Tax Agency currently lists only Norway as a country with equivalent mutual assistance, so companies from the UK, the US or China normally need a representative. EU companies selling into mainland Spain and the Balearics do not. Special schemes such as the OSS have their own rules, which we check for your flows.",
         ],
       },
       {
@@ -336,7 +344,7 @@ export const pagesEn: IntlPageInput[] = [
           "Mandatory fiscal representation for VAT registration",
           "Voluntary representative to receive notifications in Spain",
           "Tax advice without representation",
-          "IOSS intermediary for low-value imports, which is a separate regime",
+          "IOSS intermediary for low-value imports: a separate regime we do not take on at this stage",
         ],
       },
       {
@@ -366,8 +374,9 @@ export const pagesEn: IntlPageInput[] = [
       { title: "Written agreement", text: "Scope, liability, guarantees and fees." },
       { title: "Registration and representation", text: "We file and act as your contact with the Tax Agency." },
     ],
-    notThis:
-      "A fiscal representative is not an EPR authorised representative (packaging, electronics) nor the EU economic operator under product safety rules (GPSR).",
+    modalities: [{"name": "Set-up", "text": "We check whether representation is mandatory or voluntary for you, prepare the powers and file the census registration naming the representative."}, {"name": "Annual fiscal representation", "text": "We receive tax notices and act before the Spanish Tax Agency within the agreed mandate."}, {"name": "Returns and recurring management", "text": "Periodic returns, requests and changes, when you hire them."}, {"name": "International tax advice", "text": "Analysis of your operations across countries, with specialist tax partners when the file requires it."}],
+    outcomes: ["Representative registered with the Spanish Tax Agency", "Notices received, explained and answered on time", "Calendar of the returns you have hired", "Written mandate with scope, duration and termination"],
+    notThis: "A fiscal representative is not an IOSS intermediary, a customs representative or the importer of record; we do not take on those roles at this stage. Ordinary representation does not mean the representative assumes all your tax liability: you remain the taxpayer, and the mandate sets out what each side does.",
     provider,
     faqs: [
       {
@@ -462,8 +471,9 @@ export const pagesEn: IntlPageInput[] = [
       { title: "Written quote", text: "Documents and texts to prepare, with who provides each part." },
       { title: "Implementation", text: "Corrected listings and procedures in place." },
     ],
-    notThis:
-      "The GPSR economic operator is not your fiscal representative or EPR representative. CE marking under sector legislation is a separate conformity process.",
+    modalities: [{"name": "GPSR legal review", "text": "Review of your listings, labels and safety information against Regulation (EU) 2023/988."}, {"name": "Compliance coordination", "text": "Document review, corrective plan and coordination with technical partners when a product needs testing or sector expertise."}, {"name": "Responsible person in the EU", "text": "Only after an individual assessment of the technical documentation, risk, our capacity and insurance. Our name and address may only appear on products once the mandate is signed."}],
+    outcomes: ["List of what each listing and label must show", "Plan of documents to complete, by product", "Clear allocation of roles: manufacturer, importer, authorised representative", "Contact for authorities and marketplaces, when we accept the role"],
+    notThis: "We are a law firm, not an engineering firm, testing laboratory or certification body. Advice on GPSR is not the same as acting as your authorised representative or as the EU responsible person.",
     provider,
     faqs: [
       {
@@ -484,6 +494,7 @@ export const pagesEn: IntlPageInput[] = [
       { label: "Regulation (EU) 2019/1020 on market surveillance (EUR-Lex)", url: SRC.surveillance },
       { label: "Safety Gate, EU rapid alert system", url: SRC.safetyGate },
     ],
+    esPath: "/servicios/gpsr-seguridad-productos/",
     related: ["epr-rep", "amazon", "lawyer"],
     esTools: ["evaluador-gpsr"],
     quote: { service: "gpsr", need: "gpsr" },
@@ -557,6 +568,10 @@ export const pagesEn: IntlPageInput[] = [
     provider,
     faqs: [
       {
+        q: "Can we work with you in English?",
+        a: "Yes. The firm works in Spanish, English, French, Italian, German and Dutch. Filings with Spanish authorities and courts are made in Spanish.",
+      },
+      {
         q: "Can you represent us before Spanish courts?",
         a: "Praetoria Abogados is a Spanish law firm. Whether a matter goes to court, and the cost, is assessed and agreed with you first.",
       },
@@ -578,7 +593,7 @@ export const pagesEn: IntlPageInput[] = [
     related: ["amazon", "gpsr", "fiscal-rep"],
     esTools: ["auditoria-juridica-tienda-online"],
     quote: { service: "legal", need: "lawyer" },
-    review: pendingIntl("Confirm working languages offered by the firm before publishing any language claim."),
+    review: pendingIntl("Working languages confirmed by the owner on 29/11/2026 (ES, EN, FR, IT, DE, NL); no individual language level claimed. Linguistic review pending."),
   },
   {
     key: "amazon",

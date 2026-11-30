@@ -2,9 +2,11 @@ import { indexUnreviewed, site } from "@/content/site";
 import { pagesDe } from "./pages-de";
 import { pagesEn } from "./pages-en";
 import { pagesFr } from "./pages-fr";
+import { pagesIt } from "./pages-it";
+import { pagesNl } from "./pages-nl";
 import { intentKeys, intentPriority, intlLocales, intlPageSchema, type IntentKey, type IntlLocale, type IntlPage } from "./types";
 
-export const intlPages: IntlPage[] = [...pagesEn, ...pagesFr, ...pagesDe].map((p) => intlPageSchema.parse(p));
+export const intlPages: IntlPage[] = [...pagesEn, ...pagesFr, ...pagesDe, ...pagesIt, ...pagesNl].map((p) => intlPageSchema.parse(p));
 
 export const intlPath = (p: Pick<IntlPage, "locale" | "slug">) => `/${p.locale}/${p.slug}/`;
 export const hubPath = (l: IntlLocale) => `/${l}/`;
@@ -50,9 +52,7 @@ export function alternatesForEsPath(esPath: string): Record<string, string> | un
 }
 
 export const hubAlternates = (): Record<string, string> => ({
-  en: `${site.url}/en/`,
-  fr: `${site.url}/fr/`,
-  de: `${site.url}/de/`,
+  ...Object.fromEntries(intlLocales.map((l) => [l, `${site.url}/${l}/`])),
   "x-default": `${site.url}/en/`,
 });
 
@@ -73,6 +73,7 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
       ["Spanish law firm", "Praetoria Abogados, lawyer registered with the Valencia Bar"],
       ["One contact", "EPR, VAT, product safety and legal, coordinated"],
       ["Written quote", "Scope and who does what, agreed before we start"],
+      ["Six languages", "Spanish, English, French, Italian, German and Dutch"],
       ["No account needed", "Request a quote in three steps"],
     ],
   },
@@ -90,6 +91,7 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
       ["Cabinet d'avocats espagnol", "Praetoria Abogados, avocat inscrit au barreau de Valence"],
       ["Un seul interlocuteur", "REP, TVA, sécurité des produits et juridique, coordonnés"],
       ["Devis écrit", "Périmètre et répartition des tâches convenus avant de commencer"],
+      ["Six langues", "Espagnol, anglais, français, italien, allemand et néerlandais"],
       ["Sans compte", "Demande de devis en trois étapes"],
     ],
   },
@@ -107,7 +109,44 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
       ["Spanische Kanzlei", "Praetoria Abogados, Rechtsanwalt bei der Kammer Valencia zugelassen"],
       ["Ein Ansprechpartner", "EPR, Umsatzsteuer, Produktsicherheit und Recht, abgestimmt"],
       ["Schriftliches Angebot", "Umfang und Zuständigkeiten vor Beginn vereinbart"],
+      ["Sechs Sprachen", "Spanisch, Englisch, Französisch, Italienisch, Deutsch, Niederländisch"],
       ["Ohne Konto", "Angebot in drei Schritten anfordern"],
+    ],
+  },
+  it: {
+    metaTitle: "Vendere in Spagna dall'estero: EPR, IVA e assistenza legale",
+    metaDescription:
+      "Un interlocutore in Spagna per aziende estere: rappresentante EPR, registrazione imballaggi, partita IVA spagnola, rappresentante fiscale, GPSR e avvocati e-commerce.",
+    eyebrow: "Per aziende che vendono in Spagna",
+    h1: "Il suo interlocutore fiscale, EPR e legale in Spagna",
+    intro:
+      "Marchi e venditori online esteri si rivolgono a noi quando serve qualcuno in Spagna: registrare gli imballaggi, ottenere la partita IVA spagnola, nominare un rappresentante o risolvere un problema legale. Un solo interlocutore, con uno studio legale spagnolo alle spalle.",
+    p0: "I più richiesti",
+    p1: "Anche per il suo lancio in Spagna",
+    trust: [
+      ["Studio legale spagnolo", "Praetoria Abogados, avvocato iscritto all'Ordine di Valencia"],
+      ["Un solo interlocutore", "EPR, IVA, sicurezza dei prodotti e legale, coordinati"],
+      ["Preventivo scritto", "Perimetro e ruoli concordati prima di iniziare"],
+      ["Sei lingue", "Spagnolo, inglese, francese, italiano, tedesco e olandese"],
+      ["Senza registrazione", "Preventivo in tre passaggi"],
+    ],
+  },
+  nl: {
+    metaTitle: "Vanuit het buitenland verkopen in Spanje: EPR, btw en juridisch",
+    metaDescription:
+      "Eén aanspreekpunt in Spanje voor buitenlandse bedrijven: EPR-vertegenwoordiger, registratie verpakkingen, Spaans btw-nummer, fiscaal vertegenwoordiger, GPSR en advocaten.",
+    eyebrow: "Voor bedrijven die in Spanje verkopen",
+    h1: "Uw aanspreekpunt voor btw, EPR en juridische zaken in Spanje",
+    intro:
+      "Buitenlandse merken en webwinkels komen bij ons als ze iemand in Spanje nodig hebben: verpakkingen registreren, een Spaans btw-nummer aanvragen, een vertegenwoordiger aanstellen of een juridisch probleem oplossen. Eén aanspreekpunt, met een Spaans advocatenkantoor erachter.",
+    p0: "Meest gevraagd",
+    p1: "Ook voor uw start in Spanje",
+    trust: [
+      ["Spaans advocatenkantoor", "Praetoria Abogados, advocaat ingeschreven bij de Orde van Valencia"],
+      ["Eén aanspreekpunt", "EPR, btw, productveiligheid en juridisch, op elkaar afgestemd"],
+      ["Schriftelijke offerte", "Omvang en taakverdeling vooraf vastgelegd"],
+      ["Zes talen", "Spaans, Engels, Frans, Italiaans, Duits en Nederlands"],
+      ["Zonder account", "Offerte in drie stappen"],
     ],
   },
 };

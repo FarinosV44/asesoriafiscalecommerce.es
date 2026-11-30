@@ -242,50 +242,123 @@ export const services = [
   svc({
     slug: "representacion-fiscal",
     navLabel: "Representación fiscal",
-    metaTitle: "Representación fiscal en España para vendedores online",
+    metaTitle: "Representante fiscal en España: NIF, IVA y gestión",
     metaDescription:
-      "Representante fiscal para empresas no establecidas que venden en España o en Amazon España. Analizamos si es obligatorio en tu caso y asumimos la representación.",
-    eyebrow: "Representación",
-    h1: "Representación fiscal en España para empresas no establecidas",
+      "Tu representante fiscal en España ante la Agencia Tributaria: NIF para empresas extranjeras, alta en el IVA, notificaciones, declaraciones y gestión recurrente.",
+    eyebrow: "Representación fiscal",
+    h1: "Tu representante fiscal en España",
     intro:
-      "Muchas empresas de fuera de la UE que venden en Amazon España o tienen stock aquí necesitan nombrar un representante ante la Agencia Tributaria. Te decimos si es tu caso y lo asumimos.",
+      "Una empresa de fuera de la UE que tiene que cumplir con el IVA español casi siempre necesita un representante con domicilio fiscal en España. Una empresa de la UE no está obligada, pero muchas lo nombran para no perder notificaciones. PRAETORIA SL asume la representación directamente, con especialistas fiscales cuando el expediente lo pide.",
     highlights: [
-      "Análisis de obligatoriedad según tu país de establecimiento",
-      "Alta censal y obtención del NIF-IVA",
-      "Representación ante la Agencia Tributaria",
-      "Coordinación con representaciones en otros países",
+      "NIF español para empresas extranjeras",
+      "Alta censal y registro en el IVA",
+      "Representación voluntaria u obligatoria ante la Agencia Tributaria",
+      "Notificaciones, declaraciones y requerimientos",
     ],
     sections: [
       {
-        h2: "Cuándo es obligatoria",
+        h2: "Representación obligatoria y voluntaria",
         body: [
-          "La Ley del IVA exige nombrar representante a los sujetos pasivos no establecidos en la Comunidad cuando tengan que cumplir obligaciones en España, salvo que estén establecidos en un país con instrumentos de asistencia mutua equivalentes. Para empresas de otros Estados de la UE, por regla general no es obligatorio.",
-          "Otros países tienen reglas propias. Francia e Italia, por ejemplo, lo exigen a muchas empresas de fuera de la UE. En el presupuesto te indicamos qué país lo pide y quién asume la representación allí.",
+          "El artículo 164.Uno.7.º de la Ley del IVA obliga a nombrar representante a los sujetos pasivos no establecidos en la Comunidad cuando tengan obligaciones en España, salvo que estén establecidos en un Estado con instrumentos de asistencia mutua análogos a los comunitarios. La Agencia Tributaria indica que hoy esa excepción solo alcanza a Noruega. Las empresas establecidas en la UE que operan en la Península y Baleares no necesitan representante.",
+          "La Ley General Tributaria regula la representación voluntaria (artículo 46) y la de los no residentes (artículo 47), que deben designar representante con domicilio en España cuando operen mediante establecimiento permanente, cuando lo exija la normativa tributaria o cuando lo requiera la Administración por las características de la operación o la cuantía de la renta.",
+        ],
+        bullets: [
+          "Empresa de Reino Unido, Estados Unidos, China o Suiza con IVA español: en general, obligatoria",
+          "Empresa de otro Estado de la UE: voluntaria, útil para recibir notificaciones",
+          "Regímenes especiales de ventanilla única (OSS, IOSS): reglas propias que revisamos en cada caso",
+          "Canarias, Ceuta, Melilla e Irlanda del Norte: se comprueban operación por operación",
         ],
       },
       {
-        h2: "Qué asumimos y qué no",
+        h2: "Qué hace el representante y qué no",
         body: [
-          "El representante responde ante la Administración, así que antes de aceptar revisamos tu modelo de negocio y tus obligaciones pendientes. Te pediremos documentación de la empresa, de la actividad y, en algunos casos, garantías.",
+          "El representante actúa ante la Agencia Tributaria dentro del mandato: recibe las notificaciones electrónicas, presenta las declaraciones que se le encargan y atiende los requerimientos. La representación ordinaria no traslada al representante toda la responsabilidad tributaria de la empresa, que sigue siendo el sujeto pasivo, y hay supuestos especiales de responsabilidad que revisamos antes de aceptar. Por eso estudiamos tu modelo de negocio y tus obligaciones pendientes antes de firmar.",
+          "No asumimos por ahora la intermediación en el IOSS, la representación aduanera ni la condición de importador.",
         ],
       },
     ],
     provider: "mixto",
+    providerText:
+      "PRAETORIA SL presta directamente el asesoramiento y la representación ordinaria ante la Agencia Tributaria, tras comprobar poderes, identificación y obligaciones del caso y firmar el mandato. Si el expediente exige contabilidad especializada o fiscalidad de otro país, intervienen colaboradores fiscales que te identificamos en el presupuesto.",
+    offer: {
+      need: "fiscal-rep",
+      forWhom: [
+        "Empresas de fuera de la UE que venden en España o en Amazon.es",
+        "Empresas con stock en España o importaciones a su nombre",
+        "Empresas de la UE que quieren un interlocutor fiscal en España",
+        "Vendedores que han recibido un requerimiento y no tienen a nadie aquí",
+      ],
+      whenMandatory: [
+        "Sujeto pasivo no establecido en la UE que tiene obligaciones de IVA en España (art. 164.Uno.7.º LIVA)",
+        "Salvo establecimiento en un país con asistencia mutua análoga: hoy, según la Agencia Tributaria, solo Noruega",
+        "No residentes con establecimiento permanente o cuando lo exija la norma o la Administración (art. 47 LGT)",
+        "En el resto de casos la representación es voluntaria",
+      ],
+      modalities: [
+        { name: "Obtención del NIF y alta", text: "NIF español para la empresa, alta censal con el modelo 036 y registro en el IVA, con designación del representante." },
+        { name: "Representación anual", text: "Recepción de notificaciones, actuación ante la Agencia Tributaria y atención de requerimientos dentro del mandato." },
+        { name: "Declaraciones periódicas", text: "Modelos 303, 390 y 349 cuando los contratas, conciliados con tus informes de marketplace." },
+        { name: "Gestión fiscal recurrente", text: "Calendario, declaraciones, cambios censales y asesoramiento fiscal internacional, mes a mes." },
+      ],
+      outcomes: [
+        "NIF y número de IVA español, con alta en el ROI si procede",
+        "Representante designado ante la Agencia Tributaria",
+        "Notificaciones recibidas, explicadas y atendidas en plazo",
+        "Calendario de las declaraciones contratadas",
+        "Mandato escrito con alcance, duración, provisión de fondos y cese",
+      ],
+      documents: [
+        "Escritura de constitución y certificado registral, apostillados si procede",
+        "Identificación fiscal en el país de origen",
+        "Poder notarial a favor del representante",
+        "Identificación de administradores y titular real",
+        "Descripción de las operaciones previstas en España",
+      ],
+      process: [
+        { title: "Solicitud", text: "País, establecimiento o stock, operaciones, NIF, situación fiscal y plazos." },
+        { title: "Evaluación", text: "Comprobamos si la representación es obligatoria o voluntaria y si hay obligaciones pendientes." },
+        { title: "Presupuesto escrito", text: "Alcance por módulos, honorarios, tasas y colaboradores por separado." },
+        { title: "Poderes y mandato", text: "Poderes acreditados, identificación y firma del mandato." },
+        { title: "Alta y designación", text: "NIF, modelo 036 y designación del representante." },
+        { title: "Gestión", text: "Notificaciones, calendario y declaraciones acordadas." },
+      ],
+      complementary: [
+        { label: "IVA internacional y registro en otros países", href: "/servicios/iva-internacional/" },
+        { label: "OSS e IOSS", href: "/servicios/oss-ioss/" },
+        { label: "Representante autorizado de envases", href: "/servicios/representante-autorizado-epr/" },
+        { label: "Evaluador gratuito de fiscalidad internacional", href: "/herramientas/evaluador-fiscalidad-internacional/" },
+      ],
+      notThis:
+        "La representación fiscal es tributaria. No es el representante autorizado de envases ni el operador económico del GPSR, y tampoco es intermediación IOSS, representación aduanera ni condición de importador.",
+    },
     faqs: [
       {
         q: "Mi empresa está en Portugal. ¿Necesito representante fiscal en España?",
-        a: "En general no. Puedes registrarte directamente. Puede convenirte un apoderado para gestionar las notificaciones, pero no es una obligación legal.",
+        a: "En general no. Puedes registrarte directamente. Puede convenirte un representante voluntario para las notificaciones, pero no es una obligación legal.",
+      },
+      {
+        q: "¿Cuánto se tarda en obtener el NIF?",
+        a: "Depende de la documentación y de la Agencia Tributaria. No prometemos un NIF inmediato; te damos una estimación realista cuando vemos los documentos.",
+      },
+      {
+        q: "¿El representante responde de mis impuestos?",
+        a: "La representación ordinaria no te quita la condición de sujeto pasivo. Hay supuestos de responsabilidad que revisamos antes de aceptar y que reflejamos en el mandato.",
       },
       {
         q: "¿Representación fiscal y representante autorizado son lo mismo?",
-        a: "No. La representación fiscal es tributaria. El representante autorizado aparece en la normativa de envases, aparatos eléctricos o pilas, y en seguridad de productos se habla de operador económico responsable.",
+        a: "No. La primera es tributaria. El representante autorizado aparece en la normativa de envases, aparatos eléctricos o pilas, y en seguridad de productos se habla de operador económico responsable.",
       },
     ],
-    sources: [S.liva, S.lgt],
-    related: ["/servicios/iva-internacional/", "/paises/espana/", "/servicios/epr-registro-envases/"],
-    tools: ["evaluador-obligaciones-ecommerce"],
+    sources: [
+      S.liva,
+      S.lgt,
+      { label: "Agencia Tributaria, identificación de empresarios no establecidos", url: "https://sede.agenciatributaria.gob.es/Sede/no-residentes/iva-empresarios-profesionales-no-establecidos/identificacion-empresarios-no-establecidos.html" },
+      { label: "Agencia Tributaria, modelo 036: causa de representación", url: "https://sede.agenciatributaria.gob.es/Sede/eu_es/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/capitulo-03-representantes/causa-representacion.html" },
+    ],
+    related: ["/servicios/iva-internacional/", "/servicios/representante-autorizado-epr/", "/paises/espana/"],
+    tools: ["evaluador-fiscalidad-internacional"],
     quote: { services: ["rep"], markets: ["ES"] },
-    review: pending("España", "Confirmar redacción del art. 164.Uno.7.º LIVA y países con asistencia mutua."),
+    review: { ...pending("España", "Verificar literal del art. 164.Uno.7.º LIVA (excepción Canarias/Ceuta/Melilla), supuestos especiales de responsabilidad del representante y casos Reino Unido/Irlanda del Norte."), updatedAt: "2026-11-30" },
   }),
   svc({
     slug: "epr-registro-envases",
@@ -321,7 +394,7 @@ export const services = [
       {
         h2: "El reglamento europeo de envases",
         body: [
-          "El Reglamento (UE) 2025/40 se aplica con carácter general desde el 12 de agosto de 2026. Entre otras cosas, exige que el productor que vende a otro Estado sin estar establecido allí designe un representante autorizado para la EPR. Revisamos qué cambia en tu caso y en qué fechas.",
+          "El Reglamento (UE) 2025/40 se aplica con carácter general desde el 12 de agosto de 2026. Entre otras cosas, exige que el productor que vende a otro Estado sin estar establecido allí designe un representante autorizado para la EPR. Si tu empresa está fuera de España y vende aquí, mira el servicio de representante autorizado de envases.",
         ],
       },
     ],
@@ -341,39 +414,161 @@ export const services = [
       },
     ],
     sources: [S.rdEnvases, S.ley7, S.lucid, S.ademe, S.ppwr],
-    related: ["/soluciones/registro-lucid-alemania/", "/paises/francia/", "/servicios/gpsr-seguridad-productos/"],
+    related: ["/servicios/representante-autorizado-epr/", "/soluciones/registro-lucid-alemania/", "/paises/francia/"],
     tools: ["evaluador-epr-envases", "evaluador-obligaciones-ecommerce"],
     quote: { services: ["epr"] },
     review: pending("UE / España / Alemania / Francia"),
   }),
   svc({
-    slug: "gpsr-seguridad-productos",
-    navLabel: "GPSR y seguridad de productos",
-    metaTitle: "GPSR: cumplimiento de seguridad de productos para ecommerce",
+    slug: "representante-autorizado-epr",
+    navLabel: "Representante autorizado EPR",
+    metaTitle: "Representante autorizado de envases en España (EPR)",
     metaDescription:
-      "Adaptamos tu catálogo al Reglamento (UE) 2023/988 (GPSR): operador económico responsable, información en las fichas, documentación técnica y retiradas.",
-    eyebrow: "Cumplimiento de productos",
-    h1: "GPSR para vendedores online: qué exige y cómo adaptar tu catálogo",
+      "Representante autorizado EPR en España para empresas extranjeras: alta en el Registro de Productores, mandato, coordinación con el SCRAP y declaraciones anuales.",
+    eyebrow: "Representación EPR",
+    h1: "Tu representante autorizado de envases en España",
     intro:
-      "Desde el 13 de diciembre de 2024 se aplica el Reglamento general de seguridad de los productos. Para vender online en la UE, cada ficha tiene que identificar al fabricante, a la persona responsable en la Unión y el producto, con sus advertencias.",
+      "Registro, coordinación con el sistema de responsabilidad ampliada y declaraciones, con un interlocutor local. Si tu empresa está fuera de España y vende productos envasados directamente a clientes finales aquí, necesitas un representante autorizado establecido en España. PRAETORIA SL puede serlo, con mandato escrito y un único equipo para todo lo demás.",
     highlights: [
-      "Operador económico responsable establecido en la UE",
-      "Información obligatoria en fichas de producto",
-      "Análisis de riesgos y documentación técnica",
-      "Gestión de incidentes, avisos y retiradas",
+      "Comprobamos si el productor en España eres tú o tu distribuidor",
+      "Alta en el Registro de Productores de Producto, sección envases",
+      "Mandato escrito con alcance, datos y plazos claros",
+      "Adhesión al SCRAP y declaraciones, coordinadas",
     ],
     sections: [
       {
-        h2: "A quién afecta",
+        h2: "Qué exige la norma",
         body: [
-          "A fabricantes, importadores, distribuidores y marketplaces que ofrecen productos de consumo no alimentarios en la UE. Si compras a un fabricante de fuera de la UE y vendes con tu marca, probablemente te conviertas en fabricante a efectos del reglamento.",
+          "El Real Decreto 1055/2022 considera productor de producto a quien pone por primera vez en el mercado español productos envasados, también si vende a distancia desde otro país a usuarios finales en España, y le obliga a inscribirse en la sección de envases del Registro de Productores de Producto (artículo 15) y a informar cada año de los envases (artículo 16). Su artículo 17.2 prevé que el productor establecido en otro Estado designe un representante autorizado en España.",
+          "El Reglamento (UE) 2025/40, aplicable desde el 12 de agosto de 2026, generaliza la figura: el productor que comercializa envases por primera vez en un Estado miembro donde no está establecido debe designar allí, mediante mandato escrito, un representante autorizado a efectos de la responsabilidad ampliada (artículo 45.3), y los Estados pueden permitir que ese representante se encargue del registro (artículo 44.3).",
+        ],
+      },
+      {
+        h2: "Cómo lo aplica el Ministerio",
+        body: [
+          "La nota interpretativa del Ministerio para la Transición Ecológica de 27 de julio de 2026, sin carácter vinculante, aclara varios puntos prácticos. El fabricante extranjero que vende directamente a usuarios finales en España es el productor y debe designar representante autorizado. Si vende a un importador o distribuidor establecido en España, el productor suele ser este. Una sucursal no basta; una filial en España evita la designación.",
+          "El mandato se formaliza con certificado digital de representante o con apoderamiento en el Registro Electrónico de Apoderamientos. El representante necesita NIF o NIE español, y el productor extranjero, un NIF que empieza por N y certificado digital. Las plataformas no son productores, pero deben comprobar la inscripción y pedir una autocertificación.",
+        ],
+        bullets: [
+          "Inscripción por el procedimiento electrónico de la sede del Ministerio",
+          "Declaración simplificada hasta 15 toneladas mientras no se publique el acto de ejecución del Reglamento (que prevé 10)",
+          "La propuesta de la Comisión para suspender parte del artículo 45.3 sigue en tramitación y no es derecho vigente",
+        ],
+      },
+      {
+        h2: "Registro no es cumplimiento completo",
+        body: [
+          "Tener número de registro no significa estar al día. Hay que adherirse a un sistema colectivo (SCRAP) para los envases domésticos, declarar cada año por material y revisar el etiquetado y, si hay plástico no reutilizable, el impuesto especial de la Ley 7/2022. Tampoco recogemos residuos: eso lo hace el sistema colectivo. Si solo necesitas registrarte, tienes la página de registro de envases.",
+        ],
+      },
+    ],
+    provider: "directo",
+    providerText:
+      "La representación la presta directamente PRAETORIA SL, establecida en España, después de comprobar los requisitos de tu caso y firmar un mandato escrito. Si una parte exige otro profesional, te decimos quién antes de empezar.",
+    offer: {
+      need: "epr-rep",
+      forWhom: [
+        "Tiendas online de otros países de la UE que envían directamente a consumidores en España",
+        "Marcas de fuera de la UE que venden en Amazon.es o en su propia web",
+        "Vendedores a los que Amazon u otra plataforma piden el número de registro español",
+      ],
+      whenMandatory: [
+        "Fabricante establecido en otro Estado miembro o en un tercer país que vende por primera vez en España directamente a usuarios finales",
+        "No suele serlo si vendes a un importador o distribuidor establecido en España, que es quien pone el producto en el mercado",
+        "Tampoco si tienes una filial española que actúa como productora",
+        "Otros flujos (pilas, aparatos eléctricos, textil) tienen reglas propias: no se extiende el servicio sin pedirlo",
+      ],
+      modalities: [
+        { name: "Alta y registro", text: "Comprobación de la condición de productor, preparación de la representación (NIF, certificado o apoderamiento) e inscripción en el Registro de Productores." },
+        { name: "Representación anual", text: "Actuamos como tu representante autorizado en España: comunicaciones y requerimientos del Ministerio, avisos y renovaciones, dentro del mandato." },
+        { name: "Declaraciones de envases", text: "Información anual de envases puestos en el mercado por material, o declaración simplificada si tu volumen lo permite." },
+        { name: "Paquete integral anual", text: "Alta, mandato, coordinación del SCRAP y declaración anual. Cumplimiento medioambiental recurrente con un solo interlocutor." },
+      ],
+      outcomes: [
+        "Número de inscripción en el Registro para dárselo a Amazon, plataformas y clientes",
+        "Mandato escrito con qué hacemos, qué datos aportas y cuándo",
+        "Adhesión al SCRAP coordinada, con sus contribuciones separadas de nuestros honorarios",
+        "Calendario de declaraciones, renovaciones y vencimientos",
+        "Un interlocutor para cualquier comunicación o requerimiento del Ministerio",
+      ],
+      documents: [
+        "Escritura o certificado registral de la empresa y su número fiscal",
+        "Relación de productos y envases por material, con pesos aproximados",
+        "Canales de venta y unidades estimadas enviadas a España",
+        "Poder del firmante y datos para la representación",
+      ],
+      process: [
+        { title: "Solicitud", text: "Formulario de tres pasos: país, productos, envases, canales, cantidades y situación actual." },
+        { title: "Evaluación", text: "Confirmamos si eres el productor en España y qué obligaciones tienes." },
+        { title: "Propuesta escrita", text: "Alcance, entregables, datos que aportas, honorarios y costes externos por separado." },
+        { title: "Identificación y mandato", text: "Comprobamos la identidad de la empresa y firmamos el mandato." },
+        { title: "Registro y SCRAP", text: "Apoderamiento, inscripción y coordinación del sistema colectivo." },
+        { title: "Declaraciones y renovación", text: "Recogida de datos, declaraciones, vencimientos y renovación del mandato." },
+      ],
+      complementary: [
+        { label: "Registro de envases (si solo necesitas el alta)", href: "/servicios/epr-registro-envases/" },
+        { label: "Representante fiscal y alta en el IVA español", href: "/servicios/representacion-fiscal/" },
+        { label: "GPSR y persona responsable en la UE", href: "/servicios/gpsr-seguridad-productos/" },
+        { label: "Evaluador gratuito de EPR y envases", href: "/herramientas/evaluador-epr-envases/" },
+      ],
+      notThis:
+        "El representante autorizado de envases no es el representante fiscal a efectos del IVA ni el operador económico responsable que exige el GPSR. Tampoco asume toda tu responsabilidad legal: actúa en tu nombre para lo que fija el mandato, y la exactitud de los datos sigue siendo tuya.",
+    },
+    faqs: [
+      {
+        q: "Mi empresa está en Portugal y vende online en España. ¿Necesito representante?",
+        a: "Según la nota del Ministerio, si vendes directamente a usuarios finales en España eres productor aquí y debes designar representante autorizado. El propio Ministerio usa un ejemplo de empresa portuguesa.",
+      },
+      {
+        q: "¿Amazon no se encarga de esto?",
+        a: "Las plataformas no son productoras. Deben comprobar que estás inscrito y pedirte una autocertificación, pero la obligación es tuya.",
+      },
+      {
+        q: "¿Cuánto cuesta?",
+        a: "Depende del número de productos, materiales y canales. Te enviamos un presupuesto por escrito, con nuestros honorarios separados de las contribuciones del SCRAP y de cualquier tasa.",
+      },
+      {
+        q: "¿Podéis usar vuestros datos en mis etiquetas desde hoy?",
+        a: "No. Solo después de aceptar el encargo y firmar el mandato.",
+      },
+    ],
+    sources: [
+      S.rdEnvases,
+      S.ppwr,
+      { label: "MITECO, nota interpretativa sobre la inscripción de productores de envases (27/07/2026)", url: "https://www.miteco.gob.es/content/dam/miteco/es/calidad-y-evaluacion-ambiental/sgecocir/envases/Nota%20interpretativa%20del%20Ministerio%20para%20la%20Transici%C3%B3n%20Ecol%C3%B3gica%20y%20el%20Reto%20Demogr%C3%A1fico%20Inscripcion%20RPP%20envases.pdf" },
+      S.ley7,
+    ],
+    related: ["/servicios/epr-registro-envases/", "/servicios/representacion-fiscal/", "/servicios/gpsr-seguridad-productos/"],
+    tools: ["evaluador-epr-envases"],
+    quote: { services: ["epr", "rep"], markets: ["ES"] },
+    review: { ...pending("España / UE", "Verificar redacción literal del art. 17.2 RD 1055/2022 y su encaje con los arts. 44–45 del Reglamento 2025/40. Requisitos internos (seguro, objeto social) pendientes: ver documento de revisión."), updatedAt: "2026-11-30" },
+  }),
+  svc({
+    slug: "gpsr-seguridad-productos",
+    navLabel: "GPSR y seguridad de productos",
+    metaTitle: "GPSR: cumplimiento y representante autorizado en la UE",
+    metaDescription:
+      "Revisión jurídica GPSR de fichas, etiquetas y documentos, coordinación del cumplimiento y, previa evaluación, representante autorizado o persona responsable UE.",
+    eyebrow: "Cumplimiento de productos",
+    h1: "Cumplimiento GPSR y representante autorizado en la UE",
+    intro:
+      "Desde el 13 de diciembre de 2024 se aplica el Reglamento (UE) 2023/988. Cada oferta online tiene que identificar al fabricante y, si está fuera de la UE, al operador económico responsable establecido en la Unión. Revisamos tu catálogo, coordinamos la documentación y, tras una evaluación individual, podemos asumir la representación.",
+    highlights: [
+      "Asesoramiento jurídico GPSR y revisión documental",
+      "Auditoría de fichas de producto y etiquetado",
+      "Coordinación con colaboradores técnicos cuando hace falta",
+      "Representante autorizado o persona responsable, previa evaluación",
+    ],
+    sections: [
+      {
+        h2: "Tres papeles distintos",
+        body: [
+          "Asesorar sobre el GPSR no es lo mismo que representar al fabricante. El representante autorizado actúa por mandato escrito del fabricante (artículo 10 del GPSR). El operador económico responsable es quien responde en la UE de las tareas del artículo 16 del GPSR y del artículo 4 del Reglamento 2019/1020: puede ser el fabricante establecido en la UE, el importador, el representante autorizado o, en su defecto, el prestador de servicios logísticos. Sus datos deben figurar en el producto o el envase.",
         ],
       },
       {
         h2: "Qué debe aparecer en tu ficha",
-        body: [
-          "El artículo 19 del GPSR exige que la oferta en línea muestre, de forma clara y visible:",
-        ],
+        body: ["El artículo 19 del GPSR exige que la oferta en línea muestre, de forma clara y visible:"],
         bullets: [
           "Nombre, marca y datos de contacto del fabricante",
           "Datos de la persona responsable en la UE si el fabricante está fuera",
@@ -382,13 +577,64 @@ export const services = [
         ],
       },
       {
-        h2: "Cómo lo resolvemos",
+        h2: "Cuándo aceptamos la representación",
         body: [
-          "Revisamos tu catálogo por categorías, te decimos qué productos tienen además normativa específica (marcado CE, juguetes, cosméticos, electrónica) y preparamos la documentación y los textos de las fichas.",
+          "Antes de aceptar revisamos la documentación técnica, la evaluación del riesgo, que el fabricante sea verificable, el procedimiento de incidentes y retiradas, nuestra capacidad efectiva y la cobertura del seguro. Ningún fabricante puede usar nuestro nombre o domicilio como persona responsable antes de formalizar el encargo.",
+          "Productos sencillos se estudian caso a caso. Juguetes, aparatos eléctricos, baterías, maquinaria, cosméticos y productos sanitarios necesitan revisión sectorial con un especialista y pueden quedar fuera. No declaramos ninguna categoría segura de forma automática.",
         ],
       },
     ],
     provider: "mixto",
+    providerText:
+      "El asesoramiento jurídico lo presta directamente Praetoria Abogados. Somos un despacho de abogados, no una ingeniería, un laboratorio de ensayos ni un organismo de certificación: si un producto necesita ensayos o conocimiento técnico, intervienen colaboradores especializados que te identificamos en el presupuesto.",
+    offer: {
+      need: "gpsr",
+      forWhom: [
+        "Marcas de fuera de la UE que venden en Amazon y marketplaces europeos",
+        "Empresas que importan y venden con marca propia",
+        "Vendedores a los que el marketplace pide los datos del operador responsable",
+        "Tiendas que quieren revisar fichas y etiquetas antes de una inspección",
+      ],
+      whenMandatory: [
+        "Productos de consumo no alimentarios comercializados en la UE, también online",
+        "Fabricante fuera de la UE: tiene que haber un operador económico establecido en la Unión",
+        "La oferta online debe identificar fabricante, persona responsable y producto (art. 19)",
+        "La normativa sectorial (CE, juguetes, cosmética) se aplica además, no en lugar del GPSR",
+      ],
+      modalities: [
+        { name: "Asesoramiento y auditoría de fichas", text: "Revisión jurídica de fichas de producto, etiquetado e información obligatoria según el GPSR." },
+        { name: "Revisión documental", text: "Qué documentación técnica existe, qué falta y quién debe aportarla, producto a producto." },
+        { name: "Coordinación del cumplimiento", text: "Plan de adaptación y coordinación con laboratorios o técnicos cuando el producto lo requiere." },
+        { name: "Representación y persona responsable", text: "Solo tras evaluación individual del producto, la documentación, el riesgo, la capacidad y el seguro, con mandato escrito." },
+      ],
+      outcomes: [
+        "Lista de lo que debe mostrar cada ficha y cada etiqueta",
+        "Plan de documentos pendientes por producto",
+        "Reparto claro de papeles: fabricante, importador, representante",
+        "Interlocutor ante autoridades y marketplaces, si aceptamos el mandato",
+      ],
+      documents: [
+        "Relación de productos y categorías",
+        "Datos del fabricante y documentación técnica disponible",
+        "Etiquetas, instrucciones e imágenes de las fichas",
+        "Canales, ASIN y mercados donde vendes",
+      ],
+      process: [
+        { title: "Solicitud", text: "País, papel en la cadena, categoría, fabricante, canales y documentos que ya tienes." },
+        { title: "Evaluación inicial", text: "Productos, riesgos y mercados." },
+        { title: "Propuesta escrita", text: "Asesoramiento, coordinación técnica y, en su caso, representación, por separado." },
+        { title: "Revisión y plan", text: "Fichas, etiquetas y documentación." },
+        { title: "Mandato, si se acepta", text: "Solo tras la evaluación individual y con control de cambios de producto e incidencias." },
+      ],
+      complementary: [
+        { label: "Representante autorizado de envases", href: "/servicios/representante-autorizado-epr/" },
+        { label: "Abogados ecommerce", href: "/servicios/abogados-ecommerce/" },
+        { label: "Evaluador gratuito GPSR", href: "/herramientas/evaluador-gpsr/" },
+        { label: "Evaluador Amazon FBA", href: "/herramientas/evaluador-amazon-fba/" },
+      ],
+      notThis:
+        "El representante autorizado no es el importador, el distribuidor ni el fabricante, y tampoco certifica el marcado CE ni actúa como organismo notificado. No damos garantías de conformidad.",
+    },
     faqs: [
       {
         q: "¿El GPSR sustituye al marcado CE?",
@@ -398,12 +644,16 @@ export const services = [
         q: "Mi proveedor está en China. ¿Puedo vender en Amazon Europa?",
         a: "Sí, pero tiene que haber un operador económico establecido en la UE para ese producto, y sus datos deben constar en el producto y en la ficha.",
       },
+      {
+        q: "¿Puedo poner ya vuestros datos como persona responsable?",
+        a: "No. Solo después de la evaluación y de firmar el mandato.",
+      },
     ],
     sources: [S.gpsr, S.surveillance],
-    related: ["/servicios/epr-registro-envases/", "/servicios/abogados-ecommerce/", "/marketplaces/amazon-fba/"],
+    related: ["/servicios/representante-autorizado-epr/", "/servicios/abogados-ecommerce/", "/marketplaces/amazon-fba/"],
     tools: ["evaluador-gpsr"],
     quote: { services: ["gpsr"] },
-    review: pending("UE"),
+    review: { ...pending("UE", "Verificar arts. 3.9, 10, 16 y 19 GPSR y art. 4 Reglamento 2019/1020. Seguro y recursos técnicos pendientes de confirmar (documento de revisión)."), updatedAt: "2026-11-30" },
   }),
   svc({
     slug: "abogados-ecommerce",
