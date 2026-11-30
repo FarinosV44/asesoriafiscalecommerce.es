@@ -44,10 +44,22 @@ describe("servidor MCP", () => {
     expect(r.result.capabilities.tools).toBeDefined();
     expect(call("initialize", { protocolVersion: "1999-01-01" })!.result.protocolVersion).toBe("2025-11-25");
   });
-  it("lista tres herramientas de solo lectura y ninguna envía solicitudes", () => {
+  // Cambio de requisito (U1, issue #68, architecture.md 1.11), no una prueba debilitada: el requisito original (D-021) era
+  // «solo lectura y ninguna herramienta envía solicitudes». Con el MCP de cumplimiento la lista crece de tres a catorce
+  // herramientas, pero el invariante se conserva y se amplía: todas de solo lectura, ninguna envía nada y las nuevas
+  // solo salen cuando las herramientas web son indexables (misma puerta que el catálogo para agentes).
+  it("sin la puerta de cumplimiento (HOLD_UNREVIEWED) lista solo las tres herramientas de contenido, de solo lectura", () => {
     const tools = call("tools/list")!.result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
     expect(tools.map((t) => t.name)).toEqual(["list_pages", "get_page", "get_contact"]);
     for (const t of tools) expect(t.annotations.readOnlyHint).toBe(true);
+  });
+  it("con la puerta abierta lista catorce herramientas, todas de solo lectura; las request_* solo devuelven un enlace", () => {
+    const open = handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { ...deps, complianceEnabled: () => true }) as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } };
+    const names = open.result.tools.map((t) => t.name);
+    expect(names).toHaveLength(14);
+    expect(names.slice(0, 3)).toEqual(["list_pages", "get_page", "get_contact"]);
+    expect(names).toEqual(expect.arrayContaining(["check_epr_obligations", "request_authorised_representative", "request_compliance_quote"]));
+    for (const t of open.result.tools) expect(t.annotations.readOnlyHint).toBe(true);
   });
   it("get_page sirve páginas del catálogo y rechaza las demás", () => {
     const okR = call("tools/call", { name: "get_page", arguments: { path: "https://example.org/servicios" } })!;

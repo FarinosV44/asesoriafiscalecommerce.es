@@ -93,7 +93,7 @@ export function llmsTxt(): string {
     `> Servicios fiscales, de EPR, cumplimiento de productos y jurídicos para empresas de comercio electrónico en España y Europa. Respaldo jurídico de ${site.legalBacking}. Contacto: ${site.phone}, ${site.email}.`,
     "",
     "Cada enlace apunta a la versión Markdown de la página. También responde en Markdown cualquier URL del sitio pedida con `Accept: text/markdown`.",
-    `Servidor MCP de solo lectura: ${site.url}/api/mcp/ (ficha en ${site.url}/.well-known/mcp/server-card.json).`,
+    `Servidor MCP de solo lectura: ${site.url}/api/mcp/ (ficha en ${site.url}/.well-known/mcp/server-card.json). Además de las páginas, ofrece comprobaciones de cumplimiento para vendedores internacionales (EPR, GPSR, IVA español, representación fiscal, envases, Amazon FBA, OSS/IOSS, entrada en mercados, calendario) y enlaces de presupuesto prellenados; ninguna herramienta envía solicitudes.`,
     "",
     ...group("Secciones", ["inicio", "seccion"]),
     ...group("Páginas", ["pagina", "novedades"]),
