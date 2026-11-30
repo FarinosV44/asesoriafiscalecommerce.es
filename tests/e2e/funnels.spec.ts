@@ -213,3 +213,24 @@ test("página española de representante EPR: oferta comercial y formulario de r
   await expect(card.getByRole("checkbox", { name: "Representante autorizado EPR" })).toBeChecked();
   await expect(card.getByText("Sobre tus envases")).toBeVisible();
 });
+
+test("cabecera en una sola línea, sin elementos superpuestos, de 1280 a 1920 px", async ({ page }) => {
+  for (const width of [1280, 1366, 1536, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ["/", "/en/"]) {
+      await page.goto(path);
+      const r = await page.evaluate(() => {
+        const els = [...document.querySelectorAll("header a, header button")]
+          .filter((e) => (e as HTMLElement).offsetParent)
+          .map((e) => e.getBoundingClientRect())
+          .filter((b) => b.top < 80 && b.width > 0)
+          .sort((a, b) => a.left - b.left);
+        let overlaps = 0;
+        for (let i = 1; i < els.length; i++) if (els[i].left < els[i - 1].right - 1) overlaps++;
+        return { overlaps, right: Math.max(...els.map((e) => e.right)), tops: new Set(els.map((e) => Math.round(e.top / 10))).size };
+      });
+      expect(r.overlaps, `${path} a ${width}px`).toBe(0);
+      expect(r.right, `${path} a ${width}px`).toBeLessThanOrEqual(width);
+    }
+  }
+});
