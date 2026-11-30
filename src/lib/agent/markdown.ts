@@ -2,6 +2,7 @@ import { legalWatch } from "@/content/legal-watch";
 import { formatDate, pageByPath } from "@/content/registry";
 import { categoryLabel, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
+import { getToolEn, TOOLS_EN_HUB, type ToolEn } from "@/content/intl/tools-en";
 import { getTool, type Tool } from "@/content/tools";
 import { sisterLive, sisterUrl } from "@/lib/sister";
 import { agentCatalog, hubChildren } from "./catalog";
@@ -51,6 +52,27 @@ function toolMd(t: Tool, path: string): string[] {
   ];
 }
 
+function toolEnMd(t: ToolEn, path: string): string[] {
+  return [
+    `# ${t.name}`,
+    "",
+    `> ${t.intro}`,
+    "",
+    `Free interactive tool, no sign-up: ${site.url}${path}`,
+    `Spanish version: ${site.url}/herramientas/${t.esSlug}/`,
+    "",
+    t.scope,
+    "",
+    "## Frequently asked questions",
+    "",
+    ...t.faqs.flatMap((f) => [`### ${f.q}`, "", f.a, ""]),
+    "## Sources",
+    "",
+    ...t.sources.map((s) => `- [${s.label}](${s.url})`),
+    "",
+  ];
+}
+
 /** Markdown de una ruta del catálogo, o null si no está publicada para agentes. */
 export function pageMarkdown(rawPath: string): string | null {
   const path = rawPath.endsWith("/") ? rawPath : `${rawPath}/`;
@@ -60,8 +82,10 @@ export function pageMarkdown(rawPath: string): string | null {
   let body: string[];
   const content = pageByPath(path);
   const tool = path.startsWith("/herramientas/") ? getTool(path.split("/")[2] ?? "") : undefined;
+  const toolEn = path.startsWith(`${TOOLS_EN_HUB}`) ? getToolEn(path.split("/")[3] ?? "") : undefined;
   if (content) body = contentMd(content, path);
   else if (tool) body = toolMd(tool, path);
+  else if (toolEn) body = toolEnMd(toolEn, path);
   else if (entry.kind === "novedades")
     body = [
       "# Novedades normativas para vender online en la UE",

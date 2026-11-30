@@ -113,10 +113,25 @@ function fold(line: string): string {
   return parts.join("\r\n");
 }
 
-/** Calendario .ics con un evento de día completo por plazo. `stamp` fijo para que sea reproducible. */
-export function toIcs(list: Deadline[], stamp: string): string {
+const icsText = {
+  es: { prodid: "Calendario fiscal//ES", name: "Calendario fiscal ecommerce", form: "Modelo ", note: "Último día orientativo. Comprueba festivos autonómicos y el calendario del contribuyente de la Agencia Tributaria." },
+  en: {
+    prodid: "Tax calendar//EN",
+    name: "EU e-commerce compliance calendar",
+    form: "Form ",
+    note: "Indicative last day. Check regional holidays and the Spanish Tax Agency taxpayer calendar.",
+  },
+} as const;
+
+/**
+ * Calendario .ics con un evento de día completo por plazo. `stamp` fijo para que sea reproducible.
+ * `lang` solo cambia los textos del archivo (no es criterio: no sube CALENDAR_VERSION); para inglés, pasa los plazos ya
+ * traducidos con `localiseDeadline`.
+ */
+export function toIcs(list: Deadline[], stamp: string, lang: "es" | "en" = "es"): string {
   const dtstamp = stamp.replace(/[-:]/g, "").replace(/\.\d+/, "");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//European Commerce Compliance//Calendario fiscal//ES", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Calendario fiscal ecommerce"];
+  const x = icsText[lang];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:-//European Commerce Compliance//${x.prodid}`, "CALSCALE:GREGORIAN", `X-WR-CALNAME:${x.name}`];
   for (const d of list) {
     const next = new Date(`${d.date}T00:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
@@ -126,8 +141,8 @@ export function toIcs(list: Deadline[], stamp: string): string {
       `DTSTAMP:${dtstamp}`,
       `DTSTART;VALUE=DATE:${d.date.replace(/-/g, "")}`,
       `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, "")}`,
-      fold(`SUMMARY:${icsEscape(`${/^\d/.test(d.model) ? "Modelo " : ""}${d.model} · ${d.title} (${d.period})`)}`),
-      fold(`DESCRIPTION:${icsEscape("Último día orientativo. Comprueba festivos autonómicos y el calendario del contribuyente de la Agencia Tributaria.")}`),
+      fold(`SUMMARY:${icsEscape(`${/^\d/.test(d.model) ? x.form : ""}${d.model} · ${d.title} (${d.period})`)}`),
+      fold(`DESCRIPTION:${icsEscape(x.note)}`),
       "END:VEVENT",
     );
   }

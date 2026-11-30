@@ -9,16 +9,14 @@ import { channels, establishments, markets, type EstablishmentCode, type MarketC
 import type { Tool } from "@/content/tools";
 import { cn } from "@/lib/cn";
 import { evalKindForTool, runEvaluation } from "@/rules/dispatch";
-import { disclaimerEs } from "@/rules/i18n/disclaimer";
+import { disclaimer, localiseFinding, localiseOption, type OptionList } from "@/rules/i18n";
 import { crossBorderOptions } from "@/rules/quick-tools";
 import {
-  areaLabel,
   auditQuestions,
   emptyAnswers,
   amazonPrograms,
   evaluateAudit,
   expansionPlan,
-  levelLabel,
   productTypes,
   RULES_VERSION,
   type Answers,
@@ -28,19 +26,10 @@ import {
 import { Chips } from "@/components/forms/fields";
 import { saveDiagnosis } from "@/components/forms/diagnosis";
 import { useEmbedded, useLeaveTarget } from "./embed-context";
-import { ExpansionResult } from "./expansion-result";
+import { ExpansionResult, ExpansionTable } from "./expansion-result";
+import { toolLabels, type ToolLocale } from "@/content/intl/tool-labels";
+import { findingPathEn, needsOfFindings, quoteHrefEn, type IntentNeed } from "@/content/intl/tool-links";
 import { track } from "@/lib/analytics";
-
-const stepTitle: Record<Tool["steps"][number], string> = {
-  establishment: "¿Dónde está establecida tu empresa?",
-  markets: "¿A qué países vendes o quieres vender?",
-  stock: "¿Dónde tienes o tendrás stock almacenado?",
-  channels: "¿Por qué canales vendes?",
-  volume: "¿Cuánto vendes a consumidores de otros países de la UE?",
-  products: "¿Qué tipo de productos vendes?",
-  brand: "¿Quién fabrica tus productos?",
-  amazon: "¿Cómo trabajas con la logística de Amazon?",
-};
 
 const levelOrder: Level[] = ["identified", "possible", "review", "not_applicable"];
 const levelStyle: Record<Level, string> = {
@@ -50,7 +39,19 @@ const levelStyle: Record<Level, string> = {
   not_applicable: "bg-transparent text-ink-500 ring-1 ring-inset ring-sand-300",
 };
 
-export function ToolRunner({ tool }: { tool: Tool }) {
+type Opt = { code: string; label: string };
+
+/**
+ * `locale` por defecto "es" (herramientas españolas y widgets). En inglés, `tool` sigue siendo la herramienta española
+ * (tipo de evaluación y pasos), `need` es la necesidad del formulario inglés a la que lleva el resultado y `withPlan`
+ * añade la tabla de trámites por país al resultado.
+ */
+export function ToolRunner({ tool, locale = "es", need = "vat", withPlan = false }: { tool: Tool; locale?: ToolLocale; need?: IntentNeed; withPlan?: boolean }) {
+  const L = toolLabels[locale];
+  const R = L.runner;
+  const en = locale === "en";
+  const mh = en ? "· you can tick several" : undefined;
+  const opts = (list: OptionList, base: readonly Opt[]): Opt[] => base.map((o) => ({ code: o.code, label: localiseOption(list, o.code, locale, o.label) }));
   const router = useRouter();
   const embedded = useEmbedded();
   const leave = useLeaveTarget();
@@ -61,7 +62,9 @@ export function ToolRunner({ tool }: { tool: Tool }) {
   const isAudit = tool.kind === "audit";
   const total = isAudit ? 1 : tool.steps.length;
 
+  // Los hallazgos se calculan en español (las reglas); el texto inglés se aplica solo al mostrarlos. Al presupuesto viajan los originales.
   const findings = useMemo(() => (done ? (isAudit ? evaluateAudit(audit) : runEvaluation(evalKindForTool(tool.kind), a)) : []), [done, isAudit, audit, tool, a]);
+  const shown = useMemo(() => findings.map((f) => localiseFinding(f, locale)), [findings, locale]);
 
   const upd = <K extends keyof Answers>(k: K, v: Answers[K]) => setA((s) => ({ ...s, [k]: v }));
 
@@ -75,61 +78,65 @@ export function ToolRunner({ tool }: { tool: Tool }) {
       findings: findings.filter((f) => f.level !== "not_applicable"),
       selection: isAudit ? { services } : { establishment: [a.establishment], markets: a.markets, channels: a.channels, services },
     });
+    if (en) {
+      router.push(quoteHrefEn(needsOfFindings(findings.filter((f) => f.level !== "not_applicable"), need)));
+      return;
+    }
     // En un widget, el formulario se abre en nuestra web (no se deja enmarcar).
     if (embedded) window.open(`/presupuesto/?desde=widget&utm_source=widget&utm_content=${tool.slug}`, "_blank");
     else router.push("/presupuesto/?desde=herramienta");
   }
 
   if (done && tool.kind === "expansion") {
-    return <ExpansionResult plan={expansionPlan(a)} onQuote={toQuote} onRestart={() => (setDone(false), setI(0))} />;
+    return <ExpansionResult plan={expansionPlan(a)} onQuote={toQuote} onRestart={() => (setDone(false), setI(0))} locale={locale} />;
   }
 
   if (done) {
-    const counts = levelOrder.map((l) => [l, findings.filter((f) => f.level === l).length] as const);
+    const counts = levelOrder.map((l) => [l, shown.filter((f) => f.level === l).length] as const);
     return (
       <div className="tool-result">
         <div className="bg-ink-900 text-cream-50 rounded-[1.75rem] p-7 sm:p-9">
-          <p className="text-coral-500 text-xs font-semibold tracking-[0.14em] uppercase">Resultado orientativo</p>
-          <h2 className="font-display mt-2 text-3xl font-semibold">Tu mapa de obligaciones</h2>
+          <p className="text-coral-500 text-xs font-semibold tracking-[0.14em] uppercase">{R.resultEyebrow}</p>
+          <h2 className="font-display mt-2 text-3xl font-semibold">{R.resultTitle}</h2>
           <dl className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {counts.map(([l, n]) => (
               <div key={l} className="border-cream-50/15 border-l pl-4">
-                <dt className="text-cream-200 text-sm">{levelLabel[l]}</dt>
+                <dt className="text-cream-200 text-sm">{L.level[l]}</dt>
                 <dd className="font-display text-4xl font-semibold tabular-nums">{n}</dd>
               </div>
             ))}
           </dl>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row print:hidden">
             <Button onClick={toQuote} icon="arrowRight">
-              Pedir presupuesto con este diagnóstico
+              {R.quoteCta}
             </Button>
             <Button variant="inverse" onClick={() => window.print()} icon="download">
-              Guardar o imprimir
+              {R.save}
             </Button>
           </div>
         </div>
 
         <div className="mt-8 grid gap-8">
           {levelOrder.map((l) => {
-            const list = findings.filter((f) => f.level === l);
+            const list = shown.filter((f) => f.level === l);
             if (!list.length) return null;
             return (
               <section key={l} aria-labelledby={`lvl-${l}`}>
                 <h3 id={`lvl-${l}`} className="font-display text-xl font-semibold">
-                  {levelLabel[l]} <span className="text-ink-500 font-normal">({list.length})</span>
+                  {L.level[l]} <span className="text-ink-500 font-normal">({list.length})</span>
                 </h3>
                 <ul className="mt-4 grid gap-3">
                   {list.map((f) => (
                     <li key={f.id} className="border-sand-300 bg-cream-50 rounded-2xl border p-5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={cn("rounded-pill px-2.5 py-0.5 text-xs font-semibold", levelStyle[f.level])}>{levelLabel[f.level]}</span>
-                        <span className="text-ink-500 text-xs font-semibold tracking-wide uppercase">{areaLabel[f.area]}</span>
+                        <span className={cn("rounded-pill px-2.5 py-0.5 text-xs font-semibold", levelStyle[f.level])}>{L.level[f.level]}</span>
+                        <span className="text-ink-500 text-xs font-semibold tracking-wide uppercase">{L.area[f.area]}</span>
                       </div>
                       <p className="font-display mt-2 text-lg font-semibold">{f.title}</p>
                       <p className="text-ink-700 mt-1 leading-relaxed">{f.detail}</p>
-                      {f.link ? (
-                        <Link href={f.link} {...leave} className="text-coral-700 mt-2 inline-flex items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline print:hidden">
-                          Ver el servicio <Icon name="arrowRight" className="size-4" />
+                      {(en ? findingPathEn(f) : f.link) ? (
+                        <Link href={(en ? findingPathEn(f) : f.link)!} {...leave} className="text-coral-700 mt-2 inline-flex items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline print:hidden">
+                          {R.seeService} <Icon name="arrowRight" className="size-4" />
                         </Link>
                       ) : null}
                     </li>
@@ -139,11 +146,17 @@ export function ToolRunner({ tool }: { tool: Tool }) {
             );
           })}
         </div>
-        <p className="text-ink-500 mt-8 text-sm leading-relaxed">
-          {disclaimerEs(RULES_VERSION)}
-        </p>
+        {withPlan ? (
+          <section aria-labelledby="plan-title" className="mt-10">
+            <h3 id="plan-title" className="font-display text-xl font-semibold">
+              {R.planTitle}
+            </h3>
+            <ExpansionTable plan={expansionPlan(a)} locale={locale} />
+          </section>
+        ) : null}
+        <p className="text-ink-500 mt-8 text-sm leading-relaxed">{disclaimer(locale, RULES_VERSION).text}</p>
         <button type="button" onClick={() => (setDone(false), setI(0))} className="text-ink-900 mt-4 text-sm font-semibold underline print:hidden">
-          Empezar de nuevo
+          {R.restart}
         </button>
       </div>
     );
@@ -155,8 +168,8 @@ export function ToolRunner({ tool }: { tool: Tool }) {
   return (
     <div className="bg-cream-50 border-sand-300 rounded-[1.75rem] border p-6 shadow-[var(--shadow-card)] sm:p-9">
       <div className="flex items-center justify-between gap-4">
-        <p className="text-coral-700 text-xs font-semibold tracking-[0.14em] uppercase">Sin registro · {tool.minutes} min</p>
-        {!isAudit ? <p className="text-ink-500 text-sm tabular-nums">Pregunta {i + 1} de {total}</p> : null}
+        <p className="text-coral-700 text-xs font-semibold tracking-[0.14em] uppercase">{R.noSignup(tool.minutes)}</p>
+        {!isAudit ? <p className="text-ink-500 text-sm tabular-nums">{R.question(i + 1, total)}</p> : null}
       </div>
       {!isAudit ? (
         <ol className="mt-4 flex gap-1" aria-hidden="true">
@@ -186,41 +199,38 @@ export function ToolRunner({ tool }: { tool: Tool }) {
           </ol>
         ) : (
           <>
-            <h2 className="font-display text-2xl font-semibold">{stepTitle[step]}</h2>
+            <h2 className="font-display text-2xl font-semibold">{R.stepTitle[step]}</h2>
             {step === "establishment" ? (
-              <Chips legend="Establecimiento" options={establishments} value={[a.establishment]} onChange={(v) => upd("establishment", v[0] as EstablishmentCode)} />
+              <Chips legend={R.legend.establishment} options={opts("establishments", establishments)} value={[a.establishment]} onChange={(v) => upd("establishment", v[0] as EstablishmentCode)} />
             ) : null}
-            {step === "markets" ? <Chips legend="Países de venta" options={markets} value={a.markets} onChange={(v) => upd("markets", v as MarketCode[])} multiple /> : null}
+            {step === "markets" ? <Chips legend={R.legend.markets} options={opts("markets", markets)} value={a.markets} onChange={(v) => upd("markets", v as MarketCode[])} multiple multipleHint={mh} /> : null}
             {step === "stock" ? (
-              <Chips legend="Países con stock (tuyo, de Amazon u otro operador)" options={markets} value={a.stockMarkets} onChange={(v) => upd("stockMarkets", v as MarketCode[])} multiple />
+              <Chips legend={R.legend.stock} options={opts("markets", markets)} value={a.stockMarkets} onChange={(v) => upd("stockMarkets", v as MarketCode[])} multiple multipleHint={mh} />
             ) : null}
-            {step === "channels" ? <Chips legend="Canales" options={channels} value={a.channels} onChange={(v) => upd("channels", v)} multiple /> : null}
+            {step === "channels" ? <Chips legend={R.legend.channels} options={opts("channels", channels)} value={a.channels} onChange={(v) => upd("channels", v)} multiple multipleHint={mh} /> : null}
             {step === "volume" ? (
               <>
                 <Chips
-                  legend="Ventas a distancia a consumidores de otros países de la UE (año actual o anterior)"
-                  options={crossBorderOptions}
+                  legend={R.legend.volume}
+                  options={opts("crossBorder", crossBorderOptions)}
                   value={[a.crossBorderB2C]}
                   onChange={(v) => upd("crossBorderB2C", v[0] as Answers["crossBorderB2C"])}
                 />
                 <Chips
-                  legend="¿Envías a clientes de la UE productos importados de fuera, de hasta 150 € por envío?"
-                  options={[
-                    { code: "yes", label: "Sí" },
-                    { code: "no", label: "No" },
-                  ]}
+                  legend={R.legend.imports}
+                  options={R.yesNo}
                   value={[a.importsLowValue ? "yes" : "no"]}
                   onChange={(v) => upd("importsLowValue", v[0] === "yes")}
                 />
               </>
             ) : null}
             {step === "products" ? (
-              <Chips legend="Tipos de producto" options={productTypes} value={a.products} onChange={(v) => upd("products", v as Answers["products"])} multiple />
+              <Chips legend={R.legend.products} options={opts("products", productTypes)} value={a.products} onChange={(v) => upd("products", v as Answers["products"])} multiple multipleHint={mh} />
             ) : null}
             {step === "amazon" ? (
               <Chips
-                legend="Programa logístico"
-                options={amazonPrograms}
+                legend={R.legend.program}
+                options={opts("amazonPrograms", amazonPrograms)}
                 value={[a.amazonProgram ?? "local"]}
                 onChange={(v) => upd("amazonProgram", v[0] as Answers["amazonProgram"])}
               />
@@ -228,20 +238,14 @@ export function ToolRunner({ tool }: { tool: Tool }) {
             {step === "brand" ? (
               <>
                 <Chips
-                  legend="¿Vendes con tu propia marca?"
-                  options={[
-                    { code: "yes", label: "Sí, con mi marca" },
-                    { code: "no", label: "No, revendo marcas de otros" },
-                  ]}
+                  legend={R.legend.ownBrand}
+                  options={R.brandOptions}
                   value={[a.ownBrand ? "yes" : "no"]}
                   onChange={(v) => upd("ownBrand", v[0] === "yes")}
                 />
                 <Chips
-                  legend="¿El fabricante está fuera de la UE?"
-                  options={[
-                    { code: "yes", label: "Sí (China, EE. UU., Turquía…)" },
-                    { code: "no", label: "No, está en la UE" },
-                  ]}
+                  legend={R.legend.outside}
+                  options={R.outsideOptions}
                   value={[a.manufacturerOutsideEU ? "yes" : "no"]}
                   onChange={(v) => upd("manufacturerOutsideEU", v[0] === "yes")}
                 />
@@ -254,7 +258,7 @@ export function ToolRunner({ tool }: { tool: Tool }) {
       <div className="mt-8 flex items-center justify-between gap-3">
         {i > 0 ? (
           <Button variant="ghost" onClick={() => setI(i - 1)}>
-            Atrás
+            {R.back}
           </Button>
         ) : (
           <span />
@@ -269,7 +273,7 @@ export function ToolRunner({ tool }: { tool: Tool }) {
           }}
           icon="arrowRight"
         >
-          {last ? "Ver resultado" : "Siguiente"}
+          {last ? R.seeResult : R.next}
         </Button>
       </div>
     </div>

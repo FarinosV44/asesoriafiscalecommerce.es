@@ -2,6 +2,7 @@ import { legalWatchReview } from "@/content/legal-watch";
 import { isIndexable, pages, pagesOf, pathOf } from "@/content/registry";
 import { kindBase, type PageKind } from "@/content/schema";
 import { indexUnreviewed, site } from "@/content/site";
+import { hubEn, TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { tools } from "@/content/tools";
 import { RULES_REVIEW_STATUS } from "@/rules/engine";
 
@@ -50,6 +51,11 @@ export function agentCatalog(): AgentPage[] {
   for (const p of pages.filter(isIndexable))
     list.push({ path: pathOf(p), kind: p.kind === "articulo" ? "articulo" : "pagina", title: p.h1, description: p.metaDescription });
   if (toolsIndexable()) for (const t of tools) list.push({ path: `/herramientas/${t.slug}/`, kind: "herramienta", title: t.name, description: t.metaDescription });
+  // Herramientas en inglés (U2): mismo criterio de publicación que las españolas. Sus textos van en inglés.
+  if (toolsIndexable()) {
+    list.push({ path: TOOLS_EN_HUB, kind: "seccion", title: hubEn.metaTitle, description: hubEn.metaDescription });
+    for (const t of toolsEn) list.push({ path: toolEnPath(t), kind: "herramienta", title: t.name, description: t.metaDescription });
+  }
   if (legalWatchIndexable())
     list.push({ path: "/novedades-normativas/", kind: "novedades", title: "Novedades normativas", description: "Fechas de aplicación de DAC7, GPSR, accesibilidad, envases y la reforma del IVA digital." });
   return list.map((p) => ({ ...p, url: `${site.url}${p.path}` }));
@@ -63,6 +69,7 @@ export function hubChildren(path: string): AgentPage[] {
     const paths = new Set(pagesOf(kind).map(pathOf));
     return all.filter((p) => paths.has(p.path));
   }
-  if (path === "/herramientas/") return all.filter((p) => p.kind === "herramienta");
+  if (path === "/herramientas/") return all.filter((p) => p.kind === "herramienta" && p.path.startsWith("/herramientas/"));
+  if (path === TOOLS_EN_HUB) return all.filter((p) => p.kind === "herramienta" && p.path.startsWith(TOOLS_EN_HUB));
   return [];
 }

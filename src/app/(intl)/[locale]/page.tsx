@@ -8,6 +8,7 @@ import { Eyebrow, SectionHeading } from "@/components/sections/blocks";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Icon } from "@/components/ui/icon";
 import { hubAlternates, hubCopy, hubPath, intlPagesOf, intlPath, isIntlIndexable } from "@/content/intl";
+import { hubEn, TOOLS_EN_HUB } from "@/content/intl/tools-en";
 import { intentPriority, isIntlLocale, ogLocale } from "@/content/intl/types";
 import { ui } from "@/content/intl/ui";
 import { site } from "@/content/site";
@@ -77,6 +78,17 @@ export default async function Hub({ params }: Props) {
           <ul className="mt-10 grid gap-5 sm:grid-cols-2">{p0.map((p) => card(p, true))}</ul>
           <h2 className="text-display-md mt-16 font-bold">{c.p1}</h2>
           <ul className="mt-8 grid gap-5 md:grid-cols-3">{p1.map((p) => card(p, false))}</ul>
+          {locale === "en" ? (
+            <Link href={TOOLS_EN_HUB} className="group border-sand-300 hover:border-ink-900 mt-12 flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border border-dashed p-7 transition-colors">
+              <span>
+                <span className="font-display block text-xl font-semibold">{hubEn.h1}</span>
+                <span className="text-ink-700 mt-1 block">EPR, OSS and IOSS, fiscal representative, GPSR, Amazon FBA, CE marking and a compliance calendar.</span>
+              </span>
+              <span className="text-ink-900 inline-flex items-center gap-2 font-semibold">
+                Free tools <Icon name="arrowRight" className="size-4.5 transition-transform group-hover:translate-x-1" />
+              </span>
+            </Link>
+          ) : null}
         </div>
       </section>
 

@@ -17,6 +17,7 @@ import { CALENDAR_VERSION } from "../calendar";
 import { RULES_VERSION, type Finding, type Level } from "../engine";
 import { QUICK_RULES_VERSION, type LabellingRule, type QuickFinding, type QuickParams } from "../quick-tools";
 import { disclaimerEs } from "./disclaimer";
+import { en } from "./en";
 
 export { disclaimerEs };
 
@@ -25,7 +26,21 @@ export const langs: readonly Lang[] = ["es", "en"];
 export const isLang = (v: unknown): v is Lang => v === "es" || v === "en";
 
 /** Listas de opciones con etiqueta traducible (códigos de src/content/catalog.ts y de las reglas). */
-export type OptionList = "markets" | "establishments" | "channels" | "products" | "services" | "situations" | "volumes" | "amazonPrograms" | "labellingCategories";
+export type OptionList =
+  | "markets"
+  | "establishments"
+  | "channels"
+  | "products"
+  | "services"
+  | "situations"
+  | "volumes"
+  | "amazonPrograms"
+  | "labellingCategories"
+  /** Listas de src/rules/quick-tools.ts (U2): representante fiscal, papel en el etiquetado y tramo de venta a distancia. */
+  | "fiscalRepEstablishments"
+  | "fiscalRepTargets"
+  | "labellingRoles"
+  | "crossBorder";
 
 /** Prefijo de `Deadline.key` (`303-2027-1`, `oss-2027-1`, `ioss-2027-3`, `390-2026`...). */
 export type DeadlinePrefix = "303" | "349" | "oss" | "ioss" | "intrastat" | "390";
@@ -58,10 +73,9 @@ export interface RulesCatalog {
 export type { QuickParams };
 
 /**
- * Catálogos por idioma distinto del español. U2: `import { en } from "./en"` y `{ en }`.
- * Mientras esté vacío, todo texto inglés sale en español con `fallback: true`.
+ * Catálogos por idioma distinto del español. Un idioma sin catálogo sale en español con `fallback: true`.
  */
-const catalogs: Partial<Record<Exclude<Lang, "es">, RulesCatalog>> = {};
+const catalogs: Partial<Record<Exclude<Lang, "es">, RulesCatalog>> = { en };
 
 export const getCatalog = (lang: Lang): RulesCatalog | undefined => (lang === "es" ? undefined : catalogs[lang]);
 
@@ -96,6 +110,11 @@ export function localiseLabellingRule(r: LabellingRule, lang: Lang, catalog: Rul
   const t = catalog?.quick(r.id, {});
   const source = catalog?.source(r.source.url);
   return t && source ? { ...r, title: t.title, text: t.text, source, fallback: false } : { ...r, fallback: true };
+}
+
+/** Etiqueta de una opción de catálogo en el idioma pedido; si falta la traducción, la que se pasa (la española). */
+export function localiseOption(list: OptionList, code: string, lang: Lang, fallbackLabel: string, catalog: RulesCatalog | undefined = getCatalog(lang)): string {
+  return (lang === "es" ? undefined : catalog?.option(list, code)) ?? fallbackLabel;
 }
 
 export function localiseDeadline(d: Deadline, lang: Lang, catalog: RulesCatalog | undefined = getCatalog(lang)): Deadline & { fallback: boolean } {

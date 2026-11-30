@@ -1,0 +1,60 @@
+/**
+ * Enlaces de las herramientas inglesas a las páginas inglesas de servicio y al formulario `#quote` (U2).
+ * Puro y ligero (se importa desde componentes de cliente): no usa src/lib/prefill.ts, que arrastra las reglas y Zod.
+ * Una prueba comprueba que las rutas coinciden con `QUOTE_PATH_EN` de prefill.ts y que las páginas existen.
+ */
+import type { NeedCode } from "./needs";
+
+export type IntentNeed = Exclude<NeedCode, "unsure">;
+
+/** Página inglesa con formulario de cada necesidad (misma tabla que `QUOTE_PATH_EN` de src/lib/prefill.ts). */
+export const intentPathEn: Record<IntentNeed, string> = {
+  "epr-rep": "/en/epr-authorised-representative-spain/",
+  packaging: "/en/packaging-registration-spain/",
+  vat: "/en/vat-registration-spain/",
+  "fiscal-rep": "/en/fiscal-representative-spain/",
+  gpsr: "/en/gpsr-compliance-spain/",
+  lawyer: "/en/ecommerce-lawyer-spain/",
+  amazon: "/en/selling-on-amazon-spain/",
+};
+
+/** Servicio del catálogo de reglas a necesidad del formulario inglés. `tax` (asesoría fiscal nacional) no tiene página inglesa. */
+const serviceNeed: Record<string, IntentNeed | undefined> = { epr: "packaging", vat: "vat", oss: "vat", rep: "fiscal-rep", gpsr: "gpsr", legal: "lawyer" };
+
+/** Excepciones por id de hallazgo. */
+const idNeed: Record<string, IntentNeed> = { "ppwr-ar": "epr-rep", paneu: "amazon", "paneu-storage": "amazon", efn: "amazon" };
+
+/** Enlaces españoles de los hallazgos rápidos (`QuickFinding.link`) a su necesidad. */
+const linkNeed: Record<string, IntentNeed> = {
+  "/servicios/representacion-fiscal/": "fiscal-rep",
+  "/servicios/gpsr-seguridad-productos/": "gpsr",
+};
+
+export type LinkableFinding = { id: string; service?: string; link?: string };
+
+/** Necesidad (y por tanto página inglesa) a la que lleva un hallazgo, si tiene una. */
+export function needOfFinding(f: LinkableFinding): IntentNeed | undefined {
+  return idNeed[f.id] ?? (f.service ? serviceNeed[f.service] : undefined) ?? (f.link ? linkNeed[f.link] : undefined);
+}
+
+/** Página inglesa de un hallazgo (sin formulario) o `undefined`. */
+export const findingPathEn = (f: LinkableFinding): string | undefined => {
+  const need = needOfFinding(f);
+  return need ? intentPathEn[need] : undefined;
+};
+
+/** Necesidades de un conjunto de hallazgos, sin repeticiones y empezando por `main`. */
+export function needsOfFindings(findings: readonly LinkableFinding[], main: IntentNeed): IntentNeed[] {
+  const set = new Set<IntentNeed>([main]);
+  for (const f of findings) {
+    const n = needOfFinding(f);
+    if (n) set.add(n);
+  }
+  return [...set];
+}
+
+/** Enlace al formulario inglés de la necesidad principal, con todas las necesidades del resultado en `need`. */
+export function quoteHrefEn(needs: readonly IntentNeed[]): string {
+  const [first] = needs;
+  return `${intentPathEn[first]}?need=${needs.join(",")}#quote`;
+}

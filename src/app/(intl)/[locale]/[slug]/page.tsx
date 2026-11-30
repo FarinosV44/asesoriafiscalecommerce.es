@@ -8,6 +8,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { Icon } from "@/components/ui/icon";
 import { getIntlPage, hubPath, intlAlternates, intlByKey, intlPages, intlPath, isIntlIndexable } from "@/content/intl";
 import { privacyCopy } from "@/content/intl/privacy";
+import { toolEnForEsSlug, toolEnPath } from "@/content/intl/tools-en";
 import { htmlLang, intlLocales, isIntlLocale, ogLocale, privacySlug, type IntlLocale } from "@/content/intl/types";
 import { ui } from "@/content/intl/ui";
 import { feesByIntent, formatFee } from "@/content/fees";
@@ -219,15 +220,24 @@ export default async function IntlLanding({ params }: Props) {
             <aside className="border-sand-300 rounded-[var(--radius-card)] border p-6">
               <p className="font-display font-semibold">{t.toolsTitle}</p>
               <ul className="mt-3 grid gap-2 text-[0.93rem]">
-                {esTools.map((x) => (
-                  <li key={x.slug}>
-                    <Link href={`/herramientas/${x.slug}/`} hrefLang="es" className="text-ink-700 hover:text-coral-700 underline-offset-4 hover:underline">
-                      <span lang="es">{x.name}</span>
-                    </Link>
-                  </li>
-                ))}
+                {esTools.map((x) => {
+                  const inEnglish = locale === "en" ? toolEnForEsSlug(x.slug) : undefined;
+                  return (
+                    <li key={x.slug}>
+                      {inEnglish ? (
+                        <Link href={toolEnPath(inEnglish)} className="text-ink-700 hover:text-coral-700 underline-offset-4 hover:underline">
+                          {inEnglish.name}
+                        </Link>
+                      ) : (
+                        <Link href={`/herramientas/${x.slug}/`} hrefLang="es" className="text-ink-700 hover:text-coral-700 underline-offset-4 hover:underline">
+                          <span lang="es">{x.name}</span>
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
-              <p className="text-ink-500 mt-3 text-sm">{t.toolsNote}</p>
+              {esTools.some((x) => !(locale === "en" && toolEnForEsSlug(x.slug))) ? <p className="text-ink-500 mt-3 text-sm">{t.toolsNote}</p> : null}
             </aside>
           ) : null}
         </div>
