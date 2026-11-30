@@ -4,7 +4,7 @@ Consultadas el 30/11/2026. Importes propios sin IVA. Las referencias son tarifas
 
 | Servicio | Nuestro precio | Referencia |
 | --- | --- | --- |
-| Asesoría fiscal ecommerce, autónomo | desde 49 €/mes | Billeo gestoría ecommerce con OSS/IOSS: desde 59 €/mes IVA incluido (≈49 € sin IVA); Legálitas 65 €/mes |
+| Asesoría fiscal ecommerce, autónomo con ventas a otros países de la UE o en marketplaces (D-044: cambia la etiqueta, no el importe) | desde 49 €/mes | Billeo gestoría ecommerce con OSS/IOSS: desde 59 €/mes IVA incluido (≈49 € sin IVA); Legálitas 65 €/mes |
 | Asesoría fiscal ecommerce, sociedad | desde 129 €/mes | Legálitas y gestorías online para SL: 129–159 €/mes |
 | Alta en IVA en otro país | 290–390 € (D-037) | Aprobado por el propietario; proveedores internacionales anuncian desde 75–100 £ solo el registro |
 | Alta OSS / IOSS | 120 € / 175 € | Proveedores de cumplimiento IVA: OSS desde 100 £, IOSS 150 £ |

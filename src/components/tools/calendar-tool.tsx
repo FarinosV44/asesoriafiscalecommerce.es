@@ -5,7 +5,9 @@ import { Chips } from "@/components/forms/fields";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { track } from "@/lib/analytics";
 import { useEmbedded } from "./embed-context";
-import { buildCalendar, CALENDAR_VERSION, toIcs, type CalendarInput, type Entity } from "@/rules/calendar";
+import { buildCalendar, CALENDAR_VERSION, toIcs, type CalendarInput } from "@/rules/calendar";
+import { SisterReferral } from "@/components/content/sister-referral";
+import { sister } from "@/content/site";
 
 const monthFmt = new Intl.DateTimeFormat("es-ES", { month: "long", timeZone: "UTC" });
 const dayFmt = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -15,10 +17,13 @@ const flags = [
   { code: "ioss", label: "Importo envíos de hasta 150 € (IOSS)" },
   { code: "intraEu", label: "Compro, vendo o muevo stock entre países de la UE" },
   { code: "intrastat", label: "Estoy obligado a Intrastat" },
-  { code: "employees", label: "Tengo trabajadores o facturas con retención" },
+  { code: "esVatNonResident", label: "Mi empresa está fuera de España y tiene NIF de IVA español (303 y 390)" },
 ] as const;
 
-/** Calendario fiscal (issue #24). Todo se calcula en el navegador; no se envía nada. */
+/**
+ * Calendario fiscal de la venta internacional (issue #24, D-044). Todo se calcula en el navegador; no se envía nada.
+ * Los plazos nacionales de quien vende desde España se consultan en el calendario de Asesoría Fiscal Digital.
+ */
 export function CalendarTool() {
   const embedded = useEmbedded();
   // La fecha se lee al montar: la página se genera al compilar y el año o el día pueden ser otros.
@@ -30,16 +35,14 @@ export function CalendarTool() {
     setYear((y) => y ?? Number(now.slice(0, 4)));
   }, []);
   const thisYear = today ? Number(today.slice(0, 4)) : 0;
-  const [entity, setEntity] = useState<Entity>("sociedad");
-  const [on, setOn] = useState<string[]>([]);
+  const [on, setOn] = useState<string[]>(["oss"]);
 
   const input: CalendarInput = {
-    entity,
+    esVatNonResident: on.includes("esVatNonResident"),
     oss: on.includes("oss"),
     ioss: on.includes("ioss"),
     intraEu: on.includes("intraEu"),
     intrastat: on.includes("intrastat"),
-    employees: on.includes("employees"),
   };
   const list = useMemo(() => (year ? buildCalendar(year, input) : []), [year, JSON.stringify(input)]); // eslint-disable-line react-hooks/exhaustive-deps
   const next = today ? list.find((d) => d.date >= today) : undefined;
@@ -66,15 +69,6 @@ export function CalendarTool() {
   return (
     <div className="tool-result">
       <div className="border-sand-300 bg-cream-50 grid gap-6 rounded-[1.75rem] border p-6 sm:p-8 print:hidden">
-        <Chips
-          legend="¿Cómo vendes?"
-          options={[
-            { code: "sociedad", label: "Como sociedad (S.L., S.A.)" },
-            { code: "autonomo", label: "Como autónomo" },
-          ]}
-          value={[entity]}
-          onChange={(v) => setEntity(v[0] as Entity)}
-        />
         <Chips legend="¿Qué te aplica?" options={flags} value={on} onChange={setOn} multiple />
         <Chips
           legend="Año"
@@ -86,14 +80,15 @@ export function CalendarTool() {
 
       <div className="bg-ink-900 text-cream-50 mt-6 rounded-[1.75rem] p-7 sm:p-9">
         <p className="text-coral-500 text-xs font-semibold tracking-[0.14em] uppercase">Calendario orientativo {year}</p>
-        <h2 className="font-display mt-2 text-3xl font-semibold">{list.length} plazos este año</h2>
+        <h2 className="font-display mt-2 text-3xl font-semibold">{list.length === 1 ? "1 plazo este año" : `${list.length} plazos este año`}</h2>
+        {list.length === 0 ? <p className="text-cream-200 mt-3">Marca arriba qué obligaciones internacionales te aplican.</p> : null}
         {next ? (
           <p className="text-cream-200 mt-3">
             El próximo: <strong className="text-cream-50">{next.model === "Intrastat" ? "Intrastat" : `modelo ${next.model}`}</strong> ({next.period}), hasta el {dayFmt.format(new Date(`${next.date}T00:00:00Z`))}.
           </p>
         ) : null}
         <div className="mt-7 flex flex-col gap-3 sm:flex-row print:hidden">
-          <Button onClick={download} icon="calendar">
+          <Button onClick={download} icon="calendar" disabled={list.length === 0}>
             Añadir a mi calendario (.ics)
           </Button>
           {embedded ? null : (
@@ -129,6 +124,16 @@ export function CalendarTool() {
         Último día de cada plazo en régimen general y ejercicio natural, ya trasladado si cae en fin de semana o festivo nacional. No incluye festivos autonómicos ni locales, ni el
         IVA mensual de grandes empresas o del SII. Si domicilias el pago, el plazo acaba unos días antes. Reglas {CALENDAR_VERSION}.
       </p>
+      {embedded ? null : (
+        <SisterReferral
+          place="calendario"
+          path={sister.calendarPath}
+          title="¿Buscas los plazos nacionales: 303, 130, 111, 115, 390 o la renta?"
+          text={`Este calendario recoge las obligaciones de vender a otros países. Si vendes desde España, tus plazos nacionales los tienes en el calendario fiscal de ${sister.name}, ${sister.description}.`}
+          linkLabel="Ver el calendario fiscal nacional"
+          className="mt-6 print:hidden"
+        />
+      )}
       {embedded ? null : (
         <div className="mt-6 print:hidden">
           <ButtonLink href="/presupuesto/?desde=calendario" variant="secondary" icon="arrowRight">

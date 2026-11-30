@@ -1,5 +1,12 @@
 # Changelog
 
+## Sin publicar (rama feat/delimitacion-asesoria-fiscal-digital)
+- Delimitación con Asesoría Fiscal Digital (D-044): ECC deja de competir por las búsquedas de autónomos en España y deriva solo cuando hay necesidad real.
+- Asesoría fiscal ecommerce: meta, destacado y FAQ con el ángulo de venta internacional, OSS y marketplaces; bloque contextual hacia Asesoría Fiscal Digital para IRPF, IVA nacional, cuota y renta. La fila de 49 €/mes cambia solo la etiqueta, no el importe.
+- Calendario fiscal: solo OSS, IOSS, 349, Intrastat y el 303/390 de empresas no establecidas (reglas 2026.11-c2); los plazos nacionales enlazan al calendario de Asesoría Fiscal Digital. Nuevo title, H1 y meta sin «autónomos».
+- Presupuesto: aviso de derivación si la empresa está en España y vende menos de 10.000 € fuera o solo en España con Etsy, eBay o tienda propia.
+- Pruebas: unitarias de la condición de derivación y de los enlaces UTM, calendario reescrito; tres E2E nuevas.
+
 ## 0.10.1 — 2026-11-30
 - Revisión visual de todo el sitemap a 320, 375, 768, 1024, 1280, 1366, 1536 y 1920 px con `scripts/visual-audit.mjs` (solapes, desbordes, texto recortado y palabras partidas).
 - Corregido: antetítulos de varias líneas, numeración del bloque Amazon del blog, etiquetas de novedades normativas, buscador del panel en móvil, cabeceras a 320 px, enlaces de herramientas en la columna oscura, llamadas a la acción de los artículos (el enlace pasa a su propia línea), correo de contacto partido, cabecera de los formularios de presupuesto y resultados de la calculadora de IVA en móviles pequeños.

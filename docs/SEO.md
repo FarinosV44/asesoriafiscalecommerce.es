@@ -213,3 +213,9 @@ Todos en `noindex` hasta revisión. Clics de artículo a servicio marcados con `
 - Canibalizaciones resueltas por title: «cuenta amazon suspendida» queda para /soluciones/cuenta-amazon-suspendida/ (el artículo pasa a «motivos frecuentes»); «LUCID» queda para /soluciones/registro-lucid-alemania/ (la ficha de Alemania pasa a «registro y declaraciones»).
 - Pendiente: artículos de número IVA intracomunitario, IOSS y Amazon sin ser autónomo (plan editorial); bloque «GPSR en Amazon»; enlazar «amazon bélgica» (390) desde /paises/belgica/; primeros enlaces externos.
 - Seguimiento propuesto si se activa el tracking: modelo 369, número iva intracomunitario, asesoría fiscal online, oss iva, ioss que es, normativa gpsr, gpsr amazon, registro de productores de producto envases, gestoría amazon, cuenta amazon suspendida, representante fiscal, lucid alemania, iva en francia, iva portugues, intrastat; spanish vat number (GB), tva espagne (FR), umsatzsteuer spanien (DE), partita iva spagnola (IT).
+
+## Delimitación con Asesoría Fiscal Digital (D-044, 30/11/2026)
+- Palabras frontera de Asesoría Fiscal Digital (no se trabajan aquí en title, H1 ni meta): asesoría fiscal autónomos, gestoría autónomos, calendario fiscal autónomos, modelo 130, renta autónomos, cuota de autónomos, modelo 303 como tema principal.
+- Palabras de ECC: modelo 369, OSS, IOSS, IVA intracomunitario, número IVA intracomunitario, Intrastat, modelo 349, representante fiscal, gestoría Amazon, vender en Amazon sin ser autónomo.
+- Calendario: title «Calendario de OSS, IOSS, 349 e Intrastat para vender en la UE»; los plazos nacionales enlazan a asesoriafiscaldigital.es/calendario-fiscal/.
+- Pendiente del propietario: «asesoría fiscal online» (390 + 210) es genérica; el title de /servicios/asesoria-fiscal-ecommerce/ la acota a ecommerce y marketplaces y se mantiene.

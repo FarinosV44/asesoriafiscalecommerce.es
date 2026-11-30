@@ -18,7 +18,7 @@ Calendario de publicación del blog y de las guías. Cada pieza sale en `noindex
 | 2026-12-17 | Vender en Amazon sin ser autónomo: qué dice Hacienda | vender en amazon sin ser autónomo (~600 en variantes) | Amazon FBA y «Cómo vender en Amazon» |
 | 2026-12-14 | Inversión del sujeto pasivo en ventas online | inversión del sujeto pasivo | Asesoría fiscal |
 | 2026-12-21 | Registro de envases en España: guía para vendedores online | registro productores envases | EPR y representante autorizado |
-| 2027-01-11 | Calendario fiscal del vendedor online en 2027 | calendario fiscal autónomos | Calendario fiscal (herramienta) |
+| 2027-01-11 | Plazos de OSS, IOSS, 349 e Intrastat en 2027 | modelo 369 plazos, calendario oss (D-044: «calendario fiscal autónomos» es de Asesoría Fiscal Digital) | Calendario fiscal (herramienta) |
 | 2027-01-18 | Verifactu para tiendas online: qué cambia y cuándo | verifactu tienda online | WooCommerce y tienda propia |
 | 2027-01-25 | Vender en Amazon Polonia y República Checa | amazon polonia iva | Polonia |
 | 2027-02-01 | Reclamar a Amazon por fondos retenidos | amazon retiene dinero | Fondos retenidos |

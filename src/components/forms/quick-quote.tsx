@@ -11,6 +11,20 @@ import { cn } from "@/lib/cn";
 import { Check, Chips, Field, Honeypot, inputClass } from "./fields";
 import { captureEntry, submitLead } from "./lead-source";
 import { track } from "@/lib/analytics";
+import { needsDomesticReferral } from "@/lib/sister";
+import { SisterReferral } from "@/components/content/sister-referral";
+import { sister } from "@/content/site";
+
+function DomesticReferral({ className }: { className?: string }) {
+  return (
+    <SisterReferral
+      place="presupuesto"
+      className={className}
+      text={`Si vendes sobre todo en España, o menos de 10.000 € al año a otros países de la UE, tu IVA tributa aquí y lo principal es tu fiscalidad nacional: IRPF, IVA, cuota de autónomos y renta. Eso lo lleva ${sister.name}, ${sister.description}. Si además necesitas OSS, marketplaces de otros países o cumplimiento de producto, sigue con este presupuesto.`}
+      linkLabel={`Conocer ${sister.name}`}
+    />
+  );
+}
 
 type Selection = {
   establishment: string[];
@@ -144,6 +158,10 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
     }
   }
 
+  // D-044: derivación al despacho hermano solo si el caso es sobre todo nacional (vendedor en España con < 10.000 €
+  // fuera, o que solo vende en España con Etsy, eBay o tienda propia). No se envía nada al otro despacho.
+  const domestic = needsDomesticReferral(sel);
+
   const shell = variant === "card" ? "bg-cream-50 border-sand-300 rounded-[1.75rem] border p-6 shadow-[var(--shadow-card)] sm:p-8" : "bg-cream-50 border-sand-300 rounded-[2rem] border p-6 shadow-[var(--shadow-card)] sm:p-10";
 
   if (state.status === "done") {
@@ -163,6 +181,7 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
           </a>{" "}
           e indica la referencia.
         </p>
+        {domestic ? <DomesticReferral className="mt-5" /> : null}
       </div>
     );
   }
@@ -222,6 +241,7 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
                 ))}
               </select>
             </Field>
+            {domestic ? <DomesticReferral /> : null}
           </>
         ) : null}
 

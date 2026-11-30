@@ -213,16 +213,20 @@ export const tools: Tool[] = [
   {
     slug: "calendario-fiscal-ecommerce",
     kind: "calendar",
-    name: "Calendario fiscal del vendedor online",
-    metaTitle: "Calendario fiscal para tiendas online y vendedores de Amazon",
+    name: "Calendario de OSS, IOSS, 349 e Intrastat",
+    metaTitle: "Calendario de OSS, IOSS, 349 e Intrastat para vender en la UE",
     metaDescription:
-      "Tus plazos de IVA, OSS, IOSS, 349, Intrastat, IRPF o Sociedades en un calendario según cómo vendes. Descárgalo en Google Calendar, Outlook o iPhone.",
-    h1: "Calendario fiscal para vender online",
+      "Plazos del modelo 369 (OSS e IOSS), del 349 y de Intrastat según cómo vendes a otros países de la UE. Descárgalos en Google Calendar, Outlook o iPhone.",
+    h1: "Calendario fiscal de la venta online internacional: OSS, IOSS, 349 e Intrastat",
     intro:
-      "Marca cómo vendes y te sale cada plazo del año con su modelo, ya movido si cae en fin de semana o festivo. Lo descargas en tu calendario con un clic.",
+      "Marca qué obligaciones internacionales te aplican y te sale cada plazo del año con su modelo, ya movido si cae en fin de semana o festivo. Lo descargas en tu calendario con un clic.",
     minutes: 1,
     steps: [],
     faqs: [
+      {
+        q: "¿Por qué no salen el 303, el 130 ni la renta?",
+        a: "Porque son plazos nacionales que tiene cualquier negocio en España, venda o no fuera. Este calendario se centra en lo que trae vender a otros países. Los plazos nacionales están en el calendario fiscal de Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España (enlace debajo del calendario). Si tu empresa está fuera de España y tiene NIF de IVA español, marca esa opción y te salen el 303 y el 390.",
+      },
       {
         q: "¿Sirve para cualquier empresa?",
         a: "Para régimen general y ejercicio natural, que es lo habitual en tiendas online. Si facturas más de 6 millones o estás en el SII, el IVA es mensual y el calendario cambia.",

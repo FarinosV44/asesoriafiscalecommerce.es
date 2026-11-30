@@ -5,6 +5,10 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.10.1
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
 
+## En rama feat/delimitacion-asesoria-fiscal-digital (pendiente de integrar)
+- Delimitación con Asesoría Fiscal Digital y venta cruzada con necesidad real (D-044). Verificado en local: typecheck, 84 unitarias, build y 23 E2E en verde (1 omitida por diseño), con capturas del bloque en 390 y 1280 px.
+- Pendiente del propietario: si la cuota de 49 €/mes del autónomo sigue incluyendo el IRPF o pasa a derivarse; si «asesoría fiscal online» (title actual de la página) se considera frontera; si el plan editorial incluye una pieza de calendario 2027 con otra palabra clave.
+
 ## Hecho en 0.10.1 (verificado)
 - Revisión visual y favicon (D-043). Typecheck, 77 unitarias, build y 21 E2E en verde (1 omitida por diseño). `scripts/visual-audit.mjs` sin avisos en todo el sitemap de 375 a 1920 px.
 - No verificado: a 320 px quedan tres palabras de 28 a 31 letras en alemán y neerlandés («Produktsicherheitsverordnung», «producentenverantwoordelijkheid») que dependen de la separación con guion del navegador; el Chrome de pruebas no trae diccionario.

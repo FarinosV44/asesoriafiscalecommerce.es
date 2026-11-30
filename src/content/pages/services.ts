@@ -10,13 +10,13 @@ export const services = [
     navLabel: "Asesoría fiscal ecommerce",
     metaTitle: "Asesoría fiscal online para ecommerce y marketplaces",
     metaDescription:
-      "Asesoría fiscal especializada en tiendas online y vendedores de Amazon, Shopify y otros marketplaces: IVA, OSS, declaraciones e incidencias con Hacienda.",
+      "Asesoría fiscal para tiendas online y vendedores de Amazon, Shopify y otros marketplaces que venden fuera de España: IVA intracomunitario, OSS e incidencias.",
     eyebrow: "Fiscalidad ecommerce",
     h1: "Asesoría fiscal online para tiendas y vendedores en marketplaces",
     intro:
       "Una gestoría generalista sabe hacer el modelo 303. Lo que no suele saber es qué pasa cuando Amazon mueve tu stock a Polonia o cuando superas los 10.000 € de ventas a otros países de la UE. Ese es nuestro terreno.",
     highlights: [
-      "IVA nacional e intracomunitario de ventas online",
+      "IVA de las ventas online a otros países y operaciones intracomunitarias",
       "Altas en OSS e IOSS y declaraciones trimestrales",
       "Revisión de los informes de transacciones de Amazon",
       "Defensa ante requerimientos y comprobaciones",
@@ -49,6 +49,12 @@ export const services = [
         ],
       },
     ],
+    referral: {
+      place: "asesoria-fiscal-ecommerce",
+      title: "¿Vendes desde España y necesitas llevar tu IRPF, tu IVA nacional, tu cuota de autónomos o la renta?",
+      text: "Si eres autónomo y casi todas tus ventas son en España, o vendes menos de 10.000 € al año a otros países de la UE, tu fiscalidad es sobre todo nacional. Para eso está Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España. Si además vendes en marketplaces de otros países, tienes stock fuera o superas el umbral de la OSS, esa parte la llevamos aquí.",
+      linkLabel: "Ir a Asesoría Fiscal Digital",
+    },
     provider: "mixto",
     faqs: [
       {
@@ -61,7 +67,7 @@ export const services = [
       },
       {
         q: "¿Trabajáis con autónomos o solo con sociedades?",
-        a: "Con ambos. El análisis de IVA es parecido; cambia la tributación directa (IRPF o Impuesto sobre Sociedades).",
+        a: "Con ambos, cuando venden online con operaciones en otros países, OSS o marketplaces. El análisis de IVA es parecido; cambia la tributación directa (IRPF o Impuesto sobre Sociedades). Si eres autónomo y solo vendes en España, te encaja mejor Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España.",
       },
     ],
     sources: [S.liva, S.ivaDirective, S.aeatOss, S.dac7],
