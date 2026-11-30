@@ -18,7 +18,7 @@ import { eprFunnelCodes, type ChannelCode, type EprFunnel, type SituationCode, t
 import { buildCalendar, toIcs, type CalendarInput } from "@/rules/calendar";
 import { runEvaluation, type EvalKind } from "@/rules/dispatch";
 import { expansionPlan, type Answers } from "@/rules/engine";
-import { localiseDeadline, localiseQuick, getCatalog, type Lang } from "@/rules/i18n";
+import { getCatalog, localiseDeadline, localiseLabellingRule, type Lang } from "@/rules/i18n";
 import { answersFieldsFor, answersFromInput, answersInput, answersInputFor, calendarInput, fiscalRepInput, labellingInput } from "@/rules/inputs";
 import { evaluateFiscalRep, evaluateLabelling, type LabellingCategory, type Role } from "@/rules/quick-tools";
 import { checkResult, fromEngine, fromQuick, offeringNotices, quoteLink, ruleRefs, type Prefill } from "./envelope";
@@ -195,14 +195,9 @@ const gpsrRegistry = check({
       fallback ||= quick.fallback;
       rules.push(...ruleRefs("quick"));
       if (inferred) notices.push(labellingMapNotice[lang]);
-      const catalog = getCatalog(lang);
-      extra = {
-        labelling: lab.rules.map((r) => {
-          const loc = localiseQuick({ id: r.id, level: "identified", title: r.title, text: r.text }, lang);
-          fallback ||= loc.fallback;
-          return { id: r.id, title: loc.title, ce: r.ce, text: loc.text, source: (lang === "es" ? undefined : catalog?.source(r.source.url)) ?? r.source };
-        }),
-      };
+      const localised = lab.rules.map((r) => localiseLabellingRule(r, lang));
+      fallback ||= localised.some((r) => r.fallback);
+      extra = { labelling: localised.map((r) => ({ id: r.id, title: r.title, ce: r.ce, text: r.text, source: r.source })) };
       extraSources.push(...lab.rules.map((r) => r.source));
     }
     notices.push(...offeringNotices(lang, [...findings.map((f) => f.id), ...(extra?.labelling?.map((r) => r.id) ?? [])]));

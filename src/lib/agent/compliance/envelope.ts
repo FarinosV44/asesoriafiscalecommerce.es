@@ -98,7 +98,7 @@ export function servicesOf(findings: AgentFinding[]): ServiceCode[] {
 
 /** RAEE y pilas: la representación autorizada no se ofrece hoy; se dice en la respuesta. */
 export function offeringNotices(lang: Lang, ids: string[]): string[] {
-  return ids.some((id) => id === "weee" || id === "batt" || id === "battery") ? [notOfferedNotice[lang]] : [];
+  return ids.some((id) => id === "weee" || id === "batt" || id === "rule-weee" || id === "rule-battery") ? [notOfferedNotice[lang]] : [];
 }
 
 /* ---------- fuentes, herramienta, aviso ---------- */

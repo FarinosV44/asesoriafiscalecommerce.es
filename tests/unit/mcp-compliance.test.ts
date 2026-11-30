@@ -153,6 +153,20 @@ describe("herramientas de comprobación", () => {
     }
     void a;
   });
+  it("paridad con los valores por defecto reales: una entrada mínima da lo mismo que la web con emptyAnswers", () => {
+    const min = { establishment: "NON_EU", markets: ["DE"] };
+    const r = sc("check_spanish_vat_registration", min);
+    const web = runEvaluation("es-vat", { ...emptyAnswers, ...(min as unknown as Partial<Answers>) });
+    expect(r.findings.map((f: { id: string }) => f.id)).toEqual(web.map((f) => f.id));
+    // Regresión de U0: el stock por defecto es España, así que una empresa de fuera de la UE que vende a Alemania sigue viendo el alta y la representación en España.
+    expect(r.findings.map((f: { id: string }) => f.id)).toEqual(expect.arrayContaining(["vat-ES", "rep-es"]));
+  });
+  it("las reglas de etiquetado se localizan con localiseLabellingRule (ids rule-*)", () => {
+    const r = sc("check_gpsr_requirements", { ...(samples.check_gpsr_requirements as object), role: "importer", labellingCategories: ["electric", "battery"] });
+    expect(r.extra.labelling.map((x: { id: string }) => x.id)).toEqual(expect.arrayContaining(["rule-lvd", "rule-battery"]));
+    expect(r.notices.join(" ")).toMatch(/not offered today/);
+    if (!getCatalog("en")) expect(r.langFallback).toBe(true);
+  });
   it("errores de entrada: isError con el campo concreto", () => {
     const r = call("check_epr_obligations", { establishment: "MARS", markets: [], products: ["general"] });
     expect(r.isError).toBe(true);
@@ -247,6 +261,8 @@ describe("herramientas de enlace: nunca envían (D-021)", () => {
   it("representación fiscal y GPSR llevan sus condiciones; en español el enlace va a /presupuesto/", () => {
     const fiscal = sc("request_authorised_representative", { regime: "fiscal" });
     expect(fiscal.conditions).toMatch(/IOSS intermediary/);
+    expect(new URL(fiscal.url).pathname).toBe("/en/fiscal-representative-spain/");
+    expect(new URL(sc("check_fiscal_representation", samples.check_fiscal_representation).nextStep.quoteUrl).pathname).toBe("/en/fiscal-representative-spain/");
     const gpsr = sc("request_authorised_representative", { regime: "gpsr" });
     expect(gpsr.conditions).toMatch(/individual assessment/);
     const es = assertLink(sc("request_authorised_representative", { regime: "fiscal", lang: "es", channels: ["amazon_fba"] }), "request_authorised_representative");
@@ -267,7 +283,7 @@ describe("herramientas de enlace: nunca envían (D-021)", () => {
   });
   it("request_compliance_quote: servicios, códigos y diagnóstico recalculable (solo en español)", () => {
     const en = assertLink(sc("request_compliance_quote", samples.request_compliance_quote), "request_compliance_quote");
-    expect(en.url.searchParams.get("need")).toBe("epr-rep,packaging,fiscal-rep");
+    expect(en.url.searchParams.get("need")).toBe("packaging,fiscal-rep");
     const es = assertLink(
       sc("request_compliance_quote", { services: ["vat"], lang: "es", diagnosis: { tool: "evaluador-epr-envases", answers: { establishment: "NON_EU", markets: ["DE"], products: ["general"] } } }),
       "request_compliance_quote",
