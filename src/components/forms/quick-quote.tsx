@@ -11,6 +11,7 @@ import { readDiagnosis, type Diagnosis, type QuoteSelection } from "./diagnosis"
 import { Check, Chips, Field, Honeypot, inputClass } from "./fields";
 import { captureEntry, submitLead } from "./lead-source";
 import { track } from "@/lib/analytics";
+import { applyPrefill, type QuoteSelectionPrefill } from "@/lib/prefill-state";
 import { needsDomesticReferral } from "@/lib/sister";
 import { SisterReferral } from "@/components/content/sister-referral";
 
@@ -36,9 +37,15 @@ const empty: Selection = { establishment: [], markets: [], situation: [], servic
 
 export type QuotePreset = { services?: string[]; markets?: string[]; channel?: string };
 
+/**
+ * Selección inicial que llega en un enlace prellenado (src/lib/prefill-state.ts) y diagnóstico validado en servidor
+ * (src/lib/prefill.ts, sin hallazgos). Todo es editable; no lleva datos personales.
+ */
+export type QuotePrefill = { selection?: QuoteSelectionPrefill; diagnosis?: Diagnosis };
+
 const steps = ["Mercados y situación", "Servicios", "Contacto"] as const;
 
-export function QuickQuote({ preset, variant = "card", fromTool = false }: { preset?: QuotePreset; variant?: "card" | "page"; fromTool?: boolean }) {
+export function QuickQuote({ preset, prefill, variant = "card", fromTool = false }: { preset?: QuotePreset; prefill?: QuotePrefill; variant?: "card" | "page"; fromTool?: boolean }) {
   const [step, setStep] = useState(0);
   const [sel, setSel] = useState<Selection>(empty);
   const [contact, setContact] = useState({ name: "", email: "", phone: "", company: "", message: "" });
@@ -63,11 +70,14 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
       base.markets = Array.from(new Set([...(preset.markets ?? []), ...base.markets]));
       if (preset.channel) base.channels = Array.from(new Set([preset.channel, ...base.channels]));
     }
-    if (fromTool) {
+    let diagServices: string[] | undefined;
+    // El diagnóstico del enlace (ya validado en servidor) pesa más que el guardado por una herramienta en esta sesión.
+    if (prefill?.diagnosis || fromTool) {
       try {
-        const d = readDiagnosis();
+        const d = prefill?.diagnosis ?? readDiagnosis();
         if (d) {
           setDiag(d);
+          diagServices = d.selection.services;
           base = {
             ...base,
             establishment: d.selection.establishment?.length ? d.selection.establishment : base.establishment,
@@ -78,8 +88,14 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
         }
       } catch {}
     }
+    // Lo que trae el enlace manda sobre lo marcado antes en la sesión; sigue siendo editable. Los servicios del diagnóstico se conservan
+    // (como hacía ?servicio= junto a ?desde=herramienta).
+    if (prefill?.selection) {
+      const { services, ...rest } = prefill.selection;
+      base = applyPrefill(base, { ...rest, ...(services?.length ? { services: Array.from(new Set([...services, ...(diagServices ?? [])])) } : {}) });
+    }
     setSel(base);
-  }, [preset, fromTool]);
+  }, [preset, prefill, fromTool]);
 
   useEffect(() => {
     try {
@@ -199,7 +215,9 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
         <div className="bg-cream-200 mt-6 rounded-xl p-4 text-sm">
           <p className="font-semibold">Diagnóstico de «{diag.name}» listo para adjuntar</p>
           <p className="text-ink-700 mt-1">
-            {diag.findings.filter((f) => f.level === "identified").length} obligaciones identificadas, {diag.findings.filter((f) => f.level === "possible" || f.level === "review").length} a revisar. Hemos rellenado los datos que ya nos diste.
+            {diag.findings.length
+              ? `${diag.findings.filter((f) => f.level === "identified").length} obligaciones identificadas, ${diag.findings.filter((f) => f.level === "possible" || f.level === "review").length} a revisar. Hemos rellenado los datos que ya nos diste.`
+              : "Hemos rellenado los datos que venían en el enlace. Compruébalos y cámbialos si hace falta."}
           </p>
         </div>
       ) : null}
@@ -286,7 +304,7 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
             </Field>
             {diag ? (
               <Check id="qq-attach" checked={attach} onChange={setAttach}>
-                Adjuntar a la solicitud el resultado del diagnóstico ({diag.findings.length} puntos).
+                {diag.findings.length ? `Adjuntar a la solicitud el resultado del diagnóstico (${diag.findings.length} puntos).` : `Indicar en la solicitud el diagnóstico «${diag.name}» en el que se basa este enlace.`}
               </Check>
             ) : null}
             <Check id="qq-privacy" checked={privacy} onChange={setPrivacy} error={errors.privacy}>

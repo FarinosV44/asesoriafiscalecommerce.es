@@ -10,6 +10,8 @@ import { servicesForNeeds } from "@/content/intl/needs";
 import { privacyHref, type FormLocale } from "@/content/intl/types";
 import { site } from "@/content/site";
 import { track } from "@/lib/analytics";
+import { parseQuotePrefillLight } from "@/lib/prefill-light";
+import { applyPrefill, intlSelectionFromPrefill } from "@/lib/prefill-state";
 import { localErrors } from "./local-errors";
 import { cn } from "@/lib/cn";
 
@@ -35,7 +37,13 @@ export function IntlQuote({ locale, need, id = "quote" }: { locale: FormLocale; 
 
   useEffect(() => {
     captureEntry();
-    if (need) setSel((s) => ({ ...s, needs: s.needs.includes(need) ? s.needs : [need, ...s.needs] }));
+    // La página (estática) aporta su necesidad; un enlace prellenado (MCP, herramientas) añade las suyas, el país y el embudo EPR.
+    // Se lee de la URL en el navegador y no en el servidor: leer searchParams volvería dinámicas las páginas internacionales.
+    const pre = intlSelectionFromPrefill(parseQuotePrefillLight(new URLSearchParams(window.location.search)));
+    setSel((s) => {
+      const needs = Array.from(new Set([...(need ? [need] : []), ...(pre.needs ?? s.needs)]));
+      return applyPrefill(s, { ...pre, needs });
+    });
   }, [need]);
 
   // Embudo EPR (#61): preguntas de envases solo si se pide representación EPR o registro de envases.

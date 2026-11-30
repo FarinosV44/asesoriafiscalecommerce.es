@@ -11,9 +11,10 @@
  */
 import { channels, markets, serviceOptions, type EstablishmentCode, type MarketCode } from "@/content/catalog";
 import { needsForServices, type NeedCode, type ServiceCode } from "@/content/intl/needs";
+import type { Diagnosis } from "@/components/forms/diagnosis";
 import { getTool } from "@/content/tools";
-import type { Answers } from "@/rules/engine";
-import { answersFromInput, answersInputFor, pickAnswers } from "@/rules/inputs";
+import { RULES_VERSION, type Answers } from "@/rules/engine";
+import { answersFieldsFor, answersFromInput, answersInputFor, pickAnswers } from "@/rules/inputs";
 import {
   CAMPAIGN,
   PREFILL_UTM,
@@ -116,6 +117,22 @@ function parseDiagnosis(sp: SearchParams): ParsedPrefill["diagnosis"] {
 export function parseQuotePrefill(sp: SearchParams): ParsedPrefill {
   const diagnosis = parseDiagnosis(sp);
   return { ...parseQuotePrefillLight(sp), ...(diagnosis ? { diagnosis } : {}) };
+}
+
+/**
+ * Diagnóstico de un enlace como el diagnóstico guardado por las herramientas (`saveDiagnosis`), para que `QuickQuote` lo adjunte.
+ * Sin hallazgos: el enlace solo lleva respuestas y aquí no se evalúa nada ni viaja texto libre; el equipo ve la herramienta y la
+ * versión de reglas. La selección sale solo de los campos que pregunta la herramienta, no de los valores por defecto de `Answers`.
+ */
+export function diagnosisFromPrefill(d: NonNullable<ParsedPrefill["diagnosis"]>): Diagnosis {
+  const tool = getTool(d.tool);
+  if (!tool) throw new Error(`Herramienta desconocida: ${d.tool}`);
+  const asked = new Set(answersFieldsFor(d.tool));
+  const selection: Diagnosis["selection"] = {};
+  if (asked.has("establishment")) selection.establishment = [d.answers.establishment];
+  if (asked.has("markets") && d.answers.markets.length) selection.markets = [...d.answers.markets];
+  if (asked.has("channels") && d.answers.channels.length) selection.channels = [...d.answers.channels];
+  return { slug: tool.slug, name: tool.name, rulesVersion: RULES_VERSION, findings: [], selection };
 }
 
 /* ---------- construcción ---------- */
