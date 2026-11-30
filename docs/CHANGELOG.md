@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 — 2026-11-30
+- Honorarios orientativos publicados en las modalidades de representación EPR, fiscal y GPSR, en español y en los cinco idiomas extranjeros, con el IVA aparte (D-037).
+- Diez páginas nuevas: RAEE, pilas y baterías, EPR textil, etiquetado y marcado CE, importaciones y EORI, regularizar IVA atrasado, Bélgica, Polonia, WooCommerce y Miravia (D-038). Menú de servicios ampliado.
+- Plan editorial en docs/EDITORIAL.md.
+
 ## 0.7.2 — 2026-11-30
 - Cabecera: menú, idioma y presupuesto en una sola línea sin solapes de 1280 a 1920 px (D-036). Prueba E2E de regresión.
 

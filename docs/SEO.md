@@ -188,3 +188,17 @@ Todos en `noindex` hasta revisión. Clics de artículo a servicio marcados con `
 - Sitemap: 11 URL indexables (las aprobadas o comerciales no jurídicas); ninguna página pendiente entra.
 - Canonical propio en todas; `noindex` solo por revisión pendiente, no por configuración global (producción por defecto, D-027).
 - Las páginas internacionales y los artículos entrarán solos en el sitemap al aprobarse (ficha de revisión en el código).
+
+## Páginas de fase 1 añadidas (30/11/2026, noindex hasta revisión)
+| Palabra clave | URL | Issue |
+|---|---|---|
+| registro RAEE / aparatos eléctricos vender online | /servicios/raee-aparatos-electricos/ | #9 |
+| pilas y baterías reglamento productor | /servicios/pilas-baterias/ | #9 |
+| EPR textil | /servicios/epr-textil/ | #9 |
+| marcado CE / etiquetado productos | /servicios/etiquetado-marcado-ce/ | #10 |
+| EORI / importar productos IVA importación | /servicios/importaciones-eori/ | #8 |
+| regularizar IVA | /soluciones/regularizar-iva-ecommerce/ | #8 |
+| vender online Bélgica | /paises/belgica/ | #12 |
+| vender Amazon Polonia IVA | /paises/polonia/ | #12 |
+| tienda WooCommerce legal | /marketplaces/woocommerce/ | #13 |
+| vender en Miravia | /marketplaces/miravia/ | #13 |

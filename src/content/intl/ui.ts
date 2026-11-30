@@ -229,7 +229,7 @@ export const ui: Record<FormLocale, Ui> = {
     served: "We work in Spanish, English, French, Italian, German and Dutch.",
     modalitiesTitle: "Ways to work with us",
     outcomesTitle: "What you get",
-    feesNote: "Every quote is written and tailored. Our fees are shown separately from official fees, taxes, environmental contributions and third-party costs, which are passed on at cost or paid by you directly.",
+    feesNote: "Indicative fees, excluding VAT. Every quote is written and tailored. Our fees are shown separately from official fees, taxes, environmental contributions and third-party costs, which are passed on at cost or paid by you directly.",
     acceptanceNote: "We take on each representation after reviewing your case and signing a written mandate, so you know exactly what we cover from day one.",
     form: {
       eyebrow: "Quote in 3 steps · no account needed",
@@ -329,7 +329,7 @@ export const ui: Record<FormLocale, Ui> = {
     served: "Nous vous accompagnons en espagnol, anglais, français, italien, allemand et néerlandais.",
     modalitiesTitle: "Formules d'accompagnement",
     outcomesTitle: "Ce que vous obtenez",
-    feesNote: "Chaque devis est écrit et personnalisé. Nos honoraires sont distincts des taxes, impôts, contributions environnementales et frais de tiers, refacturés à l'euro près ou réglés directement par vous.",
+    feesNote: "Honoraires indicatifs, hors TVA. Chaque devis est écrit et personnalisé. Nos honoraires sont distincts des taxes, impôts, contributions environnementales et frais de tiers, refacturés à l'euro près ou réglés directement par vous.",
     acceptanceNote: "Nous acceptons chaque représentation après étude de votre dossier et signature d'un mandat écrit : vous savez dès le premier jour ce qui est couvert.",
     form: {
       eyebrow: "Devis en 3 étapes · sans création de compte",
@@ -429,7 +429,7 @@ export const ui: Record<FormLocale, Ui> = {
     served: "Wir betreuen Sie auf Spanisch, Englisch, Französisch, Italienisch, Deutsch und Niederländisch.",
     modalitiesTitle: "So können Sie mit uns arbeiten",
     outcomesTitle: "Was Sie erhalten",
-    feesNote: "Jedes Angebot ist schriftlich und individuell. Unser Honorar wird getrennt von Gebühren, Steuern, Umweltbeiträgen und Drittkosten ausgewiesen, die zum Selbstkostenpreis weiterberechnet oder direkt von Ihnen gezahlt werden.",
+    feesNote: "Richtwerte, zuzüglich Mehrwertsteuer. Jedes Angebot ist schriftlich und individuell. Unser Honorar wird getrennt von Gebühren, Steuern, Umweltbeiträgen und Drittkosten ausgewiesen, die zum Selbstkostenpreis weiterberechnet oder direkt von Ihnen gezahlt werden.",
     acceptanceNote: "Wir übernehmen jede Vertretung nach Prüfung Ihres Falls und Unterzeichnung einer schriftlichen Vollmacht. So wissen Sie vom ersten Tag an, was abgedeckt ist.",
     form: {
       eyebrow: "Angebot in 3 Schritten · ohne Konto",
@@ -529,7 +529,7 @@ export const ui: Record<FormLocale, Ui> = {
     served: "La assistiamo in spagnolo, inglese, francese, italiano, tedesco e olandese.",
     modalitiesTitle: "Formule di servizio",
     outcomesTitle: "Cosa ottiene",
-    feesNote: "Ogni preventivo è scritto e su misura. I nostri onorari sono indicati separatamente da diritti, imposte, contributi ambientali e costi di terzi, che vengono riaddebitati al costo o pagati direttamente da lei.",
+    feesNote: "Onorari indicativi, IVA esclusa. Ogni preventivo è scritto e su misura. I nostri onorari sono indicati separatamente da diritti, imposte, contributi ambientali e costi di terzi, che vengono riaddebitati al costo o pagati direttamente da lei.",
     acceptanceNote: "Accettiamo ogni rappresentanza dopo aver esaminato il suo caso e firmato un mandato scritto: sa fin dal primo giorno cosa copriamo.",
     form: {
       eyebrow: "Preventivo in 3 passaggi · senza registrazione",
@@ -629,7 +629,7 @@ export const ui: Record<FormLocale, Ui> = {
     served: "Wij helpen u in het Spaans, Engels, Frans, Italiaans, Duits en Nederlands.",
     modalitiesTitle: "Zo kunt u met ons werken",
     outcomesTitle: "Wat u krijgt",
-    feesNote: "Elke offerte is schriftelijk en op maat. Ons honorarium staat los van leges, belastingen, milieubijdragen en kosten van derden, die tegen kostprijs worden doorberekend of door u rechtstreeks worden betaald.",
+    feesNote: "Indicatieve tarieven, exclusief btw. Elke offerte is schriftelijk en op maat. Ons honorarium staat los van leges, belastingen, milieubijdragen en kosten van derden, die tegen kostprijs worden doorberekend of door u rechtstreeks worden betaald.",
     acceptanceNote: "Wij nemen elke vertegenwoordiging aan na beoordeling van uw situatie en ondertekening van een schriftelijk mandaat. Zo weet u vanaf dag één wat gedekt is.",
     form: {
       eyebrow: "Offerte in 3 stappen · zonder account",
@@ -729,7 +729,7 @@ export const ui: Record<FormLocale, Ui> = {
     served: "Te atendemos en español, inglés, francés, italiano, alemán y neerlandés.",
     modalitiesTitle: "Modalidades de contratación",
     outcomesTitle: "Qué obtienes",
-    feesNote: "Cada presupuesto es por escrito y a medida. Nuestros honorarios van separados de las tasas, impuestos, contribuciones a los sistemas de responsabilidad ampliada y costes de terceros, que se repercuten a coste o los pagas directamente.",
+    feesNote: "Honorarios orientativos, sin IVA. Cada presupuesto es por escrito y a medida. Nuestros honorarios van separados de las tasas, impuestos, contribuciones a los sistemas de responsabilidad ampliada y costes de terceros, que se repercuten a coste o los pagas directamente.",
     acceptanceNote: "Asumimos cada representación tras revisar tu caso y firmar un mandato escrito. Así sabes desde el primer día qué cubrimos y qué te corresponde a ti.",
     form: {
       eyebrow: "Presupuesto en 3 pasos · sin registro",

@@ -1,0 +1,25 @@
+# Plan editorial (#20)
+
+Calendario de publicación del blog y de las guías. Cada pieza sale en `noindex` hasta la revisión profesional y entra en el sitemap al aprobarse. Prioridad por intención comercial y datos de DinoRANK (docs/SEO.md).
+
+## Publicado (pendiente de revisión)
+| Fecha | Pieza | Lleva a |
+| --- | --- | --- |
+| 2026-11-30 | Clúster Amazon: 12 guías (#49–#60) | Evaluador Amazon FBA, IVA, EPR, GPSR, suspensiones |
+| 2026-11-28 | Umbral de 10.000 € en ventas a distancia | OSS |
+| 2026-11-21 | DAC7: qué informa Amazon a Hacienda | Asesoría fiscal |
+| 2026-11-14 | Stock de Amazon en otros países | IVA internacional |
+
+## Próximas piezas
+| Semana | Pieza | Palabra clave | Lleva a |
+| --- | --- | --- | --- |
+| 2026-12-07 | Número de IVA intracomunitario: cómo obtenerlo y comprobarlo | número IVA intracomunitario | Intrastat, ROI y VIES |
+| 2026-12-14 | Inversión del sujeto pasivo en ventas online | inversión del sujeto pasivo | Asesoría fiscal |
+| 2026-12-21 | Registro de envases en España: guía para vendedores online | registro productores envases | EPR y representante autorizado |
+| 2027-01-11 | Calendario fiscal del vendedor online en 2027 | calendario fiscal autónomos | Calendario fiscal (herramienta) |
+| 2027-01-18 | Verifactu para tiendas online: qué cambia y cuándo | verifactu tienda online | WooCommerce y tienda propia |
+| 2027-01-25 | Vender en Amazon Polonia y República Checa | amazon polonia iva | Polonia |
+| 2027-02-01 | Reclamar a Amazon por fondos retenidos | amazon retiene dinero | Fondos retenidos |
+| 2027-02-08 | Etiquetado en castellano: qué exige la ley | etiquetado castellano obligatorio | Etiquetado y marcado CE |
+
+Reglas: cada pieza responde en el primer párrafo, cita la norma concreta, usa ejemplos marcados como ilustrativos y termina en una llamada a la acción a un servicio o herramienta existente. No se ofrecen servicios no aprobados (publicidad, logística, transporte).
