@@ -10,10 +10,11 @@ export default function Page() {
     <LegalPage title="Aviso legal" path="/aviso-legal/">
       <h2>Titular del sitio web</h2>
       <ul>
-        <li>Titular: {p.legalName}</li>
+        <li>Titular: {p.legalName} ({p.tradeName})</li>
         <li>NIF: {p.taxId}</li>
         <li>Domicilio: {p.address}</li>
-        <li>Datos registrales: {p.registry}</li>
+        {p.registry ? <li>Datos registrales: {p.registry}</li> : null}
+        <li>{p.lawyerRole}: {p.lawyer}</li>
         <li>Correo: {site.email} · Teléfono: {site.phone}</li>
         <li>Marca comercial: {p.brand}</li>
       </ul>
@@ -21,6 +22,10 @@ export default function Page() {
       <p>
         Letrado responsable: {p.lawyer}, abogado colegiado n.º {p.barNumber} del {p.bar}. Título: Licenciado en Derecho, expedido en España. Está sujeto al Estatuto General de la Abogacía Española (Real Decreto 135/2021) y al Código Deontológico de la Abogacía Española, disponibles en{" "}
         <a href="https://www.abogacia.es/" rel="noopener noreferrer" target="_blank" className="underline">abogacia.es</a>.
+      </p>
+      <h2>Seguro de responsabilidad civil profesional</h2>
+      <p>
+        El letrado responsable tiene contratado un seguro de responsabilidad civil profesional con {p.insurance.insurer} para la {p.insurance.scope}, con un límite de {p.insurance.limit}, vigente hasta el 1 de julio de 2027. {p.insurance.company}
       </p>
       <p>Los servicios jurídicos los presta {site.legalBacking}. Algunos trámites en otros países se coordinan con profesionales locales, que se identifican al cliente antes de empezar.</p>
       <h2>Objeto</h2>

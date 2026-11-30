@@ -8,16 +8,34 @@ export const site = {
   legalBacking: "Praetoria Abogados",
   techPartner: "Praetoria Tecnológica",
   locale: "es-ES",
-  /** Datos del prestador confirmados por el propietario el 2026-11-28. */
+  /**
+   * Datos del prestador confirmados por el propietario el 2026-11-28 y alineados el 2026-11-30 con el aviso legal
+   * de praetoriaabogados.es (D-035). Los datos de inscripción registral no figuran tampoco allí: `registry` queda
+   * vacío y la línea no se muestra hasta tenerlos (pendiente en el documento de revisión).
+   */
   provider: {
     legalName: "PRAETORIA SL",
+    tradeName: "Praetoria División Jurídica",
     taxId: "B21810452",
     address: "Calle Pintor Francisco Ribalta, 4A, 46540 El Puig de Santa María, Valencia, España",
-    registry: "PENDIENTE DE VALIDAR (Registro Mercantil de Valencia, tomo, folio y hoja)",
+    registry: null as string | null,
     lawyer: "Juan José Farinós Ibáñez",
+    lawyerRole: "Administrador y responsable del ejercicio profesional",
     bar: "Ilustre Colegio de Abogados de Valencia (ICAV)",
     barNumber: "13981",
     brand: "EUROPEAN COMMERCE COMPLIANCE",
+    /**
+     * Seguro de responsabilidad civil profesional (Ley 17/2009, art. 22). Póliza individual del letrado, certificado
+     * de la aseguradora de 17/07/2026; sin DNI ni número de póliza en la web. La de PRAETORIA SL está en negociación.
+     */
+    insurance: {
+      insurer: "XL Insurance Company SE, Sucursal en España (AXA XL)",
+      insured: "Juan José Farinós Ibáñez, abogado n.º 13981 del ICAV",
+      scope: "actividad profesional de la abogacía",
+      limit: "500.000 € por siniestro y en el agregado anual",
+      validUntil: "2027-07-01",
+      company: "PRAETORIA SL está contratando su propia póliza de responsabilidad civil.",
+    },
   },
 } as const;
 
