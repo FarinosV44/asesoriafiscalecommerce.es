@@ -4,7 +4,7 @@
 - Delimitación con Asesoría Fiscal Digital (D-044): ECC deja de competir por las búsquedas de autónomos en España y deriva solo cuando hay necesidad real.
 - Asesoría fiscal ecommerce: meta, destacado y FAQ con el ángulo de venta internacional, OSS y marketplaces; bloque contextual hacia Asesoría Fiscal Digital para IRPF, IVA nacional, cuota y renta. La fila de 49 €/mes cambia solo la etiqueta, no el importe.
 - Calendario fiscal: solo OSS, IOSS, 349, Intrastat y el 303/390 de empresas no establecidas (reglas 2026.11-c2); los plazos nacionales enlazan al calendario de Asesoría Fiscal Digital. Nuevo title, H1 y meta sin «autónomos».
-- Presupuesto: aviso de derivación si la empresa está en España y vende menos de 10.000 € fuera o solo en España con Etsy, eBay o tienda propia.
+- Presupuesto: aviso de derivación si la empresa está en España y vende menos de 10.000 € fuera, o si solo vende en España; no con urgencias, stock fuera ni servicios exclusivos de ECC.
 - Pruebas: unitarias de la condición de derivación y de los enlaces UTM, calendario reescrito; tres E2E nuevas.
 
 ## 0.10.1 — 2026-11-30

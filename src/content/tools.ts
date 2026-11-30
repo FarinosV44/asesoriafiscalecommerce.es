@@ -225,7 +225,7 @@ export const tools: Tool[] = [
     faqs: [
       {
         q: "¿Por qué no salen el 303, el 130 ni la renta?",
-        a: "Porque son plazos nacionales que tiene cualquier negocio en España, venda o no fuera. Este calendario se centra en lo que trae vender a otros países. Los plazos nacionales están en el calendario fiscal de Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España (enlace debajo del calendario). Si tu empresa está fuera de España y tiene NIF de IVA español, marca esa opción y te salen el 303 y el 390.",
+        a: "Porque son plazos nacionales: dependen de si eres autónomo o sociedad, no de vender fuera. Este calendario se centra en lo que trae vender a otros países. Los plazos nacionales están en el calendario fiscal de Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España: asesoriafiscaldigital.es/calendario-fiscal/. Si tu empresa está fuera de España y tiene NIF de IVA español, marca esa opción y te salen el 303 y el 390.",
       },
       {
         q: "¿Sirve para cualquier empresa?",

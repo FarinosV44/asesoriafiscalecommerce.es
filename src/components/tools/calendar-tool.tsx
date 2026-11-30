@@ -129,7 +129,7 @@ export function CalendarTool() {
           place="calendario"
           path={sister.calendarPath}
           title="¿Buscas los plazos nacionales: 303, 130, 111, 115, 390 o la renta?"
-          text={`Este calendario recoge las obligaciones de vender a otros países. Si vendes desde España, tus plazos nacionales los tienes en el calendario fiscal de ${sister.name}, ${sister.description}.`}
+          text={`Este calendario recoge las obligaciones que trae vender a otros países. Si vendes desde España, tus plazos nacionales los tienes en el calendario fiscal de ${sister.name}, ${sister.description}.`}
           linkLabel="Ver el calendario fiscal nacional"
           className="mt-6 print:hidden"
         />

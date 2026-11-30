@@ -52,7 +52,7 @@ export const services = [
     referral: {
       place: "asesoria-fiscal-ecommerce",
       title: "¿Vendes desde España y necesitas llevar tu IRPF, tu IVA nacional, tu cuota de autónomos o la renta?",
-      text: "Si eres autónomo y casi todas tus ventas son en España, o vendes menos de 10.000 € al año a otros países de la UE, tu fiscalidad es sobre todo nacional. Para eso está Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España. Si además vendes en marketplaces de otros países, tienes stock fuera o superas el umbral de la OSS, esa parte la llevamos aquí.",
+      text: "Si eres autónomo y casi todas tus ventas son en España, o vendes menos de 10.000 € al año a consumidores de otros países de la UE con el stock en España, tu fiscalidad es sobre todo nacional. Para eso está Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España. Si además vendes en marketplaces de otros países, tienes stock fuera o superas el umbral de la OSS, esa parte la llevamos aquí.",
       linkLabel: "Ir a Asesoría Fiscal Digital",
     },
     provider: "mixto",

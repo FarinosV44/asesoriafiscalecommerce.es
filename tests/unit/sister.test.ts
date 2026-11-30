@@ -23,9 +23,20 @@ describe("derivación a Asesoría Fiscal Digital (D-044)", () => {
     expect(needsDomesticReferral(sel({ establishment: ["ES"], markets: ["ES"], channels: ["woocommerce"] }))).toBe(true);
   });
 
+  it("deriva a quien solo vende en España con cualquier canal, también si aún no tiene empresa", () => {
+    expect(needsDomesticReferral(sel({ establishment: ["NONE"], markets: ["ES"], channels: ["etsy_ebay"] }))).toBe(true);
+    expect(needsDomesticReferral(sel({ establishment: ["ES"], markets: ["ES"], channels: ["shopify"] }))).toBe(true);
+    expect(needsDomesticReferral(sel({ establishment: ["ES"], markets: ["ES"] }))).toBe(true);
+  });
+
+  it("no deriva con urgencias ni si solo pide servicios propios de ECC", () => {
+    expect(needsDomesticReferral(sel({ establishment: ["ES"], volume: "lt10k", situation: ["incident"] }))).toBe(false);
+    expect(needsDomesticReferral(sel({ establishment: ["ES"], volume: "lt10k", services: ["epr", "gpsr"] }))).toBe(false);
+    expect(needsDomesticReferral(sel({ establishment: ["ES"], volume: "lt10k", services: ["epr", "tax"] }))).toBe(true);
+  });
+
   it("no deriva casos internacionales ni a empresas de fuera de España", () => {
     expect(needsDomesticReferral(sel({ establishment: ["ES"], markets: ["ES", "DE"], volume: "10k_100k" }))).toBe(false);
-    expect(needsDomesticReferral(sel({ establishment: ["ES"], markets: ["ES"], channels: ["amazon_fba"] }))).toBe(false);
     expect(needsDomesticReferral(sel({ establishment: ["ES"], volume: "lt10k", channels: ["amazon_paneu"] }))).toBe(false);
     expect(needsDomesticReferral(sel({ establishment: ["NON_EU"], markets: ["ES"], volume: "lt10k", channels: ["etsy_ebay"] }))).toBe(false);
     expect(needsDomesticReferral(sel({ establishment: ["EU"], volume: "lt10k" }))).toBe(false);

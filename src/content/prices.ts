@@ -16,7 +16,7 @@ export const pricesByEsSlug: Record<string, PriceItem[]> = {
   "asesoria-fiscal-ecommerce": [
     // D-044: mismo importe; la etiqueta pasa del autónomo genérico al que vende fuera o en marketplaces. El alcance
     // (contabilidad, IVA, IRPF y OSS) no cambia hasta que el propietario decida si el IRPF sigue incluido.
-    { label: "Autónomo con ventas a otros países de la UE o en marketplaces (contabilidad, IVA, IRPF y OSS)", fee: { from: 49, unit: "month", startingAt: true } },
+    { label: "Autónomo con ventas a otros países de la UE o en marketplaces de otros países (contabilidad, IVA, IRPF y OSS)", fee: { from: 49, unit: "month", startingAt: true } },
     { label: "Sociedad limitada con tienda online o marketplace", fee: { from: 129, unit: "month", startingAt: true } },
     { label: "Alta censal y puesta en marcha (036, OSS si procede)", fee: { from: 90, unit: "once" } },
   ],

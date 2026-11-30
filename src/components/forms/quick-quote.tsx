@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { channels, establishments, labelOf, markets, serviceOptions, situations, volumes } from "@/content/catalog";
-import { site } from "@/content/site";
+import { site, sister } from "@/content/site";
 import type { Finding } from "@/rules/engine";
 import { cn } from "@/lib/cn";
 import { Check, Chips, Field, Honeypot, inputClass } from "./fields";
@@ -13,14 +13,16 @@ import { captureEntry, submitLead } from "./lead-source";
 import { track } from "@/lib/analytics";
 import { needsDomesticReferral } from "@/lib/sister";
 import { SisterReferral } from "@/components/content/sister-referral";
-import { sister } from "@/content/site";
 
-function DomesticReferral({ className }: { className?: string }) {
+function DomesticReferral({ className, sent = false }: { className?: string; sent?: boolean }) {
+  const close = sent
+    ? "Tu solicitud la revisamos igualmente y te contestamos con lo que nos toca a nosotros."
+    : "Si además necesitas OSS, marketplaces de otros países o cumplimiento de producto, sigue con este presupuesto.";
   return (
     <SisterReferral
       place="presupuesto"
       className={className}
-      text={`Si vendes sobre todo en España, o menos de 10.000 € al año a otros países de la UE, tu IVA tributa aquí y lo principal es tu fiscalidad nacional: IRPF, IVA, cuota de autónomos y renta. Eso lo lleva ${sister.name}, ${sister.description}. Si además necesitas OSS, marketplaces de otros países o cumplimiento de producto, sigue con este presupuesto.`}
+      text={`Si vendes sobre todo en España, o menos de 10.000 € al año a consumidores de otros países de la UE con el stock en España, tu IVA tributa aquí. Si además eres autónomo, lo principal es tu fiscalidad nacional: IRPF, IVA, cuota de autónomos y renta. Eso lo lleva ${sister.name}, ${sister.description}. ${close}`}
       linkLabel={`Conocer ${sister.name}`}
     />
   );
@@ -181,7 +183,7 @@ export function QuickQuote({ preset, variant = "card", fromTool = false }: { pre
           </a>{" "}
           e indica la referencia.
         </p>
-        {domestic ? <DomesticReferral className="mt-5" /> : null}
+        {domestic ? <DomesticReferral className="mt-5" sent /> : null}
       </div>
     );
   }

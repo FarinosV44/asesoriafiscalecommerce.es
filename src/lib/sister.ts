@@ -18,22 +18,22 @@ export function sisterUrl(place: SisterPlace, path = "/"): string {
   return u.toString();
 }
 
-/** Canales de tienda propia o de venta de particulares a particulares con los que suele empezar un autónomo. */
-const STARTER_CHANNELS = new Set(["etsy_ebay", "woocommerce"]);
+/** Servicios que solo prestamos aquí: si el visitante pide solo estos, su necesidad no es la fiscalidad nacional. */
+const ECC_ONLY_SERVICES = new Set(["vat", "epr", "gpsr", "rep", "legal", "marketplace", "refund"]);
 
-export type ReferralSelection = { establishment: string[]; markets: string[]; channels: string[]; volume: string };
+export type ReferralSelection = { establishment: string[]; markets: string[]; channels: string[]; volume: string; services?: string[]; situation?: string[] };
 
 /**
  * ¿Le conviene al visitante saber que su IRPF, IVA nacional, cuota y renta los lleva el despacho hermano?
- * Solo si está establecido en España y además:
- * - vende menos de 10.000 € al año a otros países de la UE (tramo `lt10k`: su IVA sigue tributando en España), o
- * - solo vende en España con Etsy, eBay o tienda propia (el autónomo que empieza).
- * Con Amazon paneuropeo hay stock fuera y el caso es nuestro: no se deriva.
+ * - Nunca con un problema urgente, con stock fuera (Amazon paneuropeo) o si solo pide servicios propios de ECC.
+ * - Sí si está establecido en España y vende menos de 10.000 € al año fuera (tramo `lt10k`).
+ * - Sí si solo vende en España, establecido aquí o aún sin empresa (el autónomo que se da de alta).
  */
 export function needsDomesticReferral(sel: ReferralSelection): boolean {
-  if (!sel.establishment.includes("ES")) return false;
+  if (sel.situation?.includes("incident")) return false;
   if (sel.channels.includes("amazon_paneu")) return false;
-  if (sel.volume === "lt10k") return true;
+  if (sel.services?.length && sel.services.every((s) => ECC_ONLY_SERVICES.has(s))) return false;
+  if (sel.establishment.includes("ES") && sel.volume === "lt10k") return true;
   const onlySpain = sel.markets.length > 0 && sel.markets.every((m) => m === "ES");
-  return onlySpain && sel.channels.some((c) => STARTER_CHANNELS.has(c));
+  return onlySpain && (sel.establishment.includes("ES") || sel.establishment.includes("NONE"));
 }
