@@ -53,6 +53,7 @@ export default async function Hub({ params }: Props) {
           <Eyebrow>{c.eyebrow}</Eyebrow>
           <h1 className="text-display-xl font-bold">{c.h1}</h1>
           <p className="text-ink-700 mt-6 max-w-2xl text-lg leading-relaxed">{c.intro}</p>
+          <p className="text-ink-900 mt-4 font-semibold">{t.served}</p>
           <dl className="mt-10 grid gap-5 sm:grid-cols-2">
             {c.trust.map(([k, v]) => (
               <div key={k} className="border-coral-500 border-l-2 pl-4">

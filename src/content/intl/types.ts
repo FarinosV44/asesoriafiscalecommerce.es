@@ -1,12 +1,18 @@
 import { z } from "zod";
 
-/** Idiomas de captación internacional (#40). El español sigue en la raíz del sitio. */
-export const intlLocales = ["en", "fr", "de"] as const;
+/** Idiomas de captación internacional (#40, ampliado a italiano y neerlandés en #64). El español sigue en la raíz del sitio. */
+export const intlLocales = ["en", "fr", "de", "it", "nl"] as const;
 export type IntlLocale = (typeof intlLocales)[number];
 export const isIntlLocale = (v: string): v is IntlLocale => (intlLocales as readonly string[]).includes(v);
 
-export const htmlLang: Record<IntlLocale, string> = { en: "en", fr: "fr", de: "de" };
-export const ogLocale: Record<IntlLocale, string> = { en: "en_GB", fr: "fr_FR", de: "de_DE" };
+export const htmlLang: Record<IntlLocale, string> = { en: "en", fr: "fr", de: "de", it: "it", nl: "nl" };
+export const ogLocale: Record<IntlLocale, string> = { en: "en_GB", fr: "fr_FR", de: "de_DE", it: "it_IT", nl: "nl_NL" };
+
+/** Idiomas del formulario: los cinco extranjeros y el español (páginas de representación en español, #61–#63). */
+export type FormLocale = IntlLocale | "es";
+
+/** Idiomas de atención confirmados por el propietario (#64). Sin atribuir nivel nativo a nadie. */
+export const servedLanguages = ["es", "en", "fr", "it", "de", "nl"] as const;
 
 /** Las siete intenciones comerciales de #41–#47. La clave une las versiones de cada idioma (hreflang). */
 export const intentKeys = ["epr-rep", "packaging", "vat", "fiscal-rep", "gpsr", "lawyer", "amazon"] as const;
@@ -47,6 +53,10 @@ export const intlPageSchema = z.object({
   documents: z.array(z.string()).min(2),
   /** Proceso en pasos. */
   process: z.array(z.object({ title: z.string(), text: z.string() })).min(3).max(5),
+  /** Modalidades de contratación (alta inicial, representación anual, servicio recurrente). Sin precios (#61–#63). */
+  modalities: z.array(z.object({ name: z.string(), text: z.string() })).min(2).max(4).optional(),
+  /** Qué obtiene el cliente al terminar. */
+  outcomes: z.array(z.string()).min(3).max(6).optional(),
   /** Lo que el servicio no es: evita confundir representaciones. */
   notThis: z.string(),
   provider: z.string(),
@@ -79,8 +89,8 @@ export function pendingIntl(notes?: string): IntlPage["review"] {
     legal: "pending",
     linguistic: "pending",
     capacity: "pending",
-    updatedAt: "2026-11-28",
-    sourcesCheckedAt: "2026-11-28",
+    updatedAt: "2026-11-30",
+    sourcesCheckedAt: "2026-11-30",
     notes,
   };
 }
@@ -108,4 +118,6 @@ export const SRC = {
 } as const;
 
 /** Avisos de privacidad localizados (aquí y no en index.ts para no arrastrar el contenido al cliente). */
-export const privacySlug: Record<IntlLocale, string> = { en: "privacy-notice", fr: "protection-des-donnees", de: "datenschutz" };
+export const privacySlug: Record<IntlLocale, string> = { en: "privacy-notice", fr: "protection-des-donnees", de: "datenschutz", it: "informativa-privacy", nl: "privacyverklaring" };
+
+export const privacyHref = (l: FormLocale) => (l === "es" ? "/privacidad/" : `/${l}/${privacySlug[l]}/`);

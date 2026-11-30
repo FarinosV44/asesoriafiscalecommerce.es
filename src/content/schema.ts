@@ -24,6 +24,27 @@ export const sectionSchema = z.object({
   h2: z.string(),
   body: z.array(z.string()).min(1),
   bullets: z.array(z.string()).optional(),
+  /** Tabla comparativa (blog Amazon, #48): cabecera y filas de texto. */
+  table: z.object({ caption: z.string(), head: z.array(z.string()).min(2), rows: z.array(z.array(z.string())).min(1) }).optional(),
+  /** Llamada a la acción contextual tras la sección (artículos, #48). */
+  cta: z.object({ text: z.string(), label: z.string(), href: z.string() }).optional(),
+});
+
+/**
+ * Bloque comercial de un servicio (#61–#63): para quién, modalidades sin precio, qué se obtiene,
+ * documentación, proceso de contratación y qué no es. Con `need`, el formulario del héroe es el embudo
+ * de representación (país, productos, envases, canales, cantidades y situación).
+ */
+export const offerSchema = z.object({
+  forWhom: z.array(z.string()).min(2),
+  whenMandatory: z.array(z.string()).min(1),
+  modalities: z.array(z.object({ name: z.string(), text: z.string() })).min(2).max(4),
+  outcomes: z.array(z.string()).min(3),
+  documents: z.array(z.string()).min(2),
+  process: z.array(z.object({ title: z.string(), text: z.string() })).min(3).max(6),
+  complementary: z.array(z.object({ label: z.string(), href: z.string() })).min(1),
+  notThis: z.string(),
+  need: z.enum(["epr-rep", "packaging", "vat", "fiscal-rep", "gpsr", "lawyer", "amazon"]).optional(),
 });
 
 export const pageKinds = ["servicio", "pais", "marketplace", "solucion", "articulo"] as const;
@@ -50,6 +71,9 @@ export const pageSchema = z.object({
   sections: z.array(sectionSchema).min(2),
   /** Quién presta el servicio: el despacho directamente o con colaboradores locales. */
   provider: z.enum(["directo", "colaborador", "mixto"]),
+  /** Texto propio de quién presta el servicio, cuando la nota genérica se queda corta (#61–#63). */
+  providerText: z.string().optional(),
+  offer: offerSchema.optional(),
   faqs: z.array(z.object({ q: z.string(), a: z.string() })).min(2),
   sources: z.array(sourceSchema).min(1),
   related: z.array(z.string()),

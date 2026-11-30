@@ -24,4 +24,6 @@ export const langFallback: LangLink[] = [
   { code: "en", label: "English", href: "/en/" },
   { code: "fr", label: "Français", href: "/fr/" },
   { code: "de", label: "Deutsch", href: "/de/" },
+  { code: "it", label: "Italiano", href: "/it/" },
+  { code: "nl", label: "Nederlands", href: "/nl/" },
 ];

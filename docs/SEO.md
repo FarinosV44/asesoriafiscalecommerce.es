@@ -132,3 +132,59 @@ Conclusión: EPR y envases tienen poco volumen pero CPC alto e intención de com
 - Indexable solo con revisión jurídica, lingüística y de capacidad aprobadas (`isIntlIndexable`); el sitemap solo las incluye entonces, con sus alternates.
 - Selector de idioma por enlaces; ninguna redirección por IP ni por `Accept-Language` (E2E lo comprueba).
 - Medición: `lead_submit` con `funnel=intl`, `locale`, `needs`, `country`; la solicitud guarda idioma, página de origen, entrada y UTM. Ningún dato personal en analítica.
+
+## Italiano, neerlandés y Bélgica (#64, DinoRANK 30/11/2026)
+
+| Mercado | Búsqueda | Vol. | CPC | Decisión |
+|---|---|---|---|---|
+| IT | partita iva spagnola | 1.000 | 20,10 € | Slug y H1 de la página de IVA italiana (`/it/partita-iva-spagnola/`) |
+| IT | iva spagna / iva in spagna | 1.600 | — | Informativa; se ataca desde la misma página |
+| IT | verifica / controllo partita iva spagnola | 140 / 70 | — | Respondido en FAQ (VIES) |
+| IT | avvocato in spagna | 210 | 4,57 € | Mezclado con «esame avvocato Spagna» (estudiantes): intención débil |
+| IT | rappresentante fiscale spagna | 10 | — | Página propia por intención comercial |
+| IT | epr spagna | 0 | — | Sin demanda medida; se mantiene por los issues y la PPWR |
+| NL | btw nummer spanje / btw-nummer spanje | 110 | — | Slug `/nl/spaans-btw-nummer/` |
+| NL | advocaat spanje | 70 | 22,53 € | CPC muy alto; «Nederlandse advocaat in Spanje» 40: no se promete abogado neerlandés, sí atención en neerlandés |
+| NL | fiscaal vertegenwoordiger spanje | 0 | — | Página por intención |
+| BE (nl) | btw spanje / btw-nummer spanje | 90 / 50 | 3,38 € | Las páginas NL sirven también a Flandes (sin hreflang nl-BE separado) |
+
+### Matriz IT/NL
+| Palabra clave principal | URL | Intención | Idioma | Estado |
+|---|---|---|---|---|
+| rappresentante autorizzato EPR imballaggi Spagna | /it/rappresentante-autorizzato-epr-spagna/ | epr-rep | it | pending · noindex |
+| registrazione imballaggi Spagna | /it/registrazione-imballaggi-spagna/ | packaging | it | pending · noindex |
+| partita IVA spagnola | /it/partita-iva-spagnola/ | vat | it | pending · noindex |
+| rappresentante fiscale Spagna | /it/rappresentante-fiscale-spagna/ | fiscal-rep | it | pending · noindex |
+| avvocato e-commerce Spagna | /it/avvocato-e-commerce-spagna/ | lawyer | it | pending · noindex |
+| conformità GPSR Spagna | /it/conformita-gpsr-spagna/ | gpsr | it | pending · noindex |
+| vendere su Amazon Spagna | /it/vendere-su-amazon-spagna/ | amazon | it | pending · noindex |
+| gemachtigde vertegenwoordiger EPR verpakkingen Spanje | /nl/epr-vertegenwoordiger-spanje/ | epr-rep | nl | pending · noindex |
+| registratie verpakkingen Spanje | /nl/registratie-verpakkingen-spanje/ | packaging | nl | pending · noindex |
+| btw-nummer Spanje | /nl/spaans-btw-nummer/ | vat | nl | pending · noindex |
+| fiscaal vertegenwoordiger Spanje | /nl/fiscaal-vertegenwoordiger-spanje/ | fiscal-rep | nl | pending · noindex |
+| advocaat e-commerce Spanje | /nl/advocaat-e-commerce-spanje/ | lawyer | nl | pending · noindex |
+| GPSR-conformiteit Spanje | /nl/gpsr-conformiteit-spanje/ | gpsr | nl | pending · noindex |
+| verkopen op Amazon Spanje | /nl/verkopen-op-amazon-spanje/ | amazon | nl | pending · noindex |
+
+hreflang: grupos de cinco idiomas + x-default (inglés). Con equivalente español: EPR (`/servicios/representante-autorizado-epr/`), fiscal (`/servicios/representacion-fiscal/`) y GPSR (`/servicios/gpsr-seguridad-productos/`); la página española solo apunta a las extranjeras cuando estas sean indexables.
+
+## Clúster Amazon (#48–#60)
+| Palabra clave | URL | Intención | Lleva a |
+|---|---|---|---|
+| cómo vender en Amazon | /blog/como-vender-en-amazon/ | Informativa (pilar) | Evaluador Amazon FBA, asesoría fiscal |
+| cuenta Amazon suspendida | /blog/motivos-suspension-cuenta-vendedor-amazon/ | Informativa urgente | /soluciones/cuenta-amazon-suspendida/ (transaccional, no compite) |
+| optimizar listing Amazon | /blog/optimizar-anuncios-productos-amazon/ | Informativa | GPSR, abogados ecommerce (no se ofrece PPC) |
+| dos cuentas vendedor Amazon / ASIN duplicado | /blog/hacerme-competencia-mismo-amazon/ | Informativa | Revisión jurídica |
+| enviar productos a Amazon FBA | /blog/enviar-productos-almacenes-amazon-fba/ | Informativa | IVA de traslados, Intrastat (no se ofrece logística) |
+| comisiones Amazon FBA | /blog/comisiones-gastos-almacenaje-amazon-fba/ | Informativa | Diagnóstico fiscal |
+| gestión stock Amazon FBA | /blog/gestion-stock-inventario-amazon-fba/ | Informativa | IVA internacional |
+| requisitos vender Amazon Europa | /blog/requisitos-vender-amazon-europa/ | Comparativa | Evaluador FBA, representación EPR |
+| vender Amazon Francia / Alemania / Italia / Reino Unido | /blog/requisitos-vender-amazon-{francia,alemania,italia,reino-unido}/ | Informativa por país | EPR, IVA, países |
+
+Todos en `noindex` hasta revisión. Clics de artículo a servicio marcados con `data-cta="article"` para medir sin datos personales.
+
+## Comprobación de indexación (30/11/2026)
+- `robots.txt` en producción permite rastrear todo salvo `/api/`, `/interno/`, `/admin/`, `/embed/`; Content-Signal activo.
+- Sitemap: 11 URL indexables (las aprobadas o comerciales no jurídicas); ninguna página pendiente entra.
+- Canonical propio en todas; `noindex` solo por revisión pendiente, no por configuración global (producción por defecto, D-027).
+- Las páginas internacionales y los artículos entrarán solos en el sitemap al aprobarse (ficha de revisión en el código).

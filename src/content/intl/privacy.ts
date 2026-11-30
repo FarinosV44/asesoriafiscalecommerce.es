@@ -81,4 +81,52 @@ export const privacyCopy: Record<IntlLocale, (p: P) => PrivacyCopy> = {
       { h2: "Reichweitenmessung", p: ["Analyse-Cookies werden nur geladen, wenn Sie sie im Banner akzeptieren. Die Statistiken enthalten nie Ihren Namen, Ihre E-Mail oder Ihr Unternehmen."] },
     ],
   }),
+  it: (p) => ({
+    title: "Informativa privacy",
+    metaDescription: "Come trattiamo i dati che invia per un preventivo o una richiamata: titolare, finalità, base giuridica, conservazione e diritti.",
+    note: "Traduzione fornita per comodità. Prevale la versione spagnola dell'informativa.",
+    sections: [
+      { h2: "Titolare del trattamento", p: [`${p.legalName}, codice fiscale spagnolo ${p.taxId}, ${p.address}. Contatto: ${p.email}.`] },
+      {
+        h2: "Quali dati e perché",
+        p: [
+          "I dati inseriti nei moduli (nome, e-mail, telefono, azienda e descrizione del caso) per rispondere alla richiesta e preparare un preventivo. In questa fase non chiediamo documenti né dati di terzi. Base giuridica: misure precontrattuali adottate su sua richiesta (art. 6, par. 1, lett. b, GDPR).",
+          "Se spunta la casella, le invieremo aggiornamenti normativi via e-mail. Base giuridica: il suo consenso, revocabile in qualsiasi momento.",
+        ],
+      },
+      { h2: "Per quanto tempo", p: ["Le richieste che non diventano un incarico sono conservate al massimo dodici mesi. In caso di incarico si applicano i termini di legge del rapporto professionale."] },
+      {
+        h2: "Destinatari",
+        p: [
+          "Non comunichiamo i suoi dati salvo obbligo di legge. Se il suo caso richiede un professionista in un altro paese, glielo chiederemo prima. Ci avvaliamo di responsabili del trattamento vincolati da contratto: Hostinger per l'hosting e Resend per l'invio delle e-mail. Resend può trattare dati negli Stati Uniti con le garanzie dell'art. 46 GDPR.",
+        ],
+      },
+      { h2: "I suoi diritti", p: [`Accesso, rettifica, cancellazione, opposizione, limitazione e portabilità scrivendo a ${p.email}. Può anche proporre reclamo all'Agenzia spagnola per la protezione dei dati (aepd.es) o al Garante per la protezione dei dati personali.`] },
+      { h2: "Statistiche", p: ["I cookie analitici si caricano solo se li accetta nel banner. Le statistiche non contengono mai nome, e-mail o azienda."] },
+    ],
+  }),
+  nl: (p) => ({
+    title: "Privacyverklaring",
+    metaDescription: "Hoe wij omgaan met de gegevens die u stuurt voor een offerte of terugbelverzoek: verwerkingsverantwoordelijke, doel, grondslag, bewaartermijn en rechten.",
+    note: "Deze vertaling is bedoeld voor uw gemak. De Spaanse versie van het privacybeleid is leidend.",
+    sections: [
+      { h2: "Verwerkingsverantwoordelijke", p: [`${p.legalName}, Spaans fiscaal nummer ${p.taxId}, ${p.address}. Contact: ${p.email}.`] },
+      {
+        h2: "Welke gegevens en waarom",
+        p: [
+          "De gegevens uit onze formulieren (naam, e-mail, telefoon, bedrijf en uw omschrijving van de zaak) om uw aanvraag te beantwoorden en een offerte op te stellen. In deze fase vragen wij geen documenten of gegevens van derden. Grondslag: maatregelen op uw verzoek voorafgaand aan een overeenkomst (art. 6, lid 1, onder b AVG).",
+          "Als u het vakje aanvinkt, sturen wij u juridische updates per e-mail. Grondslag: uw toestemming, die u altijd kunt intrekken.",
+        ],
+      },
+      { h2: "Bewaartermijn", p: ["Aanvragen die geen opdracht worden, bewaren wij maximaal twaalf maanden. Bij een opdracht gelden de wettelijke bewaartermijnen."] },
+      {
+        h2: "Ontvangers",
+        p: [
+          "Wij delen uw gegevens niet, tenzij de wet dat vereist. Heeft uw zaak een professional in een ander land nodig, dan vragen wij dat eerst aan u. Wij werken met verwerkers met een verwerkersovereenkomst: Hostinger voor hosting en Resend voor het verzenden van e-mail. Resend kan gegevens in de Verenigde Staten verwerken met de waarborgen van art. 46 AVG.",
+        ],
+      },
+      { h2: "Uw rechten", p: [`Inzage, rectificatie, wissing, bezwaar, beperking en overdraagbaarheid via ${p.email}. U kunt ook een klacht indienen bij de Spaanse toezichthouder (aepd.es) of bij de Autoriteit Persoonsgegevens of de Belgische Gegevensbeschermingsautoriteit.`] },
+      { h2: "Statistieken", p: ["Analytische cookies worden alleen geladen als u ze in de banner accepteert. De statistieken bevatten nooit uw naam, e-mail of bedrijf."] },
+    ],
+  }),
 };

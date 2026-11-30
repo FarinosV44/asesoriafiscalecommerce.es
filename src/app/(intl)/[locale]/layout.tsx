@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#FBF5EC" };
 
-const cookieLabel = { en: "Cookie preferences", fr: "Préférences de cookies", de: "Cookie-Einstellungen" };
+const cookieLabel = { en: "Cookie preferences", fr: "Préférences de cookies", de: "Cookie-Einstellungen", it: "Preferenze cookie", nl: "Cookievoorkeuren" };
 
 /** Raíz de las versiones en inglés, francés y alemán (#40): `<html lang>` propio, sin redirección por IP ni por navegador. */
 export default async function IntlLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {

@@ -4,6 +4,8 @@ Todo el contenido y las reglas están en estado **pending**. Nada se presenta al
 
 Documento de trabajo con cada cuestión, su fuente y la interpretación propuesta: [ECC · Cuestiones para revisión jurídica y fiscal](https://claude.ai/artifact/7xxASmCcu7CbikZ3Kb18Ww). Lo coordina el propietario.
 
+**Desde el 30/11/2026, la lista única de revisión y la operativa de representaciones (#65) están en [ECC · Revisión pendiente y operativa de representaciones](https://claude.ai/artifact/3qVGza7mJV7eJkPik5qACc)**, agrupadas en: correcto pendiente de aprobar, comprobación adicional, traducciones pendientes de revisión humana, requisitos internos y aprobado (ninguno).
+
 ## Cómo aprobar
 En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status: "approved"`, `reviewer: "<nombre y colegiación>"` y fecha. Para las reglas, `RULES_REVIEW_STATUS = "approved"` en `src/rules/engine.ts`. Los tests impiden aprobar sin revisor.
 
@@ -32,3 +34,15 @@ Antes de aprobar, el propietario debe decidir:
 2. **Idiomas de trabajo** del despacho. Las páginas de abogado no prometen atención en inglés, francés ni alemán: si se confirma, se añade.
 3. Revisión nativa de los textos en inglés, francés y alemán.
 4. Fuentes: comprobar que las URL de EUR-Lex en francés y alemán y las de OSS abren la versión correcta.
+
+## Conclusiones de los issues #61–#65 (30/11/2026)
+
+**Representación EPR (#61).** RD 1055/2022 (inscripción, art. 15; información anual, art. 16; representante de productores establecidos fuera, art. 17.2 según el propietario, literal pendiente de leer en el BOE) y Reglamento (UE) 2025/40 (art. 45.3: designación por mandato escrito en cada Estado de primera comercialización distinto del propio; art. 44.3: el representante puede registrar). La nota interpretativa del MITECO de 27/07/2026 (no vinculante) confirma que el fabricante extranjero que vende directamente a usuarios finales en España debe designar representante; si vende a un importador o distribuidor español, el productor es este; sucursal no basta, filial sí; representante con NIF/NIE; mandato por certificado de representante o REA tipo C; procedimiento 1523222; declaración simplificada hasta 15 t mientras no haya acto de ejecución (10 t en el Reglamento). La propuesta COM(2025) 982 de suspender parte del art. 45.3 no es derecho vigente.
+
+**Representación fiscal (#62).** Art. 164.Uno.7.º LIVA y arts. 46 y 47 LGT. La AEAT indica que la excepción por asistencia mutua solo alcanza hoy a Noruega y que las empresas de la UE en Península y Baleares no necesitan representante. Pendiente: excepción de Canarias, Ceuta y Melilla en el literal, supuestos especiales de responsabilidad, Reino Unido e Irlanda del Norte.
+
+**GPSR (#63).** Arts. 10, 16 y 19 del Reglamento (UE) 2023/988 y art. 4 del Reglamento (UE) 2019/1020. La web distingue asesoramiento, representante autorizado y operador económico responsable, no presenta al despacho como ingeniería, laboratorio ni organismo de certificación y no autoriza el uso del nombre antes del mandato.
+
+**Idiomas (#64).** Atención en seis idiomas publicada como capacidad del despacho. Ningún texto atribuye nivel nativo. Ninguna traducción ha tenido revisión nativa.
+
+**Operativa (#65).** Matriz, checklist, protocolo de aceptación, renovación y cese, modelos de mandato y calendario en el documento privado enlazado arriba. Bloqueos reales: seguro de RC por actividad y territorio, objeto social, validación de los mandatos.

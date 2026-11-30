@@ -5,12 +5,12 @@ import { Check, Field, Honeypot, inputClass } from "@/components/forms/fields";
 import { captureEntry, submitLead } from "@/components/forms/lead-source";
 import { Button } from "@/components/ui/button";
 import { ui } from "@/content/intl/ui";
-import { privacySlug, type IntlLocale } from "@/content/intl/types";
+import { privacyHref, type FormLocale } from "@/content/intl/types";
 import { track } from "@/lib/analytics";
 import { localErrors } from "./local-errors";
 
 /** Devolución de llamada localizada: nombre, teléfono o correo y una línea sobre el asunto. */
-export function IntlExpress({ locale }: { locale: IntlLocale }) {
+export function IntlExpress({ locale }: { locale: FormLocale }) {
   const t = ui[locale];
   const f0 = t.form;
   const [f, setF] = useState({ name: "", email: "", phone: "", message: "" });
@@ -74,7 +74,7 @@ export function IntlExpress({ locale }: { locale: IntlLocale }) {
       </Check>
       <Check id="ix-privacy" checked={privacy} onChange={setPrivacy} error={errors.privacy}>
         {pre}
-        <a href={`/${locale}/${privacySlug[locale]}/`} className="text-coral-700 underline" target="_blank" rel="noopener">
+        <a href={privacyHref(locale)} className="text-coral-700 underline" target="_blank" rel="noopener">
           {link}
         </a>
         {post}

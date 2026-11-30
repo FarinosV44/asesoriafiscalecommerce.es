@@ -165,7 +165,7 @@ test("selector de idioma: equivalente real o portada del idioma, sin redirecció
   await page.getByRole("button", { name: "Langue" }).click();
   await expect(page.getByRole("link", { name: "Deutsch de" })).toHaveAttribute("href", "/de/fiskalvertreter-spanien/");
   await expect(page.getByRole("link", { name: "Español es" })).toHaveAttribute("href", "/servicios/representacion-fiscal/");
-  await page.goto("/fr/conformite-rsgp-espagne/", { waitUntil: "networkidle" });
+  await page.goto("/fr/avocat-ecommerce-espagne/", { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Langue" }).click();
   await expect(page.getByRole("link", { name: "Español es" })).toHaveAttribute("href", "/");
   const res = await page.request.get("/", { headers: { "accept-language": "de-DE,de;q=0.9" }, maxRedirects: 0 });
@@ -181,4 +181,35 @@ test("panel de superadmin: protegido y con sus secciones", async ({ request }) =
     expect(r.headers()["x-robots-tag"]).toContain("noindex");
   }
   expect((await request.get("/admin/solicitudes/ECC-00000000-XXXXXX/", { headers: auth })).status()).toBe(404);
+});
+
+test("embudo EPR en italiano: preguntas de envases y solicitud guardada con idioma", async ({ page }) => {
+  await page.goto("/it/rappresentante-autorizzato-epr-spagna/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "it");
+  const card = page.locator("#quote");
+  await card.getByLabel("Dove ha sede la sua azienda?").selectOption("IT");
+  await card.getByRole("button", { name: "Continua" }).click();
+  await expect(card.getByRole("checkbox", { name: "Rappresentante autorizzato EPR" })).toBeChecked();
+  await card.getByText("Vetro", { exact: true }).click();
+  await card.getByText("Da 1 a 15 tonnellate", { exact: true }).click();
+  await expect(card.getByRole("checkbox", { name: "Vetro" })).toBeChecked();
+  await card.getByRole("button", { name: "Continua" }).click();
+  await card.getByLabel("Nome", { exact: true }).fill("E2E italiano");
+  await card.getByLabel("E-mail", { exact: true }).fill("it@example.com");
+  await card.getByLabel(/Ho letto/).check();
+  await waitHuman(page);
+  await card.getByRole("button", { name: "Invia richiesta" }).click();
+  await expect(card.getByText(/ECC-\d{8}-[0-9A-F]{6}/)).toBeVisible();
+});
+
+test("página española de representante EPR: oferta comercial y formulario de representación", async ({ page }) => {
+  await page.goto("/servicios/representante-autorizado-epr/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tu representante autorizado de envases en España");
+  await expect(page.getByRole("heading", { name: "Modalidades de contratación" })).toBeVisible();
+  await expect(page.getByText("Te atendemos en español, inglés, francés, italiano, alemán y neerlandés.").first()).toBeVisible();
+  const card = page.locator("#quote");
+  await card.getByLabel("¿Dónde está establecida tu empresa?").selectOption("PT");
+  await card.getByRole("button", { name: "Continuar" }).click();
+  await expect(card.getByRole("checkbox", { name: "Representante autorizado EPR" })).toBeChecked();
+  await expect(card.getByText("Sobre tus envases")).toBeVisible();
 });

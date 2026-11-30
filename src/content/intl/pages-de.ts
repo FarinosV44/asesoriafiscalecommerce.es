@@ -1,7 +1,7 @@
 import { SRC, pendingIntl, type IntlPageInput } from "./types";
 
 const provider =
-  "Praetoria Abogados (PRAETORIA SL, El Puig de Santa María, Valencia, Spanien). Der verantwortliche Rechtsanwalt ist bei der Rechtsanwaltskammer Valencia zugelassen (ICAV Nr. 13981). Eine Vertretung übernehmen wir erst nach Prüfung Ihres Falls und auf Grundlage einer schriftlichen Vollmacht. Erfordert eine Aufgabe einen anderen befugten Dienstleister, nennen wir ihn Ihnen vor Beginn.";
+  "Die PRAETORIA SL (Praetoria Abogados, El Puig de Santa María, Valencia) übernimmt die EPR-Bevollmächtigung und die Fiskalvertretung selbst, nachdem die Voraussetzungen Ihres Falls geprüft und eine schriftliche Vollmacht unterzeichnet ist. Bei der Produktsicherheit (GPSR) beraten wir direkt und übernehmen die Rolle der verantwortlichen Person nur nach einer Einzelprüfung, bei Bedarf mit spezialisierten technischen Partnern. Der verantwortliche Anwalt ist bei der Rechtsanwaltskammer Valencia zugelassen (ICAV Nr. 13981).";
 
 export const pagesDe: IntlPageInput[] = [
   {
@@ -26,14 +26,15 @@ export const pagesDe: IntlPageInput[] = [
     forWhom: [
       "Onlinehändler aus Deutschland oder Österreich, die direkt an spanische Verbraucher liefern",
       "Marken außerhalb der EU, die über Amazon.es oder den eigenen Shop verkaufen",
-      "Hersteller, die spanische Händler ohne eigene Tochtergesellschaft beliefern",
+      "Marktplatz-Verkäufer, von denen Amazon oder eine andere Plattform eine spanische Registrierungsnummer verlangt",
     ],
     sections: [
       {
         h2: "Wann Spanien einen Bevollmächtigten erwartet",
         body: [
           "Das Königliche Dekret 1055/2022 sieht als Hersteller an, wer verpackte Produkte erstmals auf dem spanischen Markt bereitstellt, auch wenn er in einem anderen Staat ansässig ist und im Fernabsatz an spanische Endkunden verkauft. Solche Hersteller können ihre Pflichten über einen in Spanien ansässigen Bevollmächtigten erfüllen.",
-          "Die Verordnung (EU) 2025/40 über Verpackungen gilt im Wesentlichen ab dem 12. August 2026 und verlangt, dass Hersteller in jedem Mitgliedstaat, in dem sie ohne Niederlassung Verpackungen bereitstellen, einen Bevollmächtigten für die Herstellerverantwortung benennen. Einzelne Pflichten greifen später; das prüfen wir für Ihren Fall.",
+          "Die Verordnung (EU) 2025/40 gilt seit dem 12. August 2026. Wer in einem Mitgliedstaat, in dem er nicht niedergelassen ist, erstmals Verpackungen bereitstellt, muss dort per schriftlicher Vollmacht einen Bevollmächtigten für die Herstellerverantwortung benennen (Artikel 45). Die Auslegungshinweise des spanischen Ministeriums vom Juli 2026 bestätigen: Ein im Ausland ansässiger Hersteller, der direkt an Endnutzer in Spanien verkauft, braucht einen. Verkaufen Sie an einen spanischen Importeur oder Händler, ist in der Regel dieser der Hersteller.",
+          "In der Praxis braucht der Bevollmächtigte eine spanische Steuernummer und handelt über ein elektronisches Vertreterzertifikat oder das elektronische Vollmachtsregister. Eine Zweigniederlassung reicht nicht; eine spanische Tochtergesellschaft macht die Benennung überflüssig. Ein Vorschlag der EU-Kommission, einen Teil dieser Pflicht auszusetzen, wird noch beraten und ist kein geltendes Recht.",
         ],
       },
       {
@@ -69,6 +70,8 @@ export const pagesDe: IntlPageInput[] = [
       { title: "Angebot und Vollmacht", text: "Umfang, Leistungen, wer handelt und welche Daten Sie liefern." },
       { title: "Registrierung und Meldungen", text: "Wir reichen die Eintragung ein und führen den Fristenkalender." },
     ],
+    modalities: [{"name": "Registrierung und Einrichtung", "text": "Wir bestätigen Ihre Herstellereigenschaft in Spanien, bereiten die Vertretung vor (spanische Steuernummer und elektronische Vollmacht) und registrieren Sie im Herstellerregister, Bereich Verpackungen."}, {"name": "Jährliche Bevollmächtigung", "text": "Wir handeln als Ihr Bevollmächtigter in Spanien: Kontakt mit dem Ministerium, Anfragen, Erinnerungen und Verlängerungen im Rahmen der schriftlichen Vollmacht."}, {"name": "Verpackungsmeldungen", "text": "Jährliche Meldung der in Spanien in Verkehr gebrachten Verpackungen nach Material oder vereinfachte Meldung, wenn Ihre Mengen es zulassen."}, {"name": "Komplettpaket pro Jahr", "text": "Einrichtung, Vollmacht, Abstimmung mit Ihrem Rücknahmesystem (SCRAP) und Jahresmeldung, mit einem Ansprechpartner in Spanien."}],
+    outcomes: ["Spanische Registrierungsnummer für Amazon, Plattformen und Kunden", "Schriftliche Vollmacht mit genauem Umfang und Ihren Datenpflichten", "Teilnahme an einem Rücknahmesystem abgestimmt, Beiträge getrennt ausgewiesen", "Kalender für Meldungen und Verlängerungen", "Ein Ansprechpartner für Schreiben spanischer Behörden"],
     notThis:
       "Der EPR-Bevollmächtigte ist weder Fiskalvertreter für die Umsatzsteuer noch der nach der Produktsicherheitsverordnung (GPSR) erforderliche Wirtschaftsakteur.",
     provider,
@@ -92,6 +95,7 @@ export const pagesDe: IntlPageInput[] = [
       { label: "Herstellerregister, Bereich Verpackungen (MITECO, Spanisch)", url: SRC.miteco },
       { label: "Königliches Dekret 110/2015 über Elektro- und Elektronikgeräte (BOE)", url: SRC.raee },
     ],
+    esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
@@ -166,6 +170,8 @@ export const pagesDe: IntlPageInput[] = [
       { title: "Registrierung und Systembeteiligung", text: "Wir reichen ein und stimmen uns mit dem System ab." },
       { title: "Jährliche Meldung", text: "Vorbereitung mit Ihren Zahlen und Erinnerung an Fristen." },
     ],
+    modalities: [{"name": "Registrierung", "text": "Prüfung der Herstellereigenschaft und Eintragung im spanischen Herstellerregister, Bereich Verpackungen."}, {"name": "Registrierung und System", "text": "Eintragung plus Abstimmung der Teilnahme an einem Rücknahmesystem (SCRAP) für Haushaltsverpackungen."}, {"name": "Laufende Meldungen", "text": "Jahresmeldung und Anpassungen, wenn sich Produkte, Materialien oder Kanäle ändern."}],
+    outcomes: ["Registrierungsnummer für Marktplätze", "Klarheit, welche Verpackungen zählen und wer sie meldet", "Teilnahme am Rücknahmesystem abgestimmt", "Erinnerung vor jeder Frist"],
     notThis:
       "Die Verpackungsregistrierung ist nicht die Benennung eines Bevollmächtigten und deckt weder Umsatzsteuer noch Produktsicherheit ab.",
     provider,
@@ -264,6 +270,8 @@ export const pagesDe: IntlPageInput[] = [
       { title: "Registrierung", text: "Vorbereitung und Einreichung bei der spanischen Steuerverwaltung." },
       { title: "Laufende Erklärungen", text: "Fristgerechte Abgaben mit gemeinsamem Kalender." },
     ],
+    modalities: [{"name": "NIF und Umsatzsteuerregistrierung", "text": "Spanische Steuernummer (NIF) für Ihr Unternehmen und Registrierung zur Umsatzsteuer mit Formular 036."}, {"name": "Periodische Erklärungen", "text": "Umsatzsteuererklärungen und Jahreszusammenfassung, wenn Sie uns damit beauftragen, abgeglichen mit Ihren Marktplatzberichten."}, {"name": "Laufende Steuerbetreuung", "text": "Erklärungen, Schreiben der Steuerbehörde und Änderungen Ihrer Registrierung, Monat für Monat."}],
+    outcomes: ["Spanische Umsatzsteuer-ID und, wo nötig, Eintragung im VIES", "Erklärungskalender passend zu Ihren Umsätzen", "Elektronische Zustellungen empfangen und erläutert", "Ein Ansprechpartner gegenüber der spanischen Steuerbehörde"],
     notThis:
       "Die spanische Umsatzsteuerregistrierung ist nicht die OSS-Teilnahme beim BZSt und deckt weder Verpackungspflichten noch Produktsicherheit ab.",
     provider,
@@ -321,7 +329,7 @@ export const pagesDe: IntlPageInput[] = [
         h2: "Wann die Vertretung Pflicht ist",
         body: [
           "Artikel 164.Eins.7 des spanischen Umsatzsteuergesetzes verpflichtet nicht in der EU ansässige Steuerpflichtige, einen Vertreter zu benennen, wenn sie in Spanien umsatzsteuerliche Pflichten haben, es sei denn, sie sind in einem Staat mit vergleichbaren Amtshilfeinstrumenten ansässig. Die Abgabenordnung (Ley General Tributaria) sieht zudem für Nichtansässige mit Tätigkeit in Spanien einen Vertreter für die steuerlichen Beziehungen vor.",
-          "Ob die Ausnahme für die Schweiz, das Vereinigte Königreich oder andere Staaten greift, prüfen wir im Einzelfall.",
+          "Die spanische Steuerbehörde nennt derzeit nur Norwegen als Land mit gleichwertiger Amtshilfe. Unternehmen aus der Schweiz, dem Vereinigten Königreich oder den USA brauchen daher in der Regel einen Vertreter. EU-Unternehmen, die auf das spanische Festland und die Balearen liefern, nicht. Sonderregelungen wie der OSS haben eigene Regeln, die wir für Ihre Warenflüsse prüfen.",
         ],
       },
       {
@@ -331,7 +339,7 @@ export const pagesDe: IntlPageInput[] = [
           "Pflicht-Fiskalvertretung für die Umsatzsteuerregistrierung",
           "Freiwilliger Empfangsvertreter für Zustellungen in Spanien",
           "Steuerberatung ohne Vertretung",
-          "IOSS-Vertreter für Einfuhren mit geringem Wert, ein eigenes Verfahren",
+          "IOSS-Vertreter für Einfuhren mit geringem Wert: ein eigenes Verfahren, das wir derzeit nicht übernehmen",
         ],
       },
       {
@@ -361,8 +369,9 @@ export const pagesDe: IntlPageInput[] = [
       { title: "Schriftlicher Vertrag", text: "Umfang, Haftung, Sicherheiten und Honorar." },
       { title: "Registrierung und Vertretung", text: "Wir reichen ein und sind Ihr Ansprechpartner." },
     ],
-    notThis:
-      "Der Fiskalvertreter ist weder EPR-Bevollmächtigter (Verpackungen, Elektrogeräte) noch Wirtschaftsakteur nach der Produktsicherheitsverordnung.",
+    modalities: [{"name": "Einrichtung", "text": "Wir prüfen, ob die Vertretung für Sie Pflicht oder freiwillig ist, bereiten die Vollmachten vor und reichen die Registrierung mit Benennung des Vertreters ein."}, {"name": "Jährliche Fiskalvertretung", "text": "Wir empfangen Zustellungen und handeln gegenüber der spanischen Steuerbehörde im Rahmen der Vollmacht."}, {"name": "Erklärungen und laufende Betreuung", "text": "Periodische Erklärungen, Anfragen und Änderungen, wenn beauftragt."}, {"name": "Internationale Steuerberatung", "text": "Analyse Ihrer grenzüberschreitenden Umsätze, bei Bedarf mit spezialisierten Steuerpartnern."}],
+    outcomes: ["Bei der spanischen Steuerbehörde registrierter Vertreter", "Zustellungen empfangen, erläutert und fristgerecht beantwortet", "Kalender der beauftragten Erklärungen", "Schriftliche Vollmacht mit Umfang, Laufzeit und Beendigung"],
+    notThis: "Ein Fiskalvertreter ist weder IOSS-Vertreter noch Zollvertreter oder Importeur; diese Rollen übernehmen wir derzeit nicht. Die gewöhnliche Vertretung bedeutet nicht, dass der Vertreter Ihre gesamte steuerliche Verantwortung übernimmt: Sie bleiben Steuerpflichtiger, die Vollmacht regelt die Aufgaben beider Seiten.",
     provider,
     faqs: [
       {
@@ -457,8 +466,9 @@ export const pagesDe: IntlPageInput[] = [
       { title: "Schriftliches Angebot", text: "Zu erstellende Unterlagen und Texte, mit Leistungserbringer je Teil." },
       { title: "Umsetzung", text: "Korrigierte Angebote und eingerichtete Verfahren." },
     ],
-    notThis:
-      "Der GPSR-Wirtschaftsakteur ist weder Fiskalvertreter noch EPR-Bevollmächtigter. Die CE-Kennzeichnung ist ein eigenes Konformitätsverfahren.",
+    modalities: [{"name": "GPSR-Rechtsprüfung", "text": "Prüfung Ihrer Angebote, Etiketten und Sicherheitsinformationen nach der Verordnung (EU) 2023/988."}, {"name": "Koordination der Konformität", "text": "Dokumentenprüfung, Maßnahmenplan und Abstimmung mit technischen Partnern, wenn ein Produkt Prüfungen oder Branchenwissen braucht."}, {"name": "Verantwortliche Person in der EU", "text": "Nur nach Einzelprüfung der technischen Unterlagen, des Risikos, unserer Kapazität und der Versicherung. Unser Name und unsere Anschrift dürfen erst nach Unterzeichnung der Vollmacht auf Produkten erscheinen."}],
+    outcomes: ["Liste der Pflichtangaben je Angebot und Etikett", "Plan der fehlenden Unterlagen je Produkt", "Klare Rollenverteilung: Hersteller, Importeur, Bevollmächtigter", "Ansprechpartner für Behörden und Marktplätze, wenn wir die Rolle übernehmen"],
+    notThis: "Wir sind eine Anwaltskanzlei, kein Ingenieurbüro, Prüflabor oder Zertifizierungsstelle. GPSR-Beratung ist etwas anderes als die Tätigkeit als Bevollmächtigter oder als verantwortliche Person in der EU.",
     provider,
     faqs: [
       {
@@ -479,6 +489,7 @@ export const pagesDe: IntlPageInput[] = [
       { label: "Verordnung (EU) 2019/1020 über Marktüberwachung (EUR-Lex)", url: SRC.surveillance.replace("/EN/", "/DE/") },
       { label: "Safety Gate, EU-Schnellwarnsystem", url: SRC.safetyGate },
     ],
+    esPath: "/servicios/gpsr-seguridad-productos/",
     related: ["epr-rep", "amazon", "lawyer"],
     esTools: ["evaluador-gpsr"],
     quote: { service: "gpsr", need: "gpsr" },
@@ -552,6 +563,10 @@ export const pagesDe: IntlPageInput[] = [
     provider,
     faqs: [
       {
+        q: "Können wir mit Ihnen auf Deutsch arbeiten?",
+        a: "Ja. Die Kanzlei arbeitet auf Spanisch, Englisch, Französisch, Italienisch, Deutsch und Niederländisch. Schriftsätze an spanische Behörden und Gerichte sind auf Spanisch.",
+      },
+      {
         q: "Können Sie uns vor spanischen Gerichten vertreten?",
         a: "Praetoria Abogados ist eine spanische Anwaltskanzlei. Ob ein Verfahren sinnvoll ist und was es kostet, klären wir vorher mit Ihnen.",
       },
@@ -573,7 +588,7 @@ export const pagesDe: IntlPageInput[] = [
     related: ["amazon", "gpsr", "fiscal-rep"],
     esTools: ["auditoria-juridica-tienda-online"],
     quote: { service: "legal", need: "lawyer" },
-    review: pendingIntl("Sprachliche Prüfung DE. Arbeitssprachen der Kanzlei bestätigen, bevor „deutschsprachig“ erwähnt wird."),
+    review: pendingIntl("Arbeitssprachen am 29.11.2026 bestätigt (ES, EN, FR, IT, DE, NL), ohne individuelle Sprachniveaus. Sprachliche Prüfung DE ausstehend."),
   },
   {
     key: "amazon",

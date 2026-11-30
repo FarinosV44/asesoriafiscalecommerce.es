@@ -3,6 +3,7 @@ import { Breadcrumbs, CtaBand, Eyebrow } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { articlesByDate, formatDate, pathOf } from "@/content/registry";
 import { categoryLabel } from "@/content/schema";
+import { amazonArticles } from "@/content/pages/articles-amazon";
 import { meta } from "@/lib/seo";
 
 export const metadata = meta({
@@ -24,6 +25,25 @@ export default function BlogIndex() {
           <p className="text-ink-700 mt-5 text-lg leading-relaxed">
             Casos que vemos en el despacho, explicados con la norma concreta y la fecha en que lo revisamos.
           </p>
+        </div>
+      </section>
+      <section aria-labelledby="amazon-cluster" className="container-page pb-12">
+        <div className="bg-ink-900 text-cream-50 rounded-[var(--radius-card)] p-8 lg:p-10">
+          <Eyebrow>Guía para vendedores de Amazon</Eyebrow>
+          <h2 id="amazon-cluster" className="text-display-md font-bold">Vender en Amazon, de la primera venta a Europa</h2>
+          <p className="text-cream-200 mt-3 max-w-3xl leading-relaxed">
+            Doce guías prácticas: empezar, suspensiones, fichas, cuentas y marcas, envíos, tarifas, stock y requisitos para vender en Francia, Alemania, Italia y Reino Unido.
+          </p>
+          <ol className="mt-6 grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+            {amazonArticles.map((a, i) => (
+              <li key={a.slug}>
+                <Link href={`/blog/${a.slug}/`} className="text-cream-50 hover:text-coral-500 flex gap-2 underline-offset-4 hover:underline">
+                  <span className="text-coral-500 tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+                  {a.navLabel}
+                </Link>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
       <section aria-label="Artículos" className="container-page pb-8">

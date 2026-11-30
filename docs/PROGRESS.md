@@ -1,9 +1,15 @@
 # Progreso
 
-Actualizado: 2026-11-29 · Rama: `main` = `develop` · Versión: 0.6.0
+Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.7.0
 
 ## Posición actual
-Versión 0.6.0 en `main` y `develop` (incluye la captación internacional 0.5.0, fusionada a petición del usuario). Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
+
+## Hecho en 0.7.0 (verificado)
+- #61–#65 y #64: ofertas de representación EPR, fiscal y GPSR; 35 páginas internacionales (IT y NL nuevas); seis idiomas de atención; embudo EPR; 12 artículos Amazon (#49–#60).
+- Verificado: typecheck, 58 unitarias, build (fuentes de Google simuladas en local, L-nueva), 16 E2E en verde y 1 omitida por diseño (incluidos embudo EPR en italiano y página de representación en español), lead `intl` en italiano guardado con materiales y toneladas, hreflang de cinco idiomas en HTML, capturas sin errores de consola en `docs/screenshots/v0.7.0/`.
+- Documento privado de revisión y operativa: https://claude.ai/artifact/3qVGza7mJV7eJkPik5qACc.
+- Pendiente del propietario: seguro y objeto social para representar, validar mandatos, revisión nativa de cinco idiomas, aprobación jurídica por páginas.
 
 ## Hecho en 0.6.0 (verificado)
 - Panel de superadmin `/admin/` (resumen, solicitudes, contenido, SEO e IA, ajustes), estilo Mobility. Verificado: 401 sin clave, 200 con clave, cambio de estado guardado, capturas escritorio y móvil, 55 unitarias, 14 E2E.

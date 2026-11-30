@@ -17,6 +17,10 @@ Principio del propietario: CAPTAR → CONVERTIR → FACTURAR → AUTOMATIZAR →
 - [ ] Analítica de conversiones con consentimiento y Search Console
 - [ ] Staging protegido y despliegue
 - [x] Captación internacional EN/FR/DE: 7 intenciones × 3 idiomas, formularios localizados (#40–#47)
+- [x] Ofertas comerciales de representación EPR, fiscal y GPSR (#61–#63)
+- [x] Italiano y neerlandés: 35 páginas internacionales y atención en seis idiomas (#64)
+- [x] Clúster de blog Amazon, 12 guías (#48–#60)
+- [x] Protocolo interno de aceptación de representaciones (#65, documento privado)
 - [ ] Revisión jurídica, lingüística y de capacidad de las páginas internacionales
 - [ ] Revisión jurídica y aprobación de contenidos
 - [ ] Accesibilidad (axe) y Lighthouse en staging

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { QuickQuote } from "@/components/forms/quick-quote";
+import { IntlQuote } from "@/components/intl/intl-quote";
+import { ui } from "@/content/intl/ui";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
@@ -82,7 +84,7 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
             </a>
           </div>
           <div className="lg:col-span-5">
-            <QuickQuote preset={page.quote} />
+            {page.offer?.need ? <IntlQuote locale="es" need={page.offer.need} /> : <QuickQuote preset={page.quote} />}
           </div>
         </div>
       </section>
@@ -98,6 +100,39 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
                     {p}
                   </p>
                 ))}
+                {s.table ? (
+                  <div className="border-sand-300 mt-6 max-w-3xl overflow-x-auto rounded-xl border">
+                    <table className="w-full min-w-[34rem] border-collapse text-left text-[0.95rem]">
+                      <caption className="text-ink-500 px-4 pt-3 text-left text-sm">{s.table.caption}</caption>
+                      <thead>
+                        <tr className="border-sand-300 border-b">
+                          {s.table.head.map((h) => (
+                            <th key={h} scope="col" className="font-display px-4 py-3 font-semibold">
+                              {h}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {s.table.rows.map((r) => (
+                          <tr key={r.join("|")} className="border-sand-300 border-b last:border-b-0">
+                            {r.map((c, i) =>
+                              i === 0 ? (
+                                <th key={i} scope="row" className="px-4 py-3 align-top font-semibold">
+                                  {c}
+                                </th>
+                              ) : (
+                                <td key={i} className="text-ink-700 px-4 py-3 align-top">
+                                  {c}
+                                </td>
+                              ),
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
                 {s.bullets ? (
                   <ul className="mt-5 grid max-w-3xl gap-2.5">
                     {s.bullets.map((b) => (
@@ -108,13 +143,22 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
                     ))}
                   </ul>
                 ) : null}
+                {s.cta ? (
+                  <p className="border-coral-500 bg-cream-100 mt-6 max-w-3xl rounded-r-xl border-l-4 p-4">
+                    <span className="text-ink-900">{s.cta.text}</span>{" "}
+                    <Link href={s.cta.href} className="text-coral-700 font-semibold underline underline-offset-4" data-cta="article">
+                      {s.cta.label}
+                    </Link>
+                  </p>
+                ) : null}
               </div>
             ))}
           </article>
           <aside className="grid content-start gap-6 lg:col-span-4">
             <div className="bg-cream-100 rounded-[var(--radius-card)] p-6">
               <p className="font-display font-semibold">{page.article ? "Si necesitas ayuda con esto" : "Quién presta el servicio"}</p>
-              <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{providerNote[page.provider]}</p>
+              <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{page.providerText ?? providerNote[page.provider]}</p>
+              {page.offer ? <p className="text-ink-900 mt-3 text-[0.95rem] font-semibold">{ui.es.served}</p> : null}
             </div>
             {tools.length ? (
               <div className="bg-ink-900 text-cream-50 rounded-[var(--radius-card)] p-6">
@@ -135,6 +179,8 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
           </aside>
         </div>
       </section>
+
+      {page.offer ? <OfferBlock offer={page.offer} /> : null}
 
       <section className="container-page grid gap-10 py-16 lg:grid-cols-12 lg:py-20">
         <div className="lg:col-span-4">
@@ -164,6 +210,108 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
       ) : null}
 
       <CtaBand title="Cuéntanos tu caso y te enviamos un presupuesto cerrado" text="Sin compromiso y sin registro. Contestamos en horario laboral; si es urgente, llámanos." />
+    </>
+  );
+}
+
+const t = ui.es;
+
+function Checks({ items }: { items: string[] }) {
+  return (
+    <ul className="mt-5 grid gap-3">
+      {items.map((x) => (
+        <li key={x} className="text-ink-700 flex gap-3 leading-relaxed">
+          <Icon name="check" className="text-coral-600 mt-1 size-4.5 shrink-0" />
+          <span>{x}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Bloque comercial de los servicios de representación (#61–#63). Sin precios: honorarios separados de costes externos. */
+function OfferBlock({ offer }: { offer: NonNullable<ContentPage["offer"]> }) {
+  const cols = { 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" }[offer.modalities.length] ?? "";
+  return (
+    <>
+      <section className="container-page grid gap-12 py-16 lg:grid-cols-2 lg:py-20">
+        <div>
+          <h2 className="text-display-md font-bold">{t.forWhomTitle}</h2>
+          <Checks items={offer.forWhom} />
+        </div>
+        <div>
+          <h2 className="text-display-md font-bold">Cuándo puede ser obligatorio</h2>
+          <Checks items={offer.whenMandatory} />
+        </div>
+      </section>
+
+      <section className="bg-ink-900 text-cream-50 py-16 lg:py-20">
+        <div className="container-page">
+          <Eyebrow>Un único interlocutor en España</Eyebrow>
+          <h2 className="text-display-md font-bold">{t.modalitiesTitle}</h2>
+          <ul className={`mt-8 grid gap-5 md:grid-cols-2 ${cols}`}>
+            {offer.modalities.map((m) => (
+              <li key={m.name} className="border-cream-50/15 rounded-[var(--radius-card)] border p-6">
+                <p className="font-display text-lg font-semibold">{m.name}</p>
+                <p className="text-cream-200 mt-2 leading-relaxed">{m.text}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="text-cream-200/90 mt-8 max-w-3xl text-[0.95rem] leading-relaxed">{t.feesNote}</p>
+          <div className="mt-8">
+            <a href="#quote" className="bg-coral-500 text-ink-900 inline-flex min-h-12 items-center gap-2 rounded-pill px-6 font-semibold">
+              Solicitar presupuesto
+              <Icon name="arrowRight" className="size-4.5" />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section className="container-page grid gap-12 py-16 lg:grid-cols-2 lg:py-20">
+        <div>
+          <h2 className="text-display-md font-bold">{t.outcomesTitle}</h2>
+          <Checks items={offer.outcomes} />
+          <p className="border-coral-500 text-ink-700 mt-6 border-l-2 pl-4 leading-relaxed">{t.acceptanceNote}</p>
+        </div>
+        <div>
+          <h2 className="text-display-md font-bold">{t.documentsTitle}</h2>
+          <Checks items={offer.documents} />
+          <p className="text-ink-500 mt-4 text-sm">{t.documentsNote}</p>
+        </div>
+      </section>
+
+      <section className="container-page pb-16 lg:pb-20">
+        <h2 className="text-display-md font-bold">{t.processTitle}</h2>
+        <ol className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {offer.process.map((s, i) => (
+            <li key={s.title} className="border-sand-300 rounded-[var(--radius-card)] border p-6">
+              <span className="text-coral-700 font-display text-sm font-semibold tabular-nums">0{i + 1}</span>
+              <p className="font-display mt-2 text-lg font-semibold">{s.title}</p>
+              <p className="text-ink-700 mt-2 leading-relaxed">{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="container-page grid gap-8 pb-4 lg:grid-cols-2">
+        <div className="border-sand-300 rounded-[var(--radius-card)] border p-8">
+          <h2 className="font-display text-2xl font-semibold">{t.notThisTitle}</h2>
+          <p className="text-ink-700 mt-4 leading-relaxed">{offer.notThis}</p>
+        </div>
+        <div className="bg-cream-100 rounded-[var(--radius-card)] p-8">
+          <h2 className="font-display text-2xl font-semibold">Servicios que suelen ir juntos</h2>
+          <ul className="mt-4 grid gap-2">
+            {offer.complementary.map((c) => (
+              <li key={c.href}>
+                <Link href={c.href} className="text-ink-900 hover:text-coral-700 inline-flex items-center gap-2 font-medium underline-offset-4 hover:underline">
+                  <Icon name="arrowRight" className="text-coral-600 size-4" />
+                  {c.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
     </>
   );
 }

@@ -4,8 +4,8 @@ import type { StoredLead } from "./store";
 import { countryLabel, ui } from "@/content/intl/ui";
 
 const funnelLabel = { quick: "Presupuesto rápido", tool: "Herramienta gratuita", express: "Contacto exprés", intl: "Captación internacional" } as const;
-const langLabel = { es: "Español", en: "Inglés", fr: "Francés", de: "Alemán" } as const;
-const esUi = ui.en.form; // las etiquetas de códigos se muestran en inglés + código para el equipo
+const langLabel = { es: "Español", en: "Inglés", fr: "Francés", de: "Alemán", it: "Italiano", nl: "Neerlandés" } as const;
+const esUi = ui.es.form; // etiquetas del equipo en español + código
 const lbl = (list: { code: string; label: string }[], code?: string) => (code ? `${list.find((o) => o.code === code)?.label ?? code} (${code})` : undefined);
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -24,6 +24,10 @@ export function leadRows(l: StoredLead): [string, string][] {
     ["Clientes", lbl(esUi.salesOptions, l.intl?.sales)],
     ["Estado", lbl(esUi.statusOptions, l.intl?.status)],
     ["Plazo", lbl(esUi.urgencyOptions, l.intl?.urgency)],
+    ["Materiales de envase", l.intl?.materials?.length ? l.intl.materials.map((m) => lbl(esUi.epr.materialOptions, m)).join(", ") : undefined],
+    ["Toneladas/año (aprox.)", lbl(esUi.epr.tonnesOptions, l.intl?.tonnes)],
+    ["Destino de los envases", lbl(esUi.epr.flowOptions, l.intl?.flow)],
+    ["Sistema colectivo (SCRAP)", lbl(esUi.epr.schemeOptions, l.intl?.scheme)],
     ["Nombre", l.name],
     ["Correo", l.email || undefined],
     ["Teléfono", l.phone || undefined],
@@ -106,6 +110,34 @@ Diese Eingangsbestätigung bedeutet keine Mandatsannahme und hemmt keine Fristen
 Mit freundlichen Grüßen
 European Commerce Compliance
 Rechtlicher Partner: Praetoria Abogados, Spanien`,
+  }),
+  it: (l: StoredLead) => ({
+    subject: `Abbiamo ricevuto la sua richiesta (${l.reference})`,
+    text: `Gentile ${l.name},
+
+grazie per aver contattato European Commerce Compliance. Il suo riferimento è ${l.reference}.
+
+Un professionista esaminerà la richiesta e le risponderà nei giorni lavorativi (ora spagnola). Se è urgente, chiami il +34 960 382 362 indicando il riferimento.
+
+Questa conferma di ricezione non comporta l'accettazione dell'incarico e non sospende alcun termine. Il rapporto professionale inizia quando accetta per iscritto il nostro preventivo.
+
+Cordiali saluti
+European Commerce Compliance
+Studio legale: Praetoria Abogados, Spagna`,
+  }),
+  nl: (l: StoredLead) => ({
+    subject: `Wij hebben uw aanvraag ontvangen (${l.reference})`,
+    text: `Geachte ${l.name},
+
+Dank u voor uw bericht aan European Commerce Compliance. Uw referentie is ${l.reference}.
+
+Een professional bekijkt uw aanvraag en antwoordt op werkdagen (Spaanse tijd). Is het dringend, bel dan +34 960 382 362 en vermeld de referentie.
+
+Deze ontvangstbevestiging betekent niet dat wij de opdracht hebben aanvaard en schort geen termijnen op. De samenwerking begint wanneer u onze offerte schriftelijk aanvaardt.
+
+Met vriendelijke groet,
+European Commerce Compliance
+Advocatenkantoor: Praetoria Abogados, Spanje`,
   }),
 };
 
