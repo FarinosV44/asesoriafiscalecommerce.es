@@ -3,7 +3,7 @@ import { formatDate, pageByPath } from "@/content/registry";
 import { categoryLabel, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
 import { getTool, type Tool } from "@/content/tools";
-import { sisterUrl } from "@/lib/sister";
+import { sisterLive, sisterUrl } from "@/lib/sister";
 import { agentCatalog, hubChildren } from "./catalog";
 
 /**
@@ -24,7 +24,7 @@ function contentMd(p: ContentPage, path: string): string[] {
     out.push(`## ${s.h2}`, "", ...s.body.flatMap((b) => [b, ""]));
     if (s.bullets) out.push(...s.bullets.map((b) => `- ${b}`), "");
   }
-  if (p.referral) out.push(`## ${p.referral.title}`, "", p.referral.text, "", `[${p.referral.linkLabel}](${sisterUrl(p.referral.place)})`, "");
+  if (p.referral && sisterLive) out.push(`## ${p.referral.title}`, "", p.referral.text, "", `[${p.referral.linkLabel}](${sisterUrl(p.referral.place)})`, "");
   out.push("## Preguntas frecuentes", "");
   for (const f of p.faqs) out.push(`### ${f.q}`, "", f.a, "");
   out.push("## Fuentes", "", ...p.sources.map((s) => `- [${s.label}](${s.url})`), "");

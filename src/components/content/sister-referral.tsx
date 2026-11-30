@@ -2,7 +2,7 @@
 
 import { Icon } from "@/components/ui/icon";
 import { track } from "@/lib/analytics";
-import { sisterUrl, type SisterPlace } from "@/lib/sister";
+import { sisterLive, sisterUrl, type SisterPlace } from "@/lib/sister";
 import { sister } from "@/content/site";
 import { cn } from "@/lib/cn";
 
@@ -12,8 +12,9 @@ import { cn } from "@/lib/cn";
  * Medición: un evento agregado con el lugar, solo con consentimiento de analítica.
  */
 export function SisterReferral({ place, title, text, linkLabel, path, className }: { place: SisterPlace; title?: string; text: string; linkLabel: string; path?: string; className?: string }) {
+  if (!sisterLive) return null;
   return (
-    <aside className={cn("border-sand-300 bg-cream-100 rounded-xl border p-4 sm:p-5", className)} data-testid="sister-referral" aria-label={title ?? `Derivación a ${sister.name}`}>
+    <aside className={cn("border-sand-300 bg-cream-100 rounded-xl border p-4 sm:p-5", className)} data-testid="sister-referral" aria-label={title ?? sister.name}>
       {title ? <p className="font-display text-ink-900 font-semibold">{title}</p> : null}
       <p className={cn("text-ink-700 leading-relaxed", title ? "mt-1.5" : null)}>{text}</p>
       <a

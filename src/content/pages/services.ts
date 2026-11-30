@@ -538,7 +538,7 @@ export const services = [
       },
       {
         q: "¿Cuánto cuesta?",
-        a: "Como referencia, el alta cuesta 190 €, la representación anual entre 350 y 490 €, cada declaración 150 € y el paquete integral del primer año entre 590 y 790 €, siempre más IVA. El presupuesto final depende de productos, materiales y canales, y separa nuestros honorarios de las contribuciones del SCRAP y de cualquier tasa.",
+        a: "Como referencia, el alta cuesta 230 €, la representación anual entre 420 y 590 €, cada declaración 180 € y el paquete integral del primer año entre 710 y 950 €, siempre más IVA. El presupuesto final depende de productos, materiales y canales, y separa nuestros honorarios de las contribuciones del SCRAP y de cualquier tasa.",
       },
       {
         q: "¿Podéis usar vuestros datos en mis etiquetas desde hoy?",

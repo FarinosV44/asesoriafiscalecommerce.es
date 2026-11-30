@@ -219,13 +219,13 @@ export const tools: Tool[] = [
       "Plazos del modelo 369 (OSS e IOSS), del 349 y de Intrastat según cómo vendes a otros países de la UE. Descárgalos en Google Calendar, Outlook o iPhone.",
     h1: "Calendario fiscal de la venta online internacional: OSS, IOSS, 349 e Intrastat",
     intro:
-      "Marca qué obligaciones internacionales te aplican y te sale cada plazo del año con su modelo, ya movido si cae en fin de semana o festivo. Lo descargas en tu calendario con un clic.",
+      "Marca qué obligaciones internacionales te aplican y te sale cada plazo del año con su modelo. Los españoles se trasladan si caen en fin de semana o festivo; los de la OSS y el IOSS, no. Lo descargas en tu calendario con un clic.",
     minutes: 1,
     steps: [],
     faqs: [
       {
         q: "¿Por qué no salen el 303, el 130 ni la renta?",
-        a: "Porque son plazos nacionales: dependen de si eres autónomo o sociedad, no de vender fuera. Este calendario se centra en lo que trae vender a otros países. Los plazos nacionales están en el calendario fiscal de Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España: asesoriafiscaldigital.es/calendario-fiscal/. Si tu empresa está fuera de España y tiene NIF de IVA español, marca esa opción y te salen el 303 y el 390.",
+        a: "Porque son plazos nacionales: dependen de tu actividad en España, no de vender fuera. Este calendario se centra en lo que trae vender a otros países. Los plazos nacionales están en el calendario fiscal de Asesoría Fiscal Digital, despacho del mismo grupo especializado en autónomos en España: asesoriafiscaldigital.es/calendario-fiscal/. Si tu empresa está fuera de España y tiene NIF de IVA español, marca esa opción y te salen el 303 y el 390.",
       },
       {
         q: "¿Sirve para cualquier empresa?",
@@ -233,7 +233,7 @@ export const tools: Tool[] = [
       },
       {
         q: "¿Incluye los festivos de mi comunidad?",
-        a: "No. Traslada los plazos que acaban en sábado, domingo o festivo nacional. Si en tu comunidad es festivo, el plazo puede acabar un día después.",
+        a: "No. Traslada los plazos españoles que acaban en sábado, domingo o festivo nacional; si en tu comunidad es festivo, pueden acabar un día después. Los de la OSS y el IOSS (modelo 369) no se trasladan nunca: si el último día es domingo, ese domingo es el plazo.",
       },
       {
         q: "¿Se actualiza en mi calendario si cambia algo?",

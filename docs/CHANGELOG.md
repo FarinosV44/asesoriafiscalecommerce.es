@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 — sin publicar
+- Especialización de ECC (D-046): delimitación permanente con Asesoría Fiscal Digital en CLAUDE.md, reparto de palabras clave (docs/SEO-SEGMENTATION.md) y matriz jurídica de servicios (docs/LEGAL-MATRIX.md). Titles que dejan de competir con AFD: asesoría fiscal ecommerce, tipos de IVA de la UE, Etsy; «responsible person» en la página GPSR en inglés.
+- Derivación a Asesoría Fiscal Digital (D-044, PR #66) con los arreglos de su revisión: apagada hasta que el dominio funcione (`NEXT_PUBLIC_SISTER_LIVE`); el IVA solo cuenta como servicio de ECC si hay ventas fuera de España.
+- Calendario (reglas 2026.11-c3): el modelo 369 de la OSS y el IOSS vence el último día del mes aunque sea inhábil; antes se trasladaba al lunes.
+- Representación fiscal: corregida la cita del art. 47 LGT.
+- Honorarios publicados un 20–25 % más altos (D-047).
+
 ## Sin publicar (rama feat/delimitacion-asesoria-fiscal-digital)
 - Delimitación con Asesoría Fiscal Digital (D-044): ECC deja de competir por las búsquedas de autónomos en España y deriva solo cuando hay necesidad real.
 - Asesoría fiscal ecommerce: meta, destacado y FAQ con el ángulo de venta internacional, OSS y marketplaces; bloque contextual hacia Asesoría Fiscal Digital para IRPF, IVA nacional, cuota y renta. La fila de 49 €/mes cambia solo la etiqueta, no el importe.

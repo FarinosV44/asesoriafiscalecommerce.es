@@ -121,7 +121,7 @@ export function CalendarTool() {
       </ol>
 
       <p className="text-ink-500 mt-8 text-sm leading-relaxed">
-        Último día de cada plazo en régimen general y ejercicio natural, ya trasladado si cae en fin de semana o festivo nacional. No incluye festivos autonómicos ni locales, ni el
+        Último día de cada plazo en régimen general y ejercicio natural, trasladado si cae en fin de semana o festivo nacional, salvo el modelo 369 de la OSS y el IOSS, que vence ese día aunque sea inhábil. No incluye festivos autonómicos ni locales, ni el
         IVA mensual de grandes empresas o del SII. Si domicilias el pago, el plazo acaba unos días antes. Reglas {CALENDAR_VERSION}.
       </p>
       {embedded ? null : (

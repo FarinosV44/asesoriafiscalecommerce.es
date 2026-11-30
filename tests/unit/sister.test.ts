@@ -54,3 +54,17 @@ describe("derivación a Asesoría Fiscal Digital (D-044)", () => {
     for (const s of [t.metaTitle, t.metaDescription, t.h1, t.name]) expect(s.toLowerCase()).not.toMatch(/autónom|irpf|renta/);
   });
 });
+
+describe("revisión del PR #66", () => {
+  it("«Registro y declaraciones de IVA» solo es de ECC si vende fuera de España (I2)", async () => {
+    expect(needsDomesticReferral(sel({ establishment: ["ES"], markets: ["ES"], services: ["vat"] }))).toBe(true);
+    expect(needsDomesticReferral(sel({ establishment: ["ES"], markets: ["ES", "DE"], volume: "lt10k", services: ["vat"] }))).toBe(false);
+  });
+
+  it("la derivación está apagada hasta que el dominio hermano funcione (B1)", async () => {
+    const { parseSisterLive } = await import("@/lib/sister");
+    expect(parseSisterLive(undefined)).toBe(false);
+    expect(parseSisterLive("false")).toBe(false);
+    expect(parseSisterLive("true")).toBe(true);
+  });
+});

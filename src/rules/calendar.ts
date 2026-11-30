@@ -10,7 +10,7 @@
  * Sociedades y renta) ya no se calculan aquí: la herramienta enlaza al calendario de Asesoría Fiscal Digital, que
  * los mantiene con su motor fiscal, para que los dos calendarios no diverjan.
  */
-export const CALENDAR_VERSION = "2026.11-c2";
+export const CALENDAR_VERSION = "2026.11-c3";
 
 export type CalendarInput = {
   /** Empresa no establecida en España con número de IVA español (303 trimestral y 390). */
@@ -81,13 +81,14 @@ function forYearOfPeriods(y: number, input: CalendarInput): Deadline[] {
     if (input.intraEu) out.push(quarterly(y, q, "349", "Declaración de operaciones intracomunitarias"));
     if (input.oss) {
       const [dy, dm] = q === 4 ? [y + 1, 1] : [y, q * 3 + 1];
-      out.push({ key: `oss-${y}-${q}`, date: nextBusinessDay(iso(dy, dm, lastDay(dy, dm))), model: "369", title: "Ventanilla única OSS", period: `${q}T ${y}` });
+      // El 369 no se traslada aunque venza en día inhábil (Reglamento de Ejecución (UE) 282/2011, art. 60 ter).
+      out.push({ key: `oss-${y}-${q}`, date: iso(dy, dm, lastDay(dy, dm)), model: "369", title: "Ventanilla única OSS", period: `${q}T ${y}` });
     }
   }
   for (let m = 1; m <= 12; m++) {
     const [dy, dm] = m === 12 ? [y + 1, 1] : [y, m + 1];
     const period = `${monthName[m - 1]} ${y}`;
-    if (input.ioss) out.push({ key: `ioss-${y}-${m}`, date: nextBusinessDay(iso(dy, dm, lastDay(dy, dm))), model: "369", title: "Ventanilla única de importación IOSS", period });
+    if (input.ioss) out.push({ key: `ioss-${y}-${m}`, date: iso(dy, dm, lastDay(dy, dm)), model: "369", title: "Ventanilla única de importación IOSS", period });
     if (input.intrastat) out.push({ key: `intrastat-${y}-${m}`, date: nextBusinessDay(iso(dy, dm, 12)), model: "Intrastat", title: "Declaración estadística Intrastat", period });
   }
   if (input.esVatNonResident) out.push({ key: `390-${y}`, date: nextBusinessDay(iso(y + 1, 1, 30)), model: "390", title: "Resumen anual del IVA", period: `${y}` });

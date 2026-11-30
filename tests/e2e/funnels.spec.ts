@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+/** Debe coincidir con el valor con el que se compiló el servidor (src/lib/sister.ts). */
+const SISTER_LIVE = process.env.NEXT_PUBLIC_SISTER_LIVE === "true";
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("ecc-consent-v1", "{}"));
 });
@@ -110,15 +113,20 @@ test("calendario fiscal: plazos internacionales, descarga .ics y nacionales en A
   await page.getByText("Compro, vendo o muevo stock entre países de la UE").click();
   await expect.poll(() => page.getByText(/^Modelo \d+$/).count()).toBeGreaterThan(before);
   await expect(page.getByText(/^Modelo (130|100|111)$/)).toHaveCount(0);
-  const link = page.getByTestId("sister-referral").getByRole("link");
-  await expect(link).toHaveAttribute("href", "https://asesoriafiscaldigital.es/calendario-fiscal/?utm_source=asesoriafiscalecommerce&utm_medium=referral&utm_campaign=cross-sell&utm_content=calendario");
-  await expect(link).toHaveAttribute("rel", "noopener");
+  if (SISTER_LIVE) {
+    const link = page.getByTestId("sister-referral").getByRole("link");
+    await expect(link).toHaveAttribute("href", "https://asesoriafiscaldigital.es/calendario-fiscal/?utm_source=asesoriafiscalecommerce&utm_medium=referral&utm_campaign=cross-sell&utm_content=calendario");
+    await expect(link).toHaveAttribute("rel", "noopener");
+  } else {
+    await expect(page.getByTestId("sister-referral")).toHaveCount(0);
+  }
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: /Añadir a mi calendario/ }).click();
   expect((await download).suggestedFilename()).toMatch(/^calendario-fiscal-\d{4}\.ics$/);
 });
 
 test("presupuesto: deriva a Asesoría Fiscal Digital solo si el caso es nacional (D-044)", async ({ page }) => {
+  test.skip(!SISTER_LIVE, "derivación apagada: compilar con NEXT_PUBLIC_SISTER_LIVE=true");
   await page.goto("/presupuesto/");
   const ref = page.getByTestId("sister-referral");
   await page.locator("fieldset").first().getByText("España", { exact: true }).click();
@@ -133,7 +141,16 @@ test("presupuesto: deriva a Asesoría Fiscal Digital solo si el caso es nacional
   await expect(ref).toHaveCount(0);
 });
 
+test("derivación apagada: ningún enlace al despacho hermano mientras su dominio no funcione", async ({ page }) => {
+  test.skip(SISTER_LIVE, "solo con la derivación apagada");
+  for (const p of ["/servicios/asesoria-fiscal-ecommerce/", "/presupuesto/", "/herramientas/calendario-fiscal-ecommerce/"]) {
+    await page.goto(p);
+    await expect(page.locator("a[href*='asesoriafiscaldigital.es']")).toHaveCount(0);
+  }
+});
+
 test("asesoría fiscal ecommerce: bloque contextual hacia Asesoría Fiscal Digital, sin enlace en el pie", async ({ page }) => {
+  test.skip(!SISTER_LIVE, "derivación apagada: compilar con NEXT_PUBLIC_SISTER_LIVE=true");
   await page.goto("/servicios/asesoria-fiscal-ecommerce/");
   await expect(page.getByTestId("sister-referral").getByRole("link")).toHaveAttribute("href", /utm_content=asesoria-fiscal-ecommerce$/);
   await expect(page.locator("footer a[href*='asesoriafiscaldigital.es']")).toHaveCount(0);
@@ -267,10 +284,10 @@ test("tarifas: página de precios y honorarios en los servicios sin oferta", asy
   await page.goto("/tarifas/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lo que cuesta cada servicio");
   expect(await page.getByTestId("tariff-card").count()).toBeGreaterThan(15);
-  await expect(page.getByText("desde 49 €/mes + IVA").first()).toBeVisible();
+  await expect(page.getByText("desde 59 €/mes + IVA").first()).toBeVisible();
   await page.goto("/servicios/oss-ioss/");
   await expect(page.getByTestId("price-box")).toContainText("Alta en la ventanilla única OSS");
-  await expect(page.getByTestId("price-box")).toContainText("120 € + IVA");
+  await expect(page.getByTestId("price-box")).toContainText("150 € + IVA");
 });
 
 test("herramientas rápidas: DAC7, margen, representante fiscal y etiquetado", async ({ page }) => {
