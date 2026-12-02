@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.11.0 — sin publicar
+## 0.12.0 — 2026-12-02
+- Cinco artículos SEO: número de IVA intracomunitario, IOSS, vender en Amazon sin ser autónomo, facturas de Amazon e IVA e inversión del sujeto pasivo en ventas a la UE (D-052).
+- Dropshipping: derecho de aduana de 3 € por artículo desde el 1 de julio de 2026.
+- DinoRANK: 30 palabras clave en seguimiento y primer rastreo on page.
+
+## 0.11.0 — 2026-11-30
 - Servidor MCP de cumplimiento con once herramientas para vendedores internacionales, en inglés y español (D-048).
 - Ocho herramientas gratuitas en inglés en /en/tools/ (D-049).
 - Límites de uso con IP fiable y a prueba de fallos, tope de memoria y cuerpos de 128 KB; la trampa antispam del formulario vuelve a funcionar (D-050).

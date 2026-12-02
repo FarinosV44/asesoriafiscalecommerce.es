@@ -125,7 +125,7 @@ export const articles = [
       },
     ],
     sources: [S.dac7, S.lgt],
-    related: ["/servicios/asesoria-fiscal-ecommerce/", "/soluciones/inspeccion-fiscal-ecommerce/"],
+    related: ["/blog/vender-en-amazon-sin-ser-autonomo/", "/servicios/asesoria-fiscal-ecommerce/", "/soluciones/inspeccion-fiscal-ecommerce/"],
     tools: ["evaluador-dac7", "evaluador-fiscalidad-internacional"],
     quote: { services: ["tax"] },
     review: pending("UE y España"),

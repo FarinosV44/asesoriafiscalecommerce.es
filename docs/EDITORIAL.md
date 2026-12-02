@@ -5,6 +5,7 @@ Calendario de publicación del blog y de las guías. Cada pieza sale en `noindex
 ## Publicado (pendiente de revisión)
 | Fecha | Pieza | Lleva a |
 | --- | --- | --- |
+| 2026-12-02 | Número de IVA intracomunitario; Qué es el IOSS; Vender en Amazon sin ser autónomo; Facturas de Amazon e IVA; Inversión del sujeto pasivo en ventas a la UE (D-052) | ROI y VIES, OSS e IOSS, Amazon FBA, IVA internacional |
 | 2026-11-30 | Clúster Amazon: 12 guías (#49–#60) | Evaluador Amazon FBA, IVA, EPR, GPSR, suspensiones |
 | 2026-11-28 | Umbral de 10.000 € en ventas a distancia | OSS |
 | 2026-11-21 | DAC7: qué informa Amazon a Hacienda | Asesoría fiscal |

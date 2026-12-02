@@ -5,6 +5,10 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
 
+## Hecho en 0.12.0 (02/12/2026)
+- SEO (D-052): DinoRANK con 30 palabras clave en seguimiento y rastreo on page sin errores reales; cinco artículos del plan editorial y enlazado interno. Typecheck, 327 unitarias y build en verde.
+- Siguiente: pedir indexación de los cinco artículos en Search Console cuando estén publicados; revisar posiciones en DinoRANK en una semana; registro de envases en España (sin canibalizar /servicios/epr-registro-envases/), plazos 2027 y primeros enlaces externos.
+
 ## Delimitación con AFD (integrada en 0.11.0 desde el PR #66; importes posteriores en D-047)
 - Delimitación con Asesoría Fiscal Digital y venta cruzada con necesidad real (D-044). Verificado en local: typecheck, 86 unitarias, build y 23 E2E en verde (1 omitida por diseño), con capturas del bloque en 390 y 1280 px.
 - Pendiente del propietario: si la cuota de 49 €/mes del autónomo sigue incluyendo el IRPF o pasa a derivarse; si «asesoría fiscal online» (title actual de la página) se considera frontera; si el plan editorial incluye una pieza de calendario 2027 con otra palabra clave.

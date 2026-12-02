@@ -56,7 +56,7 @@ export const marketplaces = [
       },
     ],
     sources: [S.ivaDirective, S.amazonVat, S.gpsr],
-    related: ["/marketplaces/amazon-paneuropeo/", "/soluciones/cuenta-amazon-suspendida/", "/servicios/iva-internacional/"],
+    related: ["/blog/facturas-amazon-iva/", "/marketplaces/amazon-paneuropeo/", "/soluciones/cuenta-amazon-suspendida/", "/servicios/iva-internacional/"],
     tools: ["calculadora-margen-marketplace", "evaluador-amazon-fba", "evaluador-oss-ioss"],
     quote: { services: ["vat", "tax"], channel: "amazon_fba" },
     review: pending("UE"),
