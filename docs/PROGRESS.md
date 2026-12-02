@@ -7,6 +7,7 @@ Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026
 
 ## Hecho en 0.12.0 (02/12/2026)
 - SEO (D-052): DinoRANK con 30 palabras clave en seguimiento y rastreo on page sin errores reales; cinco artículos del plan editorial y enlazado interno. Typecheck, 327 unitarias y build en verde.
+- Los cinco artículos, aprobados por el letrado (D-053).
 - Siguiente: pedir indexación de los cinco artículos en Search Console cuando estén publicados; revisar posiciones en DinoRANK en una semana; registro de envases en España (sin canibalizar /servicios/epr-registro-envases/), plazos 2027 y primeros enlaces externos.
 
 ## Delimitación con AFD (integrada en 0.11.0 desde el PR #66; importes posteriores en D-047)

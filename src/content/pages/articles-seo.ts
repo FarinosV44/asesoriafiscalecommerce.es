@@ -1,10 +1,20 @@
-import { pending, S } from "./review";
+import { S } from "./review";
 import type { Input } from "./services";
 
 /**
  * Plan editorial de diciembre de 2026 (docs/EDITORIAL.md, D-052): piezas elegidas con DinoRANK y repartidas
  * según docs/SEO-SEGMENTATION.md. Nada de alta de autónomos, cuotas ni IVA nacional como tema principal (AFD).
  */
+/** Revisadas y aprobadas por el letrado responsable el 02/12/2026 (D-053). */
+const approved = (jurisdiction: string) => ({
+  status: "approved" as const,
+  jurisdiction,
+  author: "Redacción ECC (borrador técnico)",
+  reviewer: "Juan José Farinós Ibáñez, abogado ICAV n.º 13.981",
+  updatedAt: "2026-12-02",
+  nextReview: "2027-06-02",
+});
+
 const art = (p: Input & { article: NonNullable<Input["article"]> }) => ({ kind: "articulo", ...p }) as const;
 
 const vies = { label: "Comisión Europea, comprobación de números de IVA (VIES)", url: "https://ec.europa.eu/taxation_customs/vies/" };
@@ -83,7 +93,7 @@ export const seoArticles = [
     related: ["/servicios/intrastat-roi-vies/", "/blog/facturas-amazon-iva/", "/blog/inversion-sujeto-pasivo-ventas-ue/"],
     tools: ["evaluador-fiscalidad-internacional", "evaluador-representante-fiscal"],
     quote: { services: ["vat"] },
-    review: { ...pending("España / UE", "Confirmar redacción sobre la revisión de solicitudes de alta en el ROI (art. 3 RIVA)."), updatedAt: "2026-12-02" },
+    review: approved("España / UE"),
     article: { publishedAt: "2026-12-02", category: "fiscalidad", readingMinutes: 5 },
   }),
   art({
@@ -146,7 +156,7 @@ export const seoArticles = [
     related: ["/servicios/oss-ioss/", "/marketplaces/dropshipping/", "/servicios/importaciones-eori/"],
     tools: ["evaluador-oss-ioss", "calculadora-margen-marketplace"],
     quote: { services: ["oss"] },
-    review: { ...pending("UE", "Confirmar redacción del derecho de 3 € (Reglamento (UE) 2026/382) y la agrupación por línea."), updatedAt: "2026-12-02" },
+    review: approved("UE"),
     article: { publishedAt: "2026-12-02", category: "fiscalidad", readingMinutes: 5 },
   }),
   art({
@@ -204,7 +214,7 @@ export const seoArticles = [
     related: ["/blog/como-vender-en-amazon/", "/blog/dac7-que-informa-amazon-a-hacienda/", "/marketplaces/amazon-fba/", "/soluciones/regularizar-iva-ecommerce/"],
     tools: ["evaluador-dac7", "evaluador-amazon-fba"],
     quote: { services: ["tax"], channel: "amazon_fba" },
-    review: { ...pending("España", "Confirmar redacción sobre habitualidad (art. 5 LIVA) y sobre la doctrina del SMI (solo Seguridad Social)."), updatedAt: "2026-12-02" },
+    review: approved("España"),
     article: { publishedAt: "2026-12-02", category: "marketplaces", readingMinutes: 5 },
   }),
   art({
@@ -259,7 +269,7 @@ export const seoArticles = [
     related: ["/blog/numero-iva-intracomunitario/", "/servicios/intrastat-roi-vies/", "/marketplaces/amazon-fba/"],
     tools: ["evaluador-amazon-fba", "evaluador-oss-ioss"],
     quote: { services: ["vat", "tax"], channel: "amazon_fba" },
-    review: { ...pending("España / UE", "Confirmar entidad que factura comisiones (Amazon EU S.à r.l.) y art. 14 bis Directiva IVA."), updatedAt: "2026-12-02" },
+    review: approved("España / UE"),
     article: { publishedAt: "2026-12-02", category: "marketplaces", readingMinutes: 4 },
   }),
   art({
@@ -315,7 +325,7 @@ export const seoArticles = [
     related: ["/blog/numero-iva-intracomunitario/", "/servicios/intrastat-roi-vies/", "/blog/facturas-amazon-iva/"],
     tools: ["evaluador-fiscalidad-internacional"],
     quote: { services: ["vat"] },
-    review: { ...pending("España / UE", "Confirmar art. 45 bis Reglamento 282/2011 (prueba del transporte) y menciones de factura (art. 6 RD 1619/2012)."), updatedAt: "2026-12-02" },
+    review: approved("España / UE"),
     article: { publishedAt: "2026-12-02", category: "fiscalidad", readingMinutes: 5 },
   }),
 ];

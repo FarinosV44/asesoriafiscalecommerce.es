@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.12.0 — 2026-12-02
+- Los cinco artículos nuevos, revisados y aprobados por el letrado responsable (D-053).
 - Cinco artículos SEO: número de IVA intracomunitario, IOSS, vender en Amazon sin ser autónomo, facturas de Amazon e IVA e inversión del sujeto pasivo en ventas a la UE (D-052).
 - Dropshipping: derecho de aduana de 3 € por artículo desde el 1 de julio de 2026.
 - DinoRANK: 30 palabras clave en seguimiento y primer rastreo on page.
