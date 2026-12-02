@@ -183,7 +183,7 @@ export const channelPages = [
       {
         h2: "Si el proveedor envía desde fuera de la UE",
         body: [
-          "Los envíos de hasta 150 € pueden ir con el IVA cobrado en la compra y declarado por el IOSS. Sin IOSS, el cliente paga el IVA y una tasa de gestión al recibir el paquete, y muchos lo rechazan. Por encima de 150 € hay despacho de aduana completo y, según el producto, aranceles.",
+          "Los envíos de hasta 150 € pueden ir con el IVA cobrado en la compra y declarado por el IOSS. Sin IOSS, el cliente paga el IVA y una tasa de gestión al recibir el paquete, y muchos lo rechazan. Desde el 1 de julio de 2026 esos envíos pagan además un derecho de aduana de 3 € por artículo. Por encima de 150 € hay despacho de aduana completo y, según el producto, aranceles.",
           "Si vendes a través de un marketplace, en algunos casos la plataforma es quien declara el IVA de esas importaciones. Conviene saber cuál es el tuyo para no cobrarlo dos veces.",
         ],
       },
@@ -207,7 +207,7 @@ export const channelPages = [
       { q: "¿Tengo que pagar envases si el proveedor envía?", a: "En muchos países el responsable es quien vende al consumidor final. Revisa cada país de destino." },
     ],
     sources: [S.ivaDirective, customsCode, S.gpsr, S.trlgdcu],
-    related: ["/servicios/oss-ioss/", "/servicios/importaciones-eori/", "/servicios/gpsr-seguridad-productos/"],
+    related: ["/blog/que-es-ioss/", "/servicios/oss-ioss/", "/servicios/importaciones-eori/", "/servicios/gpsr-seguridad-productos/"],
     tools: ["evaluador-oss-ioss", "evaluador-gpsr", "calculadora-margen-marketplace"],
     quote: { services: ["oss", "gpsr"], channel: "other" },
     review: draft("España / UE", "Confirmar supuestos de proveedor presunto (art. 14 bis Directiva IVA) y redacción sobre aranceles."),

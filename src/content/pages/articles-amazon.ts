@@ -114,7 +114,7 @@ export const amazonArticles = [
       },
     ],
     sources: [S.amazonSell, S.amazonRegister, S.amazonPricing, S.amazonCompliance, S.gpsr, S.rdEnvases],
-    related: ["/marketplaces/amazon-fba/", "/servicios/asesoria-fiscal-ecommerce/", "/blog/requisitos-vender-amazon-europa/"],
+    related: ["/blog/vender-en-amazon-sin-ser-autonomo/", "/marketplaces/amazon-fba/", "/servicios/asesoria-fiscal-ecommerce/", "/blog/requisitos-vender-amazon-europa/"],
     tools: ["evaluador-amazon-fba", "evaluador-obligaciones-ecommerce"],
     quote: { services: ["tax", "marketplace"], channel: "amazon_fba" },
     review: amazonReview("Comprobar requisitos de registro vigentes y planes de vendedor."),
