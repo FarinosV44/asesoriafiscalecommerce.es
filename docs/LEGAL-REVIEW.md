@@ -62,3 +62,11 @@ Amazon FBM, Etsy, eBay, dropshipping y productos digitales: notas de revisión e
 - Matriz de servicios: docs/LEGAL-MATRIX.md (seguro y forma societaria antes de firmar mandatos, issue #72).
 - Calendario, reglas 2026.11-c2 y c3: solo obligaciones internacionales y de no establecidos; el modelo 369 de OSS e IOSS vence el último día del mes aunque sea inhábil (cita: Reglamento de Ejecución (UE) 282/2011 y guía OSS de la Comisión; confirmar artículo).
 - FAQ inglesa del representante fiscal (`tools-en.ts`): la empresa sigue siendo el sujeto pasivo; el representante responde solo en supuestos concretos (LEGAL-MATRIX 1b).
+
+## Aprobados (D-053, 02/12/2026)
+Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisión: 02/06/2027.
+- /blog/numero-iva-intracomunitario/
+- /blog/que-es-ioss/
+- /blog/vender-en-amazon-sin-ser-autonomo/
+- /blog/facturas-amazon-iva/
+- /blog/inversion-sujeto-pasivo-ventas-ue/
