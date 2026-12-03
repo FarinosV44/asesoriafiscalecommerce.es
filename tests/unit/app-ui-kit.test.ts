@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Alert, AppLink, Card, DataTable, EmptyState, FilterBar, Pill, PremiumSelect, RouteTabs, StatCard, StatGrid, formatCents, formatMoney, shortDate, type Column } from "@/components/app/ui";
+import { Alert, AppIcon, AppLink, Card, DataTable, EmptyState, FilterBar, Pill, PremiumSelect, RouteTabs, StatCard, StatGrid, formatCents, formatMoney, shortDate, type Column } from "@/components/app/ui";
 import { CheckField, FormAlert, FormSuccess, SelectField, SubmitButton, TextField } from "@/components/ui/form";
 
 const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
@@ -15,7 +15,11 @@ describe("formato de importes", () => {
   it("céntimos y fechas", () => {
     expect(formatCents(123456).replace(/\s/g, " ")).toBe("1.234,56 €");
     expect(formatCents(null)).toBe("—");
+    expect(shortDate("2026-01-15")).toBe("15/01/2026");
     expect(shortDate("2026-01-15T10:00:00Z")).toBe("15/01/2026");
+    // A las 23:30 UTC ya es el día siguiente en Madrid.
+    expect(shortDate("2026-01-15T23:30:00Z")).toBe("16/01/2026");
+    expect(shortDate("no es una fecha")).toBe("no es una fecha");
   });
 });
 
@@ -42,6 +46,14 @@ describe("piezas del kit", () => {
     expect(empty).not.toContain("<table");
     const loading = render(createElement(DataTable<Row>, { caption: "Servicios", columns: cols, rows: [], rowKey: (r: Row) => r.id, loading: true }));
     expect(loading).toContain('aria-busy="true"');
+  });
+  it("AppIcon: trazo por defecto de Icon salvo que se indique otro", () => {
+    expect(render(createElement(AppIcon, { name: "check" }))).toContain('stroke-width="1.75"');
+    expect(render(createElement(AppIcon, { name: "check", strokeWidth: 2.4 }))).toContain('stroke-width="2.4"');
+  });
+  it("DataTable en carga anuncia «Cargando…» a lectores de pantalla", () => {
+    const html = render(createElement(DataTable<Row>, { caption: "Servicios", columns: cols, rows: [], rowKey: (r: Row) => r.id, loading: true }));
+    expect(html).toMatch(/<p role="status" class="sr-only">Cargando…<\/p>/);
   });
   it("PremiumSelect: combobox accesible con valor en un input oculto (sirve en formularios GET)", () => {
     const html = render(createElement(PremiumSelect, { name: "tipo", label: "Tipo", defaultValue: "alta", options: [{ value: "", label: "Todos" }, { value: "alta", label: "Solo altas" }] }));
@@ -98,6 +110,24 @@ describe("formularios", () => {
     expect(id).toBeTruthy();
     expect(html).toContain(`aria-describedby="${id}-hint ${id}-err"`);
     expect(html).toContain('class="form-error"');
+  });
+  it("TextField: obligatorio por defecto, opcional si se marca, y ayuda, error y extra en un solo bloque", () => {
+    const base = { label: "Empresa", value: "", onChange: () => {} };
+    expect(render(createElement(TextField, base))).toContain("required");
+    const opt = render(createElement(TextField, { ...base, optional: true }));
+    expect(opt).not.toContain("required");
+    expect(opt).toContain("(opcional)");
+    expect(render(createElement(TextField, { ...base, optional: true, required: true }))).toContain("required");
+    // Sin mensajes no hay bloque; con ayuda, error y extra hay uno solo (la subcuadrícula de globals.css cuenta tres hijos).
+    expect(render(createElement(TextField, base))).not.toContain("form-hint");
+    const all = render(createElement(TextField, { ...base, hint: "ayuda", error: "mal", extra: createElement("ul", null, "req") }));
+    expect(all.match(/<div>/g)).toHaveLength(2); // el campo y el bloque de mensajes
+    expect(all.indexOf('<div><p id=')).toBeGreaterThan(all.indexOf("</div>")); // mensajes tras el control
+  });
+  it("SelectField opcional lo indica y no exige valor", () => {
+    const html = render(createElement(SelectField, { label: "País", value: "", onChange: () => {}, options: [], optional: true }));
+    expect(html).toContain("(opcional)");
+    expect(html).not.toContain("required");
   });
   it("TextField de contraseña: botón de mostrar con aria-pressed", () => {
     const html = render(createElement(TextField, { label: "Contraseña", value: "", onChange: () => {}, type: "password" }));

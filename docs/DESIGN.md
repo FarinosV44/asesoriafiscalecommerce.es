@@ -38,16 +38,16 @@ Tokens en `src/app/globals.css` (`@theme`). Verificados por `tests/unit/design-t
 
 El copper-500 sobre papel no llega a 4,5:1 y no se usa como texto sobre fondo claro: ahí va `copper-600`. Los estados nunca van solos en color: llevan icono y texto (`Pill`, `Alert`).
 
-Nombres heredados: la primera versión del sitio usaba `coral-*` y `cream-*`. Siguen funcionando como alias de `copper-*` y `paper-*` (así las páginas públicas actuales ya muestran la paleta nueva sin editarlas). El código nuevo usa `copper-*` y `paper-*`; los alias se retiran cuando se migren las páginas de captación. El panel `/admin` define sus propios tokens en `admin.css` y no cambia.
+Nombres heredados: la primera versión del sitio usaba `coral-*` y `cream-*`. Siguen funcionando como alias de `copper-*` y `paper-*` (así las páginas públicas actuales ya muestran la paleta nueva sin editarlas). El código nuevo usa `copper-*` y `paper-*`; los alias se retiran cuando se migren las páginas de captación. El panel `/admin` conserva su shell (tipografía Archivo, radios de 3 px, densidad) pero con la paleta nueva: `admin.css` ya no redefine colores, hereda papel, tinta y cobre de `globals.css` (botón principal `copper-600`, hover `copper-700`, menú activo y etiquetas sobre `copper-50`) y `tests/unit/design-tokens.test.ts` vigila que no vuelva el coral ni se cuelen colores sueltos.
 
 ### Tipografía
 - Titulares (`font-display`, h1 a h4): **Newsreader Variable**, serif editorial de peso 200–800. Tamaños `text-display-xl/lg/md` con interlineado 1,04–1,12 y tracking de −0,014 a −0,028 em.
 - Texto y áreas de trabajo (`font-sans`): **IBM Plex Sans Variable**, de aire institucional europeo, con cifras tabulares limpias para tablas e importes (`tabular-nums`).
-- Autoalojadas con `@fontsource-variable/newsreader` y `@fontsource-variable/ibm-plex-sans` (importadas en `globals.css`); la CSP solo permite `font-src 'self'`. Solo se descargan los subconjuntos que usa cada página (latino y latino extendido). Sustituyen a Outfit e Inter.
+- Autoalojadas con `@fontsource-variable/newsreader` y `@fontsource-variable/ibm-plex-sans` (importadas en `globals.css`); la CSP que traerá U3 solo permitirá `font-src 'self'` (hoy la CSP solo fija `frame-ancestors`). Solo se descargan los subconjuntos que usa cada página (latino y latino extendido). Sustituyen a Outfit e Inter.
 - Sin división automática de guiones en español (D-010); en alemán y neerlandés sí (D-026). Las reglas `hyphens` y `:lang()` no cambian. `fit-words-box` sigue calibrado con 0,55 em por letra, que cubre la negrita de Newsreader.
 
 ### Forma y movimiento
-Radios contenidos: `rounded-card` 0,875 rem, `rounded-control` 0,5 rem (botones, campos), `rounded-pill` solo para etiquetas y chips. Sombras con tinte azul (`shadow-card`, `shadow-soft`, `shadow-pop`). Foco visible de 3 px en tinta. Animaciones (`settle-in`, `rise-in`, `draw-route`) sin cambios y desactivadas con `prefers-reduced-motion`.
+Radios contenidos: `rounded-card` 0,875 rem, `rounded-control` 0,5 rem (todos los botones y enlaces con forma de botón, vía `buttonClasses()`; campos), `rounded-pill` solo para etiquetas y chips. Sombras con tinte azul (`shadow-card`, `shadow-soft`, `shadow-pop`). Foco visible de 3 px en tinta. Animaciones (`settle-in`, `rise-in`, `draw-route`) sin cambios y desactivadas con `prefers-reduced-motion`.
 
 ### Kit de la plataforma
 - `src/components/app/ui/*`: Alert, AppLink, Card, DataTable, EmptyState, FilterBar (con SearchField), PageHeader, Pill, PremiumSelect, RouteTabs, Skeleton, StatCard/StatGrid, iconos (`AppIcon`, sobre `ui/icon`) y formateador de euros neutro (`formatMoney`, `formatCents`, `shortDate`). Se importan desde `@/components/app/ui`.

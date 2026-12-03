@@ -8,6 +8,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { SisterReferral } from "@/components/content/sister-referral";
 import { sisterLive } from "@/lib/sister";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
+import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { formatDate, pageByPath } from "@/content/registry";
 import { categoryLabel, kindBase, kindLabel, type ContentPage } from "@/content/schema";
@@ -293,7 +294,7 @@ function OfferBlock({ offer, slug }: { offer: NonNullable<ContentPage["offer"]>;
           </ul>
           <p className="text-cream-200/90 mt-8 max-w-3xl text-[0.95rem] leading-relaxed">{t.feesNote}</p>
           <div className="mt-8">
-            <a href="#quote" className="bg-coral-500 text-ink-900 inline-flex min-h-12 items-center gap-2 rounded-pill px-6 font-semibold">
+            <a href="#quote" className={buttonClasses({ size: "lg" })}>
               Solicitar presupuesto
               <Icon name="arrowRight" className="size-4.5" />
             </a>

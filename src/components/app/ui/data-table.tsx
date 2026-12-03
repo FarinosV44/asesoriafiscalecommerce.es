@@ -57,6 +57,9 @@ export function DataTable<T>({
   if (loading) {
     return (
       <div aria-busy="true" className="border-sand-300 bg-paper-50 rounded-card space-y-2 border p-4">
+        <p role="status" className="sr-only">
+          Cargando…
+        </p>
         {Array.from({ length: 5 }, (_, i) => (
           <SkeletonBlock key={i} className="h-10 w-full" />
         ))}

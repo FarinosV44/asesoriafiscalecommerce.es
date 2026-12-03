@@ -32,7 +32,7 @@ export interface TextFieldProps {
   extra?: ReactNode;
 }
 
-export function TextField({ label, value, onChange, onBlur, error, hint, type = "text", autoComplete, inputMode, required = true, optional, multiline, rows = 5, maxLength, name, inputRef, extra }: TextFieldProps) {
+export function TextField({ label, value, onChange, onBlur, error, hint, type = "text", autoComplete, inputMode, optional, required = !optional, multiline, rows = 5, maxLength, name, inputRef, extra }: TextFieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errId = `${id}-err`;
@@ -85,6 +85,21 @@ export function TextField({ label, value, onChange, onBlur, error, hint, type = 
           )}
         </div>
       )}
+      <FieldMessages hint={hint} hintId={hintId} error={error} errId={errId}>
+        {extra}
+      </FieldMessages>
+    </div>
+  );
+}
+
+/**
+ * Ayuda, error y contenido extra de un campo en un solo bloque: así cada campo tiene como mucho tres hijos
+ * (etiqueta, control y mensajes) y la regla de subcuadrícula de globals.css los nivela en formularios de dos columnas.
+ */
+function FieldMessages({ hint, hintId, error, errId, children }: { hint?: ReactNode; hintId: string; error?: string | null; errId: string; children?: ReactNode }) {
+  if (!hint && !error && !children) return null;
+  return (
+    <div>
       {hint && (
         <p id={hintId} className="form-hint">
           {hint}
@@ -96,7 +111,7 @@ export function TextField({ label, value, onChange, onBlur, error, hint, type = 
           <span>{error}</span>
         </p>
       )}
-      {extra}
+      {children}
     </div>
   );
 }
@@ -120,17 +135,12 @@ export function CheckField({ label, checked, onChange, error, onBlur, inputRef }
         />
         <span>{label}</span>
       </label>
-      {error && (
-        <p id={errId} className="form-error">
-          <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </p>
-      )}
+      <FieldMessages hint={undefined} hintId="" error={error} errId={errId} />
     </div>
   );
 }
 
-export function SelectField({ label, value, onChange, onBlur, options, error, hint, placeholder = "Elige una opción", required = true }: { label: string; value: string; onChange: (v: string) => void; onBlur?: () => void; options: Array<{ value: string; label: string }>; error?: string | null; hint?: ReactNode; placeholder?: string; required?: boolean }) {
+export function SelectField({ label, value, onChange, onBlur, options, error, hint, placeholder = "Elige una opción", optional, required = !optional }: { label: string; value: string; onChange: (v: string) => void; onBlur?: () => void; options: Array<{ value: string; label: string }>; error?: string | null; hint?: ReactNode; placeholder?: string; optional?: boolean; required?: boolean }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errId = `${id}-err`;
@@ -139,6 +149,7 @@ export function SelectField({ label, value, onChange, onBlur, options, error, hi
     <div>
       <label htmlFor={id} className="form-label">
         {label}
+        {optional && <span className="form-optional">(opcional)</span>}
       </label>
       <select id={id} className="form-input" value={value} required={required} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} aria-invalid={error ? true : undefined} aria-describedby={describedBy}>
         <option value="">{placeholder}</option>
@@ -148,17 +159,7 @@ export function SelectField({ label, value, onChange, onBlur, options, error, hi
           </option>
         ))}
       </select>
-      {hint && (
-        <p id={hintId} className="form-hint">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={errId} className="form-error">
-          <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </p>
-      )}
+      <FieldMessages hint={hint} hintId={hintId} error={error} errId={errId} />
     </div>
   );
 }

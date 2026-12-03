@@ -20,6 +20,7 @@ import {
 } from "@/rules/quick-tools";
 import { vatRates, type VatCountry } from "@/rules/vat-rates";
 import { localiseLabellingRule, localiseOption, localiseQuick, type OptionList, type RulesCatalog } from "@/rules/i18n/core";
+import { buttonClasses } from "@/components/ui/button";
 import { useToolI18n } from "./tool-i18n";
 import { findingPathEn, needsOfFindings, quoteHrefEn, type IntentNeed } from "@/content/intl/tool-links";
 
@@ -63,7 +64,7 @@ function Findings({ items, quote, need = "vat", spain }: { items: QuickFinding[]
         })}
       </ul>
       <p className="text-ink-500 mt-5 text-sm leading-relaxed">{Q.disclaimer}</p>
-      <Link href={quoteHref} className="bg-ink-900 text-cream-50 rounded-pill mt-5 inline-flex items-center px-6 py-3 font-semibold print:hidden">
+      <Link href={quoteHref} className={buttonClasses({ variant: "secondary", className: "mt-5 print:hidden" })}>
         {Q.quoteCta}
       </Link>
     </div>

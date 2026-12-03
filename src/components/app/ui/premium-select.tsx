@@ -219,7 +219,12 @@ export function PremiumSelect({
         close(true);
         break;
       case "Tab":
-        close(false);
+        // El menú vive en un portal al final del documento: con el foco en su buscador, Tab saltaría al final de la
+        // página. Se vuelve al selector, que es donde estaba el orden de tabulación.
+        if (searchable && e.target instanceof Node && search.current?.contains(e.target)) {
+          e.preventDefault();
+          close(true);
+        } else close(false);
         break;
       default:
         if (!searchable && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typeAhead(e.key);
@@ -257,16 +262,20 @@ export function PremiumSelect({
         <span className={`truncate ${selected ? "" : "text-ink-500"}`}>{selected?.label ?? placeholder}</span>
         <AppIcon name="chevronDown" className={`size-4 text-ink-500 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </button>
-      {hint && (
-        <p id={hintId} className="form-hint">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={errId} className="form-error">
-          <AppIcon name="alert" className="mt-0.5 size-4" />
-          <span>{error}</span>
-        </p>
+      {(hint || error) && (
+        <div>
+          {hint && (
+            <p id={hintId} className="form-hint">
+              {hint}
+            </p>
+          )}
+          {error && (
+            <p id={errId} className="form-error">
+              <AppIcon name="alert" className="mt-0.5 size-4" />
+              <span>{error}</span>
+            </p>
+          )}
+        </div>
       )}
       {open &&
         pos &&
@@ -298,8 +307,12 @@ export function PremiumSelect({
                 />
               </div>
             )}
-            <ul id={listId} role="listbox" aria-labelledby={labelId} style={{ maxHeight: pos.maxList }} className="overflow-y-auto p-1.5">
-              {shown.length === 0 && <li className="px-3 py-2.5 text-sm text-ink-500">{noResultsLabel}</li>}
+            {shown.length === 0 && (
+              <p role="status" className="px-4 py-3 text-sm text-ink-500">
+                {noResultsLabel}
+              </p>
+            )}
+            <ul id={listId} role="listbox" aria-labelledby={labelId} hidden={shown.length === 0} style={{ maxHeight: pos.maxList }} className="overflow-y-auto p-1.5">
               {shown.map((o, i) => {
                 const isSel = o.value === value;
                 return (

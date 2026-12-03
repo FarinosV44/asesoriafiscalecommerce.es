@@ -28,5 +28,14 @@ export function formatMoney(value: number, { round = false, locale = "es-ES" }: 
 /** Céntimos a euros formateados; «—» si no hay dato. */
 export const formatCents = (cents: number | null | undefined, locale = "es-ES"): string => (cents == null ? "—" : formatMoney(cents / 100, { locale }));
 
-/** Fecha ISO (aaaa-mm-dd) como «15/01/2026». */
-export const shortDate = (iso: string): string => iso.slice(0, 10).split("-").reverse().join("/");
+const dayFormat = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" });
+
+/**
+ * Fecha como «15/01/2026» en hora de Madrid. Un instante ISO con hora (`2026-01-15T23:30:00Z`) es ya el 16 en España;
+ * una fecha sin hora (`2026-01-15`) es un día de calendario y se conserva tal cual.
+ */
+export function shortDate(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso.split("-").reverse().join("/");
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : dayFormat.format(d);
+}

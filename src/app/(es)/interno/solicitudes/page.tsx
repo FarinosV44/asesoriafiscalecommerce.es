@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { leadRows } from "@/lib/leads/format";
+import { buttonClasses } from "@/components/ui/button";
 import { listLeads } from "@/lib/leads/store";
 
 export const metadata: Metadata = { title: "Solicitudes (interno)", robots: { index: false, follow: false } };
@@ -15,7 +16,7 @@ export default async function Leads() {
       <p className="text-ink-500 mt-2 text-sm">Almacenamiento persistente de respaldo. El estado del correo al equipo aparece en cada solicitud.</p>
       {leads.some((l) => l.notification.team !== "enviado") ? (
         <form action="/interno/reenviar" method="post" className="mt-4">
-          <button type="submit" className="bg-ink-900 text-cream-50 rounded-pill min-h-11 px-5 font-semibold">Reintentar correos pendientes</button>
+          <button type="submit" className={buttonClasses({ variant: "secondary" })}>Reintentar correos pendientes</button>
         </form>
       ) : null}
       <div className="mt-8 grid gap-4">

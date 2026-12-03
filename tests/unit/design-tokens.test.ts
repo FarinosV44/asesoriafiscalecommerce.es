@@ -71,3 +71,40 @@ describe("paleta azul tinta y cobre (D-054): contraste WCAG 2.x", () => {
     expect(resolve("cream-50")).toBe(resolve("paper-50"));
   });
 });
+
+/** El panel /admin comparte la paleta nueva: no define colores propios ni conserva el coral. */
+describe("panel /admin con la paleta azul tinta y cobre", () => {
+  const root = path.resolve(import.meta.dirname, "../../src");
+  const adminCss = readFileSync(path.join(root, "app/admin/admin.css"), "utf8");
+  const adminFiles = ["app/admin/page.tsx", "app/admin/seo/page.tsx", "app/admin/solicitudes/page.tsx", "app/admin/solicitudes/[ref]/page.tsx", "components/admin/shell.tsx", "components/admin/sidebar-nav.tsx", "components/admin/ui.tsx"];
+
+  it("no queda ninguna referencia al coral antiguo", () => {
+    expect(adminCss).not.toMatch(/coral/);
+    for (const f of adminFiles) expect(readFileSync(path.join(root, f), "utf8"), f).not.toMatch(/coral/);
+  });
+  it("`.adm` no redefine colores de la paleta (solo el blanco, que apunta a paper-50)", () => {
+    const start = adminCss.indexOf(".adm {");
+    const block = adminCss.slice(start, adminCss.indexOf("}", start));
+    const colours = [...block.matchAll(/--color-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]);
+    expect(colours).toEqual([["white", "var(--color-paper-50)"]]);
+  });
+  it("los únicos colores literales del admin son tonos de sus estados", () => {
+    const hex = new Set([...adminCss.matchAll(/#[0-9a-fA-F]{3,6}\b/g)].map((m) => m[0].toLowerCase()));
+    expect([...hex].sort()).toEqual(["#8f1e18", "#e3e7eb", "#fff"]);
+  });
+  it("el botón principal, su hover, el secundario, el menú activo y las etiquetas llegan a AA", () => {
+    expect(ratio("paper-50", "copper-600")).toBeGreaterThanOrEqual(4.5); // primario
+    expect(ratio("paper-50", "copper-700")).toBeGreaterThanOrEqual(4.5); // hover del primario (--adm-primary-hover)
+    expect(ratio("copper-700", "paper-50")).toBeGreaterThanOrEqual(4.5); // secundario y enlaces
+    expect(ratio("copper-700", "copper-50")).toBeGreaterThanOrEqual(4.5); // menú activo, hover secundario, etiqueta
+    expect(ratio("copper-700", "copper-100")).toBeGreaterThanOrEqual(4.5);
+    expect(ratio("ink-900", "copper-500")).toBeGreaterThanOrEqual(4.5); // insignia
+    expect(ratio("copper-700", "paper-100")).toBeGreaterThanOrEqual(4.5); // sobre el fondo del panel
+    // Borrado destructivo: blanco sobre #8f1e18 al pasar el ratón.
+    const [a, b] = [luminance("#ffffff"), luminance("#8f1e18")].sort((x, y) => y - x);
+    expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+  it("el hover del primario sale de la paleta, no es un rojo suelto", () => {
+    expect(adminCss).toMatch(/--adm-primary-hover:\s*var\(--color-copper-700\)/);
+  });
+});

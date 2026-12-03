@@ -55,7 +55,7 @@ export default async function AdminOverview() {
                       <td>{l.company || l.name}{l.urgent ? <> <Pill tone="danger">urgente</Pill></> : null}</td>
                       <td>{funnelLabel[l.funnel] ?? l.funnel}</td>
                       <td className="tabular-nums">{fmt.format(new Date(l.receivedAt))}</td>
-                      <td><Pill tone={l.status === "nuevo" ? "coral" : l.status === "ganado" ? "success" : "neutral"}>{l.status}</Pill></td>
+                      <td><Pill tone={l.status === "nuevo" ? "accent" : l.status === "ganado" ? "success" : "neutral"}>{l.status}</Pill></td>
                     </tr>
                   ))}
                 </tbody>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
+import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ShareButton } from "@/components/tools/share-button";
 // El catálogo inglés y los textos ingleses solo entran por aquí: ni las páginas españolas ni /embed/ importan tool-switch-en.tsx
@@ -88,7 +89,7 @@ export default async function ToolPageEn({ params }: Props) {
           </div>
           {service ? (
             <p className="mt-8">
-              <Link href={intlPath(service)} className="border-sand-500 hover:border-ink-900 rounded-pill inline-flex min-h-11 items-center gap-2 border px-4 py-2 font-medium">
+              <Link href={intlPath(service)} className={buttonClasses({ variant: "ghost" })}>
                 {service.navLabel}
                 <Icon name="arrowRight" className="size-4" />
               </Link>
