@@ -108,7 +108,7 @@ export function failOpenStore(store: EmailLogStore, newId: () => string, log: (e
   };
 }
 
-type ClaimRow ={ id: string; outcome: ClaimOutcome; attempts: number; created_at: string };
+type ClaimRow = { id: string | null; outcome: ClaimOutcome; attempts: number; created_at: string };
 
 /** Almacén sobre Supabase con service_role (función email_log_claim y columnas de resultado). */
 export function supabaseEmailLogStore(db: SupabaseClient): EmailLogStore {
@@ -125,9 +125,12 @@ export function supabaseEmailLogStore(db: SupabaseClient): EmailLogStore {
       });
       if (error) throw new Error("email_log_claim");
       const row = (Array.isArray(data) ? data[0] : data) as ClaimRow | undefined;
-      if (!row?.id || !["claimed", "duplicate", "suppressed"].includes(row.outcome)) throw new Error("email_log_claim: respuesta");
+      if (!row || !["claimed", "duplicate", "suppressed"].includes(row.outcome)) throw new Error("email_log_claim: respuesta");
+      // Por encima del tope la función devuelve «suppressed» sin fila (id nulo): es una respuesta válida, no un error,
+      // para que failOpenStore no la convierta en un envío. Solo una reserva «claimed» exige id.
+      if (row.outcome === "claimed" && !row.id) throw new Error("email_log_claim: respuesta");
       const createdAt = new Date(row.created_at);
-      return { id: row.id, outcome: row.outcome, attempts: Number(row.attempts) || 0, createdAt: Number.isFinite(createdAt.getTime()) ? createdAt : new Date() };
+      return { id: row.id ?? "", outcome: row.outcome, attempts: Number(row.attempts) || 0, createdAt: Number.isFinite(createdAt.getTime()) ? createdAt : new Date() };
     },
     async finish(id, result) {
       const now = new Date().toISOString();

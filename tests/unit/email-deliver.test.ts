@@ -335,6 +335,17 @@ describe("idempotencia y registro de envíos", () => {
     await expect(failing.claim({ userId: "u", kind: "welcome", dedupeKey: "welcome" })).rejects.toThrow("email_log_claim");
   });
 
+  it("por encima del tope el RPC devuelve suppressed sin fila (id nulo): no se envía, ni siquiera con failOpenStore", async () => {
+    const db = { rpc: async () => ({ data: [{ id: null, outcome: "suppressed", attempts: 0, created_at: null }], error: null }) };
+    const store = failOpenStore(supabaseEmailLogStore(db as never), () => "local-1", () => {});
+    const sent: OutgoingEmail[] = [];
+    const deps: DeliverDeps = { store, isConfigured: () => true, send: async (m) => (sent.push(m), { status: "sent", id: "re_1" }), log: () => {} };
+    expect(await deliverAccountEmail(deps, { userId: "u", to: "ana@ejemplo.es", kind: "auth_recovery", dedupeKey: "k", render: () => ({ subject: "s", html: "h", text: "t" }) })).toBe("suppressed");
+    expect(sent).toHaveLength(0);
+    const claimedWithoutId = supabaseEmailLogStore({ rpc: async () => ({ data: [{ id: null, outcome: "claimed" }], error: null }) } as never);
+    await expect(claimedWithoutId.claim({ userId: "u", kind: "welcome", dedupeKey: "welcome" })).rejects.toThrow();
+  });
+
   it("failOpenStore: si el registro no responde, los correos de acceso salen igualmente y sin registrar el error original", async () => {
     const logs: string[] = [];
     const broken: EmailLogStore = { claim: async () => Promise.reject(new Error("relation email_log does not exist")), finish: async () => Promise.reject(new Error("x")) };
