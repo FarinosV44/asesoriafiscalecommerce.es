@@ -64,6 +64,29 @@ describe("email_log_claim", () => {
     expect(await capped(B, "mfa_enabled", "x2", 1)).toBe("suppressed");
   });
 
+  it("por encima del tope diario devuelve 'suppressed' SIN escribir fila (200 peticiones → 20 filas)", async () => {
+    const C = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    await t.users(C);
+    const outcomes: Record<string, number> = {};
+    for (let i = 0; i < 200; i++) {
+      const r = await claim(C, "auth_recovery", `auth_recovery:${i}`);
+      outcomes[r.outcome] = (outcomes[r.outcome] ?? 0) + 1;
+      if (r.outcome === "suppressed") expect(r.id).toBeNull();
+    }
+    expect(outcomes).toEqual({ claimed: 20, suppressed: 180 });
+    expect(await t.one("select status, count(*)::int as n from public.email_log where user_id = $1 group by 1", [C])).toEqual({ status: "pending", n: 20 });
+    // La misma clave por encima del tope se vuelve a evaluar (sigue suprimida), no queda como 'duplicate'.
+    expect((await claim(C, "auth_recovery", "auth_recovery:150")).outcome).toBe("suppressed");
+  });
+
+  it("las supresiones por ventana dejan fila, pero como mucho 50 por titular, tipo y día", async () => {
+    const W = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    await t.users(W);
+    expect((await claim(W, "login_alert", "login:w0", 600, ["login_alert"])).outcome).toBe("claimed");
+    for (let i = 1; i < 120; i++) expect((await claim(W, "login_alert", `login:w${i}`, 600, ["login_alert"])).outcome).toBe("suppressed");
+    expect((await t.one<{ n: number }>("select count(*)::int as n from public.email_log where user_id = $1", [W])).n).toBe(50);
+  });
+
   it("admite los correos de acceso propios con su tope", async () => {
     expect((await claim(A, "auth_signup", "auth_signup:1")).outcome).toBe("claimed");
     expect((await claim(A, "auth_recovery", "auth_recovery:1")).outcome).toBe("claimed");

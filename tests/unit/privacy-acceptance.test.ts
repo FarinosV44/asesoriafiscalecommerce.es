@@ -28,19 +28,34 @@ beforeAll(async () => {
   await t.db.query(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified')`, [MFA]);
 }, 60_000);
 
-describe("alta: el perfil se crea con la aceptación que consta en el metadato", () => {
-  it("la hora la pone el servidor y se guarda la versión", async () => {
+describe("alta: la aceptación solo consta con la marca y la versión VIGENTE", () => {
+  it("la hora la pone el servidor (no la del cliente) y se guarda la versión vigente", async () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000020";
-    await user(id, { privacy_accepted: true, privacy_policy_version: "2026-11", privacy_accepted_at: "2001-01-01" }, false);
+    await user(id, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, privacy_accepted_at: "2001-01-01" }, false);
     const p = await t.one<{ recent: boolean; v: string }>(`select privacy_accepted_at > now() - interval '1 minute' as recent, privacy_policy_version as v from public.profiles where id = $1`, [id]);
-    expect(p).toEqual({ recent: true, v: "2026-11" });
+    expect(p).toEqual({ recent: true, v: PRIVACY_POLICY_VERSION });
     expect((await accepted(EMAIL)).privacy_policy_version).toBe(PRIVACY_POLICY_VERSION);
   });
 
-  it("una fecha enviada por el cliente no cuenta y datos raros no rompen el alta", async () => {
-    const id = "aaaaaaaa-0000-4000-8000-000000000021";
-    await user(id, { privacy_accepted_at: "2001-01-01", privacy_accepted: "quizá", privacy_policy_version: "x".repeat(500) }, false);
-    expect(await accepted(id)).toEqual({ privacy_accepted_at: null, privacy_policy_version: null });
+  it("sin versión, con una versión antigua o inventada, o sin la marca: no consta aceptación", async () => {
+    const metas: object[] = [
+      { privacy_accepted: true },
+      { privacy_accepted: "true", privacy_policy_version: "1999-01-01" },
+      { privacy_accepted: true, privacy_policy_version: `${PRIVACY_POLICY_VERSION} ` },
+      { privacy_policy_version: PRIVACY_POLICY_VERSION },
+      { privacy_accepted_at: "2001-01-01", privacy_accepted: "quizá", privacy_policy_version: "x".repeat(500) },
+    ];
+    for (const [i, meta] of metas.entries()) {
+      const id = `aaaaaaaa-0000-4000-8000-0000000003${String(i).padStart(2, "0")}`;
+      await user(id, meta, false);
+      expect(await accepted(id), JSON.stringify(meta)).toEqual({ privacy_accepted_at: null, privacy_policy_version: null });
+    }
+  });
+
+  it("el alta y la RPC usan la misma fuente SQL de la versión vigente", async () => {
+    expect((await t.one<{ v: string }>(`select app_private.current_privacy_version() as v`)).v).toBe(PRIVACY_POLICY_VERSION);
+    const src = (await t.one<{ s: string }>(`select string_agg(prosrc, ' ') as s from pg_proc where proname in ('handle_new_user', 'accept_privacy_policy')`)).s;
+    expect(src).not.toMatch(/\d{4}-\d{2}-\d{2}/); // ninguna fecha escrita a mano en esas funciones
   });
 });
 
@@ -124,7 +139,7 @@ describe("la aceptación se borra si el metadato del alta se pierde (vinculació
 
   it("también si primero se pierde la marca y después se confirma el correo", async () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000012";
-    await user(id, { privacy_accepted: true }, false);
+    await user(id, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION }, false);
     await t.db.query(`update auth.users set raw_user_meta_data = '{"avatar_url":"x"}' where id = $1`, [id]);
     expect((await accepted(id)).privacy_accepted_at).toBeNull();
     await setAccepted(id);
@@ -143,7 +158,7 @@ describe("la aceptación se borra si el metadato del alta se pierde (vinculació
 
   it("un cambio de metadato que conserva la marca no borra la aceptación", async () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000014";
-    await user(id, { privacy_accepted: true }, false);
+    await user(id, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION }, false);
     await t.db.query(`update auth.users set raw_user_meta_data = raw_user_meta_data || '{"full_name":"Ana"}' where id = $1`, [id]);
     expect((await accepted(id)).privacy_accepted_at).not.toBeNull();
   });

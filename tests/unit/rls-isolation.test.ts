@@ -10,6 +10,7 @@ const A = "11111111-1111-4111-8111-111111111111"; // titular de los datos
 const B = "22222222-2222-4222-8222-222222222222"; // otro cliente
 const S1 = "33333333-3333-4333-8333-333333333333"; // personal (soporte)
 const S2 = "44444444-4444-4444-8444-444444444444"; // otro personal (soporte), sin rol de admin
+const ADMIN = "55555555-5555-4555-8555-555555555555"; // administrador: tampoco lee datos de clientes por RLS
 
 let t: TestDb;
 let caseId: string;
@@ -29,8 +30,8 @@ const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_a
 
 beforeAll(async () => {
   t = await createTestDb();
-  await t.users(A, B, S1, S2);
-  await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'support', 'Soporte 1'), ($2, 'support', 'Soporte 2')`, [S1, S2]);
+  await t.users(A, B, S1, S2, ADMIN);
+  await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'support', 'Soporte 1'), ($2, 'support', 'Soporte 2'), ($3, 'admin', 'Admin')`, [S1, S2, ADMIN]);
   await t.db.query(`update public.profiles set company_name = 'Acme GmbH', country_of_establishment = 'DE', vat_number = 'DE123456789' where id = $1`, [A]);
   caseId = (await t.one<{ id: string }>(`insert into public.cases (client_id, service_id, title) values ($1, 'representacion-fiscal', 'Alta en España') returning id`, [A])).id;
   await t.db.query(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'Hola')`, [caseId, A]);
@@ -66,9 +67,9 @@ describe("cobertura", () => {
 
 describe("otro usuario autenticado no lee lo ajeno", () => {
   for (const table of Object.keys(OWNED)) {
-    it(`${table}: ni con aal1 ni con aal2`, async () => {
+    it(`${table}: ni otro cliente ni el admin, con aal1 ni con aal2`, async () => {
       const [sql, params] = OWNED[table]();
-      for (const aal of ["aal1", "aal2"] as const) expect(await t.as(B, aal, sql, params), `${table} ${aal}`).toEqual([]);
+      for (const who of [B, ADMIN]) for (const aal of ["aal1", "aal2"] as const) expect(await t.as(who, aal, sql, params), `${table} ${who} ${aal}`).toEqual([]);
     });
   }
 
@@ -79,7 +80,7 @@ describe("otro usuario autenticado no lee lo ajeno", () => {
 
   for (const table of SERVER_ONLY) {
     it(`${table}: sin acceso para ningún cliente (permission denied)`, async () => {
-      for (const who of [A, B, S1]) for (const aal of ["aal1", "aal2"] as const) {
+      for (const who of [A, B, S1, ADMIN]) for (const aal of ["aal1", "aal2"] as const) {
         await expect(t.as(who, aal, `select * from public.${table}`), `${table} ${who} ${aal}`).rejects.toThrow(/permission denied/);
       }
     });

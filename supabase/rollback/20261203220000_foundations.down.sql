@@ -7,7 +7,8 @@
 -- y se borra la fila de la migración de supabase_migrations.schema_migrations si se va a volver a aplicar.
 --
 -- Deliberadamente NO restaura los privilegios por defecto de Supabase (ALL a anon/authenticated sobre lo nuevo de
--- "public"): dejarlos endurecidos es más seguro y la migración los vuelve a fijar igual.
+-- "public") ni el EXECUTE global para PUBLIC en funciones nuevas: dejarlos endurecidos es más seguro y la migración los
+-- vuelve a fijar igual.
 -- Probada en PGlite: tests/unit/foundations-migration.test.ts (aplicar, revertir y volver a aplicar).
 -- =====================================================================
 

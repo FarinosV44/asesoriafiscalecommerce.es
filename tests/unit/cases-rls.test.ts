@@ -64,9 +64,26 @@ describe("personal asignado: activo, con MFA y expediente abierto", () => {
     }
   });
 
-  it("el admin ve todos los expedientes solo con MFA", async () => {
-    expect((await t.as(ADMIN, "aal2", `select id from public.cases`)).length).toBeGreaterThan(0);
-    expect(await t.as(ADMIN, "aal1", `select id from public.cases`)).toEqual([]);
+  it("el admin no lee expedientes, mensajes ni perfiles ajenos por RLS, ni con MFA (solo por las funciones admin_*)", async () => {
+    for (const aal of ["aal1", "aal2"] as const) {
+      expect(await t.as(ADMIN, aal, `select id from public.cases`), aal).toEqual([]);
+      expect(await t.as(ADMIN, aal, `select id from public.case_messages`), aal).toEqual([]);
+      expect(await t.as(ADMIN, aal, `select id from public.profiles where id = $1`, [C]), aal).toEqual([]);
+    }
+  });
+
+  it("el personal de soporte asignado ve expediente y mensajes, pero no la ficha de empresa del cliente", async () => {
+    const SUP = "99999999-9999-4999-8999-999999999999";
+    await t.users(SUP);
+    await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'support', 'Soporte')`, [SUP]);
+    await t.db.query(`update public.cases set assigned_to = $1 where id = $2`, [SUP, caseId]);
+    try {
+      expect((await t.as(SUP, "aal2", `select id from public.cases`)).length).toBe(1);
+      expect((await t.as(SUP, "aal2", `select id from public.case_messages`)).length).toBeGreaterThan(0);
+      expect(await t.as(SUP, "aal2", `select id from public.profiles where id = $1`, [C])).toEqual([]);
+    } finally {
+      await t.db.query(`update public.cases set assigned_to = $1 where id = $2`, [PRO, caseId]);
+    }
   });
 });
 
@@ -113,5 +130,61 @@ describe("límite diario de altas y alta con mensaje", () => {
 
   it("anon no puede abrir expedientes", async () => {
     await expect(t.as(null, "aal1", `select public.open_client_case('oss', 'x', 'y')`)).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("límite de mensajes de clientes (20 por hora y 100 al día por autor)", () => {
+  const M = "aaaaaaaa-1111-4111-8111-111111111111";
+  const N = "aaaaaaaa-2222-4222-8222-222222222222";
+  let mCase: string;
+  let nCase: string;
+  const count = async (author: string) => (await t.one<{ n: number }>(`select count(*)::int as n from public.case_messages where author_id = $1`, [author])).n;
+
+  beforeAll(async () => {
+    await t.users(M, N);
+    mCase = (await t.one<{ id: string }>(`insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'M') returning id`, [M])).id;
+    nCase = (await t.one<{ id: string }>(`insert into public.cases (client_id, service_id, title, assigned_to, status) values ($1, 'oss', 'N', $2, 'in_progress') returning id`, [N, PRO])).id;
+  });
+
+  it("20 en una hora; el 21.º se rechaza, también en un INSERT de muchas filas en una sola sentencia", async () => {
+    await expect(
+      t.as(M, "aal1", `insert into public.case_messages (case_id, author_id, body) select $1, $2, repeat('x', 10000) from generate_series(1, 2000)`, [mCase, M]),
+    ).rejects.toThrow(/message_rate_limit/);
+    expect(await count(M)).toBe(0); // la sentencia entera se deshace
+    for (let i = 0; i < 20; i++) await t.as(M, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, $3)`, [mCase, M, `m${i}`]);
+    await expect(t.as(M, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'm20')`, [mCase, M])).rejects.toThrow(/message_rate_limit/);
+    expect(await count(M)).toBe(20);
+  });
+
+  it("100 en 24 horas aunque estén repartidos en varias horas", async () => {
+    await t.db.query(`insert into public.case_messages (case_id, author_id, body, created_at) select $1, $2, 'viejo', now() - interval '2 hours' from generate_series(1, 95)`, [nCase, N]);
+    for (let i = 0; i < 5; i++) await t.as(N, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'n')`, [nCase, N]);
+    await expect(t.as(N, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'n')`, [nCase, N])).rejects.toThrow(/message_rate_limit/);
+    // Lo de hace más de 24 horas ya no cuenta.
+    await t.db.query(`update public.case_messages set created_at = now() - interval '25 hours' where author_id = $1 and body = 'viejo'`, [N]);
+    await t.as(N, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'n')`, [nCase, N]);
+  });
+
+  it("no cuenta para el personal asignado ni para el servidor", async () => {
+    for (let i = 0; i < 25; i++) await t.as(PRO, "aal2", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'respuesta')`, [nCase, PRO]);
+    for (let i = 0; i < 25; i++) await t.asService(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'aviso')`, [mCase, M]);
+    expect(await count(M)).toBe(45);
+  });
+});
+
+describe("borrado de cuentas", () => {
+  it("al borrar la cuenta de un miembro del personal, sus expedientes quedan sin asignar y sus mensajes sin autor", async () => {
+    const P2 = "bbbbbbbb-1111-4111-8111-111111111111";
+    await t.users(P2);
+    await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'professional', 'Saliente')`, [P2]);
+    const id = (await t.one<{ id: string }>(`insert into public.cases (client_id, service_id, title, status, assigned_to) values ($1, 'epr', 'EPR', 'in_progress', $2) returning id`, [C, P2])).id;
+    const msg = (await t.one<{ id: string }>(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'Respuesta') returning id`, [id, P2])).id;
+    await t.db.query(`delete from auth.users where id = $1`, [P2]);
+    expect(await t.one(`select assigned_to from public.cases where id = $1`, [id])).toEqual({ assigned_to: null });
+    expect(await t.one(`select author_id, body from public.case_messages where id = $1`, [msg])).toEqual({ author_id: null, body: "Respuesta" });
+  });
+
+  it("la cuenta de un cliente con expedientes no se borra sin el procedimiento de supresión (RESTRICT)", async () => {
+    await expect(t.db.query(`delete from auth.users where id = $1`, [C])).rejects.toThrow(/foreign key/);
   });
 });

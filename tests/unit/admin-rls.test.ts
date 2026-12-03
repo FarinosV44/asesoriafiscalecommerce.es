@@ -62,9 +62,27 @@ describe("el rol de admin no se autoconcede", () => {
     await expect(t.as(ADMIN, "aal2", `delete from public.staff`)).rejects.toThrow(/permission denied/);
   });
 
-  it("un cliente no ve filas de staff; el admin ve la suya con aal1 y todas solo con aal2", async () => {
-    expect(await t.as(A, "aal2", `select * from public.staff`)).toEqual([]);
-    expect((await t.as<{ user_id: string }>(ADMIN, "aal1", `select user_id from public.staff`)).map((r) => r.user_id)).toEqual([ADMIN]);
+  it("un cliente no ve filas de staff; el admin ve solo la suya, también con aal2 (la guarda de /admin la lee)", async () => {
+    // C pasa a ser personal solo durante esta prueba (sin crear usuarios: los contadores de abajo cuentan 4).
+    await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'support', 'Soporte')`, [C]);
+    try {
+      expect(await t.as(A, "aal2", `select * from public.staff`)).toEqual([]);
+      for (const aal of ["aal1", "aal2"] as const) {
+        expect((await t.as<{ user_id: string }>(ADMIN, aal, `select user_id from public.staff`)).map((r) => r.user_id), aal).toEqual([ADMIN]);
+      }
+    } finally {
+      await t.db.query(`delete from public.staff where user_id = $1`, [C]);
+    }
+  });
+
+  it("el admin con MFA no lee datos de clientes por RLS: perfiles, suscripciones, uso ni expedientes ajenos", async () => {
+    for (const sql of [
+      `select id from public.profiles where id <> '${ADMIN}'`,
+      `select user_id from public.subscriptions`,
+      `select user_id from public.usage_counters`,
+      `select id from public.cases`,
+      `select id from public.case_messages`,
+    ]) expect(await t.as(ADMIN, "aal2", sql), sql).toEqual([]);
   });
 });
 

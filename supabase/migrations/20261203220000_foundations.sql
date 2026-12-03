@@ -7,10 +7,12 @@
 -- Principios (los mismos que AFD):
 --  * RLS activada en TODAS las tablas. Sin política = denegado.
 --  * Un cliente solo ve sus filas (auth.uid()).
---  * Política RESTRICTIVA mfa_required en todas las tablas salvo staff: quien tiene un TOTP verificado solo opera con
---    un JWT aal2 (staff queda fuera: la guarda de /admin necesita leer la propia fila con aal1).
---  * El personal (staff) solo accede con MFA (aal2) y, si es profesional, únicamente a clientes con un expediente
---    asignado y abierto.
+--  * Política RESTRICTIVA mfa_required en todas las tablas salvo staff: quien tiene un factor verificado solo opera con
+--    un JWT aal2, y una sesión anónima de Supabase no opera nunca (staff queda fuera: la guarda de /admin necesita leer
+--    la propia fila con aal1).
+--  * El personal (staff) solo accede con MFA (aal2) a expedientes asignados y abiertos (el profesional, además, al perfil
+--    de ese cliente). El administrador NO lee datos de clientes por RLS: solo con las funciones admin_* de service_role,
+--    tras requireAdmin() en el servidor y con rastro en admin_audit_log.
 --  * Las escrituras sensibles (suscripciones, webhooks, correos, solicitudes de encargo, auditoría) solo las hace el
 --    servidor con service_role, y casi siempre a través de funciones.
 --  * Cada función SECURITY DEFINER fija su search_path y lleva su propio REVOKE; las de servidor comprueban además el
@@ -22,17 +24,17 @@
 -- (solo para un proyecto sin datos reales: borra todas las tablas de esta migración).
 -- =====================================================================
 
-create extension if not exists pgcrypto;
+-- Sin extensiones: gen_random_uuid() y hashtextextended() son del núcleo de Postgres (≥ 13).
 create schema if not exists app_private;
 
--- Privilegios por defecto: lo que el propietario de las migraciones cree después en "public" ya no nace con ALL para
--- anon/authenticated (Supabase lo concede por defecto). Límites conocidos (igual que en AFD):
---  * Solo afecta a objetos creados por este rol (postgres); no a los de supabase_admin.
---  * EXECUTE a PUBLIC en funciones nuevas es un valor global de Postgres que no se puede revocar por esquema: cada
---    función nueva debe hacer `revoke all ... from public`.
+-- Privilegios por defecto: lo que el propietario de las migraciones cree después ya no nace con privilegios para
+-- anon/authenticated (Supabase concede ALL en "public" por defecto) ni con EXECUTE para PUBLIC (valor global de Postgres;
+-- se revoca sin `in schema`, que es la única forma de quitarlo). Cada tabla o función nueva lleva su GRANT explícito.
+-- Límite conocido: solo afecta a objetos creados por este rol (postgres), no a los de supabase_admin.
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
 alter default privileges in schema public revoke all on functions from anon, authenticated;
+alter default privileges revoke execute on functions from public;
 
 create or replace function public.set_updated_at() returns trigger
 language plpgsql set search_path = '' as $$ begin new.updated_at = now(); return new; end $$;
@@ -67,8 +69,19 @@ language sql stable security definer set search_path = public, pg_temp as $$
   select s.role from public.staff s where s.user_id = auth.uid() and s.active
 $$;
 
-create or replace function app_private.is_admin() returns boolean
-language sql stable set search_path = '' as $$ select app_private.aal2() and app_private.staff_role() = 'admin' $$;
+-- Sin app_private.is_admin(): el administrador NO lee datos de clientes por RLS desde el navegador. El backoffice lee
+-- solo con funciones de service_role (admin_*), que el servidor llama tras requireAdmin() y que dejan rastro en
+-- admin_audit_log. La guarda de /admin solo necesita leer la propia fila de staff (política staff_self).
+
+-- Inicios de sesión anónimos de Supabase (JWT con is_anonymous = true): sin acceso a datos de cliente ni a las RPC.
+create or replace function app_private.not_anonymous() returns boolean
+language sql stable set search_path = '' as $$ select not coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) $$;
+
+-- Versión vigente de la política de privacidad: fuente ÚNICA en SQL para el alta y para accept_privacy_policy. Debe
+-- coincidir con PRIVACY_POLICY_VERSION de src/content/site.ts (lo comprueba tests/unit/privacy-acceptance.test.ts); al
+-- publicar otra versión, una migración nueva redefine esta función.
+create or replace function app_private.current_privacy_version() returns text
+language sql immutable set search_path = '' as $$ select '2026-12-03'::text $$;
 
 -- Segundo factor en la BASE DE DATOS: con un factor verificado, solo vale un JWT aal2.
 create or replace function app_private.mfa_ok() returns boolean
@@ -99,44 +112,43 @@ create table public.profiles (
 );
 create trigger profiles_updated before update on public.profiles for each row execute function public.set_updated_at();
 
--- Crea el perfil al registrarse. La hora de aceptación de la política la pone el servidor (now()); del cliente solo se
--- toma la marca `privacy_accepted` y la versión. Datos mal formados no rompen el alta: se ignoran.
+-- Crea el perfil al registrarse. La aceptación de la política solo consta si el metadato lleva la marca
+-- `privacy_accepted` Y la versión VIGENTE (app_private.current_privacy_version); si no, queda vacía y la app la pedirá en
+-- /aceptar-condiciones/. La hora la pone el servidor (now()). Datos mal formados no rompen el alta: se ignoran.
 create or replace function app_private.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
-  v_accepted boolean := coalesce(new.raw_user_meta_data ->> 'privacy_accepted', '') = 'true';
-  v_version text := new.raw_user_meta_data ->> 'privacy_policy_version';
+  v_ok boolean := coalesce(new.raw_user_meta_data ->> 'privacy_accepted', '') = 'true'
+              and (new.raw_user_meta_data ->> 'privacy_policy_version') is not distinct from app_private.current_privacy_version();
 begin
-  if not v_accepted or v_version is null or v_version !~ '^[A-Za-z0-9._-]{1,32}$' then
-    v_version := null;
-  end if;
   insert into public.profiles (id, privacy_accepted_at, privacy_policy_version)
-  values (new.id, case when v_accepted then now() end, v_version)
+  values (new.id, case when v_ok then now() end, case when v_ok then app_private.current_privacy_version() end)
   on conflict (id) do nothing;
   return new;
 end $$;
 create trigger on_auth_user_created after insert on auth.users for each row execute function app_private.handle_new_user();
 
--- Consentimiento comercial: el usuario lo da o lo retira; la hora la pone el servidor. Con segundo factor, solo aal2.
+-- Consentimiento comercial: el usuario lo da o lo retira; la hora la pone el servidor. Con segundo factor, solo aal2;
+-- nunca una sesión anónima.
 create or replace function public.set_marketing_consent(p_granted boolean) returns void
 language sql volatile security definer set search_path = public, pg_temp as $$
   update public.profiles
      set marketing_consent_at = case when p_granted then now() end
-   where id = auth.uid() and app_private.mfa_ok()
+   where id = auth.uid() and app_private.mfa_ok() and app_private.not_anonymous()
 $$;
 
 -- Aceptación de la política de privacidad por el propio usuario (p. ej. alta con Google). Solo si aún no consta y solo
--- para la versión vigente: la de src/content/site.ts PRIVACY_POLICY_VERSION (una prueba comprueba que coinciden).
+-- para la versión vigente (app_private.current_privacy_version). Nunca una sesión anónima.
 create or replace function public.accept_privacy_policy(p_version text) returns boolean
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
-  v_current constant text := '2026-12-03';
+  v_current constant text := app_private.current_privacy_version();
   v_rows int;
 begin
   if auth.uid() is null or p_version is distinct from v_current then
     return false;
   end if;
-  if not app_private.mfa_ok() then
+  if not app_private.mfa_ok() or not app_private.not_anonymous() then
     return false;
   end if;
   update public.profiles
@@ -168,11 +180,14 @@ create trigger on_auth_user_identity_change after update of email_confirmed_at, 
 -- =====================================================================
 create table public.cases (
   id uuid primary key default gen_random_uuid(),
+  -- RESTRICT a propósito: una cuenta con expedientes no se borra sin pasar por el procedimiento de supresión (U10,
+  -- docs/PLATFORM-PORT.md), que decide qué se conserva del encargo y qué se borra o se anonimiza.
   client_id uuid not null references public.profiles (id) on delete restrict,
   service_id text not null check (service_id ~ '^[a-z0-9_-]{1,60}$'),
   title text not null check (length(title) between 1 and 200),
   status text not null default 'requested' check (status in ('requested', 'quoted', 'accepted', 'in_progress', 'waiting_client', 'closed', 'cancelled')),
-  assigned_to uuid references public.staff (user_id),
+  -- Si se borra la cuenta del miembro del personal, el expediente queda sin asignar (no se bloquea el borrado).
+  assigned_to uuid references public.staff (user_id) on delete set null,
   quoted_amount numeric(12, 2) check (quoted_amount >= 0),
   engagement_signed_at timestamptz,
   created_at timestamptz not null default now(),
@@ -183,18 +198,21 @@ create index cases_assigned_idx on public.cases (assigned_to) where status not i
 create index cases_updated_idx on public.cases (updated_at desc, id desc);
 create trigger cases_updated before update on public.cases for each row execute function public.set_updated_at();
 
-/** ¿Puede el usuario actual ver los datos de este cliente? */
+/**
+ * ¿Puede el usuario actual ver el PERFIL de este cliente? El propio titular, o un profesional activo, con MFA y asignado a
+ * un expediente abierto del cliente. Diferencia deliberada con is_assigned_staff: el personal de soporte asignado ve el
+ * expediente y sus mensajes, pero no la ficha de empresa del cliente (mínimo dato). El admin no lee por aquí.
+ */
 create or replace function app_private.can_access_client(p_client uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select p_client = auth.uid()
-      or app_private.is_admin()
       or (app_private.aal2() and app_private.staff_role() = 'professional' and exists (
             select 1 from public.cases c
              where c.client_id = p_client and c.assigned_to = auth.uid()
                and c.status not in ('closed', 'cancelled')))
 $$;
 
-/** ¿Es el usuario actual personal activo, con MFA, asignado a este expediente abierto? */
+/** ¿Es el usuario actual personal activo (cualquier rol), con MFA, asignado a este expediente abierto? */
 create or replace function app_private.is_assigned_staff(p_case uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select app_private.aal2()
@@ -208,7 +226,8 @@ $$;
 create table public.case_messages (
   id uuid primary key default gen_random_uuid(),
   case_id uuid not null references public.cases (id) on delete cascade,
-  author_id uuid not null references auth.users (id),
+  -- Null = autor con la cuenta ya borrada (el mensaje se conserva con el expediente). Al insertar, siempre auth.uid().
+  author_id uuid references auth.users (id) on delete set null,
   body text not null check (length(body) between 1 and 10000),
   -- Respuesta del personal pendiente de avisar por correo (la fija solo el servidor).
   email_status text not null default 'not_applicable' check (email_status in ('not_applicable', 'pending', 'sent')),
@@ -216,7 +235,34 @@ create table public.case_messages (
   created_at timestamptz not null default now()
 );
 create index case_messages_case_idx on public.case_messages (case_id, created_at);
-create index case_messages_author_idx on public.case_messages (author_id);
+create index case_messages_author_idx on public.case_messages (author_id, created_at);
+
+-- Límite de escritura ATÓMICO de mensajes de clientes: 20 por hora y 100 por día por autor (todos sus expedientes), bajo
+-- un bloqueo consultivo por autor. Cubre también un INSERT de muchas filas en una sola sentencia (PostgREST): el
+-- disparador BEFORE de cada fila ve las filas anteriores de la misma sentencia. No cuenta el personal (staff) ni el
+-- servidor (sin auth.uid()).
+create or replace function app_private.case_messages_client_limit() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_hour integer;
+  v_day integer;
+begin
+  if auth.uid() is null or new.author_id is null or exists (select 1 from public.staff s where s.user_id = new.author_id) then
+    return new;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.author_id::text, 7002));
+  select count(*) filter (where created_at > clock_timestamp() - make_interval(hours => 1)), count(*)
+    into v_hour, v_day
+    from public.case_messages
+   where author_id = new.author_id
+     and created_at > clock_timestamp() - make_interval(hours => 24);
+  if v_hour >= 20 or v_day >= 100 then
+    raise exception 'message_rate_limit' using errcode = 'P0001', hint = 'Como mucho 20 mensajes por hora y 100 al día';
+  end if;
+  return new;
+end $$;
+create trigger case_messages_client_limit before insert on public.case_messages
+  for each row execute function app_private.case_messages_client_limit();
 
 -- Límite diario ATÓMICO de altas del propio cliente (3 en 24 h, bajo un bloqueo consultivo por cliente). Vale para
 -- cualquier camino del cliente; las altas del personal o del servidor no cuentan.
@@ -248,7 +294,7 @@ language plpgsql volatile security invoker set search_path = public, pg_temp as 
 declare
   v_case uuid;
 begin
-  if auth.uid() is null then
+  if auth.uid() is null or not app_private.not_anonymous() then
     raise exception 'not authenticated' using errcode = '42501';
   end if;
   insert into public.cases (client_id, service_id, title) values (auth.uid(), p_service_id, p_title) returning id into v_case;
@@ -355,9 +401,9 @@ create index email_log_user_kind_idx on public.email_log (user_id, kind, created
 create index email_log_created_idx on public.email_log (created_at);
 
 -- Reserva atómica (bloqueo por titular): 'duplicate' si la clave existe (salvo fallido o colgado > 15 min, que se
--- reintenta hasta p_max_attempts); 'suppressed' si en la ventana hay un correo de p_quiet_kinds o se llegó al tope
--- diario del tipo (p_daily_max, por defecto 20, nunca más de 50); 'claimed' en otro caso. Devuelve la fecha de la
--- reserva (el contenido del correo usa esa fecha en cada reintento).
+-- reintenta hasta p_max_attempts); 'suppressed' si se llegó al tope diario del tipo (p_daily_max, por defecto 20, nunca
+-- más de 50; SIN fila, id null) o si en la ventana hay un correo de p_quiet_kinds (con fila); 'claimed' en otro caso.
+-- Devuelve la fecha de la reserva (el contenido del correo usa esa fecha en cada reintento).
 create or replace function public.email_log_claim(
   p_user_id uuid,
   p_kind text,
@@ -397,15 +443,29 @@ begin
     return;
   end if;
 
-  if (p_window_seconds is not null and p_window_seconds > 0 and exists (
+  -- Tope diario alcanzado: 'suppressed' SIN escribir fila (id null). Así las peticiones por encima del tope no hacen
+  -- crecer la tabla; una repetición de la misma clave se vuelve a evaluar (y sigue suprimida mientras dure el tope).
+  if (select count(*) from public.email_log l
+       where l.user_id = p_user_id and l.kind = p_kind and l.status in ('pending', 'sent', 'failed')
+         and l.created_at > now() - interval '24 hours') >= v_daily_max then
+    return query select null::uuid, 'suppressed'::text, 0, now();
+    return;
+  end if;
+
+  -- Ventana de silencio (p. ej. un aviso de inicio de sesión cada 10 minutos): queda registrada, así la misma clave
+  -- devuelve 'duplicate' y no se vuelve a evaluar; pero como mucho 50 filas por titular, tipo y día (de cualquier
+  -- estado): por encima, 'suppressed' sin fila.
+  if p_window_seconds is not null and p_window_seconds > 0 and exists (
         select 1 from public.email_log l
          where l.user_id = p_user_id
            and l.kind = any (coalesce(p_quiet_kinds, array[p_kind]))
            and l.status in ('pending', 'sent')
-           and l.created_at > now() - make_interval(secs => p_window_seconds)))
-     or (select count(*) from public.email_log l
-          where l.user_id = p_user_id and l.kind = p_kind and l.status in ('pending', 'sent', 'failed')
-            and l.created_at > now() - interval '24 hours') >= v_daily_max then
+           and l.created_at > now() - make_interval(secs => p_window_seconds)) then
+    if (select count(*) from public.email_log l
+         where l.user_id = p_user_id and l.kind = p_kind and l.created_at > now() - interval '24 hours') >= 50 then
+      return query select null::uuid, 'suppressed'::text, 0, now();
+      return;
+    end if;
     insert into public.email_log (user_id, kind, dedupe_key, status, attempts)
     values (p_user_id, p_kind, p_dedupe_key, 'suppressed', 0)
     returning * into v_row;
@@ -835,34 +895,37 @@ alter table public.admin_audit_log enable row level security;
 alter table public.admin_backup_attempts enable row level security;
 alter table public.advisory_requests enable row level security;
 
--- staff: cada miembro se ve a sí mismo; admins con MFA ven a todos. Sin escritura de cliente.
-create policy staff_self on public.staff for select to authenticated using (user_id = auth.uid() or app_private.is_admin());
+-- Ninguna política de cliente da acceso al administrador: el backoffice lee con las funciones admin_* (service_role).
 
--- profiles: titular, admin con MFA o profesional asignado a un expediente abierto; solo el titular edita.
+-- staff: cada miembro ve solo su propia fila (la guarda de /admin la lee). Sin escritura de cliente.
+create policy staff_self on public.staff for select to authenticated using (user_id = auth.uid());
+
+-- profiles: titular o profesional asignado a un expediente abierto; solo el titular edita.
 create policy profiles_select on public.profiles for select to authenticated using (app_private.can_access_client(id));
 create policy profiles_update_own on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 
 -- Expedientes y mensajes: el cliente siempre ve los suyos; el personal solo si está activo, con MFA y asignado a un
--- expediente abierto; el admin con MFA, todos.
+-- expediente abierto.
 create policy cases_select on public.cases for select to authenticated
-  using (client_id = auth.uid() or app_private.is_admin() or (assigned_to = auth.uid() and app_private.is_assigned_staff(id)));
+  using (client_id = auth.uid() or (assigned_to = auth.uid() and app_private.is_assigned_staff(id)));
 create policy cases_insert_client on public.cases for insert to authenticated
   with check (client_id = auth.uid() and status = 'requested' and assigned_to is null);
 create policy messages_select on public.case_messages for select to authenticated
   using (app_private.is_assigned_staff(case_id)
-      or exists (select 1 from public.cases c where c.id = case_id and (c.client_id = auth.uid() or app_private.is_admin())));
+      or exists (select 1 from public.cases c where c.id = case_id and c.client_id = auth.uid()));
 create policy messages_insert on public.case_messages for insert to authenticated
   with check (author_id = auth.uid() and (
     app_private.is_assigned_staff(case_id)
     or exists (select 1 from public.cases c where c.id = case_id and c.client_id = auth.uid() and c.status not in ('closed', 'cancelled'))));
 
-create policy subscriptions_select on public.subscriptions for select to authenticated using (user_id = auth.uid() or app_private.is_admin());
-create policy usage_select on public.usage_counters for select to authenticated using (user_id = auth.uid() or app_private.is_admin());
+create policy subscriptions_select on public.subscriptions for select to authenticated using (user_id = auth.uid());
+create policy usage_select on public.usage_counters for select to authenticated using (user_id = auth.uid());
 create policy email_log_select on public.email_log for select to authenticated using (user_id = auth.uid());
 -- stripe_webhook_events, admin_audit_log, admin_backup_attempts y advisory_requests: sin políticas (solo service_role).
 
--- Segundo factor: política RESTRICTIVA en todas las tablas salvo staff (también en las de solo servidor, como defensa en
--- profundidad si algún día se les concede algo).
+-- Segundo factor y sesiones anónimas: política RESTRICTIVA en todas las tablas salvo staff (también en las de solo
+-- servidor, como defensa en profundidad si algún día se les concede algo). Con un factor verificado, solo aal2; una
+-- sesión anónima (is_anonymous) no opera nunca.
 do $$
 declare
   t text;
@@ -870,7 +933,9 @@ begin
   foreach t in array array['profiles', 'cases', 'case_messages', 'subscriptions', 'usage_counters', 'stripe_webhook_events',
                            'email_log', 'admin_audit_log', 'admin_backup_attempts', 'advisory_requests']
   loop
-    execute format('create policy mfa_required on public.%I as restrictive for all to authenticated using ((select app_private.mfa_ok())) with check ((select app_private.mfa_ok()))', t);
+    execute format('create policy mfa_required on public.%I as restrictive for all to authenticated'
+                   ' using ((select app_private.mfa_ok()) and (select app_private.not_anonymous()))'
+                   ' with check ((select app_private.mfa_ok()) and (select app_private.not_anonymous()))', t);
   end loop;
 end $$;
 
@@ -887,8 +952,9 @@ revoke all on all functions in schema app_private from public, anon, authenticat
 
 grant usage on schema public to authenticated;
 grant usage on schema app_private to authenticated;
--- Solo las funciones que usan las políticas; las de trigger no necesitan EXECUTE.
-grant execute on function app_private.aal2(), app_private.staff_role(), app_private.is_admin(), app_private.mfa_ok(),
+-- Solo las funciones que las políticas llaman directamente; aal2(), staff_role() y current_privacy_version() solo las
+-- usan otras funciones SECURITY DEFINER (con los privilegios del propietario) y las de trigger no necesitan EXECUTE.
+grant execute on function app_private.mfa_ok(), app_private.not_anonymous(),
   app_private.can_access_client(uuid), app_private.is_assigned_staff(uuid) to authenticated;
 grant execute on function public.set_marketing_consent(boolean), public.accept_privacy_policy(text),
   public.open_client_case(text, text, text) to authenticated;

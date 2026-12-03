@@ -7,15 +7,14 @@ import path from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, migrationFiles, readSql, rollbackDir } from "./helpers/pglite";
+import { seedUserData } from "./helpers/seed-user";
 
-/** Lo único que el navegador (authenticated) puede ejecutar: lo que usan las políticas y tres RPC del propio usuario. */
+/** Lo único que el navegador (authenticated) puede ejecutar: lo que llaman las políticas y tres RPC del propio usuario. */
 const AUTHENTICATED_EXECUTE = [
-  "app_private.aal2",
   "app_private.can_access_client",
-  "app_private.is_admin",
   "app_private.is_assigned_staff",
   "app_private.mfa_ok",
-  "app_private.staff_role",
+  "app_private.not_anonymous",
   "public.accept_privacy_policy",
   "public.open_client_case",
   "public.set_marketing_consent",
@@ -74,14 +73,44 @@ describe("migraciones de Supabase", () => {
   it("lo que se cree después en public ya no nace con privilegios para anon ni authenticated", async () => {
     const { db } = await createTestDb();
     await db.exec(`create table public.zz_later (id int primary key); create function public.zz_fn() returns int language sql as $$ select 1 $$;`);
-    const r = await db.query<{ anon: boolean; auth: boolean; svc: boolean; fanon: boolean }>(
+    // Privilegio EFECTIVO (has_*_privilege), no solo la entrada explícita de la ACL: incluye lo heredado de PUBLIC.
+    const r = await db.query<{ anon: boolean; auth: boolean; svc: boolean; fanon: boolean; fauth: boolean }>(
       `select has_table_privilege('anon', 'public.zz_later', 'select') as anon,
               has_table_privilege('authenticated', 'public.zz_later', 'select') as auth,
               has_table_privilege('service_role', 'public.zz_later', 'select') as svc,
-              exists (select 1 from aclexplode((select proacl from pg_proc where proname = 'zz_fn')) a
-                       where a.grantee = (select oid from pg_roles where rolname = 'anon')) as fanon`,
+              has_function_privilege('anon', 'public.zz_fn()', 'execute') as fanon,
+              has_function_privilege('authenticated', 'public.zz_fn()', 'execute') as fauth`,
     );
-    expect(r.rows[0]).toEqual({ anon: false, auth: false, svc: true, fanon: false });
+    expect(r.rows[0]).toEqual({ anon: false, auth: false, svc: true, fanon: false, fauth: false });
+    // Y de verdad: anon no puede llamarla.
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.query(`set local role anon`);
+        await tx.query(`select public.zz_fn()`);
+      }),
+    ).rejects.toThrow(/permission denied/);
+  }, 60_000);
+
+  it("no instala extensiones (pgcrypto no hace falta: gen_random_uuid es del núcleo)", async () => {
+    const r = await db.query<{ extname: string }>(`select extname from pg_extension where extname <> 'plpgsql'`);
+    expect(r.rows).toEqual([]);
+  });
+
+  it("el sembrado de datos de un titular (para las pruebas de derechos de datos) encaja con el esquema", async () => {
+    const t = await createTestDb();
+    const U = "12121212-1212-4212-8212-121212121212";
+    await t.users(U);
+    await seedUserData(t.db, U, "DE811907980");
+    const n = await t.one(
+      `select (select count(*)::int from public.cases where client_id = $1) as cases,
+              (select count(*)::int from public.case_messages where author_id = $1) as messages,
+              (select plan from public.subscriptions where user_id = $1) as plan,
+              (select count(*)::int from public.usage_counters where user_id = $1) as usage,
+              (select count(*)::int from public.email_log where user_id = $1) as emails,
+              (select vat_number from public.profiles where id = $1) as vat`,
+      [U],
+    );
+    expect(n).toEqual({ cases: 1, messages: 1, plan: "control", usage: 1, emails: 1, vat: "DE811907980" });
   }, 60_000);
 
   it("la reversión deja la base sin los cimientos y la migración se puede volver a aplicar", async () => {

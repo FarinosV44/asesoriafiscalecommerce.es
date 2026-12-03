@@ -3,6 +3,7 @@
  * emergencia del backoffice, solo para service_role. Portado de AFD (mfa-rls.test.ts) sobre la migración de cimientos.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import { PRIVACY_POLICY_VERSION } from "@/content/site";
 import { createTestDb, type TestDb } from "./helpers/pglite";
 
 const MFA = "11111111-1111-4111-8111-111111111111"; // con factor verificado
@@ -67,6 +68,22 @@ describe("segundo factor exigido en la base de datos", () => {
 
   it("service_role no se ve afectado (webhooks y tareas del servidor)", async () => {
     expect((await t.asService(`select id from public.cases`)).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("una sesión anónima de Supabase (is_anonymous) no lee ni escribe nada propio ni usa las RPC de cliente", async () => {
+    const anon = { is_anonymous: true };
+    for (const table of ["profiles", "cases", "case_messages", "subscriptions", "usage_counters", "email_log"]) {
+      expect(await t.as(PLAIN, "aal1", `select * from public.${table}`, [], anon), table).toEqual([]);
+    }
+    expect(await t.as(PLAIN, "aal1", `update public.profiles set company_name = 'Anon Ltd' where id = $1 returning id`, [PLAIN], anon)).toEqual([]);
+    await expect(t.as(PLAIN, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'x')`, [PLAIN], anon)).rejects.toThrow();
+    await expect(t.as(PLAIN, "aal1", `select public.open_client_case('oss', 'Anon', 'spam spam')`, [], anon)).rejects.toThrow(/not authenticated/);
+    await t.as(PLAIN, "aal1", `select public.set_marketing_consent(true)`, [], anon);
+    expect((await t.one<{ m: unknown }>(`select marketing_consent_at as m from public.profiles where id = $1`, [PLAIN])).m).toBeNull();
+    expect((await t.as<{ ok: boolean }>(PLAIN, "aal1", `select public.accept_privacy_policy($1) as ok`, [PRIVACY_POLICY_VERSION], anon))[0].ok).toBe(false);
+    expect((await t.one<{ a: unknown }>(`select privacy_accepted_at as a from public.profiles where id = $1`, [PLAIN])).a).toBeNull();
+    // is_anonymous = false (o ausente) es una sesión normal.
+    expect((await t.as(PLAIN, "aal1", `select id from public.cases`, [], { is_anonymous: false })).length).toBe(1);
   });
 
   it("mfa_ok no se puede llamar desde anon", async () => {

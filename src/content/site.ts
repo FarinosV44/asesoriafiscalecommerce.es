@@ -1,8 +1,8 @@
 /**
  * Versión de la política de privacidad que acepta quien se registra en la plataforma (se guarda con el consentimiento en
- * `profiles.privacy_policy_version`). Debe coincidir con `v_current` de `public.accept_privacy_policy` en
- * supabase/migrations (lo comprueba tests/unit/privacy-acceptance.test.ts): si se cambia aquí, hace falta una migración
- * que redefina esa función. Fijada el 03/12/2026 (D-054); el texto de la política para la plataforma lo revisa la
+ * `profiles.privacy_policy_version`). Debe coincidir con `app_private.current_privacy_version()` en supabase/migrations
+ * (lo comprueba tests/unit/privacy-acceptance.test.ts): si se cambia aquí, hace falta una migración que redefina esa
+ * función. El alta solo registra la aceptación si envía exactamente esta versión. Fijada el 03/12/2026 (D-054); el texto de la política para la plataforma lo revisa la
  * unidad de acceso (U4) y su revisión jurídica sigue pendiente (docs/LEGAL-REVIEW.md).
  */
 export const PRIVACY_POLICY_VERSION = "2026-12-03";

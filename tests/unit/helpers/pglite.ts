@@ -4,7 +4,6 @@
  * suya (aisladas entre sí).
  */
 import { PGlite } from "@electric-sql/pglite";
-import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -24,8 +23,11 @@ export type Aal = "aal1" | "aal2";
 
 export interface TestDb {
   db: PGlite;
-  /** Como usuario autenticado (userId) o anónimo (null), con el aal indicado: igual que PostgREST con un JWT. */
-  as<T = Record<string, unknown>>(userId: string | null, aal: Aal, sql: string, params?: unknown[]): Promise<T[]>;
+  /**
+   * Como usuario autenticado (userId) o anónimo sin sesión (null), con el aal indicado: igual que PostgREST con un JWT.
+   * `extraClaims` añade claims al JWT (p. ej. `{ is_anonymous: true }` para un inicio de sesión anónimo de Supabase).
+   */
+  as<T = Record<string, unknown>>(userId: string | null, aal: Aal, sql: string, params?: unknown[], extraClaims?: object): Promise<T[]>;
   /** Como service_role (el servidor con la clave de servicio). */
   asService<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
   /** Primera fila como propietario (sin RLS): para preparar datos y comprobar resultados. */
@@ -35,7 +37,8 @@ export interface TestDb {
 }
 
 export async function createTestDb(opts: { migrate?: boolean } = {}): Promise<TestDb> {
-  const db = new PGlite({ extensions: { pgcrypto } });
+  // Sin la extensión pgcrypto: la migración no la usa (gen_random_uuid es del núcleo) y así se comprueba.
+  const db = new PGlite();
   await db.exec(readSql(path.join(root, "tests/db/supabase-stub.sql")));
   if (opts.migrate !== false) for (const f of migrationFiles()) await db.exec(readSql(f));
 
@@ -48,8 +51,8 @@ export async function createTestDb(opts: { migrate?: boolean } = {}): Promise<Te
 
   return {
     db,
-    as: (userId, aal, sql, params = []) =>
-      userId ? run({ sub: userId, aal, role: "authenticated" }, "authenticated", sql, params) : run({ role: "anon" }, "anon", sql, params),
+    as: (userId, aal, sql, params = [], extraClaims = {}) =>
+      userId ? run({ sub: userId, aal, role: "authenticated", ...extraClaims }, "authenticated", sql, params) : run({ role: "anon" }, "anon", sql, params),
     asService: (sql, params = []) => run({ role: "service_role" }, "service_role", sql, params),
     one: async (sql, params = []) => (await db.query(sql, params)).rows[0] as never,
     users: async (...ids) => {
