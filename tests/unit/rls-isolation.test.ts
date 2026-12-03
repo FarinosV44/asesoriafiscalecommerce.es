@@ -1,0 +1,114 @@
+/**
+ * Aislamiento entre clientes (RLS) de TODAS las tablas de public sobre las migraciones reales, en PGlite.
+ * Cada tabla tiene su prueba: otro usuario autenticado (con aal1 y con aal2) no lee lo ajeno, y un anónimo no lee nada.
+ * Si se añade una tabla sin prueba aquí, «cubre todas las tablas» falla.
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestDb, type TestDb } from "./helpers/pglite";
+
+const A = "11111111-1111-4111-8111-111111111111"; // titular de los datos
+const B = "22222222-2222-4222-8222-222222222222"; // otro cliente
+const S1 = "33333333-3333-4333-8333-333333333333"; // personal (soporte)
+const S2 = "44444444-4444-4444-8444-444444444444"; // otro personal (soporte), sin rol de admin
+const ADMIN = "55555555-5555-4555-8555-555555555555"; // administrador: tampoco lee datos de clientes por RLS
+
+let t: TestDb;
+let caseId: string;
+
+/** Consulta que, ejecutada por B, devolvería datos de A si la RLS fallara. */
+const OWNED: Record<string, () => [string, unknown[]]> = {
+  profiles: () => [`select id from public.profiles where id = $1`, [A]],
+  cases: () => [`select id from public.cases where client_id = $1`, [A]],
+  case_messages: () => [`select id from public.case_messages where case_id = $1`, [caseId]],
+  subscriptions: () => [`select user_id from public.subscriptions where user_id = $1`, [A]],
+  usage_counters: () => [`select user_id from public.usage_counters where user_id = $1`, [A]],
+  email_log: () => [`select id from public.email_log where user_id = $1`, [A]],
+  staff: () => [`select user_id from public.staff where user_id = $1`, [S1]],
+};
+/** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
+const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests"];
+
+beforeAll(async () => {
+  t = await createTestDb();
+  await t.users(A, B, S1, S2, ADMIN);
+  await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'support', 'Soporte 1'), ($2, 'support', 'Soporte 2'), ($3, 'admin', 'Admin')`, [S1, S2, ADMIN]);
+  await t.db.query(`update public.profiles set company_name = 'Acme GmbH', country_of_establishment = 'DE', vat_number = 'DE123456789' where id = $1`, [A]);
+  caseId = (await t.one<{ id: string }>(`insert into public.cases (client_id, service_id, title) values ($1, 'representacion-fiscal', 'Alta en España') returning id`, [A])).id;
+  await t.db.query(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'Hola')`, [caseId, A]);
+  await t.db.query(`insert into public.subscriptions (user_id, plan, status) values ($1, 'control', 'active')`, [A]);
+  await t.db.query(`insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'cases_opened', 1)`, [A]);
+  await t.db.query(`insert into public.email_log (user_id, kind, dedupe_key, status) values ($1, 'welcome', 'welcome', 'sent')`, [A]);
+  await t.db.query(`insert into public.stripe_webhook_events (event_id, type) values ('evt_a', 'checkout.session.completed')`);
+  await t.db.query(`insert into public.admin_audit_log (admin_id, action) values ($1, 'overview.view')`, [S1]);
+  await t.db.query(`insert into public.admin_backup_attempts (user_id) values ($1)`, [S1]);
+  await t.asService(
+    `select * from public.advisory_request_create('representacion-fiscal', 'Ana Weber', 'ana@acme.test', $1, null, 'Acme GmbH', 'DE', 'DE123456789', 'Necesitamos representante fiscal en España.', '2026-12-03')`,
+    ["a".repeat(64)],
+  );
+}, 60_000);
+
+describe("cobertura", () => {
+  it("cubre todas las tablas de public y todas tienen RLS activada", async () => {
+    const rows = (await t.db.query<{ relname: string; relrowsecurity: boolean }>(
+      `select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p') order by 1`,
+    )).rows;
+    expect(rows.map((r) => r.relname).sort()).toEqual([...Object.keys(OWNED), ...SERVER_ONLY].sort());
+    for (const r of rows) expect(r.relrowsecurity, r.relname).toBe(true);
+  });
+
+  it("los datos de prueba existen (la prueba de aislamiento no pasa por estar vacía)", async () => {
+    for (const [table, q] of Object.entries(OWNED)) {
+      const [sql, params] = q();
+      expect((await t.db.query(sql, params)).rows.length, table).toBe(1);
+    }
+    for (const table of SERVER_ONLY) expect((await t.one<{ n: number }>(`select count(*)::int as n from public.${table}`)).n, table).toBeGreaterThan(0);
+  });
+});
+
+describe("otro usuario autenticado no lee lo ajeno", () => {
+  for (const table of Object.keys(OWNED)) {
+    it(`${table}: ni otro cliente ni el admin, con aal1 ni con aal2`, async () => {
+      const [sql, params] = OWNED[table]();
+      for (const who of [B, ADMIN]) for (const aal of ["aal1", "aal2"] as const) expect(await t.as(who, aal, sql, params), `${table} ${who} ${aal}`).toEqual([]);
+    });
+  }
+
+  it("staff: otro miembro del personal sin rol de admin tampoco ve la fila ajena (solo la suya)", async () => {
+    expect(await t.as(S2, "aal2", `select user_id from public.staff where user_id = $1`, [S1])).toEqual([]);
+    expect((await t.as<{ user_id: string }>(S2, "aal2", `select user_id from public.staff`)).map((r) => r.user_id)).toEqual([S2]);
+  });
+
+  for (const table of SERVER_ONLY) {
+    it(`${table}: sin acceso para ningún cliente (permission denied)`, async () => {
+      for (const who of [A, B, S1, ADMIN]) for (const aal of ["aal1", "aal2"] as const) {
+        await expect(t.as(who, aal, `select * from public.${table}`), `${table} ${who} ${aal}`).rejects.toThrow(/permission denied/);
+      }
+    });
+  }
+
+  it("un anónimo no lee ninguna tabla", async () => {
+    for (const table of [...Object.keys(OWNED), ...SERVER_ONLY]) {
+      await expect(t.as(null, "aal1", `select * from public.${table}`), table).rejects.toThrow(/permission denied/);
+    }
+  });
+});
+
+describe("otro usuario no escribe lo ajeno (IDOR)", () => {
+  it("no modifica el perfil ajeno (0 filas) ni sus columnas reservadas", async () => {
+    await t.as(B, "aal1", `update public.profiles set company_name = 'Hack' where id = $1`, [A]);
+    expect((await t.one<{ company_name: string }>(`select company_name from public.profiles where id = $1`, [A])).company_name).toBe("Acme GmbH");
+  });
+
+  it("no abre un expediente a nombre de otro ni escribe en uno ajeno", async () => {
+    await expect(t.as(B, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'x')`, [A])).rejects.toThrow();
+    await expect(t.as(B, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'x')`, [caseId, B])).rejects.toThrow();
+    await expect(t.as(B, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'x')`, [caseId, A])).rejects.toThrow();
+  });
+
+  it("nadie se da un plan, uso ni correos desde el cliente, tampoco el propio titular", async () => {
+    await expect(t.as(B, "aal1", `insert into public.subscriptions (user_id, plan) values ($1, 'control')`, [B])).rejects.toThrow(/permission denied/);
+    await expect(t.as(A, "aal2", `update public.subscriptions set plan = 'empresa' where user_id = $1`, [A])).rejects.toThrow(/permission denied/);
+    await expect(t.as(A, "aal1", `insert into public.usage_counters (user_id, period, metric) values ($1, '2026-12', 'x')`, [A])).rejects.toThrow(/permission denied/);
+    await expect(t.as(A, "aal1", `update public.usage_counters set value = 0`)).rejects.toThrow(/permission denied/);
+  });
+});
