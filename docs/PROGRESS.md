@@ -6,6 +6,10 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.
 - Pendiente: parámetro opcional de recorte en `Logo` si el propietario quiere eliminar el matiz del recorte en el pie; el resto de unidades de docs/PLATFORM-PORT.md.
 
+## Plataforma, D1 migración de dominio (03/12/2026, rama de la unidad sobre feat/plataforma)
+- Hecho: `supabase/migrations/20261203230000_app_domain.sql` y su reversión, con pruebas RLS y de migración en PGlite. Diferencias con el diseño en docs/APP-DESIGN.md §2.11. Sin aplicar en ningún proyecto.
+- Pendiente: D3 redefine `app_private.plan_limit`; D11 y D9, las funciones de registros y pagos del backoffice; U7, sus métricas de uso; U10, exportación y borrado de las tablas nuevas.
+
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
 

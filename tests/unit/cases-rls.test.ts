@@ -12,6 +12,7 @@ const ADMIN = "77777777-7777-4777-8777-777777777777";
 const L = "88888888-8888-4888-8888-888888888888"; // cliente para el límite diario
 let t: TestDb;
 let caseId: string;
+let entityL: string;
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -19,6 +20,9 @@ beforeAll(async () => {
   await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'professional', 'Profesional'), ($2, 'admin', 'Admin')`, [PRO, ADMIN]);
   caseId = (await t.one<{ id: string }>(`insert into public.cases (client_id, service_id, title, status, assigned_to) values ($1, 'oss', 'Alta OSS', 'in_progress', $2) returning id`, [C, PRO])).id;
   await t.db.query(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'Hola')`, [caseId, C]);
+  // open_client_case es por entidad desde D1 (*_app_domain.sql): L tiene su empresa.
+  entityL = (await t.one<{ id: string }>(`insert into public.entities (billing_owner_id, legal_name, country_of_establishment) values ($1, 'Lim GmbH', 'DE') returning id`, [L])).id;
+  await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [entityL, L]);
 }, 60_000);
 
 describe("personal asignado: activo, con MFA y expediente abierto", () => {
@@ -111,15 +115,15 @@ describe("columnas reservadas al servidor", () => {
 
 describe("límite diario de altas y alta con mensaje", () => {
   it("open_client_case crea expediente y primer mensaje juntos", async () => {
-    const [{ id }] = await t.as<{ id: string }>(L, "aal1", `select public.open_client_case('ioss', 'Alta IOSS', 'Vendemos desde China.') as id`);
+    const [{ id }] = await t.as<{ id: string }>(L, "aal1", `select public.open_client_case($1, 'ioss', 'Alta IOSS', 'Vendemos desde China.') as id`, [entityL]);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from public.case_messages where case_id = $1`, [id])).n).toBe(1);
   });
 
   it("como mucho 3 altas del propio cliente en 24 h, por cualquier camino; al rechazar no queda nada a medias", async () => {
     await t.as(L, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'epr', 'EPR envases')`, [L]);
-    await t.as(L, "aal1", `select public.open_client_case('gpsr', 'Persona responsable', 'Necesitamos persona responsable.')`);
+    await t.as(L, "aal1", `select public.open_client_case($1, 'gpsr', 'Persona responsable', 'Necesitamos persona responsable.')`, [entityL]);
     await expect(t.as(L, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'Cuarto')`, [L])).rejects.toThrow(/case_daily_limit/);
-    await expect(t.as(L, "aal1", `select public.open_client_case('oss', 'Cuarto', 'mensaje')`)).rejects.toThrow(/case_daily_limit/);
+    await expect(t.as(L, "aal1", `select public.open_client_case($1, 'oss', 'Cuarto', 'mensaje')`, [entityL])).rejects.toThrow(/case_daily_limit/);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from public.cases where client_id = $1`, [L])).n).toBe(3);
   });
 
@@ -129,7 +133,7 @@ describe("límite diario de altas y alta con mensaje", () => {
   });
 
   it("anon no puede abrir expedientes", async () => {
-    await expect(t.as(null, "aal1", `select public.open_client_case('oss', 'x', 'y')`)).rejects.toThrow(/permission denied/);
+    await expect(t.as(null, "aal1", `select public.open_client_case($1, 'oss', 'x', 'y')`, [entityL])).rejects.toThrow(/permission denied/);
   });
 });
 

@@ -440,6 +440,26 @@ U10 (derechos de datos) tiene que incluir todas estas tablas en la exportación 
 - Con datos reales, la reversión se hace con migraciones correctoras hacia delante. Ninguna migración de dominio borra datos de los cimientos.
 - `unique nulls not distinct` exige PostgreSQL 15 o posterior. Hay que comprobar la versión del proyecto Supabase de ECC y la de PGlite 0.6 (**no verificado**).
 
+### 2.11 Implementación de D1 (03/12/2026)
+`supabase/migrations/20261203230000_app_domain.sql` y su reversión `supabase/rollback/20261203230000_app_domain.down.sql`, **sin aplicar en ningún proyecto**. Pruebas en PGlite (0.6.1 admite `nulls not distinct`): `app-domain-rls.test.ts`, `app-domain-migration.test.ts` y las listas de `rls-isolation`, `mfa-rls` y `foundations-migration`. Diferencias con los bocetos de §2.2–§2.10:
+- **Sin `is_admin()`**: no existe desde U2. `can_access_entity` es miembro o profesional activo con aal2 y expediente abierto asignado a la entidad. El admin del despacho no lee nada del dominio por RLS; escribe con funciones de service_role auditadas.
+- **Funciones del backoffice ya incluidas**: `admin_set_provider_capability`, `admin_engagement_create` (referencia `ECC-E-AAAA-NNNN` correlativa), `admin_engagement_update` (parche con lista cerrada de claves) y `admin_engagement_transition` (ciclo cerrado). Sustituyen a `admin_engagement_save`. Quedan para D11/D9 `staff_upsert_registration`, las de pagos y los recuentos de `admin_overview`; mientras, service_role escribe directamente en registros y pagos (como en `cases`), pero **no** en encargos ni capacidades.
+- **Límites por plan**: los disparadores llaman a `app_private.plan_limit(owner, clave)`, un stub que devuelve null (sin límite). D3/U7 lo redefine con la misma firma. El almacenamiento suma `documents.size_bytes` (bytes comprobados por el servidor), no `storage.objects`.
+- **Regla 3 de §3.4** como contrato para D3: `app_private.account_has_app_engagement(owner)`.
+- **Topes duros añadidos**: 2.000 marcas de plazo y 1.000 importaciones por empresa (el formato de `deadline_key` admite cientos de miles de claves).
+- **`accepted_by` y `confirmed_by` sin clave foránea**: el borrado de la cuenta de un miembro del personal no se bloquea ni borra quién aceptó o confirmó. Lo comprueban un disparador y la función del admin.
+- **Checks añadidos**: cuota y unidad van juntas (`eng_fee_unit`), fechas de registro, `sp_paid_at`, `sp_refunded_at`, capacidad confirmada con `confirmed_by`, nombres de colaborador de 1 a 160 caracteres, uuid estricto en las rutas del bucket.
+- **`delete_entity`** rechaza también empresas con expedientes o documentos: los documentos se borran antes por la ruta del servidor, que quita el objeto del bucket.
+- **Lo probatorio no se borra** (`evidence`) antes de `retain_until`, ni sin esa fecha, tampoco con service_role.
+- **`deadline_alert_prefs`** con clave foránea a `entity_members`: dejar de ser miembro borra las preferencias.
+- **`oss_sales.source`** vale `manual` por defecto y el cliente no la puede escribir.
+- **`sales_import_commit`** solo admite `csv_generic` en la Fase 1. Pasa a `superseded` la importación cuyos meses quedan todos cubiertos.
+- **`deadline_marks`** sin UPDATE de cliente (alta y borrado, como en §2.5): D6 no puede hacer upsert.
+- **`usage_counters.metric`** pasa a lista cerrada `sales_imports`. U7 añadirá sus métricas con otra migración.
+- **`open_client_case`** de tres argumentos desaparece. El cliente aún puede insertar expedientes sin entidad (como en U2). Los mensajes de un expediente de la entidad solo los ve su cliente y el personal asignado; el owner o admin de la entidad ve el expediente, no sus mensajes (§2.4 solo amplía `cases_select`).
+- **Purgas** (service_role, por PostgREST): `service_payments_purge` y `engagements_purge`, a 6 años, plazos **a verificar** por el letrado. La purga de agregados de más de 5 años sigue pendiente (pregunta 7).
+- **No verificado**: versión de PostgreSQL del proyecto de ECC; crear políticas sobre `storage.objects` desde la migración con el rol `postgres` en el Supabase real (mismo patrón que AFD); coste de los topes por fila en una importación de 2.000 filas en el servidor real.
+
 ---
 
 ## 3. Planes y acceso por plan

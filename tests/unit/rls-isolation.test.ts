@@ -14,6 +14,7 @@ const ADMIN = "55555555-5555-4555-8555-555555555555"; // administrador: tampoco 
 
 let t: TestDb;
 let caseId: string;
+let entityA: string; // empresa de A (dominio del área privada, D1)
 
 /** Consulta que, ejecutada por B, devolvería datos de A si la RLS fallara. */
 const OWNED: Record<string, () => [string, unknown[]]> = {
@@ -24,9 +25,21 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   usage_counters: () => [`select user_id from public.usage_counters where user_id = $1`, [A]],
   email_log: () => [`select id from public.email_log where user_id = $1`, [A]],
   staff: () => [`select user_id from public.staff where user_id = $1`, [S1]],
+  // Dominio (*_app_domain.sql): todo cuelga de la entidad de A.
+  entities: () => [`select id from public.entities where id = $1`, [entityA]],
+  entity_members: () => [`select user_id from public.entity_members where entity_id = $1`, [entityA]],
+  engagements: () => [`select id from public.engagements where entity_id = $1`, [entityA]],
+  country_registrations: () => [`select id from public.country_registrations where entity_id = $1`, [entityA]],
+  deadline_marks: () => [`select deadline_key from public.deadline_marks where entity_id = $1`, [entityA]],
+  custom_deadlines: () => [`select id from public.custom_deadlines where entity_id = $1`, [entityA]],
+  sales_imports: () => [`select id from public.sales_imports where entity_id = $1`, [entityA]],
+  oss_sales: () => [`select id from public.oss_sales where entity_id = $1`, [entityA]],
+  documents: () => [`select id from public.documents where entity_id = $1`, [entityA]],
+  service_payments: () => [`select id from public.service_payments where entity_id = $1`, [entityA]],
+  deadline_alert_prefs: () => [`select topic from public.deadline_alert_prefs where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
-const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests"];
+const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities"];
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -36,7 +49,7 @@ beforeAll(async () => {
   caseId = (await t.one<{ id: string }>(`insert into public.cases (client_id, service_id, title) values ($1, 'representacion-fiscal', 'Alta en España') returning id`, [A])).id;
   await t.db.query(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'Hola')`, [caseId, A]);
   await t.db.query(`insert into public.subscriptions (user_id, plan, status) values ($1, 'control', 'active')`, [A]);
-  await t.db.query(`insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'cases_opened', 1)`, [A]);
+  await t.db.query(`insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'sales_imports', 1)`, [A]);
   await t.db.query(`insert into public.email_log (user_id, kind, dedupe_key, status) values ($1, 'welcome', 'welcome', 'sent')`, [A]);
   await t.db.query(`insert into public.stripe_webhook_events (event_id, type) values ('evt_a', 'checkout.session.completed')`);
   await t.db.query(`insert into public.admin_audit_log (admin_id, action) values ($1, 'overview.view')`, [S1]);
@@ -45,6 +58,20 @@ beforeAll(async () => {
     `select * from public.advisory_request_create('representacion-fiscal', 'Ana Weber', 'ana@acme.test', $1, null, 'Acme GmbH', 'DE', 'DE123456789', 'Necesitamos representante fiscal en España.', '2026-12-03')`,
     ["a".repeat(64)],
   );
+  entityA = (await t.one<{ id: string }>(`insert into public.entities (billing_owner_id, legal_name, country_of_establishment) values ($1, 'Acme GmbH', 'DE') returning id`, [A])).id;
+  await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [entityA, A]);
+  await t.db.query(`insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-0001', '{oss-returns}', 'direct')`, [entityA]);
+  await t.db.query(`insert into public.country_registrations (entity_id, country, kind) values ($1, 'DE', 'vat')`, [entityA]);
+  await t.db.query(`insert into public.deadline_marks (entity_id, deadline_key, state, calendar_version) values ($1, 'oss-2026-1', 'filed', '2026.11-c3')`, [entityA]);
+  await t.db.query(`insert into public.custom_deadlines (entity_id, due_on, title) values ($1, '2026-12-31', 'Renovar poder')`, [entityA]);
+  await t.db.query(`insert into public.sales_imports (entity_id, source, parser_version, file_sha256, file_bytes, periods, rows_read, rows_used) values ($1, 'csv_generic', 'g1', $2, 10, '{2026-01}', 1, 1)`, [entityA, "b".repeat(64)]);
+  await t.db.query(`insert into public.oss_sales (entity_id, year, month, destination_country, net_amount_cents) values ($1, 2026, 1, 'FR', 1000)`, [entityA]);
+  await t.db.query(
+    `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at) values ($1::uuid, $1::text || '/' || gen_random_uuid() || '.pdf', 'Certificado', 'vat_certificate', 'application/pdf', 10, $2, now())`,
+    [entityA, "c".repeat(64)],
+  );
+  await t.db.query(`insert into public.service_payments (entity_id, payer_id, item_id, price_ref, amount_cents) values ($1, $2, 'alta-oss', 'prices:oss-ioss#0@D-047', 15000)`, [entityA, A]);
+  await t.db.query(`insert into public.deadline_alert_prefs (entity_id, user_id, topic, days_before) values ($1, $2, 'oss', 7)`, [entityA, A]);
 }, 60_000);
 
 describe("cobertura", () => {
