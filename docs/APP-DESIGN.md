@@ -1,0 +1,931 @@
+# Diseño del área privada /app/ (dominio de ECC)
+
+Fecha: 03/12/2026 · Rama: `feat/plataforma` · Estado: propuesta de arquitectura. El propietario tiene que decidir los puntos marcados como **[Pregunta]**. Las premisas sin confirmar van marcadas como **[Supuesto]**.
+
+He leído CLAUDE.md, docs/DECISIONS.md (D-029, D-044 a D-055), COMPETITIVE-FEATURES §4 y §5, PLATFORM-PORT, LEGAL-MATRIX, PROGRESS, LESSONS-LEARNED, `src/rules/{engine,dispatch,calendar,inputs,i18n/core,i18n/disclaimer}.ts`, `src/content/{fees,prices,site,catalog,tariffs,tools}.ts`. También la migración de cimientos de U2 (`20261203220000_foundations.sql`, worktree `agent-a59e5f00dfbd8e8f7`), el kit de UI de U1 (`agent-ae9d76c0f8fd86f45`, iconos) y, de AFD, `nav-config.ts`, `billing/{features,entitlements,limits}.ts`, `plan-matrix.ts`, `alerts.ts`, `lib/alerts.ts`, `documents/{upload,store}.ts`, `lib/import/csv-parse.ts` y las migraciones `core`, `plan_config` y `document_ai_hardening`.
+
+---
+
+## 0. Decisiones estructurales (resumen)
+
+| # | Decisión | Opciones | Recomendación |
+|---|---|---|---|
+| E1 | Tenencia (multiempresa) | **A.** La suscripción sigue siendo por usuario (`subscriptions.user_id`, como en U2). Las empresas (`entities`) cuelgan de un propietario de facturación (`billing_owner_id`) y los miembros acceden por `entity_members`. **B.** La suscripción pasa a ser por entidad: hay que cambiar U2, y «Control: 2 entidades» exigiría dos suscripciones. | **A.** No toca los cimientos y encaja con D-055: una cuota cubre 2 entidades y 3 usuarios. |
+| E2 | Entidad activa en la URL | **A.** Rutas de §4.1 (`/app/paises/`). La entidad activa va en una cookie validada contra la pertenencia y cada mutación lleva `entityId` explícito, que se comprueba. **B.** Segmento en la ruta (`/app/e/<id>/paises/`). | **A.** Las rutas y `nav-config` siguen siendo estáticas y la mayoría de cuentas tendrá una sola entidad. El riesgo de dos pestañas con entidades distintas se cubre porque la mutación no se fía de la cookie (lo comprueba una prueba). |
+| E3 | Gestión incluye Control | **A.** Un encargo activo con `includes_app` en cualquier entidad del propietario sube **la cuenta** a Control. **B.** Solo sube la entidad gestionada. | **A.** Es una sola regla, igual en SQL y en TS. Que un cliente de Gestión pueda abrir una segunda entidad con Control coincide con lo que Control ya da. **[Pregunta 5]** |
+| E4 | Encargos | **A.** Tabla `engagements` (relación contractual: alcance, requisitos de aceptación, cuota, vigencia), con `cases` como trabajo y conversación. **B.** Columnas nuevas en `cases`. | **A.** Los requisitos de LEGAL-MATRIX §3 (KYC, conflicto, hoja de encargo, mandato, seguro) y la subida a Control necesitan un registro contractual claro. Un encargo recurrente dura años y tiene muchos expedientes. |
+| E5 | Criterio del estado por país | Módulo puro nuevo `src/rules/status.ts` con `STATUS_VERSION` propio, como `quick-tools.ts` con `QUICK_RULES_VERSION`. No toca `engine.ts` ni `RULES_VERSION`. | Sí. Relacionar hallazgos con registros es criterio nuevo y debe ir versionado y revisarse por separado. |
+| E6 | Dependencias | Ninguna nueva. El CSV usa el lector portado de AFD (`lib/import/csv-parse.ts`), ampliado a lectura incremental en Fase 2. La ficha exportable es una página con hoja de impresión («Guardar como PDF»), como los resultados de las herramientas públicas. | Sin cambios de licencia. |
+
+**Pasos irreversibles o caros de deshacer (marcados):**
+1. Tenencia por entidad (E1). Pasar después de `owner_id` a `entity_id` sería una migración de datos, así que se decide ahora.
+2. Esquema de rutas del bucket `<entity_id>/<uuid>.<ext>`. Mover objetos después es caro.
+3. Claves que se guardan en la base de datos y pasan a ser contrato: `Deadline.key` de `calendar.ts` (en `deadline_marks`), alcances de encargo (`check` SQL), claves de `PlanLimits` (JSON de `plan_config` de U7) e ids del catálogo de cobro (Price de Stripe `ecc-svc-<id>`).
+4. Cobro real (Stripe live) y aceptación de mandatos: los decide solo el propietario (D-054, LEGAL-MATRIX §3.1).
+
+---
+
+## 1. Pestañas y navegación
+
+### 1.1 `nav-config.ts` (contrato para U6)
+Se extiende la forma de AFD: más grupos y visibilidad según el encargo. Los bloqueos por plan se resuelven en la página con `UpgradeNotice`, como en AFD, no en el menú.
+
+```ts
+// src/components/app/nav-config.ts (ECC)
+export type AppNavGroup = "resumen" | "cumplimiento" | "gestion" | "cuenta";
+export const APP_NAV_GROUPS: readonly { id: AppNavGroup; label: string | null }[] = [
+  { id: "resumen", label: null },
+  { id: "cumplimiento", label: "Cumplimiento" },
+  { id: "gestion", label: "Con ECC" },
+  { id: "cuenta", label: "Cuenta" },
+];
+export interface AppNavItem {
+  href: string;
+  label: string;
+  icon: AppIconName;            // nombres del kit de U1
+  also?: readonly string[];
+  group: AppNavGroup;
+  /** Solo visible si la entidad activa tiene un encargo activo con alguno de estos alcances. */
+  requiresScope?: readonly EngagementScope[] | "any";
+}
+// Fase 1
+export const APP_NAV: readonly AppNavItem[] = [
+  { href: "/app/", label: "Inicio", icon: "dashboard", group: "resumen" },
+  { href: "/app/paises/", label: "Países y registros", icon: "globe", group: "cumplimiento" },
+  { href: "/app/calendario/", label: "Calendario", icon: "calendar", group: "cumplimiento" },
+  { href: "/app/ventas/", label: "Ventas y umbrales", icon: "chart", group: "cumplimiento" },
+  { href: "/app/documentos/", label: "Documentos", icon: "folder", group: "cumplimiento" },
+  { href: "/app/servicios/", label: "Servicios y encargos", icon: "briefcase", group: "gestion" },
+  { href: "/app/equipo/", label: "Empresas", icon: "building", group: "cuenta" },
+  { href: "/app/plan/", label: "Plan y facturas", icon: "card", also: ["/app/suscripcion/"], group: "cuenta" },
+  { href: "/app/ajustes/", label: "Ajustes", icon: "sliders", also: ["/app/seguridad/"], group: "cuenta" },
+];
+export function visibleNav(nav: readonly AppNavItem[], ctx: { scopes: readonly EngagementScope[] }): AppNavItem[];
+```
+`isNavActive` se porta sin cambios. Regla de AFD que se mantiene: el orden del array es el orden en pantalla y una ruta no listada sigue existiendo. **En el menú solo entra una ruta que ya existe** (prueba: cada `href` tiene `page.tsx`).
+
+Fase 2 añade: `/app/declaraciones/` (checklist, grupo «gestion», `requiresScope` de declaraciones), `/app/pagos/` (euro, ídem), `/app/buzon/` (inbox, `"any"`), `/app/epr/` (box, «cumplimiento»), `/app/productos/` (tag, «cumplimiento») y «Usuarios» dentro de `/app/equipo/`. Fase 3 añade: `/app/asistente/` (chat, «gestion») y `/app/integraciones/` (plug, «cuenta»).
+
+**Coordinación con U6:** PLATFORM-PORT dice que U6 porta las pestañas `documentos` y `alertas` de AFD. **No deben portarse con el modelo `owner_id` de AFD.** Los documentos son de la entidad (D8) y los avisos van por entidad (D10). U6 entrega el shell, `ajustes`, `seguridad`, `plan` y `suscripcion`.
+
+### 1.2 Pantallas de Fase 1 (MVP)
+
+| Ruta | Qué muestra | Estado vacío | Acciones principales | Plan |
+|---|---|---|---|---|
+| `/app/bienvenida/` | Alta de la empresa: razón social, país de establecimiento, NIF-IVA y el perfil de cumplimiento (pasos `markets`, `stock`, `channels`, `volume`, `products`, `brand` del evaluador integral; `establishment` se deriva del país). | — | Guardar y seguir. Saltar el perfil (Inicio queda en gris). | Gratis |
+| `/app/` Inicio | Cabecera de la entidad. **Estado por país** en tarjetas con píldora de texto (no solo color): «Sin pendientes según tus datos», «Revisar», «Acción necesaria» o «Sin datos», con los 3 primeros motivos y el próximo plazo. Debajo: **próximos plazos** (45 días), **tareas** calculadas (registros que faltan, plazos sin confirmar, documentos que caducan, perfil incompleto), **umbral OSS** si aplica, **tus encargos** y un pie con versiones (reglas, estado, calendario) y el aviso de `disclaimerEs`. | Sin perfil: tarjeta «Cuéntanos dónde y cómo vendes» con botón «Empezar». Sin países: «Añade tus mercados». | Completar perfil. Añadir registro (prerrellenado desde la regla). Marcar plazo. Pedir presupuesto (`/app/servicios/?servicio=<Finding.service>`, mismo parámetro que D-051). | Gratis |
+| `/app/paises/` | Tabla por país con el tipo de registro y su etiqueta local (LUCID, RII-AEE, IDU, Registro de Productores), identificador, estado (planificado, solicitado, en trámite, concedido, suspendido, baja, no necesario), fechas, quién lo gestiona y representante. Encima: «Obligaciones según tus datos», con nivel (identificada, posible, revisión profesional). | «Aún no has añadido registros. Según tus respuestas necesitarías:» y la lista con «Añadir» en estado «planificado». | Añadir o editar (solo filas que gestiona el cliente). Marcar «No necesario» con motivo. Filtrar por país. «Exportar ficha». Las filas que gestiona ECC salen con candado: «Lo gestiona ECC · encargo ECC-E-…». | Gratis |
+| `/app/paises/[pais]/` | Detalle: explicación del estado, hallazgos con enlace y fuente, registros, plazos y documentos de ese país. | Ídem. | Ídem. | Gratis |
+| `/app/paises/ficha/` | **Ficha de cumplimiento** para imprimir o guardar en PDF (hoja de impresión): entidad, NIF-IVA y, por país, NIF-IVA, OSS/IOSS, EORI, números EPR por flujo, persona responsable GPSR, quién lo gestiona, fechas, fecha de generación, versiones y aviso: «Ficha generada con los datos que has introducido. No es un certificado ni acredita el cumplimiento.» | Sin registros concedidos: «Todavía no hay registros concedidos que mostrar». | Imprimir o guardar como PDF. | **Control** |
+| `/app/calendario/` | Plazos del año (cambio al siguiente) agrupados por mes: fecha, modelo, título, periodo, país, estado (pendiente, presentada, no aplica, vencida sin confirmar) y quién lo gestiona. Recordatorios propios. Notas fijas de `calendar.ts`: días inhábiles; 303 mensual, REDEME y gran empresa no cubiertos; el 369 no se traslada. | «Con tus registros actuales no calculamos plazos. Cubrimos OSS, IOSS, 349, Intrastat y el 303/390 de empresas no establecidas con NIF-IVA español.» Botones «Añade tus registros» y «Añade un recordatorio». | Marcar como presentada o deshacer (solo plazos del cliente). Añadir recordatorio. Descargar .ics. Ir a avisos por correo (Control). | Gratis (avisos: Control) |
+| `/app/ventas/` | **Contador OSS**: año en curso y anterior, barra con texto, tabla mes × país de destino, mensaje del estado (§4.6) y aviso «Estimación orientativa, no es una declaración». Historial de importaciones. | Entidad UE: «Añade tus ventas a consumidores de otros países de la UE para vigilar el umbral de 10.000 €». Fuera de la UE: «El umbral no se aplica a empresas no establecidas en la UE» y enlace a la regla. | Añadir o editar importe (mes, país, base sin IVA). Importar CSV genérico (Control) y descargar plantilla. Borrar importación. | Gratis (CSV: Control) |
+| `/app/documentos/` | Lista con categoría, país, registro enlazado, caducidad («caduca en N días», «caducado»), «subido por ti» o «por ECC». | «Guarda aquí certificados de alta, mandatos y justificantes. Te avisamos antes de que caduquen.» Aviso: «No subas documentos de identidad ni datos de tus clientes.» | Subir (PDF, JPG, PNG o WebP; 10 MB). Descargar. Editar datos. Borrar (salvo lo probatorio o lo subido por ECC). | Gratis (cuota por plan) |
+| `/app/servicios/` | **Tus encargos**: referencia, estado, alcance, países, modo (directo o con colaborador nombrado), vigencia, cuota, enlace de pago si el admin lo pegó, hoja de encargo. **Expedientes** (de `cases`). **Contratar**: catálogo de precio cerrado con importe de `fees.ts`/`prices.ts` y «Pagar» o «Pedir presupuesto». **Pagos de servicios** con su estado de aceptación. **Tu contacto**: nombre y credencial verificada del profesional asignado. | «Aún no tienes encargos con ECC.» Debajo, los servicios que sugieren tus hallazgos. | Pedir presupuesto (abre expediente). Pagar servicio (Checkout). Escribir en un expediente. | Gratis (contratar está abierto a todos) |
+| `/app/servicios/expedientes/[id]/` | Hilo de mensajes de `case_messages`. | — | Responder. | — |
+| `/app/servicios/pago/` | Vuelta de Stripe: «Hemos recibido tu pago. Queda sujeto a la aceptación del encargo.» **Esta página no marca nada como pagado.** | — | Volver. | — |
+| `/app/equipo/` | Empresas de la cuenta. Selector de entidad activa. | Una sola empresa. | Añadir empresa (límite `entities`). Renombrar. Borrar (sin encargos ni pagos). | Gratis 1 · Control 2 |
+| `/app/plan/` | Port de U7 con la matriz de ECC. Si el origen es un encargo: «Control incluido en tu encargo ECC-E-…». | — | Cambiar de plan. Facturas. | — |
+| `/app/ajustes/` | Empresa (datos y perfil de cumplimiento, operaciones intracomunitarias, obligación de Intrastat), Avisos (Control), Seguridad (U4/U6), Privacidad y cuenta (U10). | — | Guardar. | — |
+
+El selector de entidad va en la cabecera del shell y solo aparece con más de una entidad.
+
+### 1.3 Fase 2
+- **Ventas y umbrales:** CSV de Amazon y Shopify (§5), países con stock FBA, estimación de IVA por país. Control.
+- **Declaraciones** (`/app/declaraciones/`): por país y periodo, borrador de ECC → pendiente de tu aprobación → aprobada → presentada, con justificante. «Presenta ECC» solo en modelos españoles directos; en el resto, «Mediante colaborador: <nombre>». Vacío: «Aquí verás las declaraciones que presentamos por ti». Acción: aprobar. Solo con encargo.
+- **Pagos** (`/app/pagos/`): importe, plazo, instrucciones y subida de justificante. «Pagas tú directamente a la Administración.» Solo con encargo.
+- **EPR** (`/app/epr/`): obligaciones por país y flujo, kilos por material y categoría (España: MITECO y SCRAP), números para el marketplace. Control.
+- **Productos** (`/app/productos/`): fichas por tipo con fabricante, operador responsable, mercados, documentos e incidentes. Nunca dice «conforme». Control.
+- **Buzón** (`/app/buzon/`): cartas y requerimientos con resumen en español, plazo y siguiente paso (los redacta el personal). Con encargo. **[Pregunta 14]**
+- **Equipo:** invitaciones y roles (owner, admin, member, viewer). Notificaciones dentro de la app. Avisos por correo de eventos.
+
+### 1.4 Fase 3
+App de Shopify (OAuth), SP-API de Amazon (rol restringido «Tax Invoicing», COMPETITIVE-FEATURES §4.3), asistente con fuentes sobre las herramientas MCP (D-048), traducción de cartas, API o MCP privado (Empresa), eBay, Etsy y Zalando.
+
+---
+
+## 2. Modelo de datos
+
+### 2.1 Principios (los de U2, ampliados)
+- RLS en todas las tablas, `mfa_required` restrictiva en todas, GRANT mínimo por columna, funciones SECURITY DEFINER con `search_path` fijo y `revoke` propio, y `require_service_role()` en las del servidor.
+- El acceso del cliente pasa por la **pertenencia a la entidad**. El admin necesita aal2 (`is_admin()`). Un profesional solo entra con un expediente abierto y asignado **de esa entidad**.
+- El personal escribe con funciones `service_role` auditadas en `admin_audit_log` dentro de la misma transacción, igual que `admin_update_advisory_request`.
+- Los límites legales que se pueden expresar en datos van como `check` o disparador, no solo en la interfaz (§6).
+- Importes en céntimos (`bigint`/`integer`) y en EUR. Fechas `date` en hora de Madrid, calculadas en el servidor (port de `lib/madrid-date` de AFD).
+
+### 2.2 Funciones de pertenencia (contrato)
+```sql
+create table public.entity_members (
+  entity_id uuid not null references public.entities (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  role text not null check (role in ('owner', 'admin', 'member', 'viewer')),
+  invited_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (entity_id, user_id)
+);
+create unique index entity_members_one_owner on public.entity_members (entity_id) where role = 'owner';
+create index entity_members_user_idx on public.entity_members (user_id);
+
+create function app_private.entity_role(p_entity uuid) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select m.role from public.entity_members m where m.entity_id = p_entity and m.user_id = auth.uid() $$;
+
+create function app_private.can_access_entity(p_entity uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select app_private.entity_role(p_entity) is not null
+      or app_private.is_admin()
+      or (app_private.aal2() and app_private.staff_role() = 'professional' and exists (
+            select 1 from public.cases c where c.entity_id = p_entity and c.assigned_to = auth.uid()
+               and c.status not in ('closed', 'cancelled'))) $$;
+
+create function app_private.can_edit_entity(p_entity uuid) returns boolean   -- owner, admin, member
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(app_private.entity_role(p_entity) in ('owner', 'admin', 'member'), false) $$;
+
+create function app_private.can_manage_entity(p_entity uuid) returns boolean -- owner, admin
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(app_private.entity_role(p_entity) in ('owner', 'admin'), false) $$;
+```
+En Fase 1 cada entidad tiene solo su fila `owner`, que crea `public.create_entity(p_legal_name, p_country, p_vat_number) returns uuid`. Es SECURITY DEFINER y comprueba `auth.uid()`, `mfa_ok()` y la política de privacidad aceptada. Normaliza el NIF-IVA como U2 e inserta la entidad y la fila owner en la misma transacción. El disparador de límite de entidades actúa en el `insert`. Las invitaciones (`entity_invitations`) son de Fase 2.
+
+### 2.3 Tablas de Fase 1 (bocetos de contrato; la migración real la escribe D1)
+
+```sql
+-- Empresa cuyo cumplimiento se sigue. profiles.company_* (U2) quedan como «datos de la cuenta que paga»; la primera
+-- entidad se crea con ellos y desde entonces son independientes.
+create table public.entities (
+  id uuid primary key default gen_random_uuid(),
+  billing_owner_id uuid not null references public.profiles (id) on delete restrict,
+  legal_name text not null check (length(legal_name) between 1 and 160),
+  country_of_establishment text not null check (country_of_establishment ~ '^[A-Z]{2}$'),
+  vat_number text check (vat_number ~ '^[A-Z0-9]{2,20}$'),
+  -- Respuestas del evaluador integral sin `establishment` (se deriva del país). La BD solo valida forma y tamaño; el
+  -- servidor valida con answersInputFor("evaluador-obligaciones-ecommerce") al escribir Y al leer (safeParse → vacío).
+  compliance_profile jsonb not null default '{}'::jsonb
+    check (jsonb_typeof(compliance_profile) = 'object' and pg_column_size(compliance_profile) <= 4096),
+  profile_updated_at timestamptz,
+  intra_eu_operations boolean,   -- null = sin confirmar (se propone desde el hallazgo stock-transfers)
+  intrastat_obliged boolean,     -- lo declara el cliente (umbral 2026 a verificar, LEGAL-MATRIX fila 2)
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- Disparador: no se cambia country_of_establishment con un encargo activo.
+
+-- Capacidad del despacho para representar (LEGAL-MATRIX §3.1, D-023, D-035). Solo admin, auditado. Sembrada en false.
+create table public.provider_capabilities (
+  capability text primary key check (capability in ('fiscal_rep_es', 'epr_authorised_rep_es', 'gpsr_responsible_person')),
+  confirmed boolean not null default false,
+  insurance_confirmed_at timestamptz,
+  confirmed_by uuid,
+  note text check (length(note) <= 500),
+  updated_at timestamptz not null default now(),
+  constraint cap_confirmed_needs_insurance check (not confirmed or insurance_confirmed_at is not null)
+);
+
+create table public.engagements (
+  id uuid primary key default gen_random_uuid(),
+  entity_id uuid not null references public.entities (id) on delete restrict,
+  reference text not null unique check (reference ~ '^ECC-E-[0-9]{4}-[0-9]{4,6}$'),
+  advisory_request_id uuid references public.advisory_requests (id) on delete set null,
+  status text not null default 'draft'
+    check (status in ('draft', 'sent', 'accepted', 'active', 'suspended', 'ended', 'declined', 'cancelled')),
+  scopes text[] not null check (cardinality(scopes) between 1 and 20 and app_private.valid_engagement_scopes(scopes)),
+  countries text[] not null default '{}' check (cardinality(countries) <= 30 and app_private.valid_countries(countries)),
+  mode text not null check (mode in ('direct', 'collaborator', 'mixed')),
+  collaborator_names text[] not null default '{}' check (cardinality(collaborator_names) <= 10),
+  includes_app boolean not null default true,
+  conflict_checked_at timestamptz,
+  kyc_completed_at timestamptz,
+  engagement_letter_signed_at timestamptz,
+  mandate_signed_at timestamptz,
+  accepted_at timestamptz,
+  accepted_by uuid references public.staff (user_id),
+  starts_on date, ends_on date,
+  recurring_fee_cents integer check (recurring_fee_cents between 0 and 10000000),
+  recurring_unit text check (recurring_unit in ('month', 'quarter', 'year')),
+  payment_link text check (payment_link ~ '^https://(buy|checkout)\.stripe\.com/[A-Za-z0-9_/=-]{1,200}$'),
+  ended_at timestamptz,
+  end_reason text check (end_reason in ('client', 'ecc_withdrawal', 'completed', 'non_payment', 'other')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint eng_acceptance check (status not in ('accepted', 'active', 'suspended', 'ended') or (
+    conflict_checked_at is not null and kyc_completed_at is not null
+    and engagement_letter_signed_at is not null and accepted_at is not null and accepted_by is not null)),
+  constraint eng_collaborator_named check (mode = 'direct' or cardinality(collaborator_names) >= 1),
+  constraint eng_dates check (ends_on is null or starts_on is null or ends_on >= starts_on)
+);
+-- Disparador al pasar a 'active': si scopes incluye un alcance de representación ('fiscal-representation',
+-- 'epr-authorised-rep', 'gpsr-responsible-person') exige mandate_signed_at y provider_capabilities.confirmed.
+
+create table public.country_registrations (
+  id uuid primary key default gen_random_uuid(),
+  entity_id uuid not null references public.entities (id) on delete cascade,
+  country text not null check (country ~ '^[A-Z]{2}$'),   -- OSS/IOSS: Estado de identificación; gpsr_rp: Estado del operador
+  kind text not null check (kind in ('vat', 'oss_union', 'oss_non_union', 'ioss', 'eori', 'epr', 'gpsr_rp')),
+  stream text check (stream in ('packaging', 'weee', 'batteries', 'textiles', 'other')),
+  identifier text check (length(identifier) between 1 and 64),
+  status text not null default 'planned'
+    check (status in ('planned', 'requested', 'in_progress', 'granted', 'suspended', 'deregistered', 'not_required')),
+  not_required_reason text check (length(not_required_reason) <= 300),
+  requested_on date, granted_on date, valid_until date, deregistered_on date,
+  managed_by text not null default 'client' check (managed_by in ('client', 'third_party', 'ecc', 'ecc_collaborator')),
+  managed_by_name text check (length(managed_by_name) between 1 and 120),
+  representative text not null default 'none' check (representative in ('none', 'ecc', 'ecc_collaborator', 'third_party')),
+  representative_name text check (length(representative_name) between 1 and 160),
+  engagement_id uuid references public.engagements (id) on delete restrict,
+  notes text check (length(notes) <= 1000),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint reg_stream_only_epr check ((kind = 'epr') = (stream is not null)),
+  constraint reg_ecc_direct_only_es check (managed_by <> 'ecc' or country = 'ES'),
+  constraint reg_named check ((managed_by not in ('third_party', 'ecc_collaborator') or managed_by_name is not null)
+                          and (representative not in ('third_party', 'ecc_collaborator') or representative_name is not null)),
+  constraint reg_ecc_needs_engagement check (engagement_id is not null
+    or (managed_by not in ('ecc', 'ecc_collaborator') and representative not in ('ecc', 'ecc_collaborator'))),
+  constraint reg_no_ioss_intermediary check (not (kind = 'ioss' and representative = 'ecc')),              -- D-029, LM 3b
+  constraint reg_no_direct_weee_batt_rep check (not (kind = 'epr' and stream in ('weee', 'batteries') and representative = 'ecc')), -- LM 5-6, D-048
+  constraint reg_ecc_rep_scope check (representative <> 'ecc' or (country = 'ES' and kind in ('vat', 'epr', 'gpsr_rp'))),
+  constraint reg_not_required_reason check (status <> 'not_required' or not_required_reason is not null),
+  unique nulls not distinct (entity_id, country, kind, stream)
+);
+-- Disparador: engagement_id pertenece a la misma entidad y, si alguna columna pasa a ecc*, el encargo está 'active';
+-- representative='ecc' exige la capacidad confirmada (vat→fiscal_rep_es, epr/packaging→epr_authorised_rep_es,
+-- gpsr_rp→gpsr_responsible_person). Tope duro: 200 filas por entidad.
+
+create table public.deadline_marks (
+  entity_id uuid not null references public.entities (id) on delete cascade,
+  deadline_key text not null check (deadline_key ~ '^(303|349|oss|ioss|intrastat|390)-[0-9]{4}(-[0-9]{1,2})?$'),
+  state text not null check (state in ('filed', 'not_applicable')),
+  calendar_version text not null check (calendar_version ~ '^[0-9]{4}\.[0-9]{2}-c[0-9]+$'),
+  marked_by uuid references public.profiles (id) on delete set null,
+  marked_by_staff boolean not null default false,
+  marked_at timestamptz not null default now(),
+  primary key (entity_id, deadline_key)
+);
+
+create table public.custom_deadlines (
+  id uuid primary key default gen_random_uuid(),
+  entity_id uuid not null references public.entities (id) on delete cascade,
+  due_on date not null,
+  title text not null check (length(title) between 1 and 120),
+  country text check (country ~ '^[A-Z]{2}$'),
+  registration_id uuid references public.country_registrations (id) on delete set null,
+  done_at timestamptz,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);  -- tope 200 por entidad
+
+create table public.sales_imports (            -- Fase 1 para el CSV genérico; Fase 2 para Amazon y Shopify
+  id uuid primary key default gen_random_uuid(),
+  entity_id uuid not null references public.entities (id) on delete cascade,
+  source text not null check (source in ('csv_generic', 'amazon_vtr', 'shopify_orders')),
+  parser_version text not null check (parser_version ~ '^[a-z0-9._-]{1,32}$'),
+  file_sha256 text not null check (file_sha256 ~ '^[0-9a-f]{64}$'),
+  file_bytes integer not null check (file_bytes between 1 and 104857600),
+  periods text[] not null check (cardinality(periods) between 1 and 36),    -- 'AAAA-MM'
+  rows_read integer not null check (rows_read >= 0),
+  rows_used integer not null check (rows_used >= 0),
+  skipped jsonb not null default '{}'::jsonb check (pg_column_size(skipped) <= 2048),  -- recuento por motivo, nunca valores
+  status text not null default 'completed' check (status in ('completed', 'superseded')),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (entity_id, file_sha256)
+);  -- sin nombre de archivo (minimización)
+
+create table public.oss_sales (
+  id uuid primary key default gen_random_uuid(),
+  entity_id uuid not null references public.entities (id) on delete cascade,
+  year smallint not null check (year between 2021 and 2100),
+  month smallint check (month between 1 and 12),        -- null = total anual introducido a mano
+  destination_country text not null check (destination_country ~ '^[A-Z]{2}$'),
+  net_amount_cents bigint not null check (net_amount_cents between 0 and 100000000000),
+  source text not null check (source in ('manual', 'csv_generic')),
+  import_id uuid references public.sales_imports (id) on delete cascade,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint oss_import_link check ((source = 'manual') = (import_id is null)),
+  unique nulls not distinct (entity_id, year, month, destination_country, source)
+);  -- tope 5.000 por entidad
+
+create table public.documents (
+  id uuid primary key default gen_random_uuid(),
+  entity_id uuid not null references public.entities (id) on delete restrict,
+  storage_path text not null unique check (storage_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$'),
+  title text not null check (length(title) between 1 and 160),
+  category text not null check (category in ('registration_certificate', 'vat_certificate', 'tax_residence_certificate',
+    'power_of_attorney', 'mandate', 'engagement_letter', 'filing_receipt', 'payment_receipt', 'authority_letter',
+    'product_technical', 'declaration_of_conformity', 'contract', 'other')),   -- sin 'kyc' en Fase 1 [Pregunta 8]
+  mime_type text not null check (mime_type in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')),
+  size_bytes integer not null check (size_bytes between 1 and 10485760),
+  sha256 text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  country text check (country ~ '^[A-Z]{2}$'),
+  registration_id uuid references public.country_registrations (id) on delete set null,
+  engagement_id uuid references public.engagements (id) on delete set null,
+  case_id uuid references public.cases (id) on delete set null,
+  issued_on date, expires_on date,
+  uploaded_by uuid references public.profiles (id) on delete set null,
+  uploaded_by_staff boolean not null default false,
+  evidence boolean not null default false,      -- lo fija el servidor
+  retain_until date,                            -- conservación legal de lo probatorio
+  verified_at timestamptz not null,             -- comprobado por bytes en servidor (patrón AFD)
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (entity_id, sha256),
+  constraint doc_path_in_entity check (storage_path like entity_id::text || '/%'),
+  constraint doc_dates check (expires_on is null or issued_on is null or expires_on >= issued_on)
+);  -- tope 2.000 por entidad
+
+create table public.service_payments (         -- D-045: cobro de servicios de precio cerrado
+  id uuid primary key default gen_random_uuid(),
+  entity_id uuid references public.entities (id) on delete set null,
+  payer_id uuid references public.profiles (id) on delete set null,
+  item_id text not null check (item_id ~ '^[a-z0-9-]{1,60}$'),
+  price_ref text not null check (price_ref ~ '^[A-Za-z0-9._#:@-]{1,80}$'),   -- p. ej. 'prices:oss-ioss#0@D-047'
+  quantity smallint not null default 1 check (quantity between 1 and 20),
+  amount_cents integer not null check (amount_cents > 0),                  -- sin IVA
+  tax_cents integer check (tax_cents >= 0),
+  currency text not null default 'eur' check (currency = 'eur'),
+  status text not null default 'pending' check (status in ('pending', 'paid', 'refund_pending', 'refunded', 'expired', 'failed')),
+  acceptance text not null default 'pending' check (acceptance in ('pending', 'accepted', 'declined')),
+  stripe_checkout_session_id text unique check (length(stripe_checkout_session_id) <= 255),
+  stripe_payment_intent_id text unique check (length(stripe_payment_intent_id) <= 255),
+  stripe_refund_id text check (length(stripe_refund_id) <= 255),
+  case_id uuid references public.cases (id) on delete set null,
+  engagement_id uuid references public.engagements (id) on delete set null,
+  paid_at timestamptz, decided_at timestamptz, refunded_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint sp_declined_means_refund check (acceptance <> 'declined' or status in ('refund_pending', 'refunded')),
+  constraint sp_accept_only_paid check (acceptance = 'pending' or status in ('paid', 'refund_pending', 'refunded'))
+);
+
+-- Solo si D10 (avisos por correo) entra en Fase 1:
+create table public.deadline_alert_prefs (
+  entity_id uuid not null references public.entities (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  topic text not null check (topic in ('303', '349', 'oss', 'ioss', 'intrastat', '390', 'custom', 'document_expiry', 'registration_expiry')),
+  days_before smallint not null check (days_before between 0 and 60),
+  primary key (entity_id, user_id, topic)
+);
+```
+Los temas de aviso usan el **prefijo de la clave** (`DeadlinePrefix` de `src/rules/i18n/core.ts`) y no el modelo: en `calendar.ts` OSS e IOSS llevan los dos `model: "369"`.
+
+### 2.4 Cambios en tablas de los cimientos (migración nueva; no se edita la de U2)
+- `cases`: se añaden `entity_id uuid references entities on delete restrict` y `engagement_id uuid references engagements on delete set null`. `open_client_case` se sustituye (drop y create) por `open_client_case(p_entity uuid, p_service_id text, p_title text, p_body text)`, que exige `can_edit_entity`. `cases_select` añade `or (entity_id is not null and app_private.can_manage_entity(entity_id))`. Mientras U2 no esté aplicada en ningún proyecto, puede plegarse en la migración de cimientos si los revisores de U2 lo prefieren.
+- `email_log.kind`: se añaden `deadline_reminder`, `document_expiry`, `service_payment_received` y `service_payment_refunded` (Fase 2: `entity_invite`). Va en la misma migración de D1 para no abrir otra.
+- `usage_counters.metric` (TODO de U7 en la línea 290): lista cerrada `sales_imports`, contada por **propietario de facturación**.
+- `admin_overview` y `admin_user_detail`: los recuentos de entidades, registros y encargos los añade D11.
+
+### 2.5 RLS y GRANT por tabla (Fase 1)
+
+| Tabla | SELECT cliente | Escritura cliente | Servidor / personal |
+|---|---|---|---|
+| entities | `can_access_entity(id)` | Alta solo con `create_entity`. UPDATE (legal_name, vat_number, compliance_profile, profile_updated_at, intra_eu_operations, intrastat_obliged) si `can_manage_entity`. Borrado con RPC `delete_entity` (owner, sin encargos ni pagos). | admin lee con aal2 |
+| entity_members | Filas de mis entidades | Ninguna en Fase 1 | `create_entity`; invitaciones en Fase 2 |
+| provider_capabilities | Ninguna | Ninguna | Solo `service_role` con función auditada |
+| engagements | `can_manage_entity(entity_id)` | Ninguna | `admin_engagement_save` y `admin_engagement_transition` (auditadas) |
+| country_registrations | `can_access_entity` | INSERT, UPDATE y DELETE si `can_edit_entity` **y** la fila (antes y después) tiene `managed_by in ('client','third_party')`, `representative in ('none','third_party')` y `engagement_id is null`. Las filas que gestiona ECC son de solo lectura para el cliente. | `staff_upsert_registration` (admin o profesional asignado, auditada) |
+| deadline_marks | `can_access_entity` | INSERT y DELETE si `can_edit_entity` y `not marked_by_staff` | Personal con función auditada |
+| custom_deadlines, oss_sales | `can_access_entity` | CRUD si `can_edit_entity`. En `oss_sales` solo `source='manual'`; lo importado se escribe con la función de importación. | `sales_import_commit` (service_role) |
+| sales_imports | `can_access_entity` | DELETE si `can_edit_entity` (borra en cascada sus filas) | Alta solo con `sales_import_commit` |
+| documents | `can_access_entity` | UPDATE (title, category, country, registration_id, issued_on, expires_on) si `can_edit_entity` y `not uploaded_by_staff`. Sin INSERT ni DELETE de cliente: subida y borrado pasan por rutas de servidor (patrón de AFD tras `document_ai_hardening`). | Ruta de servidor con service_role |
+| service_payments | `can_manage_entity(entity_id)` | Ninguna | Alta antes de Checkout; pagado solo por webhook firmado; aceptación y devolución por el admin |
+| deadline_alert_prefs | Las propias (`user_id = auth.uid()` y `can_access_entity`) | CRUD de las propias | Lectura por la tarea de avisos |
+
+Todas llevan `create policy mfa_required ... as restrictive for all to authenticated using ((select app_private.mfa_ok()))`. La prueba «cubre todas las tablas» de `rls-isolation.test.ts` obliga a añadir cada tabla a `OWNED` o `SERVER_ONLY`.
+
+Para mostrar «Tu contacto» sin abrir `staff` (su política solo deja leer la propia fila) se crea `public.entity_contacts(p_entity) returns table(display_name text, verified_credentials text)`. Es SECURITY DEFINER, exige `can_access_entity` y devuelve solo el personal asignado a expedientes abiertos de esa entidad.
+
+### 2.6 Storage
+Bucket privado `entity-documents`, con `file_size_limit` de 10 MB y MIME PDF, JPEG, PNG o WebP. Ruta `<entity_id>/<uuid>.<ext>`. `app_private.storage_entity(name)` devuelve un uuid o null, como `storage_owner` de AFD. Política SELECT `can_access_entity(storage_entity(name))`. Sin INSERT ni DELETE para `authenticated`: solo sube el servidor tras comprobar los bytes. Política restrictiva `mfa_required` sobre `storage.objects` para este bucket.
+
+### 2.7 Límites en la base de datos
+- **Por plan**, solo con `billing_config.enforce_limits` (U7), con bloqueo consultivo por propietario y errores `plan_limit:<clave>` (traducidos por `planLimitMessage`):
+  - entidades: `count(entities where billing_owner_id = owner)`;
+  - usuarios (Fase 2): usuarios distintos en las entidades del propietario;
+  - almacenamiento: suma del tamaño real en `storage.objects` de las entidades del propietario;
+  - importaciones: `usage_counters(owner, 'AAAA-MM', 'sales_imports')`, que se incrementa en `sales_import_commit`. Así, borrar una importación no devuelve cupo.
+- **Topes duros siempre activos** (abuso): 50 entidades por propietario, 200 registros, 200 recordatorios, 5.000 filas de `oss_sales`, 2.000 documentos y 100 miembros por entidad.
+
+### 2.8 Tablas de Fase 2 y 3 (columnas principales)
+- `entity_invitations`: entity_id, email_key (sha-256 como en U2), role, token_hash, expires_at, accepted_at, invited_by. Solo servidor.
+- `sales_aggregates`: entity_id, import_id (cascade), source, period, departure_country, arrival_country, scheme (`domestic`, `intra_eu_b2c_distance`, `intra_eu_b2b`, `export`, `import`, `stock_transfer`, `deemed_supplier`, `unknown`), customer (`b2c`, `b2b`, `unknown`), supply (`goods`, `services`), collected_by (`seller`, `marketplace`, `unknown`), net_cents, vat_cents, tx_count. Única por clave; se reemplaza por periodo (§5).
+- `filings`: entity_id, engagement_id (obligatorio), country, model, period, deadline_key, status (`draft`, `pending_approval`, `approved`, `filed`, `rejected`, `cancelled`), filed_by (`ecc`, `ecc_collaborator`), collaborator_name, draft_document_id, receipt_document_id, approved_by, approved_at, filed_at, amount_due_cents, due_on. `check`: `filed_by='ecc'` solo con `country='ES'` y modelo en (035, 369, 036, 303, 349, 390, intrastat); con colaborador, nombre obligatorio. Aprobación por RPC `approve_filing` (owner o admin, de `pending_approval` a `approved`).
+- `tax_payments`: filing_id, amount_cents, due_on, instructions (personal), proof_document_id, status (`pending`, `proof_uploaded`, `confirmed`). **Sin ninguna columna de cobro por ECC.**
+- `authority_letters`: entity_id, country, authority, reference, received_on, response_due_on, summary (personal), next_step, status, document_id, case_id.
+- `products`: entity_id, sku, name, product_type (códigos de `productTypes`), own_brand, manufacturer_name, manufacturer_country, operator_kind (`manufacturer_eu`, `importer`, `authorised_rep`, `fulfilment_provider`, `none_yet`), operator_registration_id (→ fila `gpsr_rp`), markets[], status (`draft`, `documents_pending`, `ready_for_review`, `reviewed_by_ecc`). El `check` impide cualquier valor tipo «compliant». `product_incidents` en Fase 3.
+- `epr_quantities`: entity_id, registration_id (epr), year, period (`Y`, `Q1`–`Q4`, `M01`–`M12`), material, packaging_category (`household`, `commercial`, `industrial`), reusable, weight_grams bigint, units. Única por registro, periodo, material, categoría y reutilizable. Materiales por país: a verificar con la declaración del MITECO y del SCRAP.
+- `notifications` y `notification_reads`: aviso dentro de la app con referencia a la fila. Se purgan a los 12 meses.
+- Fase 3: `integrations` (tokens cifrados), `api_keys` y tablas del asistente.
+
+### 2.9 Conservación
+
+| Datos | Plazo propuesto | Base | Estado |
+|---|---|---|---|
+| Entidades, registros, plazos, recordatorios, ventas e importaciones | Mientras exista la entidad. Las importaciones son borrables. Propuesta: purgar agregados de más de 5 años. | Necesidad del servicio | **[Pregunta 7]** |
+| Documentos del cliente | Hasta que los borre o se borre la entidad | — | — |
+| Documentos probatorios (hoja de encargo, mandato, justificantes de ECC) | `retain_until` = fin del encargo + 6 años | CCom art. 30 / prescripción LGT art. 66 | A verificar por el letrado |
+| Encargos | Fin + 6 años | Ídem | A verificar |
+| `service_payments` | 6 años desde el pago. Al borrar la cuenta, `payer_id` y `entity_id` pasan a null. | CCom art. 30 | A verificar |
+| KYC (Fase 2, canal aparte) | 10 años | Ley 10/2010 art. 25, si aplica a ECC | A verificar |
+| Notificaciones | 12 meses | — | — |
+| email_log | 12 meses (U2) | — | — |
+
+U10 (derechos de datos) tiene que incluir todas estas tablas en la exportación y el borrado, y reescribir `tests/unit/helpers/seed-user.ts`, que hoy apunta a tablas de AFD.
+
+### 2.10 Migración y reversión
+- D1 escribe `supabase/migrations/<ts>_app_domain.sql`, sin aplicar en ningún proyecto, y `supabase/rollback/<ts>_app_domain.down.sql`, probada en PGlite y válida solo para proyectos sin datos. D3 escribe `<ts>_app_entitlements.sql`, que depende de U7.
+- Con datos reales, la reversión se hace con migraciones correctoras hacia delante. Ninguna migración de dominio borra datos de los cimientos.
+- `unique nulls not distinct` exige PostgreSQL 15 o posterior. Hay que comprobar la versión del proyecto Supabase de ECC y la de PGlite 0.6 (**no verificado**).
+
+---
+
+## 3. Planes y acceso por plan
+
+### 3.1 Planes y límites (contrato con U7)
+```ts
+export type PlanId = "free" | "control" | "empresa";               // = check SQL de U2
+export const PLAN_ORDER: readonly PlanId[] = ["free", "control", "empresa"];
+export interface PlanLimits {
+  entities: number | null;      // null = sin límite
+  seats: number | null;
+  storageMb: number;
+  importsPerMonth: number;
+  apiPrivate: boolean;
+}
+export const LIMIT_KEYS = ["entities", "seats", "storageMb", "importsPerMonth", "apiPrivate"] as const;
+```
+
+| | Gratis | Control | Gestión (encargo) | Empresa |
+|---|---|---|---|---|
+| Precio | 0 € | 19 €/mes o 190 €/año sin IVA (D-055) | Honorarios de `fees.ts`/`prices.ts`, sin cuota de app | Presupuesto |
+| entities | 1 | 2 (D-055) | = Control | sin límite (excepción por cliente) |
+| seats | 1 | 3 (D-055) | = Control | sin límite |
+| storageMb | 100 (§5) | 2.048 **[Supuesto]** | = Control | 10.240 **[Supuesto]** |
+| importsPerMonth | 0 | 20 **[Supuesto]** | = Control | 200 **[Supuesto]** |
+| apiPrivate | no | no | no | sí (Fase 3) |
+
+`app_private.plan_default_limits` y `valid_plan_limits` de U7 duplican estos valores con estas claves. Una prueba de paridad TS ↔ SQL, como la de AFD, falla si se desalinean. A un cliente de Gestión grande se le amplía con `user_plan_overrides.limits` (U7).
+
+### 3.2 FeatureId
+```ts
+export type FeatureId =
+  | "diagnostico" | "registros" | "calendario" | "oss_manual" | "documentos"        // Gratis · Fase 1
+  | "ficha_exportable" | "csv_generico" | "avisos_correo"                            // Control · Fase 1
+  | "csv_marketplaces" | "estimacion_iva" | "epr" | "productos"                      // Control · Fase 2
+  | "api_privada";                                                                   // Empresa · Fase 3
+export const FEATURE_MIN_PLAN: Record<FeatureId, PlanId> = {
+  diagnostico: "free", registros: "free", calendario: "free", oss_manual: "free", documentos: "free",
+  ficha_exportable: "control", csv_generico: "control", avisos_correo: "control",
+  csv_marketplaces: "control", estimacion_iva: "control", epr: "control", productos: "control",
+  api_privada: "empresa",
+};
+```
+Las empresas y los usuarios no son funciones: los controlan los límites `entities` y `seats`. El asistente (Fase 3) queda sin plan hasta que se decida. `csv_generico` va en Control: D-055 solo pone en Gratis el contador manual **[Pregunta 2]**.
+
+### 3.3 Funciones de servicio (Gestión): no dependen del plan
+```ts
+export type EngagementScope =
+  | "vat-registration" | "vat-returns" | "fiscal-representation" | "oss-registration" | "oss-returns"
+  | "ioss-registration" | "ioss-returns" | "roi-registration" | "ec-sales-list" | "intrastat" | "eori"
+  | "epr-packaging" | "epr-authorised-rep" | "epr-returns" | "weee-registration" | "batteries-registration"
+  | "textiles-registration" | "lucid-assistance" | "gpsr-advice" | "gpsr-responsible-person" | "labelling-review"
+  | "legal" | "tax-audit-defence" | "refund-360" | "marketplace-dispute" | "other";
+// Ausentes A PROPÓSITO (prueba): intermediario IOSS, representante RAEE, representante de pilas (D-029, D-048, LM 3b/5/6).
+export const CAPABILITY_BY_SCOPE = {
+  "fiscal-representation": "fiscal_rep_es",
+  "epr-authorised-rep": "epr_authorised_rep_es",
+  "gpsr-responsible-person": "gpsr_responsible_person",
+} as const;
+export type ServiceFeatureId = "declaraciones" | "pagos" | "buzon" | "contacto";
+export const SERVICE_FEATURE_SCOPES: Record<ServiceFeatureId, readonly EngagementScope[] | "any"> = {
+  declaraciones: ["vat-returns", "oss-returns", "ioss-returns", "ec-sales-list", "intrastat", "epr-returns"],
+  pagos: ["vat-returns", "oss-returns", "ioss-returns"],
+  buzon: "any",
+  contacto: "any",
+};
+```
+La misma lista va en `app_private.valid_engagement_scopes`. Para añadir un alcance hace falta una migración, de forma deliberada.
+
+### 3.4 Cómo se resuelven los derechos
+**Plan de cuenta** del propietario de facturación = el mayor entre:
+1. la suscripción al corriente (`active` o `trialing`);
+2. la excepción de `user_plan_overrides` no caducada (U7);
+3. `control`, si existe un encargo con `status='active'`, `includes_app` y fecha de hoy (Madrid) dentro de `[starts_on, ends_on]` en cualquier entidad del propietario.
+
+Una entidad tiene el plan de su propietario. Un miembro opera con el plan de la entidad, no con el suyo.
+
+- **SQL, fuente en tiempo de ejecución:** `app_private.account_plan(owner)`, `app_private.account_limits(owner)` (defectos ← `plan_config` ← excepción) y `public.entity_entitlements(p_entity) returns jsonb`. Esta última es SECURITY DEFINER, exige `can_access_entity` y `mfa_ok` y devuelve `{plan, source: 'subscription'|'override'|'engagement'|'free', limits, scopes[], enforced}`. Es necesaria porque un miembro no puede leer la fila `subscriptions` del propietario (`subscriptions_select` en U2).
+- **TS:** `resolveEntitlements` de AFD con una entrada nueva, `engagementActive: boolean`. Es pura y sirve para `/planes/`, `/app/plan/` y las pruebas. `loadEntityEntitlements(supabase, entityId)` llama al RPC y va cacheada por petición (React `cache`). Con `BILLING_ENABLED` apagado está todo abierto, como en AFD.
+- **Fallo de lectura:** se aplica Gratis (cerrado respecto a lo de pago). Las funciones de servicio sin encargo legible quedan ocultas.
+- **Al terminar un encargo** se vuelve al plan de la suscripción o a Gratis. Los datos que excedan los límites se conservan: los disparadores solo bloquean altas nuevas. Periodo de gracia **[Pregunta 5]**.
+
+### 3.5 Matriz de planes (regla `built` de AFD, adaptada)
+```ts
+export type MatrixColumn = PlanId | "gestion";
+export const MATRIX_COLUMNS: readonly MatrixColumn[] = ["free", "control", "gestion", "empresa"];
+export type MatrixGroup = "basicos" | "ventas" | "producto" | "equipo" | "integraciones" | "servicio";
+export interface MatrixRow {
+  id: string; label: string; hint?: string; group: MatrixGroup;
+  kind: "software" | "service";
+  feature?: FeatureId;
+  built: boolean;
+  evidence: string;
+  /** Software: celdas por PlanId; «gestion» se DERIVA (= control). Servicio: celdas por columna. */
+  cells: (l: Limits) => Record<PlanId, RawCell> | Record<MatrixColumn, RawCell>;
+}
+```
+
+| id | Fila | Grupo | Desde | built al cerrar la Fase 1 |
+|---|---|---|---|---|
+| diagnostico | Estado por país según tus datos | basicos | Gratis | true (D5) |
+| registros | Países y registros | basicos | Gratis | true (D5) |
+| calendario | Calendario personal y .ics | basicos | Gratis | true (D6) |
+| almacenamiento | Documentos con aviso de caducidad (100 MB / 2 GB / 10 GB) | basicos | límite | true (D8) |
+| oss_manual | Contador del umbral OSS | ventas | Gratis | true (D7) |
+| csv_generico | Importación CSV genérica | ventas | Control | true (D7) |
+| ficha_exportable | Ficha de cumplimiento exportable | basicos | Control | true (D5) |
+| avisos_correo | Avisos por correo de plazos y caducidades | basicos | Control | true solo si se hace D10 |
+| csv_marketplaces | CSV de Amazon y Shopify | ventas | Control | false |
+| estimacion_iva | Estimación de IVA por país | ventas | Control | false |
+| epr | Ficha EPR y cantidades | producto | Control | false |
+| productos | Fichas GPSR de producto | producto | Control | false |
+| entidades | Empresas (1 / 2 / a medida) | equipo | límite | true (D4) |
+| usuarios | Usuarios (1 / 3 / a medida) | equipo | límite | false |
+| mcp_publico | MCP público de cumplimiento | integraciones | Gratis | true (D-048, `/api/mcp`) |
+| api_privada | API o MCP privado | integraciones | Empresa | false |
+| encargos | Encargos, expedientes y persona de contacto | servicio | Gestión | true (D9) |
+| declaraciones | Declaraciones con tu aprobación | servicio | Gestión | false |
+| pagos | Instrucciones de pago y justificantes | servicio | Gestión | false |
+| buzon | Cartas de la Administración | servicio | Gestión | false |
+
+Reglas que comprueba `tests/unit/plan-matrix.test.ts`:
+1. Una fila sin construir nunca lleva tic ni límite: sale «Próximamente» o «Bajo encargo · próximamente».
+2. En filas de software, la columna Gestión es igual a Control.
+3. Cada `FeatureId` tiene su fila, y su primer plan con tic coincide con `FEATURE_MIN_PLAN`.
+4. Ninguna fila ofrece intermediación IOSS ni representación de RAEE o pilas (guarda por expresión regular sobre id y texto).
+5. Ningún importe de las filas de servicio sale de fuera de `fees.ts`/`prices.ts`.
+
+---
+
+## 4. Reutilización del motor de reglas
+
+### 4.1 Flujo (determinista; `today` inyectado)
+```
+entities.country_of_establishment ──► establishment (ES | EU | GB | NON_EU)  [EU-27 en src/content/app/countries.ts]
+entities.compliance_profile ──(answersInputFor("evaluador-obligaciones-ecommerce") sin establishment)──► Answers
+Answers ──► evaluateAll()  [engine.ts · RULES_VERSION 2026.11-r2]                     ──► Finding[]
+Finding[] ──► requirementsFromFindings()  [status.ts · STATUS_VERSION]                 ──► Requirement[]
+Requirement[] + country_registrations + deadline_marks + documents + umbral OSS
+           ──► countryStatuses()                                                       ──► CountryStatus[] (semáforo)
+entidad + registros ──► calendarInputFor() ──► buildCalendar(año) [calendar.ts · CALENDAR_VERSION 2026.11-c3] ──► Deadline[]
+oss_sales (+ sales_aggregates en Fase 2) ──► ossThreshold()                              ──► ThresholdStatus
+```
+Mercados del perfil fuera del catálogo: los países de registro que no están en `markets` se tratan como `OTHER_EU` en las reglas (hallazgos de nivel «revisión»). El estado por país muestra la unión de establecimiento, mercados, stock y países con registros. `NON_EU` aparece como «Fuera de la UE: no lo seguimos aquí».
+
+### 4.2 Contrato de `src/rules/status.ts` (puro: sin React, Next ni E/S; prueba de grafo de imports)
+```ts
+export const STATUS_VERSION = "2026.12-s1";
+export const STATUS_REVIEW_STATUS: "pending" | "approved" = "pending";   // como RULES_REVIEW_STATUS; no se muestra (D-005)
+export type RegistrationKind = "vat" | "oss_union" | "oss_non_union" | "ioss" | "eori" | "epr" | "gpsr_rp";
+export type EprStream = "packaging" | "weee" | "batteries" | "textiles" | "other";
+export type Requirement = {
+  findingId: string; level: Level; country: string | "EU" | "OTHER_EU";
+  kind: RegistrationKind; stream?: EprStream; needsRepresentative?: boolean; service?: string; link?: string;
+};
+export type CountryLight = "green" | "amber" | "red" | "grey";
+export type StatusReasonCode =
+  | "missing_identified" | "missing_possible" | "pending_registration" | "registration_expired"
+  | "document_expired" | "document_expiring" | "deadline_soon" | "deadline_unconfirmed"
+  | "threshold_near" | "threshold_exceeded_without_oss" | "profile_incomplete";
+export type CountryStatus = { country: string; light: CountryLight; reasons: { code: StatusReasonCode; ref?: string }[];
+  requirements: { req: Requirement; registration?: RegistrationSnapshot; satisfied: boolean | "user_says_not_required" }[];
+  nextDeadline?: Deadline };
+export type Versions = { rules: string; status: string; calendar: string; vatRates?: string };
+export function answersForEntity(e: EntitySnapshot): Answers | null;          // null = perfil incompleto
+export function requirementsFromFindings(f: readonly Finding[], ctx: { establishmentCountry: string }): Requirement[];
+export function countryStatuses(input: StatusInput): CountryStatus[];
+export function calendarInputFor(e: EntitySnapshot, regs: readonly RegistrationSnapshot[]): CalendarInput;
+export function ossThreshold(input: ThresholdInput): ThresholdStatus;
+export const versions: () => Versions;
+```
+
+### 4.3 Hallazgo → registro (criterio nuevo, versionado y pendiente de revisión)
+
+| Hallazgo (`engine.ts`) | Requisito |
+|---|---|
+| `vat-{M}`, `vat-gb` | (M o GB, `vat`) con el nivel del hallazgo |
+| `vat-es` | (ES, `vat`). Empresa establecida en España |
+| `vat-other`, `pack-OTHER_EU` | Tarjeta «Otros países de la UE», nivel revisión |
+| `oss` | (país de establecimiento, `oss_union`), con su nivel |
+| `non-eu-seller` | Revisión sin registro concreto |
+| `rep-es` | (ES, `vat`, `needsRepresentative`) |
+| `ioss` | (establecimiento si es UE; si no, «Estado del intermediario», `ioss`) |
+| `eori` | (establecimiento UE o ES, `eori`) y (GB, `eori`) |
+| `pack-es`, `pack-de`, `pack-fr`, `pack-it`, `pack-nl`, `pack-{M}` | (M, `epr`, `packaging`) con etiqueta local (Registro de Productores, LUCID, IDU…) |
+| `ppwr-ar` | Cada mercado UE extranjero: (M, `epr`, `packaging`, `needsRepresentative`), posible |
+| `weee`, `batt` | Cada mercado UE: (M, `epr`, `weee` o `batteries`) |
+| `textile` | (FR, `epr`, `textiles`) o revisión |
+| `gpsr-operator` | (UE, `gpsr_rp`) |
+| `stock-transfers` | Propone `intra_eu_operations = true` (sin registro) |
+| `dac7`, `paneu`, `paneu-storage`, `efn`, `gpsr-listing`, `gpsr-manufacturer`, `ce-elec`, `toys`, `cosm`, `food`, `legal-shop`, `*-na` | Informativos: salen en el detalle del país y en Productos (Fase 2) con enlace a servicio |
+
+Prueba de exhaustividad: todo id que emite `evaluateAll` y `evaluateAmazon` sobre `tests/unit/answers-matrix.ts` tiene que estar en la tabla. Así una regla nueva del motor no desaparece en silencio de la app.
+
+### 4.4 Semáforo (por país)
+- **Gris, «Sin datos»:** perfil incompleto.
+- **Rojo, «Acción necesaria»:** un requisito de nivel `identified` sin registro, o con registro en estado planificado, suspendido o baja; un registro concedido con `valid_until` vencido; un mandato o poder de una representación caducado.
+- **Ámbar, «Revisar»:**
+  - un requisito identificado con registro solicitado o en trámite;
+  - un requisito posible o de revisión sin registro;
+  - un plazo a 14 días o menos sin marcar;
+  - un plazo pasado sin marcar, que se muestra como «Vencido sin confirmar»: la app no sabe si se presentó;
+  - un documento que caduca en 30 días o menos;
+  - el umbral OSS al 80 % o más, o superado sin registro OSS.
+- **Verde, «Sin pendientes según tus datos»:** nada de lo anterior y al menos un requisito cubierto. Un «No necesario» marcado por el cliente cuenta como cubierto, pero se ve como «Marcado por ti como no necesario».
+- Siempre con texto e icono, nunca solo con color (WCAG).
+
+### 4.5 Calendario personal
+`calendarInputFor`:
+- `esVatNonResident` = establecimiento distinto de ES y registro (ES, vat) concedido;
+- `oss` = registro (ES, `oss_union` u `oss_non_union`) concedido;
+- `ioss` = registro (ES, ioss) concedido;
+- `intraEu` = `entities.intra_eu_operations`;
+- `intrastat` = `entities.intrastat_obliged`.
+
+Solo se calculan modelos españoles, porque `calendar.ts` calcula los de la AEAT. Para registros en otros países, la app dice «Plazos en <país>: los gestiona <quién>» y ofrece recordatorios propios. Para Fase 2 se propone `CALENDAR_VERSION` c4 con:
+- OSS e IOSS en cualquier Estado de identificación (fecha armonizada en la UE);
+- plazos EPR (declaración anual de envases en España; R23 es de un tercero, **a verificar** con el RD 1055/2022, art. 16, y con el MITECO).
+
+Las claves de `Deadline.key` pasan a ser contrato: una prueba fija su formato. Plazos nacionales de empresas establecidas en España: **[Pregunta 10]**.
+
+### 4.6 Umbral OSS (`ossThreshold`)
+- Umbral de 10.000 € como constante con fuente (art. 73 LIVA), sumando año en curso y anterior, como el texto de `evaluateFiscal`.
+- Solo para establecidos en la UE.
+- Si hay stock en otro Estado de la UE, se avisa: «el umbral no se aplica si envías desde almacenes de otros países». **A verificar con el fiscalista.**
+- Estados posibles: por debajo; cerca (80 % o más); superado este año («desde la venta que lo supera, IVA del país de destino»); superado el año anterior («IVA de destino desde el 1 de enero»); no aplica.
+- No cuentan las ventas B2B, las de régimen de proveedor presunto (`collected_by='marketplace'`, Fase 2, **a verificar**) ni las ventas a su propio país.
+
+### 4.7 Qué es «estimación, no declaración» (texto obligatorio y versiones visibles)
+- Estado por país, obligaciones y ficha: «según los datos que has introducido».
+- Calendario: «Último día orientativo», festivos autonómicos y regímenes no cubiertos.
+- Contador OSS y estimación de IVA por país (Fase 2). Se suma el IVA que informa Amazon («IVA según tu informe de Amazon»). Solo se recalcula con `vatRates` (tipo general, `VAT_RATES_CHECKED`) si falta, y se dice.
+- Ficha: «no es un certificado».
+- Nada de lo anterior genera ni presenta una declaración. Lo único «presentado» son las filas de `filings` que marca el personal con justificante (Fase 2).
+- La marca de revisión jurídica no se muestra (D-005); sí las versiones.
+
+---
+
+## 5. Importación CSV
+
+### 5.1 Común
+- **Solo en el servidor**, en una ruta (`POST /api/app/ventas/importar/`, multipart), no en una acción de servidor, por el límite de 1 MB. Hay que excluirla del límite de 128 KB de `src/proxy.ts` (fichero compartido; se serializa con U3), como la subida de documentos.
+- Orden de comprobaciones, como el upload de AFD: sesión y MFA (401) → mismo origen (403) → límite por usuario de 5 por minuto (429) → función del plan y cupo `importsPerMonth` (403 con mensaje) → **aviso de tratamiento aceptado en el servidor** (Fase 2, `profiles.sales_import_notice_accepted_at`) → tamaño (413) → lectura.
+- **Lector:** el `parseCsv` de AFD (`lib/import/csv-parse.ts`: UTF-8 o Windows-1252, BOM, separador detectado, `neutraliseFormula`) sirve tal cual para el genérico (400 KB, 1.000 filas). En Fase 2 se amplía con una versión incremental por líneas sobre `ReadableStream`, de código propio y sin dependencia nueva.
+- **Columnas por lista blanca, por nombre de cabecera.** Las demás celdas se descartan al leer: no se convierten en objetos, no se registran y no se guardan. Los errores citan fila y columna, **nunca el valor**.
+- **No se guarda el archivo.** Se guarda su sha-256 (evita importar dos veces el mismo), el tamaño, los periodos, los recuentos y los motivos de descarte por código, y los **agregados mensuales**.
+- **Sustitución por periodo:** una importación de la fuente S que cubre los meses M sustituye en una transacción los agregados de S en M, y las importaciones anteriores pasan a `superseded`. Los meses parciales (el primer o último día no aparecen en el archivo) se avisan y el usuario los confirma.
+- **Atomicidad:** `sales_import_commit(p_entity, p_source, p_periods, p_rows jsonb, ...)` con service_role, bloqueo por entidad (una importación en curso por entidad), incremento de `usage_counters` y alta de `sales_imports` en la misma transacción.
+
+Límites técnicos (en código, no por plan):
+
+| | Genérico | Amazon / Shopify (Fase 2) |
+|---|---|---|
+| Tamaño del archivo | 400 KB | 30 MB **[Supuesto]** |
+| Filas | 1.000 | 300.000 |
+| Columnas | 60 | 150 |
+| Tiempo | — | 20 s |
+| Celda | 1.000 caracteres | 1.000 caracteres |
+
+Si un informe real supera los límites, se pide dividirlo por mes. La memoria y el tiempo máximo de Hostinger **no están verificados**.
+
+### 5.2 Genérico (Fase 1, Control)
+Plantilla descargable con columnas `mes` (AAAA-MM) o `fecha` (dd/mm/aaaa), `pais_destino` (ISO-2), `base_imponible` (EUR, con coma o punto) y, opcionales, `tipo_cliente` (B2C/B2B) y `pais_origen`. Las filas B2B, las de destino igual al país de establecimiento y las que no están en EUR se descartan con motivo. El resultado se agrega a `oss_sales` con `source='csv_generic'`.
+
+### 5.3 Informe de transacciones de IVA de Amazon (Fase 2)
+Nombres de columna **a verificar con un informe real del cliente**; Seller Central no es accesible sin cuenta.
+- **Se leen:** `TRANSACTION_TYPE` (SALE, REFUND en negativo, FC_TRANSFER para stock; el resto se descarta con motivo), `TAX_CALCULATION_DATE` o `TRANSACTION_COMPLETE_DATE` (periodo), `SALE_DEPART_COUNTRY`, `SALE_ARRIVAL_COUNTRY`, `TAX_REPORTING_SCHEME`, `TAX_COLLECTION_RESPONSIBILITY`, `TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL`, `TOTAL_ACTIVITY_VALUE_VAT_AMT`, `TRANSACTION_CURRENCY_CODE`, `VAT_INV_CONVERTED_AMT` y `VAT_INV_CURRENCY_CODE` (conversión a EUR si la trae), `PRODUCT_TAX_CODE` (bien o servicio), `TRANSACTION_EVENT_ID` (solo en memoria, para quitar duplicados dentro del archivo), `BUYER_VAT_NUMBER` (**solo** para fijar `customer='b2b'`; el valor se descarta).
+- **Nunca se leen ni se guardan:** `BUYER_NAME`, `ARRIVAL_ADDRESS`, `ARRIVAL_CITY`, `ARRIVAL_POST_CODE`, `INVOICE_URL`, `VAT_INV_NUMBER`, nombres de proveedor, descripciones ni ningún otro campo fuera de la lista.
+- Las filas en moneda distinta del EUR y sin conversión se excluyen del umbral con aviso visible.
+
+### 5.4 Pedidos de Shopify (Fase 2)
+Exportación de pedidos; columnas **a verificar con una exportación real**. Una fila por línea, con los datos del pedido en la primera.
+- **Se leen:** `Name` (en memoria, para agrupar), `Created at` o `Paid at`, `Financial Status`, `Cancelled at`, `Currency`, `Subtotal`, `Shipping`, `Taxes`, `Discount Amount`, `Refunded Amount`, `Shipping Country` (si falta, `Billing Country`), `Lineitem requires shipping` (bien o servicio).
+- **Se preguntan una vez por entidad:** si los precios incluyen IVA (`entities.prices_include_vat`, Fase 2) y desde qué país se envía (por defecto, el de establecimiento).
+- Sin número de IVA del comprador, `customer='unknown'`, que cuenta como B2C para el umbral (prudente) con aviso.
+- **Se descartan siempre:** `Email`, `Billing Name`, `Shipping Name`, direcciones, teléfonos, `Notes`, `Note Attributes`, `Billing Company`, `Payment Reference`, `Device ID`, `Employee`, `Tags`.
+
+### 5.5 Privacidad
+- ECC trata datos de los clientes finales del vendedor como **encargado del tratamiento** (art. 28 RGPD). Antes de abrir Fase 2 hace falta la cláusula de encargo en las condiciones de la plataforma y el aviso aceptado en el servidor (COMPETITIVE-FEATURES §4.2, «fuera del código»).
+- Minimización: lista blanca y agregados mensuales, sin datos del comprador ni el archivo.
+- Las pruebas usan **fixtures sintéticos**, sin datos reales.
+
+---
+
+## 6. Límites legales en la interfaz y reglas de redacción
+
+| Límite | Fuente | Dónde se hace cumplir |
+|---|---|---|
+| Pagar no activa el servicio: «Sujeto a la aceptación del encargo. Si no lo aceptamos, te devolvemos el importe íntegro.» Se ve en el botón, en Checkout (descripción del Price), en la página de vuelta y en el correo. | D-045 | Texto. `service_payments.acceptance`. Pagado solo por webhook firmado. `sp_declined_means_refund`. |
+| Encargo activo solo con conflicto revisado, KYC, hoja de encargo firmada y aceptación del personal. Las representaciones exigen además mandato y capacidad confirmada (seguro). | LM §2, §3.1; D-023, D-035 | `eng_acceptance`, disparador y `provider_capabilities`. |
+| «Presenta ECC» solo en modelos españoles directos (035/369, 036, 303, 349, 390, Intrastat). Fuera de España, «Mediante colaborador: <nombre>». | COMPETITIVE-FEATURES §4.4 | `reg_ecc_direct_only_es`, `reg_named`, `check` de `filings` (Fase 2). |
+| Pagos: solo instrucciones y justificante. ECC no cobra ni adelanta el IVA del cliente: «Pagas tú directamente a la Administración». | LM 1b | No hay columnas para ello (Fase 2). Texto. |
+| No se ofrece intermediación IOSS: «No actuamos como intermediario IOSS; podemos coordinarte con uno». El alta en IOSS por Checkout solo para entidades establecidas en ES o la UE. | D-029, LM 3b | `reg_no_ioss_intermediary`, alcance ausente y elegibilidad en el catálogo de cobro. |
+| RAEE y pilas: inscripción como gestión solo para entidades españolas. La representación autorizada «hoy no la ofrecemos directamente». | LM 5-6, D-048 | `reg_no_direct_weee_batt_rep`, alcance ausente y elegibilidad. |
+| GPSR: la app nunca dice que un producto «es conforme». ECC no figura como persona responsable antes del mandato y el seguro: «Nuestro nombre solo puede figurar en tus productos tras firmar el mandato». | LM 7-8 | `check` de estados de `products` (Fase 2), capacidad y prueba de textos (lista de palabras prohibidas: «conforme», «certificado», «homologado», «cumples»). |
+| Representaciones: «Se acepta tras estudiar el caso y con mandato escrito». | D-023 | Texto. Sin Checkout para artículos que exigen capacidad mientras no esté confirmada. |
+| Importes solo de `fees.ts`/`prices.ts`, «sin IVA, sin tasas, contribuciones a SCRAP ni costes de terceros». | D-037, D-040, D-047 | Catálogo de cobro que referencia `(slug, índice)` y prueba de importe y de «precio cerrado». |
+| Toda estimación lleva «orientativa» y versiones, sin marca de revisión. | §4.7, D-005 | Componente `<EstimateNote versions>` obligatorio, con prueba. |
+| No subir documentos de identidad ni datos de clientes finales. | Minimización RGPD | Texto. Sin categoría `kyc`. Lista blanca CSV. |
+| No inventar clientes, testimonios, cifras ni credenciales. La credencial del contacto solo si `staff.verified_credentials` existe. | CLAUDE.md | Texto y RPC `entity_contacts`. |
+| Español de España, natural y sin muletillas. Plataforma solo en español en Fase 1. | CLAUDE.md, PLATFORM-PORT | Revisión lingüística en D12. **[Pregunta 9]** |
+| Sin venta cruzada a AFD dentro de `/app/`. | D-044 («tres puntos y ninguno más») | **[Pregunta 11]** |
+
+**Catálogo de cobro (D9):** `src/content/checkout.ts` lista artículos `{ id, slug, index, label, eligibleEstablishments?, requiresCapability? }`. Un artículo es de precio cerrado si su `Fee` cumple `fee !== null && !fee.to && !fee.startingAt && (unit === "once" || unit === "each")`.
+
+Candidatos, todos de `prices.ts` o `fees.ts`:
+
+| Artículo | Importe | Condición |
+|---|---|---|
+| Alta OSS | 150 € | — |
+| Alta IOSS | 210 € | Solo ES o UE |
+| Alta ROI | 110 € | — |
+| EORI | 75 € | — |
+| Registro de envases | 230 € | — |
+| Declaración de envases | 180 € | — |
+| RII-AEE | 240 € | Solo ES |
+| Pilas | 240 € | Solo ES |
+| Textil | 240 € | — |
+| LUCID | 180 € | **[Pregunta 12]** |
+| Consulta jurídica | 110 € | — |
+| Diagnóstico de IVA | 230 € | — |
+| Primera revisión de inspección | 230 € | — |
+| Alta de la representación EPR | 230 € | Exige capacidad |
+
+Los rangos y los «desde» van siempre por presupuesto.
+
+---
+
+## 7. Unidades de implementación de la Fase 1
+
+Dependencias externas: **U2** cimientos, **U4** acceso e incorporación, **U6** shell `/app/`, **U7** cobro (plan_config, user_plan_overrides, billing_config, webhook), **U8** superadmin, **U3** proxy, **U5** correo. Cuellos compartidos que se serializan: `supabase/migrations/*`, `src/proxy.ts`, `nav-config.ts` (una línea por unidad, la integra `code-integrator`) y el despachador del webhook de U7.
+
+| Unidad | Qué | Depende de | Lote |
+|---|---|---|---|
+| D1 | Migración de dominio Fase 1 y pruebas RLS | U2 | 1 |
+| D2 | `src/rules/status.ts` y catálogos puros | — | 1 |
+| D3 | Derechos y matriz de ECC (TS y SQL) | U7, D1 | 2 |
+| D4 | Entidad activa, alta de empresa y Empresas | D1, U4, U6 | 2 |
+| D5 | Inicio, Países y registros y ficha | D2, D4 (D3 para el bloqueo; con el cobro apagado está todo abierto) | 3 |
+| D6 | Calendario personal | D2, D4 | 3 |
+| D7 | Ventas y umbrales (manual y CSV genérico) | D2, D4 (D3) | 3 |
+| D8 | Documentos con caducidad | D1, D4, U3 (proxy) | 4 |
+| D9 | Servicios, encargos y cobro de precio cerrado | D1, D4, U7 (webhook), U8 | 4 |
+| D11 | Backoffice de dominio | D1, U8 | 4 |
+| D10 | Avisos por correo (opcional en Fase 1) | D6, D8, U5 | 5 |
+| D12 | E2E, axe, auditorías de seguridad y privacidad, revisión lingüística | todo | 6 |
+
+Concurrencia: como mucho 3 escritores a la vez. En el lote 1, D1 y D2 pueden ir en paralelo con las unidades U que estén en marcha. Las migraciones de D1 y D3 son de un solo escritor cada vez.
+
+**D1 · Migración de dominio**
+- Ficheros: `supabase/migrations/<ts>_app_domain.sql`, `supabase/rollback/<ts>_app_domain.down.sql`, `tests/unit/app-domain-rls.test.ts`, `tests/unit/app-domain-migration.test.ts`, y la ampliación de `OWNED` y `SERVER_ONLY` en `rls-isolation.test.ts`.
+- Aceptación:
+  - todas las tablas de §2.3 y los cambios de §2.4, con RLS, `mfa_required`, GRANT por columna y `check` legales;
+  - bucket y políticas de storage;
+  - topes duros;
+  - no referencia objetos de U7.
+- Pruebas (PGlite):
+  - B no lee ni escribe nada de la entidad de A, con aal1 y aal2; el anónimo no ve nada;
+  - el profesional solo entra con un expediente abierto asignado a la entidad;
+  - el cliente no puede poner `managed_by='ecc'` ni editar filas gestionadas por ECC;
+  - `ioss` + `representative='ecc'` falla, igual que `weee`/`batteries` + `ecc`, `ecc` fuera de ES y un colaborador sin nombre;
+  - un encargo no pasa a `active` sin sus requisitos, ni una representación sin capacidad;
+  - `create_entity` crea el owner y exige privacidad y MFA;
+  - con MFA verificado y aal1, todo queda denegado;
+  - la reversión deja el esquema de U2 intacto.
+
+**D2 · Reglas de estado (puras)**
+- Ficheros: `src/rules/status.ts`, `src/content/app/registrations.ts` (etiquetas locales por país, tipo y flujo), `src/content/app/countries.ts` (EU-27, GB y otros, etiquetas fijas en español para no depender de `Intl.DisplayNames`, D-025), `tests/unit/status*.test.ts` y entrada en docs/LEGAL-REVIEW.md.
+- Aceptación: §4 completo; sin E/S; `today` inyectado.
+- Pruebas:
+  - exhaustividad de ids sobre `answerMatrix`;
+  - casos guía del semáforo (rojo, ámbar, verde, gris);
+  - `calendarInputFor`;
+  - umbral (por debajo, cerca, superado este año, superado el anterior, no aplica, stock fuera);
+  - formato de `Deadline.key`;
+  - grafo de imports;
+  - `STATUS_VERSION` exportada en el pie.
+
+**D3 · Derechos y matriz**
+- Ficheros: planes de ECC (fichero de U7), `src/server/billing/{features,entitlements,limits}.ts`, `src/content/plan-matrix.ts`, migración `<ts>_app_entitlements.sql` (`account_plan`, `account_limits`, `entity_entitlements`, disparadores de límites).
+- Aceptación: §3.
+- Pruebas:
+  - paridad TS ↔ SQL de límites y plan efectivo sobre una matriz de casos (suscripción, excepción, encargo, caducidad, estado `past_due`);
+  - un miembro obtiene el plan del propietario;
+  - un encargo `ended` ya no sube el plan;
+  - cinco reglas de la matriz (§3.5);
+  - con `BILLING_ENABLED` apagado, todo abierto.
+- Si U7 aún no ha empezado, esta sección es su especificación y D3 desaparece.
+
+**D4 · Entidad activa y alta**
+- Ficheros: `src/server/app/entity.ts` (`requireEntity(next)`, `listMyEntities`, `setActiveEntity`), `/app/bienvenida/`, `/app/ajustes/empresa/` y `/app/equipo/`.
+- Aceptación:
+  - sin entidad, se redirige al alta;
+  - la cookie se valida contra la pertenencia y un id ajeno da 404;
+  - toda acción de servidor recibe `entityId` y lo vuelve a comprobar;
+  - el perfil reutiliza los pasos del evaluador y su esquema (`answersInputFor`);
+  - `establishment` se deriva del país.
+- Pruebas: unitarias de `requireEntity` con `fake-supabase.ts`; prueba de «mutación con cookie de otra entidad rechazada»; E2E de alta, Inicio y cambio de entidad.
+
+**D5 · Inicio, Países y ficha**
+- Aceptación: pantallas de §1.2. Las filas de ECC son de solo lectura. La ficha bloqueada para Gratis cuando el cobro está activo. Texto de §6.
+- Pruebas: componentes con datos fijos; axe en `/app/` y `/app/paises/`; E2E «añadir registro prerrellenado → semáforo cambia» y «ficha imprimible con versiones».
+
+**D6 · Calendario**
+- Aceptación: marcas por entidad que solo puede tocar quien tiene permiso; .ics de descarga (sin URL de suscripción con token en Fase 1); recordatorios propios.
+- Pruebas: unitarias de agrupación y estado; PGlite de marcas del personal no editables; E2E de marcar y desmarcar.
+
+**D7 · Ventas y umbrales**
+- Aceptación: alta manual, CSV genérico con plantilla, sustitución por periodo, cupo mensual y mensajes de `planLimitMessage`.
+- Pruebas:
+  - lector con fixtures sintéticos (comas, Windows-1252, fórmulas, B2B, destino propio, moneda);
+  - `sales_import_commit` atómico y sin doble importación (sha);
+  - un borrado no devuelve cupo;
+  - E2E de importar y ver el contador.
+
+**D8 · Documentos**
+- Aceptación:
+  - ruta de subida con el orden de AFD sin OCR (bytes reales, PDF sin contenido activo, duplicado por sha);
+  - ruta de borrado que respeta `evidence` y lo subido por ECC;
+  - descarga solo con acceso;
+  - avisos de caducidad.
+- Pruebas: unitarias de la ruta con dependencias inyectadas (`UploadDeps`); PGlite de storage (otra entidad no lee, nadie inserta desde el cliente); E2E de subir, editar la caducidad y ver el aviso en Inicio.
+
+**D9 · Servicios y cobro**
+- Aceptación:
+  - catálogo de precio cerrado (§6);
+  - `service_payments` en estado pendiente antes de Checkout, con `metadata.service_payment_id`;
+  - webhook `checkout.session.completed` (modo pago) que comprueba importe y moneda y marca pagado de forma idempotente con el registro de U2;
+  - la página de vuelta no escribe nada;
+  - la decisión de aceptar o devolver la toma el admin (D11) y el reembolso se confirma con `charge.refunded`;
+  - encargos de solo lectura; expedientes con el RPC nuevo; contacto con `entity_contacts`.
+- Pruebas: unitarias del catálogo (importe igual al de `fees.ts`/`prices.ts`, solo precio cerrado, elegibilidad); webhook con eventos firmados de prueba (pagado, repetido, importe distinto); PGlite de `sp_*`; E2E con Stripe simulado.
+- El cobro real queda bloqueado por la **[Pregunta 4]**.
+
+**D10 · Avisos por correo (opcional)**
+- Aceptación: ruta de tarea programada con `Authorization: Bearer <CRON_SECRET>` (patrón de AFD); un correo por plazo y antelación con `email_log_claim` y clave `deadline:<entidad>:<clave>:<días>`; plantillas de U5; preferencias en Ajustes.
+- Pruebas: unitarias de selección (`dueAlerts` de AFD adaptado al prefijo) e idempotencia.
+- **No verificado:** que Hostinger tenga planificador de tareas.
+
+**D11 · Backoffice de dominio**
+- Aceptación: entidades, registros gestionados por ECC, ciclo del encargo con sus requisitos, capacidades (solo admin), pagos con aceptación y reembolso. Todo con service_role y auditado.
+- Pruebas: PGlite de las funciones admin (rechazan a quien no es admin, auditan en la misma transacción, no saltan los `check`).
+
+**D12 · Cierre**
+- E2E completos con `CHROME_PATH` (L-12), axe WCAG 2.2 AA en todas las pantallas nuevas, auditoría de seguridad (RLS, rutas de subida e importación, webhook), auditoría de privacidad (CSV y documentos), revisión lingüística, y actualizar PROGRESS, CHANGELOG y DECISIONS.
+- Entorno de E2E con Supabase: proyecto de pruebas o local, a definir con U11 (**no verificado**).
+
+Antes de cada commit: `npm run typecheck && npm test && npm run build`, y E2E si se tocan formularios (CLAUDE.md).
+
+---
+
+## 8. Supuestos y preguntas para el propietario
+1. **[Pregunta]** ¿Se vende Control (19 €/mes) al cerrar la Fase 1? Con D5, D7 y D10 tendría ficha, CSV genérico, avisos por correo y 2 empresas; lo demás saldría como «Próximamente». Recomendación: no abrir Checkout de Control hasta que esas cuatro filas estén construidas.
+2. **[Pregunta]** CSV genérico para el contador: ¿Control (propuesta) o Gratis?
+3. **[Pregunta]** ¿El cobro de servicios exige cuenta? Propuesta: sí, desde `/app/servicios/`; las páginas públicas llevan a `/registro/?next=…`. Cambia el flujo público de D-045.
+4. **[Pregunta, bloquea el cobro real]** IVA de los honorarios y de la suscripción a empresas extranjeras: lugar de realización del art. 69.Uno.1.º LIVA, inversión del sujeto pasivo y comprobación del NIF-IVA en VIES. El tipo fijo `STRIPE_TAX_RATE_IVA` de AFD no sirve para clientes B2B de fuera de España. Necesita fiscalista y ajuste en U7.
+5. **[Pregunta]** Gestión: ¿sube a Control toda la cuenta (propuesta) o solo la entidad gestionada? ¿Periodo de gracia al terminar el encargo?
+6. **[Supuesto]** Almacenamiento: 100 MB, 2 GB y 10 GB. Importaciones: 0, 20 y 200 al mes. Gratis con 1 empresa y 1 usuario (COMPETITIVE-FEATURES §5).
+7. **[Pregunta al letrado]** Plazos de conservación de §2.9.
+8. **[Pregunta]** KYC fuera de la app en Fase 1 (sin documentos de identidad en el almacén). ¿De acuerdo?
+9. **[Pregunta]** La plataforma es solo en español (PLATFORM-PORT) y los clientes son sobre todo extranjeros. ¿Inglés en Fase 2? Las reglas ya tienen catálogo inglés (`src/rules/i18n/en.ts`).
+10. **[Pregunta]** ¿El calendario de la app calcula el 303 nacional de empresas establecidas en España clientes de «asesoría fiscal ecommerce»? Sería una enmienda a D-044 y c2.
+11. **[Pregunta]** ¿Ningún enlace a AFD dentro de `/app/` (propuesta, por D-044)?
+12. **[Pregunta jurídica]** LUCID: el registro parece obligación personalísima del productor (a verificar). ¿El servicio es «asistencia» y no «alta por ECC»?
+13. **[Pregunta]** ¿Quién marca una capacidad como confirmada y con qué prueba (póliza escrita, LEGAL-MATRIX §3.1)?
+14. **[Pregunta]** Buzón de cartas: ¿incluido en Gestión o por carta, como Marosa con 30 €?
+15. **[Pregunta]** Cuota recurrente de Gestión: con el enlace que pega el admin, Stripe no devuelve a qué encargo corresponde el pago. ¿Se marca a mano en Fase 1 y se generan enlaces con metadatos por API en Fase 2?
+16. **[Supuesto]** Una entidad exige país de establecimiento. Quien aún no tiene empresa usa las herramientas públicas.
+17. **[Supuesto]** Los nombres de columna de Amazon y Shopify están sin verificar. Hace falta un informe real del propietario, anonimizado, antes de D-Fase 2.
+
+## 9. Riesgos abiertos
+- **Dinero:**
+  - IVA de los honorarios (pregunta 4);
+  - el webhook supera 128 KB y hay que excluirlo del proxy (PLATFORM-PORT);
+  - un cobro antes de confirmar la capacidad generaría devoluciones: el catálogo lo impide.
+- **Jurídico:**
+  - las reglas del motor y las nuevas de estado siguen pendientes de revisión (`RULES_REVIEW_STATUS`, `STATUS_REVIEW_STATUS`);
+  - umbral OSS con stock fuera, proveedor presunto y LUCID: a verificar.
+- **Datos:**
+  - datos de compradores en los CSV (encargo del tratamiento antes de la Fase 2);
+  - conservación pendiente del letrado.
+- **Producto:** Control con pocas filas construidas en la Fase 1 (pregunta 1).
+- **Técnico:**
+  - memoria y tiempo de Hostinger para CSV grandes y existencia de planificador de tareas (no verificado);
+  - PostgreSQL 15 o posterior para `nulls not distinct` (no verificado);
+  - U6 no debe portar `documentos` ni `alertas` con el modelo de AFD;
+  - los cambios a `cases`, `open_client_case` y `email_log.kind` tocan objetos de U2 que siguen en revisión.
+
+---
