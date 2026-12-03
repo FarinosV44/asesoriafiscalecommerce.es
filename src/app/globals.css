@@ -1,55 +1,83 @@
 @import "tailwindcss";
+@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/ibm-plex-sans";
 
 /*
- * Design tokens — European Commerce Compliance.
- * Contrast ratios (WCAG 2.x) are documented in docs/design/design-system.md.
- * Colour is never the only carrier of meaning; focus is always visible.
+ * Tokens de diseño: European Commerce Compliance, «firma europea B2B» (D-054, docs/DESIGN.md).
+ * Papel neutro, azul tinta como base y cobre como único acento. Las razones de contraste (WCAG 2.x) están
+ * en docs/DESIGN.md. El color nunca es el único portador de significado y el foco siempre es visible.
+ * El logotipo aprobado lleva sus propios colores (src/components/brand/logo.tsx) y no depende de estos tokens.
  */
 @theme {
-  /* Brand */
-  --color-coral-50: #fdeeea;
-  --color-coral-100: #fbd9d1;
-  --color-coral-500: #f2462e; /* brand coral: fills, accents, primary CTA bg (ink text 4.90:1) */
-  --color-coral-600: #c8341f; /* coral as text on cream (4.88:1) / white text on it (5.29:1) */
-  --color-coral-700: #a8291a; /* hover/pressed; links on cream (6.46:1) */
+  /* Papel: fondos neutros */
+  --color-paper-50: #ffffff; /* superficies elevadas (tarjetas, campos) */
+  --color-paper-100: #f5f6f6; /* fondo de página */
+  --color-paper-200: #e9ecee; /* sección alterna, cabeceras de tabla */
 
-  /* Warm neutrals */
-  --color-cream-50: #fffbf5; /* raised surfaces (cards) */
-  --color-cream-100: #fbf5ec; /* page background */
-  --color-cream-200: #f3e9da; /* alternate section */
-  --color-sand-300: #e8dccb; /* hairlines, dividers (decorative) */
-  --color-sand-500: #8f8172; /* input borders, UI boundaries (3.49:1 on cream) */
-  --color-ink-500: #6b5f56; /* secondary text (5.70:1 on cream) */
-  --color-ink-700: #3a312b; /* body text alt (11.71:1) */
-  --color-ink-900: #1b1512; /* primary text, dark sections (16.66:1) */
+  /* Azul tinta: texto, secciones oscuras y estados informativos */
+  --color-ink-50: #e9edf3; /* información, selección suave */
+  --color-ink-100: #d3dbe7; /* anillo de foco de campos */
+  --color-ink-500: #515e73; /* texto secundario (6,06:1 sobre papel) */
+  --color-ink-700: #2b3a52; /* texto de párrafo (10,60:1) */
+  --color-ink-900: #0c1b33; /* texto principal y secciones oscuras (15,90:1) */
 
-  /* Feedback */
-  --color-success-700: #1d6b43;
-  --color-warning-700: #8a5a00;
-  --color-danger-700: #b3261e;
+  /* Líneas y bordes */
+  --color-sand-300: #d6dae0; /* filetes y separadores (decorativo) */
+  --color-sand-500: #7a8494; /* bordes de campos y controles (3,49:1 sobre papel) */
 
-  /* Typography */
-  --font-display: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Cobre: acento */
+  --color-copper-50: #faefe6;
+  --color-copper-100: #f3dac5;
+  --color-copper-500: #c8793c; /* relleno y botón principal (texto tinta 5,13:1); sobre fondo oscuro, también texto */
+  --color-copper-600: #9c4f1f; /* cobre como texto sobre papel (5,46:1) y texto blanco sobre él (5,91:1) */
+  --color-copper-700: #7e3c14; /* hover, enlaces (7,63:1) */
 
-  --text-display-xl: clamp(2.75rem, 1.6rem + 5vw, 5.5rem);
-  --text-display-xl--line-height: 1.02;
-  --text-display-xl--letter-spacing: -0.035em;
-  --text-display-lg: clamp(2.25rem, 1.5rem + 3vw, 3.75rem);
+  /* Estados */
+  --color-success-50: #e6f2eb;
+  --color-success-700: #1d6b43; /* 6,49:1 sobre blanco, 5,64:1 sobre su fondo */
+  --color-warning-50: #fbf1dc;
+  --color-warning-700: #8a5a00; /* 5,93:1 sobre blanco, 5,28:1 sobre su fondo */
+  --color-danger-50: #fbe9e7;
+  --color-danger-700: #b3261e; /* 6,54:1 sobre blanco, 5,58:1 sobre su fondo */
+
+  /*
+   * Nombres heredados de la primera versión del sitio (coral y crema). Apuntan a la paleta nueva para que las
+   * páginas públicas actuales se vean con ella sin tocarlas; el código nuevo usa copper-* y paper-*.
+   */
+  --color-coral-50: var(--color-copper-50);
+  --color-coral-100: var(--color-copper-100);
+  --color-coral-500: var(--color-copper-500);
+  --color-coral-600: var(--color-copper-600);
+  --color-coral-700: var(--color-copper-700);
+  --color-cream-50: var(--color-paper-50);
+  --color-cream-100: var(--color-paper-100);
+  --color-cream-200: var(--color-paper-200);
+
+  /* Tipografía: serif editorial para titulares, grotesca humanista legible para texto y áreas de trabajo */
+  --font-display: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --text-display-xl: clamp(2.75rem, 1.6rem + 5vw, 5.25rem);
+  --text-display-xl--line-height: 1.04;
+  --text-display-xl--letter-spacing: -0.028em;
+  --text-display-lg: clamp(2.25rem, 1.5rem + 3vw, 3.5rem);
   --text-display-lg--line-height: 1.08;
-  --text-display-lg--letter-spacing: -0.03em;
+  --text-display-lg--letter-spacing: -0.022em;
   --text-display-md: clamp(1.75rem, 1.35rem + 1.6vw, 2.5rem);
-  --text-display-md--line-height: 1.1;
-  --text-display-md--letter-spacing: -0.02em;
+  --text-display-md--line-height: 1.12;
+  --text-display-md--letter-spacing: -0.014em;
   --text-legal: 0.8125rem;
   --text-legal--line-height: 1.55;
 
-  /* Shape & depth */
-  --radius-card: 1.25rem;
+  /* Forma y profundidad: radios contenidos, sombras tenues con tinte azul */
+  --radius-card: 0.875rem;
+  --radius-control: 0.5rem;
   --radius-pill: 999px;
-  --shadow-card: 0 1px 0 rgb(27 21 18 / 0.04), 0 12px 32px -16px rgb(27 21 18 / 0.18);
+  --shadow-card: 0 1px 0 rgb(12 27 51 / 0.04), 0 12px 32px -16px rgb(12 27 51 / 0.18);
+  --shadow-soft: 0 1px 2px rgb(12 27 51 / 0.06);
+  --shadow-pop: 0 18px 40px -18px rgb(12 27 51 / 0.35), 0 3px 8px -3px rgb(12 27 51 / 0.1);
 
-  /* Motion */
+  /* Movimiento */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -71,10 +99,9 @@
   }
 
   body {
-    background-color: var(--color-cream-100);
+    background-color: var(--color-paper-100);
     color: var(--color-ink-900);
     font-family: var(--font-sans);
-    font-feature-settings: "cv11", "ss01";
     text-rendering: optimizeLegibility;
   }
 
@@ -140,7 +167,7 @@
   }
 
   ::selection {
-    background: var(--color-coral-100);
+    background: var(--color-copper-100);
     color: var(--color-ink-900);
   }
 
@@ -212,10 +239,149 @@
   hyphens: auto;
 }
 
-/* Títulos con una palabra muy larga (fitWordsStyle): el cuerpo baja lo justo para que quepa en la columna. 0,55 em por letra cubre las letras anchas de Outfit negrita. */
+/* Títulos con una palabra muy larga (fitWordsStyle): el cuerpo baja lo justo para que quepa en la columna. 0,55 em por letra cubre las letras anchas de Newsreader en negrita. */
 .fit-words-box {
   container-type: inline-size;
 }
 .fit-words-box > [style*="--longest"] {
   font-size: min(var(--text-display-xl), calc(100cqi / (var(--longest) * 0.55)));
+}
+
+/*
+ * Kit de interfaz de la plataforma (src/components/ui/form.tsx y src/components/app/ui/*).
+ * Campos y menú flotante comparten borde, foco y estados; el resto del kit usa utilidades de Tailwind.
+ */
+@layer components {
+  .form-input {
+    width: 100%;
+    min-height: 3rem;
+    border: 1px solid var(--color-sand-500);
+    border-radius: var(--radius-control);
+    background: var(--color-paper-50);
+    color: var(--color-ink-900);
+    padding: 0.5rem 0.875rem;
+    transition:
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+  .form-input:hover:not(:disabled) {
+    border-color: var(--color-ink-700);
+  }
+  .form-input:focus-visible,
+  .app-field-open {
+    outline: 3px solid var(--color-ink-900);
+    outline-offset: 0;
+    border-color: var(--color-ink-900);
+    box-shadow: 0 0 0 4px var(--color-ink-100);
+  }
+  .form-input[aria-invalid="true"] {
+    border-color: var(--color-danger-700);
+    background: var(--color-danger-50);
+  }
+  .form-input[aria-invalid="true"]:focus-visible {
+    outline-color: var(--color-danger-700);
+    box-shadow: 0 0 0 4px var(--color-danger-50);
+  }
+  .form-input:disabled {
+    cursor: not-allowed;
+    background: var(--color-paper-100);
+    color: var(--color-ink-500);
+  }
+  .form-label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-weight: 600;
+    color: var(--color-ink-900);
+  }
+  .form-optional {
+    margin-left: 0.375rem;
+    font-weight: 400;
+    color: var(--color-ink-700);
+  }
+  .form-hint {
+    margin-top: 0.375rem;
+    font-size: 0.875rem;
+    color: var(--color-ink-700);
+  }
+  .form-error {
+    margin-top: 0.375rem;
+    display: flex;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-danger-700);
+  }
+
+  /* Selector propio (app/ui/premium-select): el botón comparte aspecto con los campos y el menú flota sobre todo. */
+  .app-field {
+    background: var(--color-paper-50);
+    border: 1px solid var(--color-sand-500);
+    border-radius: var(--radius-control);
+    color: var(--color-ink-900);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease,
+      background-color 140ms ease;
+  }
+  .app-field:hover:not(:disabled) {
+    border-color: var(--color-ink-700);
+  }
+  .app-field:focus-visible {
+    outline: 3px solid var(--color-ink-900);
+    outline-offset: 0;
+    border-color: var(--color-ink-900);
+    box-shadow: 0 0 0 4px var(--color-ink-100);
+  }
+  .app-field[aria-invalid="true"] {
+    border-color: var(--color-danger-700);
+  }
+  .app-field:disabled {
+    cursor: not-allowed;
+    background: var(--color-paper-100);
+    color: var(--color-ink-500);
+  }
+  .app-menu {
+    background: var(--color-paper-50);
+    border: 1px solid var(--color-sand-300);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-pop);
+    animation: app-menu-in 140ms ease-out;
+  }
+  .app-menu-up {
+    animation-name: app-menu-in-up;
+  }
+}
+
+@keyframes app-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes app-menu-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes app-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/*
+ * Formularios en dos columnas: etiqueta, campo y mensajes (ayuda y error) de cada pareja quedan nivelados aunque una etiqueta
+ * o una ayuda ocupe más líneas que la de al lado (subgrid). Solo desde 640 px, donde hay dos columnas.
+ */
+@media (min-width: 640px) {
+  .grid:has(> div > .form-label) > div:has(> .form-label):not([class*="col-span"]) {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    row-gap: 0;
+    align-content: start;
+  }
 }

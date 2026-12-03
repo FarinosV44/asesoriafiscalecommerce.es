@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
 const defaultLabels = { share: "Compartir esta herramienta", copied: "Enlace copiado", shared: "Compartido" };
@@ -30,7 +31,7 @@ export function ShareButton({ path, title, labels = defaultLabels }: { path: str
           /* la persona ha cancelado */
         }
       }}
-      className="text-ink-900 ring-sand-500 hover:bg-cream-200 rounded-pill inline-flex min-h-11 items-center gap-2 px-5 font-semibold ring-1 ring-inset print:hidden"
+      className={buttonClasses({ variant: "ghost", className: "print:hidden" })}
     >
       <Icon name="arrowUpRight" className="size-4" />
       <span aria-live="polite">{done === "copied" ? labels.copied : done === "shared" ? labels.shared : labels.share}</span>

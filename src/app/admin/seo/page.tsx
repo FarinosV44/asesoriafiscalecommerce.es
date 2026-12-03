@@ -6,7 +6,7 @@ import { seoState } from "@/lib/admin/overview";
 
 export const metadata: Metadata = { title: "SEO e IA" };
 
-const ext = "text-coral-700 font-semibold hover:underline";
+const ext = "text-copper-700 font-semibold hover:underline";
 
 export default function SeoPage() {
   const s = seoState();

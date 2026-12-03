@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { IntlQuote } from "@/components/intl/intl-quote";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { JsonLd } from "@/components/seo/json-ld";
+import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { getIntlPage, hubPath, intlAlternates, intlByKey, intlPages, intlPath, isIntlIndexable } from "@/content/intl";
 import { privacyCopy } from "@/content/intl/privacy";
@@ -258,7 +259,7 @@ export default async function IntlLanding({ params }: Props) {
           <ul className="mt-5 flex flex-wrap gap-3">
             {related.map((r) => (
               <li key={r.slug}>
-                <Link href={intlPath(r)} className="border-sand-500 hover:border-ink-900 inline-flex min-h-11 items-center gap-2 rounded-pill border px-4 py-2 font-medium">
+                <Link href={intlPath(r)} className={buttonClasses({ variant: "ghost" })}>
                   {r.navLabel}
                   <Icon name="arrowRight" className="size-4" />
                 </Link>

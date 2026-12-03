@@ -1,0 +1,36 @@
+import type { ReactNode } from "react";
+import { cn } from "@/lib/cn";
+
+const SURFACE = {
+  default: "border-sand-300 bg-paper-50",
+  tint: "border-ink-100 bg-ink-50/70",
+  accent: "border-copper-100 bg-copper-50/70",
+  muted: "border-sand-300 bg-paper-100",
+} as const;
+
+export type CardSurface = keyof typeof SURFACE;
+
+/** Tarjeta: superficie con borde y sombra suave. Con `title` es una sección con su encabezado y acciones. */
+export function Card({ title, description, actions, children, surface = "default", padded = true, className, id, testId, headingLevel = 2 }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; surface?: CardSurface; padded?: boolean; className?: string; id?: string; testId?: string; headingLevel?: 2 | 3 }) {
+  const H = `h${headingLevel}` as "h2" | "h3";
+  const hid = id ? `${id}-h` : undefined;
+  const hasHead = Boolean(title || actions);
+  return (
+    <section id={id} aria-labelledby={title && hid ? hid : undefined} data-testid={testId} className={cn("shadow-soft min-w-0 rounded-card border", SURFACE[surface], className)}>
+      {hasHead && (
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-5 sm:px-6 sm:pt-6">
+          <div className="min-w-0">
+            {title && (
+              <H id={hid} className="text-lg leading-snug font-semibold sm:text-xl">
+                {title}
+              </H>
+            )}
+            {description && <p className="text-ink-700 mt-1 max-w-3xl">{description}</p>}
+          </div>
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
+      )}
+      <div className={padded ? cn("px-5 pb-5 sm:px-6 sm:pb-6", hasHead ? "pt-4" : "pt-5 sm:pt-6") : hasHead ? "pt-4" : undefined}>{children}</div>
+    </section>
+  );
+}
