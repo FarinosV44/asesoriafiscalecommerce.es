@@ -5,6 +5,9 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
 
+## Plataforma D-054, unidad U5 (correo, sin integrar ni activar)
+- `src/server/email/` portado de AFD con la marca de ECC, plantillas de Supabase en `supabase/templates/` y docs/EMAIL.md. Pendiente de integrar: tabla `email_log` y `email_log_claim` (U2), rutas y acciones de acceso (U4) y de seguridad (U6); `EMAIL_FROM` y verificación del dominio en Resend (propietario).
+
 ## Hecho en 0.12.0 (02/12/2026)
 - SEO (D-052): DinoRANK con 30 palabras clave en seguimiento y rastreo on page sin errores reales; cinco artículos del plan editorial y enlazado interno. Typecheck, 327 unitarias y build en verde.
 - Los cinco artículos, aprobados por el letrado (D-053).

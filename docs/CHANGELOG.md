@@ -1,5 +1,8 @@
 # Changelog
 
+## Sin publicar — plataforma (D-054)
+- Correo de la plataforma (U5): `src/server/email/` con plantilla base de ECC (azul tinta y cobre), correos de cuenta (bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada), plantillas de Supabase Auth en `supabase/templates/` y envío con registro idempotente (`email_log_claim`). Un solo emisor: `src/lib/email/send.ts` delega en `src/server/email/resend.ts` sin cambiar su contrato. Sin `EMAIL_FROM` no hay remitente por defecto. Ver docs/EMAIL.md.
+
 ## 0.12.0 — 2026-12-02
 - Los cinco artículos nuevos, revisados y aprobados por el letrado responsable (D-053).
 - Cinco artículos SEO: número de IVA intracomunitario, IOSS, vender en Amazon sin ser autónomo, facturas de Amazon e IVA e inversión del sujeto pasivo en ventas a la UE (D-052).
