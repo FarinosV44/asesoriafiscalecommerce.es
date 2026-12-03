@@ -55,6 +55,19 @@ const paths = {
   arrowLeft: "M19 12H5m6 6-6-6 6-6",
   download: "M12 4v11m-5-5 5 5 5-5M5 20h14",
   filter: "M4 5h16l-6 8v5l-4 2v-7L4 5Z",
+  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  eyeOff:
+    "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  bell: "M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 4a2 2 0 0 0 4 0",
+  plus: "M12 5v14M5 12h14",
+  upload: "M12 16V5m-5 4 5-5 5 5M5 20h14",
+  copy: "M9 9h11v11H9V9ZM5 15V4h11",
+  card: "M3 6h18v12H3V6Zm0 4h18M7 15h3",
+  lock: "M6 11h12v9H6v-9Zm2 0V8a4 4 0 0 1 8 0v3",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1",
+  home: "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5",
+  print: "M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-2M7 14h10v6H7v-6Z",
+  plug: "M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4",
 } as const;
 
 export type IconName = keyof typeof paths;

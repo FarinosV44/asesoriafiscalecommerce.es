@@ -1,5 +1,10 @@
 # Changelog
 
+## Sin publicar (feat/plataforma, D-054, U1)
+- Sistema de diseño «firma europea B2B»: papel neutro, azul tinta y acento cobre; Newsreader (titulares) e IBM Plex Sans (texto), autoalojadas. El logotipo aprobado no cambia. Los nombres coral-* y cream-* quedan como alias de copper-* y paper-*.
+- Kit de interfaz de la plataforma (`src/components/app/ui/*`, `src/components/ui/form.tsx`) con pruebas de contraste de la paleta (`tests/unit/design-tokens.test.ts`).
+- Botones con radio contenido en lugar de píldora.
+
 ## 0.12.0 — 2026-12-02
 - Los cinco artículos nuevos, revisados y aprobados por el letrado responsable (D-053).
 - Cinco artículos SEO: número de IVA intracomunitario, IOSS, vender en Amazon sin ser autónomo, facturas de Amazon e IVA e inversión del sujeto pasivo en ventas a la UE (D-052).

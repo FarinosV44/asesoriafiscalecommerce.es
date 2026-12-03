@@ -92,7 +92,7 @@ export function IntlHeader({
         </div>
       </div>
       {open ? (
-        <div id="intl-menu" className="border-sand-300 bg-cream-50 absolute inset-x-0 top-full hidden border-b shadow-[0_24px_48px_-24px_rgb(27_21_18/0.25)] lg:block">
+        <div id="intl-menu" className="border-sand-300 bg-cream-50 absolute inset-x-0 top-full hidden border-b shadow-[0_24px_48px_-24px_rgb(12_27_51/0.25)] lg:block">
           <ul className="container-page grid grid-cols-2 gap-x-10 gap-y-1 py-8 xl:grid-cols-3">
             {items.map((it) => (
               <li key={it.href}>
