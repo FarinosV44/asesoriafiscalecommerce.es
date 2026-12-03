@@ -1,0 +1,70 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { supabaseConfig } from "./config";
+import { sessionMfaState } from "./mfa-session";
+
+/**
+ * Ruta fija (siempre 404 y fuera de /admin) a la que se reescribe toda petición de /admin SIN sesión (cualquier método):
+ * la respuesta es idéntica para cualquier ruta /admin/... de un anónimo. La página la crea la unidad U3 junto con el
+ * cableado de src/proxy.ts; esta función es solo la librería (portada de AFD, D-054).
+ */
+export const ADMIN_FIXED_404 = "/nf-404/";
+
+/**
+ * Primera barrera de las áreas privadas: refresca las cookies de sesión, redirige a /acceso/ si no hay usuario y, si el
+ * usuario tiene un factor TOTP verificado y su sesión no es aal2 (aal del JWT verificado con getClaims), a /acceso/mfa/.
+ * Los permisos, la guarda de /admin y el aislamiento se comprueban SIEMPRE también en servidor y en RLS, no solo aquí.
+ *
+ * /admin (`redirectAnonymous: false`) no redirige nunca (delataría la ruta): sin sesión reescribe a una 404 fija y con
+ * sesión deja pasar a la guarda (requireAdmin), que decide.
+ */
+export async function privateAreaProxy(request: NextRequest, opts: { redirectAnonymous?: boolean } = {}): Promise<NextResponse> {
+  const redirectAnonymous = opts.redirectAnonymous ?? true;
+  const config = supabaseConfig();
+  const redirectTo = (path: string, search: string) => {
+    const url = new URL(request.url);
+    url.pathname = path;
+    url.search = search;
+    return privateHeaders(NextResponse.redirect(url.toString(), 307));
+  };
+  const fixed404 = () => {
+    const url = new URL(request.url);
+    url.pathname = ADMIN_FIXED_404;
+    url.search = "";
+    return privateHeaders(NextResponse.rewrite(url, { request: { headers: request.headers } }));
+  };
+  if (!config) return redirectAnonymous ? redirectTo("/acceso/", `?next=${encodeURIComponent(request.nextUrl.pathname)}`) : fixed404();
+
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(config.url, config.anonKey, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (toSet, headers) => {
+        toSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        Object.entries(headers ?? {}).forEach(([k, v]) => response.headers.set(k, v));
+      },
+    },
+  });
+  const state = await sessionMfaState(supabase);
+  if (!state) {
+    if (!redirectAnonymous) return fixed404();
+    const redirect = redirectTo("/acceso/", `?next=${encodeURIComponent(request.nextUrl.pathname)}`);
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
+  }
+  // Segundo factor: con un TOTP verificado solo pasa una sesión aal2 (no basta lo que compruebe el navegador).
+  if (redirectAnonymous && state.blocked) {
+    const redirect = redirectTo("/acceso/mfa/", `?next=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`);
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
+  }
+  return privateHeaders(response);
+}
+
+function privateHeaders(response: NextResponse): NextResponse {
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}

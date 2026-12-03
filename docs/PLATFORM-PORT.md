@@ -43,3 +43,13 @@ Cuellos compartidos (se serializan): `src/proxy.ts`, `next.config.ts`, `csp.ts`,
 
 ## No verificado
 Node ≥ 22.12 en Hostinger; cadena de proxies de Hostinger; tamaño real de los eventos de Stripe frente al límite de cuerpo; configuración de Google y Supabase; contraste de la paleta nueva; las migraciones de AFD solo se han probado en PGlite.
+
+## U2 · cimientos Supabase (hecho en la rama de la unidad, 03/12/2026)
+- Migración única `supabase/migrations/20261203220000_foundations.sql`, **sin aplicar en ningún proyecto**. Reversión probada en PGlite: `supabase/rollback/20261203220000_foundations.down.sql` (solo para un proyecto sin datos; fuera de `migrations/` para que el CLI no la ejecute).
+- Tablas: `staff`, `profiles` (empresa: `company_name`, `country_of_establishment` ISO alfa-2, `vat_number` normalizado), `cases`, `case_messages`, `subscriptions`, `usage_counters`, `stripe_webhook_events`, `email_log`, `admin_audit_log`, `admin_backup_attempts`, `advisory_requests`. RLS en todas; `mfa_required` restrictiva en todas salvo `staff` (la guarda de `/admin` lee su fila con aal1).
+- Planes de suscripción cerrados en la base de datos: `free`, `control`, `empresa` (`pending_plan`: `control` o `empresa`; también en `admin_list_users`). «Gestión» no es una suscripción: se paga por encargo. `usage_counters.metric` solo valida formato: la lista cerrada de métricas la pone U7 (TODO en la migración).
+- `email_log.kind`: `welcome`, `login_alert`, `password_changed`, `mfa_enabled`, `mfa_disabled`, `auth_signup`, `auth_recovery` (mismos nombres que el código de acceso de AFD que portará U4/U5).
+- `advisory_requests` conserva el nombre de AFD (menos cambios al portar el servidor) para las solicitudes de encargo de ECC: sin `tier` ni NIF español; con empresa, país, NIF-IVA e idioma.
+- Más estricto que AFD: `claim_stripe_event`, `email_log_claim` y `email_log_purge` exigen también el rol `service_role` del JWT; `set_marketing_consent` exige segundo factor si está activado.
+- Pendiente para otras unidades: RPC de expedientes del backoffice y `admin_list_subscriptions` (U8), planes y conciliación (U7), derechos de datos (U10; `tests/unit/helpers/seed-user.ts` sigue apuntando a tablas de AFD y habrá que reescribirlo), página `/nf-404/` y cableado de `privateAreaProxy` en `src/proxy.ts` (U3).
+- `PRIVACY_POLICY_VERSION = "2026-12-03"` en `src/content/site.ts`; coincide con `accept_privacy_policy` (lo comprueba una prueba). El texto de privacidad para la plataforma sigue pendiente de revisión jurídica.
