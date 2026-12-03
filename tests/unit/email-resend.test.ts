@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { site } from "@/content/site";
-import { DEFAULT_REPLY_TO, RESEND_ENDPOINT, isEmailConfigured, isValidSender, sendEmail, senderConfig } from "@/server/email/resend";
+import { DEFAULT_REPLY_TO, RESEND_ENDPOINT, isEmailConfigured, isValidAddress, isValidSender, sendEmail, senderConfig } from "@/server/email/resend";
 
 // Clave ficticia de prueba: nunca una real.
 const FAKE_KEY = "re_test_" + "x".repeat(20);
@@ -86,6 +86,14 @@ describe("envío por la API de Resend", () => {
     const slow = vi.fn((_u: unknown, init?: RequestInit) => new Promise<Response>((_, rej) => init!.signal!.addEventListener("abort", () => rej(init!.signal!.reason))));
     expect(await sendEmail(msg, { fetch: slow as unknown as typeof fetch, env: ENV, log, timeoutMs: 20 })).toEqual({ status: "failed", reason: "timeout" });
     expect(logs.join()).not.toContain("ana@ejemplo.es");
+  });
+
+  it("una variable de plantilla sin sustituir no es una dirección válida", async () => {
+    const fetch = okFetch();
+    expect(isValidAddress("{{ .Email }}@x.es")).toBe(false);
+    expect(isValidAddress("a@x.es")).toBe(true);
+    expect((await sendEmail({ ...msg, to: "{{.Email}}@ejemplo.es" }, { fetch: fetch as unknown as typeof globalThis.fetch, env: ENV, log: () => {} })).status).toBe("failed");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("una respuesta 2xx sin id es un fallo (no se anota como enviado)", async () => {

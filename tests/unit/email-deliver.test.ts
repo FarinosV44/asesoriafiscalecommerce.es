@@ -344,5 +344,26 @@ describe("idempotencia y registro de envíos", () => {
     expect(await deliverAccountEmail(deps, { userId: "u", to: "ana@ejemplo.es", kind: "auth_signup", dedupeKey: "k", render: () => ({ subject: "s", html: "h", text: "t" }) })).toBe("sent");
     expect(sent[0]!.idempotencyKey).toBe("ecc-local-1");
     expect(logs.join()).toContain("email_log_unavailable");
+    // Del error original solo se registra su nombre, nunca el mensaje (podría llevar datos).
+    expect(logs.join()).not.toContain("relation email_log does not exist");
+    expect(logs.join()).toContain("Error");
+  });
+
+  it("si el render falla tras reservar, la fila se anota como fallida y no se envía nada", async () => {
+    const s = setup();
+    const finish = vi.spyOn(s.deps.store!, "finish");
+    const r = await deliverAccountEmail(s.deps, {
+      userId: "u",
+      to: "ana@ejemplo.es",
+      kind: "welcome",
+      dedupeKey: "welcome",
+      render: () => {
+        throw new Error("plantilla rota ana@ejemplo.es");
+      },
+    });
+    expect(r).toBe("failed");
+    expect(finish).toHaveBeenCalledWith("row-1", { status: "failed" });
+    expect(s.rows[0]!.status).toBe("failed");
+    expect(s.sent).toHaveLength(0);
   });
 });

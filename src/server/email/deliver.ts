@@ -63,7 +63,15 @@ export async function deliverAccountEmail(deps: DeliverDeps, req: DeliverRequest
       log(`email_${claim.outcome}`, { kind: req.kind });
       return claim.outcome;
     }
-    const email = req.render({ at: claim.createdAt });
+    let email: RenderedEmail;
+    try {
+      email = req.render({ at: claim.createdAt });
+    } catch (e) {
+      // La reserva ya existe: se anota como fallida para que un reintento posterior pueda volver a intentarlo.
+      log("email_error", { kind: req.kind, error: e instanceof Error ? e.name : "unknown", stage: "render" });
+      await deps.store.finish(claim.id, { status: "failed" }).catch(() => {});
+      return "failed";
+    }
     // Una clave de idempotencia por reserva: si un reintento repite un envío que Resend ya aceptó, no sale dos veces.
     const r = await deps.send({ to, subject: email.subject, html: email.html, text: email.text, kind: req.kind, idempotencyKey: `ecc-${claim.id}` });
     await deps.store.finish(claim.id, r.status === "sent" ? { status: "sent", providerId: r.id } : { status: "failed" });
@@ -86,7 +94,7 @@ export function failOpenStore(store: EmailLogStore, newId: () => string, log: (e
       try {
         return await store.claim(req);
       } catch (e) {
-        log("email_log_unavailable", { kind: req.kind, error: e instanceof Error ? e.message.slice(0, 40) : "unknown" });
+        log("email_log_unavailable", { kind: req.kind, error: e instanceof Error ? e.name : "unknown" });
         return { id: newId(), outcome: "claimed", attempts: 1, createdAt: new Date() };
       }
     },

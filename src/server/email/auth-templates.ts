@@ -1,6 +1,6 @@
 import { site } from "@/content/site";
 import { oneLine } from "./escape";
-import { renderEmailHtml, renderEmailText, type EmailContent, type RenderOptions } from "./layout";
+import { emailBaseUrl, renderEmailHtml, renderEmailText, type EmailContent, type RenderOptions } from "./layout";
 import type { RenderedEmail } from "./templates";
 
 /**
@@ -107,6 +107,8 @@ export type AccessTemplateName = Extract<AuthTemplateName, "confirmation" | "rec
  */
 export function renderAccessEmail(name: AccessTemplateName, vars: { url: string; email: string }, opts?: RenderOptions): RenderedEmail {
   const t = AUTH_TEMPLATES[name];
+  // El enlace del botón solo puede ser el nuestro (nunca una URL ajena que llegue por error de quien llama).
+  if (!vars.url.startsWith(`${emailBaseUrl(opts)}/auth/confirm/`)) throw new Error("renderAccessEmail: enlace fuera de /auth/confirm/");
   // Reemplazo con función: «$&» y similares en el enlace o el correo no se interpretan.
   const sub = (s: string) => s.replaceAll("{{ .ConfirmationURL }}", () => vars.url).replaceAll("{{ .Email }}", () => oneLine(vars.email));
   const c = t.content;

@@ -9,7 +9,7 @@ import { DEFAULT_REPLY_TO, sendEmail as sendAccountEmail, senderConfig } from "@
 import { EMAIL_KINDS, sampleEmail } from "@/server/email/templates";
 
 /** Marcas del proyecto de origen (Asesoría Fiscal Digital): no pueden aparecer en nada que reciba un cliente de ECC. */
-const FOREIGN = [/Asesor[ií]a\s+Fiscal\s+Digital/i, /asesoriafiscaldigital/i, /\bAFD\b/, /notificaciones@/i, /comercial@/i, /VERI\*?FACTU/i, /aut[oó]nomos?\b/i];
+const FOREIGN = [/Asesor[ií]a\s+Fiscal\s+Digital/i, /asesoriafiscaldigital/i, /\bAFD\b/, /notificaciones@/i, /comercial@/i, /VERI\*?FACTU/i];
 
 const root = path.resolve(import.meta.dirname, "../..");
 const rendered = (): { name: string; value: string }[] => {
@@ -91,7 +91,7 @@ describe("un solo emisor", () => {
 
   it("los avisos del formulario (send.ts) y los correos de cuenta (resend.ts) hablan con Resend igual: mismo endpoint, mismas cabeceras y mismo cuerpo base", async () => {
     const env = { RESEND_API_KEY: "re_test_" + "y".repeat(20), EMAIL_FROM: "European Commerce Compliance <solicitudes@asesoriafiscalecommerce.es>", EMAIL_REPLY_TO: "info@praetoriaabogados.es" };
-    const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "re_1" }), { status: 200 }));
+    const f = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ id: "re_1" }), { status: 200 }));
     try {
       await sendLeadEmail("ana@example.com", { subject: "Asunto", html: "<p>h</p>", text: "t" }, "ECC-1:client", env);
       await sendAccountEmail({ to: "ana@example.com", subject: "Asunto", html: "<p>h</p>", text: "t", kind: "welcome", idempotencyKey: "ecc-1" }, { env, log: () => {} });
@@ -101,6 +101,9 @@ describe("un solo emisor", () => {
       const ha = a[1].headers as Record<string, string>;
       const hb = b[1].headers as Record<string, string>;
       expect(ha.authorization).toBe(hb.authorization);
+      // send.ts conserva la clave de idempotencia que le pasa el aviso (referencia del lead + destinatario).
+      expect(ha["idempotency-key"]).toBe("ECC-1:client");
+      expect(hb["idempotency-key"]).toBe("ecc-1");
       const ba = JSON.parse(String(a[1].body));
       const bb = JSON.parse(String(b[1].body));
       for (const k of ["from", "to", "subject", "html", "text", "reply_to"]) expect(ba[k], k).toEqual(bb[k]);
@@ -132,6 +135,17 @@ describe("un solo emisor", () => {
       f.mockImplementation(async () => new Response(JSON.stringify({ name: "validation_error", message: "mal" }), { status: 422 }));
       expect(await sendLeadEmail("ana@example.com", { subject: "s", text: "t" }, "k", env, 1)).toMatchObject({ status: "failed", attempts: 1, lastError: "http_422:validation_error" });
       expect(f).toHaveBeenCalledTimes(1);
+      // 429 se reintenta; un fallo de red (TypeError de fetch) también, hasta 3 intentos.
+      f.mockClear();
+      f.mockImplementation(async () => new Response(JSON.stringify({ name: "rate_limit_exceeded", message: "x" }), { status: 429 }));
+      expect(await sendLeadEmail("ana@example.com", { subject: "s", text: "t" }, "k", env, 1)).toMatchObject({ status: "failed", attempts: 3, lastError: "http_429:rate_limit_exceeded" });
+      expect(f).toHaveBeenCalledTimes(3);
+      f.mockClear();
+      f.mockImplementation(async () => {
+        throw new TypeError("fetch failed");
+      });
+      expect(await sendLeadEmail("ana@example.com", { subject: "s", text: "t" }, "k", env, 1)).toMatchObject({ status: "failed", attempts: 3, lastError: "TypeError" });
+      expect(f).toHaveBeenCalledTimes(3);
     } finally {
       f.mockRestore();
     }

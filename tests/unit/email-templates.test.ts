@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { escapeHtml, oneLine } from "@/server/email/escape";
+import { renderAccessEmail } from "@/server/email/auth-templates";
 import { renderEmailHtml, renderEmailText, emailBaseUrl } from "@/server/email/layout";
 import { EMAIL_KINDS, formatMadridDateTime, renderLoginAlertEmail, renderWelcomeEmail, sampleEmail } from "@/server/email/templates";
 import { describeUserAgent, UNKNOWN_DEVICE } from "@/server/email/user-agent";
@@ -64,6 +65,16 @@ describe("plantillas de correo", () => {
       expect(e.text.split("\n")[0], kind).toBe(e.html.match(/<h1[^>]*>([^<]+)<\/h1>/)![1]);
       // Nada de teléfonos ni promesas comerciales en correos de servicio.
       expect(e.text, kind).not.toMatch(/960 382 362|gratis|garantizad/i);
+    }
+  });
+
+  it("el correo de acceso solo acepta enlaces propios de /auth/confirm/ y escapa el enlace", () => {
+    const base = "https://asesoriafiscalecommerce.es";
+    const ok = renderAccessEmail("confirmation", { url: `${base}/auth/confirm/?token_hash=abc&type=signup`, email: "ana@example.com" }, { baseUrl: base });
+    expect(ok.html).toContain("token_hash=abc&amp;type=signup");
+    expect(ok.text).toContain(`${base}/auth/confirm/?token_hash=abc&type=signup`);
+    for (const url of ["https://evil.example/auth/confirm/?token_hash=abc", `${base}/otra/`, "javascript:alert(1)", `${base}.evil.example/auth/confirm/`]) {
+      expect(() => renderAccessEmail("recovery", { url, email: "ana@example.com" }, { baseUrl: base }), url).toThrow();
     }
   });
 

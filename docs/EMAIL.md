@@ -4,7 +4,7 @@ Estado: código y pruebas hechos en la unidad U5 (D-054). **Nada está activado*
 
 ## Un solo emisor
 
-Todo el correo de ECC sale por **`src/server/email/resend.ts`** (API HTTP de Resend, sin SDK). `src/lib/email/send.ts`, el que usan los avisos del formulario (D-013, `src/lib/leads/notify.ts`), conserva su contrato y sus variables de entorno, pero delega la llamada HTTP en `resendRequest`. Lo único que sigue viviendo en `send.ts` es la política de reintentos de los avisos (3 intentos con espera en 5xx, 408 y 429). Una prueba (`tests/unit/email-brand.test.ts`) comprueba que la URL de la API de Resend solo aparece en `resend.ts` y que ambos caminos mandan las mismas cabeceras y el mismo cuerpo.
+Todo el correo de ECC sale por **`src/server/email/resend.ts`** (API HTTP de Resend, sin SDK). `src/lib/email/send.ts`, el que usan los avisos del formulario (D-013, `src/lib/leads/notify.ts`), conserva su contrato y sus variables de entorno, pero delega la llamada HTTP en `resendRequest`. Lo único que sigue viviendo en `send.ts` es la política de reintentos de los avisos (3 intentos con espera en 5xx, 408 y 429). Las pruebas (`tests/unit/email-brand.test.ts`) comprueban que la URL de la API de Resend solo aparece en `resend.ts`, que ambos caminos mandan al mismo endpoint con la misma autorización y el mismo cuerpo base (`from`, `to`, `subject`, `html`, `text`, `reply_to`), que `send.ts` pasa su clave de idempotencia, que reintenta 5xx, 429 y fallos de red hasta 3 veces y que no reintenta 4xx.
 
 Reglas comunes:
 
@@ -119,6 +119,11 @@ UPDATE_EMAIL_TEMPLATES=1 npx vitest run tests/unit/email-auth-templates.test.ts
 ```
 
 Una prueba comprueba que los archivos coinciden con `auth-templates.ts`.
+
+## Seguimiento de Resend y enlaces de Supabase
+
+- En Resend, el seguimiento de clics y de aperturas del dominio debe quedar **desactivado**. El de clics reescribe los enlaces y rompería los de `/auth/confirm/?token_hash=…`; el de aperturas inserta un píxel que no aporta nada a un correo de seguridad.
+- Las plantillas de Supabase que usan `{{ .ConfirmationURL }}` (enlace mágico, cambio de correo, invitación y el modo en que Supabase envía el alta y la recuperación) siguen el flujo PKCE por defecto: el enlace solo se canjea en el mismo navegador que lo pidió. Quien abra el correo en otro dispositivo verá un error. Los correos de alta y recuperación enviados por la app (`/auth/confirm/` con `token_hash`) no tienen esa limitación. **Tarea de U4**: decidir si las plantillas usan `{{ .TokenHash }}` con `/auth/confirm/` en lugar de `{{ .ConfirmationURL }}`.
 
 ## Pendiente
 

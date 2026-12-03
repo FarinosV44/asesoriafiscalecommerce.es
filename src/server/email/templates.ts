@@ -117,7 +117,7 @@ export function renderPasswordChangedEmail(input: { at: Date }, opts?: RenderOpt
     "Tu contraseña se ha cambiado",
     {
       preheader: `La contraseña de tu cuenta de ${site.name} ha cambiado.`,
-      heading: "Has cambiado tu contraseña",
+      heading: "Se ha cambiado tu contraseña",
       paragraphs: ["Hola:", `La contraseña de tu cuenta de ${site.name} se cambió el ${formatMadridDateTime(input.at)}. Si has sido tú, no tienes que hacer nada.`],
       primary: { label: "Ver la seguridad de mi cuenta", href: absoluteUrl(ACCOUNT_PATHS.security, opts) },
       alert: {
@@ -156,7 +156,7 @@ export function renderMfaDisabledEmail(input: { at: Date }, opts?: RenderOptions
       heading: "Verificación en dos pasos desactivada",
       paragraphs: [
         "Hola:",
-        `El ${formatMadridDateTime(input.at)} se desactivó la verificación en dos pasos de tu cuenta. Desde ahora basta la contraseña para entrar.`,
+        `El ${formatMadridDateTime(input.at)} se desactivó la verificación en dos pasos de tu cuenta. Desde ahora ya no te pediremos el código al entrar.`,
         "Te recomendamos volver a activarla.",
       ],
       primary: { label: "Volver a activarla", href: absoluteUrl(ACCOUNT_PATHS.security, opts) },

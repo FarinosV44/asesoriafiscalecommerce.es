@@ -51,7 +51,8 @@ const ADDRESS = /^[^\s@<>"',;:()\\[\]]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?
 
 /** Dirección de correo simple y razonable (sin nombre, sin saltos, ≤ 254). */
 export function isValidAddress(s: string): boolean {
-  return s.length <= 254 && ADDRESS.test(s);
+  // «{{»/«}}»: nunca una variable de plantilla sin sustituir (coincide con la comprobación de renderAccessEmail).
+  return s.length <= 254 && !/{{|}}/.test(s) && ADDRESS.test(s);
 }
 
 /** «Nombre <dir@dominio>» o «dir@dominio», sin saltos de línea ni caracteres que permitan inyectar cabeceras. */
