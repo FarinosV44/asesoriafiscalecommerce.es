@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import "../globals.css";
 import "./admin.css";
@@ -15,7 +16,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#fbfaf7" };
 
-export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
+// CSP estricta con nonce en /admin (src/proxy.ts): todo el panel se renderiza por petición para que Next marque sus scripts.
+export default async function AdminRootLayout({ children }: { children: React.ReactNode }) {
+  await connection();
   return (
     <html lang="es" className={`${archivo.variable} ${plexMono.variable} h-full antialiased`}>
       <body className="adm flex min-h-full flex-col">{children}</body>

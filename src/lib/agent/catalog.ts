@@ -5,6 +5,7 @@ import { indexUnreviewed, site } from "@/content/site";
 import { hubEn, TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { tools } from "@/content/tools";
 import { RULES_REVIEW_STATUS } from "@/rules/engine";
+import { isNoindexPath } from "@/lib/security/private-paths";
 
 export type AgentKind = "inicio" | "seccion" | "pagina" | "articulo" | "herramienta" | "novedades" | "contacto";
 
@@ -58,7 +59,8 @@ export function agentCatalog(): AgentPage[] {
   }
   if (legalWatchIndexable())
     list.push({ path: "/novedades-normativas/", kind: "novedades", title: "Novedades normativas", description: "Fechas de aplicación de DAC7, GPSR, accesibilidad, envases y la reforma del IVA digital." });
-  return list.map((p) => ({ ...p, url: `${site.url}${p.path}` }));
+  // Las rutas de la plataforma (área privada, acceso, /admin) nunca se anuncian, aunque alguien las añada al contenido.
+  return list.filter((p) => !isNoindexPath(p.path)).map((p) => ({ ...p, url: `${site.url}${p.path}` }));
 }
 
 /** Páginas hijas de una sección, para su versión en Markdown. */
