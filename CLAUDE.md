@@ -2,9 +2,8 @@
 
 Lee primero `docs/PROGRESS.md` (posición actual y siguiente paso), `docs/DECISIONS.md` (no reabrir decisiones) y `docs/LESSONS-LEARNED.md`.
 
-## Prioridad vigente (decisión del propietario, D-001)
-Fase 1: captación, diseño, SEO y conversión. No desarrollar área privada, facturación, suscripciones ni integraciones con Amazon/Shopify salvo fundamentos imprescindibles. Esos issues siguen abiertos para fases posteriores.
-Excepción (D-045): cobro con Stripe Checkout de los servicios con precio cerrado, desde una cuenta Stripe propia de ECC. Sin suscripciones ni área privada.
+## Prioridad vigente (decisión del propietario, D-054; sustituye a D-001)
+Plataforma completa por fases, reutilizando el código de Asesoría Fiscal Digital (C:\Users\afarp\autonomos): registro e inicio de sesión con Google, área privada `/app/` con funciones propias del comercio internacional (docs/COMPETITIVE-FEATURES.md), superadmin, plantillas de correo, planes y suscripciones con Stripe. Cuenta Stripe y proyecto Supabase propios de ECC, nunca los de AFD. Cobro de servicios con precio cerrado (D-045) dentro del mismo sistema de pagos.
 
 ## Posicionamiento y delimitación con Asesoría Fiscal Digital (D-044, D-046; permanente)
 - ECC es una firma B2B especializada en que empresas de ecommerce, sobre todo extranjeras, vendan legalmente en España y en Europa: IVA de no establecidos y representación fiscal, OSS/IOSS, Amazon FBA, Intrastat, recuperación de IVA, EPR (envases, RAEE, pilas), GPSR y persona responsable, cumplimiento de producto y servicios jurídicos de ecommerce. No es una gestoría generalista ni barata: encargos, representación recurrente, cuotas anuales y presupuestos a medida.
