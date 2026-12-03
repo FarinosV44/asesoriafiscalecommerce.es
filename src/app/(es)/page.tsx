@@ -1,365 +1,473 @@
 import Link from "next/link";
-import { ExpressContact } from "@/components/forms/express-contact";
+import type { ReactNode } from "react";
+import { Pill } from "@/components/app/ui/pill";
 import { QuickQuote } from "@/components/forms/quick-quote";
+import { ComplianceSheet } from "@/components/home/compliance-sheet";
+import { SituationExplorer } from "@/components/home/situation-explorer";
 import { JsonLd } from "@/components/seo/json-ld";
-import { CtaBand, Eyebrow, FaqList, SectionHeading } from "@/components/sections/blocks";
-import { EuropeMap } from "@/components/sections/europe-map";
+import { FaqList } from "@/components/sections/blocks";
 import { ButtonLink } from "@/components/ui/button";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
+import { intlLocales } from "@/content/intl/types";
+import { featureStatus, featureStatusLabel, planPriceText, plans, platformModules, CONTROL_PRICE } from "@/content/plans";
 import { pagesOf, pathOf } from "@/content/registry";
 import { site } from "@/content/site";
+import { situations } from "@/content/situations";
 import { tools } from "@/content/tools";
+import { platformCta, platformOpen } from "@/lib/platform";
 import { faqLd, meta } from "@/lib/seo";
 
 export const metadata = meta({
   title: "Asesoría fiscal y jurídica para ecommerce internacional | ECC",
   description:
-    "IVA internacional, OSS, EPR y registro de envases, GPSR y abogados para tiendas online y vendedores de Amazon. Respaldo jurídico de Praetoria Abogados. Presupuesto en 3 pasos.",
+    "IVA internacional, OSS, EPR y registro de envases, GPSR y abogados para tiendas online y vendedores de Amazon que venden en España y en Europa. Respaldo jurídico de Praetoria Abogados. Presupuesto en 3 pasos.",
   path: "/",
 });
 
-const areas: { icon: IconName; title: string; text: string; href: string; items: string[] }[] = [
+// Los próximos plazos de la ficha del hero dependen de la fecha.
+export const revalidate = 86400;
+
+/* ---------- textos ---------- */
+
+const languages = (() => {
+  const names = new Intl.DisplayNames("es", { type: "language" });
+  const list = ["es", ...intlLocales].map((l) => names.of(l) ?? l);
+  return { count: list.length, text: `${list.slice(0, -1).join(", ")} y ${list[list.length - 1]}` };
+})();
+
+/** «ICAV» a partir de «Ilustre Colegio de Abogados de Valencia (ICAV)». */
+const barShort = /\(([^)]+)\)/.exec(site.provider.bar)?.[1] ?? site.provider.bar;
+
+const countWord: Record<number, string> = { 5: "Cinco", 6: "Seis", 7: "Siete" };
+
+const trust: { title: string; text: ReactNode }[] = [
   {
-    icon: "euro",
-    title: "Fiscalidad e IVA",
-    text: "IVA en cada país donde tienes stock, ventanilla única y declaraciones al día.",
-    href: "/servicios/iva-internacional/",
-    items: ["Registros de IVA en la UE y Reino Unido", "OSS e IOSS", "Representación fiscal", "Recuperación de IVA extranjero"],
+    title: "Respaldo de un despacho",
+    text: `${site.legalBacking}. Letrado colegiado en el ${barShort} con el n.º ${site.provider.barNumber}.`,
   },
   {
-    icon: "box",
-    title: "EPR y envases",
-    text: "Registros de productor, sistemas colectivos y declaraciones país a país.",
-    href: "/servicios/epr-registro-envases/",
-    items: ["Registro de envases en España", "LUCID en Alemania", "IDU en Francia", "Aparatos eléctricos y pilas"],
+    title: "Tarifas publicadas",
+    text: (
+      <>
+        Los honorarios de cada servicio están en la{" "}
+        <Link href="/tarifas/" className="text-ink-900 decoration-sand-500 hover:decoration-ink-900 font-medium underline underline-offset-4">
+          página de tarifas
+        </Link>
+        , sin IVA ni tasas.
+      </>
+    ),
   },
   {
-    icon: "shield",
-    title: "Cumplimiento de productos",
-    text: "Que tus fichas y productos cumplan el GPSR y la normativa sectorial.",
-    href: "/servicios/gpsr-seguridad-productos/",
-    items: ["Operador económico responsable", "Información obligatoria", "Marcado CE cuando aplica", "Retiradas y avisos"],
+    title: `${countWord[languages.count] ?? languages.count} idiomas`,
+    text: `Información y presupuesto en ${languages.text}.`,
   },
   {
-    icon: "scale",
-    title: "Servicios jurídicos",
-    text: "Abogados para tu tienda, tus contratos y tus conflictos con plataformas.",
-    href: "/servicios/abogados-ecommerce/",
-    items: ["Textos legales y consumo", "Contratos con proveedores", "Cuentas suspendidas", "Fondos retenidos"],
+    title: `${tools.length} herramientas gratuitas`,
+    text: "Evaluadores y calculadoras que se usan sin registro y sin dejar el correo.",
   },
 ];
 
 const steps = [
-  { n: "01", title: "Nos cuentas tu caso", text: "Con el formulario de tres pasos, una herramienta gratuita o por teléfono." },
-  { n: "02", title: "Diagnóstico", text: "Revisamos dónde estás, dónde vendes y qué te falta. Sin coste." },
-  { n: "03", title: "Presupuesto cerrado", text: "Alcance, entregables, plazos y quién presta cada parte. Por escrito." },
-  { n: "04", title: "Lo ponemos en marcha", text: "Altas, registros y declaraciones, con un calendario de vencimientos." },
+  { title: "Nos cuentas tu caso", text: "Con el formulario de tres pasos, con una herramienta gratuita o por teléfono." },
+  {
+    title: "Diagnóstico y presupuesto",
+    text: "Vemos dónde está tu empresa, dónde vendes y qué te falta. El presupuesto es cerrado: alcance, plazos y quién presta cada parte, por escrito.",
+  },
+  {
+    title: "Encargo y altas",
+    text: "Firmamos la hoja de encargo y, si hace falta, el mandato de representación. Después tramitamos las altas y los registros de cada país.",
+  },
+  {
+    title: "Plazos y declaraciones",
+    text: platformOpen
+      ? "Presentamos lo que nos encargas con un calendario de vencimientos, y lo ves todo en tu cuenta."
+      : "Presentamos lo que nos encargas con un calendario de vencimientos. Cuando abra la plataforma, también lo verás en tu cuenta.",
+  },
+];
+
+const never = [
+  {
+    title: "Empezar un servicio solo porque has pagado",
+    text: "Cada encargo se acepta antes por escrito. Si pagas y no lo aceptamos, te devolvemos el importe íntegro.",
+  },
+  {
+    title: "Cobrar o adelantar tus impuestos",
+    text: "El IVA lo pagas tú directamente a cada Administración. Te damos importe, plazo e instrucciones de pago.",
+  },
+  {
+    title: "Ocultarte quién presenta fuera de España",
+    text: "Las declaraciones españolas las presentamos nosotros. Las de otros países, un colaborador local cuyo nombre conoces antes de empezar.",
+  },
+  {
+    title: "Decir que tu producto «es conforme»",
+    text: "Revisamos documentación, etiquetado y obligaciones del GPSR, pero no certificamos productos. Nuestro nombre solo figura como persona responsable después de firmar el mandato.",
+  },
+  {
+    title: "Actuar como intermediario IOSS",
+    text: "No lo hacemos. Si tu empresa está fuera de la UE y lo necesitas, te coordinamos con uno.",
+  },
+  {
+    title: "Inventarnos clientes o cifras",
+    text: "No verás testimonios ni logotipos de escaparate. Las estimaciones de las herramientas son orientativas y llevan la versión de las reglas que las calculan.",
+  },
 ];
 
 const homeFaqs = [
   {
-    q: "¿Qué diferencia hay con una gestoría?",
-    a: "Una gestoría lleva bien la fiscalidad nacional. Nosotros nos centramos en lo que aparece al vender online fuera de España: IVA en otros países, envases, seguridad de productos y conflictos con plataformas, con abogados en el mismo equipo.",
+    q: "¿Trabajáis con empresas de fuera de España?",
+    a: `Sí. Atendemos a empresas establecidas en otros países de la UE y fuera de ella que venden en España o en el resto de Europa. La información y el presupuesto están en ${languages.text}.`,
   },
   {
-    q: "¿Trabajáis con vendedores pequeños?",
-    a: "Sí. Muchos problemas aparecen precisamente al empezar a vender fuera, cuando todavía no hay volumen para un departamento propio.",
+    q: "¿Necesito un representante fiscal en España?",
+    a: "Si tu empresa está fuera de la UE y tiene obligaciones de IVA en España, en general sí: lo exige el artículo 164.Uno.7.º de la Ley del IVA, y la Agencia Tributaria indica que hoy la excepción solo alcanza a Noruega. Si tu empresa está en la UE, es voluntario.",
+  },
+  {
+    q: "¿Quién presenta las declaraciones en otros países?",
+    a: "Las declaraciones españolas las presentamos nosotros. En otros países trabajamos con colaboradores locales cuando la normativa lo exige, y te decimos quién es en el presupuesto antes de empezar.",
   },
   {
     q: "¿Publicáis precios?",
-    a: "Sí. En la página de tarifas están los honorarios orientativos de cada servicio. El importe final depende de los países, los canales y el volumen, y te lo damos cerrado y por escrito antes de empezar.",
+    a: "Sí. En la página de tarifas están los honorarios orientativos de cada servicio, sin IVA. El importe final depende de los países, los canales y el volumen, y te lo damos cerrado y por escrito antes de empezar.",
+  },
+  {
+    q: "¿Qué es la plataforma y cuánto cuesta?",
+    a: `${
+      platformOpen ? "Es" : "Es el área privada que estamos preparando:"
+    } una cuenta para llevar los registros, los plazos y los documentos de cada país donde vendes. Tendrá un plan gratuito y el plan Control, de ${CONTROL_PRICE.monthly} € al mes o ${CONTROL_PRICE.yearly} € al año sin IVA. Si trabajas con nosotros como asesores, Control va incluido mientras dure el encargo.`,
   },
   {
     q: "¿Quién está detrás?",
-    a: "European Commerce Compliance es una línea de servicio de Praetoria. La parte jurídica y fiscal la respalda Praetoria Abogados y la tecnología, Praetoria Tecnológica.",
+    a: `European Commerce Compliance es una línea de servicio de Praetoria. La parte jurídica y fiscal la respalda ${site.legalBacking} y la tecnología, ${site.techPartner}.`,
   },
 ];
 
+/* ---------- piezas ---------- */
+
+function Heading({ id, title, intro, tone = "light", className = "" }: { id: string; title: ReactNode; intro?: ReactNode; tone?: "light" | "dark"; className?: string }) {
+  return (
+    <div className={`max-w-3xl ${className}`}>
+      <h2 id={id} className="text-display-lg font-semibold text-balance">
+        {title}
+      </h2>
+      {intro ? <p className={`mt-5 text-lg leading-relaxed ${tone === "dark" ? "text-paper-200" : "text-ink-700"}`}>{intro}</p> : null}
+    </div>
+  );
+}
+
+const statusTone = { now: "ok", available: "ok", preparing: "info", soon: "neutral" } as const;
+
 export default function Home() {
-  const countries = pagesOf("pais");
-  const marketplaces = pagesOf("marketplace");
-  const solutions = pagesOf("solucion");
   const featured = tools[0];
+  const cta = platformCta();
+  const toolNames = Object.fromEntries(tools.filter((t) => situations.some((s) => s.toolSlugs.includes(t.slug))).map((t) => [t.slug, t.name]));
+  const directory = [
+    { title: "Servicios", items: pagesOf("servicio") },
+    { title: "Países", items: pagesOf("pais") },
+    { title: "Canales de venta", items: pagesOf("marketplace") },
+    { title: "Incidencias", items: pagesOf("solucion") },
+  ];
 
   return (
     <>
-      <JsonLd data={faqLd(homeFaqs)} />
-      <section className="relative overflow-x-clip">
-        <div aria-hidden="true" className="bg-coral-500/8 pointer-events-none absolute -top-40 -right-40 size-[38rem] rounded-full blur-3xl" />
-        <div className="container-page relative grid items-start gap-10 pt-10 pb-16 lg:grid-cols-12 lg:gap-12 lg:pt-16 lg:pb-24">
-          <div className="lg:sticky lg:top-28 lg:col-span-7 lg:self-start lg:pt-6">
-            <Eyebrow>Fiscalidad · EPR · Producto · Derecho</Eyebrow>
-            <h1 className="text-display-xl animate-[settle-in_600ms_var(--ease-out-soft)_both] font-bold">
-              Asesoría fiscal y jurídica para <span className="text-coral-600">ecommerce internacional</span>
+      <JsonLd
+        data={[
+          { "@context": "https://schema.org", "@type": "WebSite", "@id": `${site.url}/#web`, name: site.name, url: `${site.url}/`, inLanguage: "es-ES", publisher: { "@id": `${site.url}/#org` } },
+          faqLd(homeFaqs),
+        ]}
+      />
+
+      {/* Hero */}
+      <section aria-labelledby="h-hero" className="relative overflow-x-clip">
+        <div className="container-page grid items-center gap-14 pt-10 pb-20 lg:grid-cols-12 lg:gap-12 lg:pt-16 lg:pb-28">
+          <div className="lg:col-span-6 xl:col-span-6">
+            <h1 id="h-hero">
+              <span className="text-copper-600 block font-sans text-base font-semibold sm:text-lg">Asesoría fiscal y jurídica para ecommerce internacional</span>
+              <span className="sr-only">: </span>
+              <span className="text-display-xl mt-5 block animate-[settle-in_600ms_var(--ease-out-soft)_both] font-medium text-balance">Cada país donde vendes, en regla.</span>
             </h1>
-            <p className="text-ink-700 mt-7 max-w-2xl animate-[rise-in_600ms_var(--ease-out-soft)_120ms_both] text-lg leading-relaxed sm:text-xl">
-              IVA, EPR y cumplimiento para vender en España y Europa. Para tiendas online y vendedores de Amazon, Shopify y otros marketplaces, con abogados para cuando una plataforma te bloquea.
+            <p className="text-ink-700 mt-7 max-w-xl animate-[rise-in_600ms_var(--ease-out-soft)_120ms_both] text-lg leading-relaxed sm:text-xl">
+              IVA, OSS, envases y seguridad de producto para empresas de ecommerce que venden en España y en el resto de Europa, también desde fuera de la UE. Y abogados de{" "}
+              {site.legalBacking} para cuando una plataforma bloquea tu cuenta.
             </p>
-            <div className="mt-9 flex animate-[rise-in_600ms_var(--ease-out-soft)_220ms_both] flex-col gap-3 sm:flex-row">
-              <ButtonLink href="#presupuesto" size="lg" variant="secondary" icon="arrowRight">
-                Solicitar presupuesto
+            <div className="mt-9 flex animate-[rise-in_600ms_var(--ease-out-soft)_200ms_both] flex-col gap-3 sm:flex-row">
+              <ButtonLink href="#presupuesto" size="lg" icon="arrowDown">
+                Pedir presupuesto
               </ButtonLink>
-              <ButtonLink href="#contacto-expres" size="lg" variant="ghost">
+              <ButtonLink href="/contacto/" size="lg" variant="ghost">
                 Hablar con un especialista
               </ButtonLink>
             </div>
             <Link
               href={`/herramientas/${featured.slug}/`}
-              className="text-ink-900 decoration-sand-500 hover:decoration-ink-900 mt-5 inline-flex items-center gap-1.5 text-[0.95rem] font-semibold underline underline-offset-4"
+              className="text-ink-900 decoration-sand-500 hover:decoration-ink-900 mt-6 inline-flex items-center gap-1.5 font-medium underline underline-offset-4"
             >
-              Evalúa tus obligaciones gratis
-              <Icon name="arrowRight" className="size-4" />
+              O evalúa tus obligaciones gratis, sin registro
             </Link>
           </div>
-          <div id="presupuesto" className="lg:col-span-5">
-            <QuickQuote />
+          <div className="animate-[rise-in_700ms_var(--ease-out-soft)_160ms_both] lg:col-span-6 lg:pl-4 xl:pl-10">
+            <ComplianceSheet />
           </div>
         </div>
       </section>
 
-
-      <section aria-label="Respaldo profesional y trámites frecuentes" className="bg-ink-900 text-cream-50">
-        <div className="container-page grid gap-10 py-12 lg:grid-cols-12 lg:items-center lg:py-14">
-          <dl className="grid gap-6 sm:grid-cols-2 lg:col-span-7">
-            {[
-              ["Respaldo jurídico", "Praetoria Abogados, letrado colegiado en el ICAV"],
-              ["Un solo equipo", "IVA, envases, producto y derecho, coordinados"],
-              ["Presupuesto cerrado", "Alcance, plazos y quién presta cada parte, por escrito"],
-              ["Sin registro", "Herramientas y presupuesto sin crear cuenta"],
-            ].map(([k, v]) => (
-              <div key={k} className="border-coral-500 border-l-2 pl-4">
-                <dt className="font-display text-lg font-semibold">{k}</dt>
-                <dd className="text-cream-200 mt-1 text-[0.95rem]">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="lg:col-span-5">
-            <p className="text-coral-500 text-xs font-semibold tracking-[0.14em] uppercase">Trámites más pedidos</p>
-            <ul className="mt-4 flex flex-wrap gap-2">
-              {[
-                ["IVA en Alemania", "/paises/alemania/"],
-                ["Alta en OSS", "/servicios/oss-ioss/"],
-                ["Registro LUCID", "/soluciones/registro-lucid-alemania/"],
-                ["GPSR", "/servicios/gpsr-seguridad-productos/"],
-                ["Cuenta de Amazon suspendida", "/soluciones/cuenta-amazon-suspendida/"],
-                ["Registro de envases", "/servicios/epr-registro-envases/"],
-              ].map(([l, h]) => (
-                <li key={h}>
-                  <Link href={h} className="border-cream-50/20 hover:border-coral-500 inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-[0.93rem] font-medium transition-colors">
-                    {l}
-                    <Icon name="arrowRight" className="text-coral-500 size-4" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+      {/* Franja de confianza: solo hechos comprobables (site.ts, tarifas, idiomas y herramientas publicadas) */}
+      <section aria-label="Hechos sobre European Commerce Compliance" className="border-sand-300 bg-paper-50 border-y">
+        <dl className="container-page grid gap-x-10 gap-y-7 py-10 sm:grid-cols-2 lg:grid-cols-4 lg:py-12">
+          {trust.map((t) => (
+            <div key={t.title} className="border-copper-500 border-l-2 pl-4">
+              <dt className="font-display text-ink-900 text-lg font-semibold">{t.title}</dt>
+              <dd className="text-ink-700 mt-1 text-[0.95rem] leading-relaxed">{t.text}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
-      <section className="border-sand-300 bg-cream-50 border-y">
-        <div className="container-page py-16 lg:py-24">
-          <SectionHeading
-            eyebrow="Qué hacemos"
-            title="Cuatro áreas, un único interlocutor"
-            intro="Vender fuera de España toca a la vez a Hacienda, a los registros medioambientales, a la seguridad de los productos y a tus contratos. Lo vemos todo junto para que nada se quede entre dos asesores."
+
+      {/* Presupuesto: el formulario de tres pasos de siempre, justo después del hero */}
+      <section aria-labelledby="h-presupuesto" className="container-page grid gap-10 py-20 lg:grid-cols-12 lg:gap-12 lg:py-28">
+        <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
+          <Heading
+            id="h-presupuesto"
+            title="Tu presupuesto, en tres pasos"
+            intro="Dinos dónde está tu empresa, dónde vendes y qué necesitas. Te contestamos con un presupuesto cerrado y por escrito."
           />
-          <ul className="mt-12 grid gap-5 md:grid-cols-2">
-            {areas.map((a) => (
-              <li key={a.title}>
-                <Link href={a.href} className="group border-sand-300 bg-cream-100 hover:border-ink-900 flex h-full flex-col rounded-[var(--radius-card)] border p-7 transition-colors sm:p-8">
-                  <div className="flex items-center justify-between">
-                    <span className="bg-ink-900 text-cream-50 inline-flex size-12 items-center justify-center rounded-2xl">
-                      <Icon name={a.icon} className="size-6" />
-                    </span>
-                    <Icon name="arrowUpRight" className="text-ink-500 group-hover:text-coral-600 size-6 transition-colors" />
-                  </div>
-                  <h3 className="font-display mt-6 text-2xl font-semibold">{a.title}</h3>
-                  <p className="text-ink-700 mt-2">{a.text}</p>
-                  <ul className="mt-5 grid gap-1.5 sm:grid-cols-2">
-                    {a.items.map((it) => (
-                      <li key={it} className="text-ink-700 flex gap-2 text-[0.93rem]">
-                        <span aria-hidden="true" className="bg-coral-500 mt-2 h-1.5 w-1.5 shrink-0 rounded-full" />
-                        {it}
-                      </li>
-                    ))}
-                  </ul>
-                </Link>
+          <ul className="text-ink-700 mt-8 grid gap-3">
+            {["El diagnóstico inicial no tiene coste", "Sin crear cuenta", "Te decimos quién presta cada parte, también fuera de España"].map((x) => (
+              <li key={x} className="flex gap-3">
+                <Icon name="check" className="text-copper-600 mt-0.5 size-5 shrink-0" />
+                {x}
               </li>
             ))}
           </ul>
+          <p className="text-ink-700 mt-8">
+            ¿Prefieres hablar?{" "}
+            <a href={site.phoneHref} className="text-ink-900 decoration-sand-500 hover:decoration-ink-900 font-semibold whitespace-nowrap underline underline-offset-4">
+              {site.phone}
+            </a>
+          </p>
+        </div>
+        <div id="presupuesto" className="scroll-mt-24 lg:col-span-7">
+          <QuickQuote />
         </div>
       </section>
 
-      <section className="bg-ink-900 text-cream-50">
-        <div className="container-page grid items-center gap-12 py-16 lg:grid-cols-12 lg:py-24">
-          <div className="lg:col-span-6">
-            <SectionHeading
-              tone="dark"
-              eyebrow="Mercados"
-              title="Desde España, a cada país donde vendes"
-              intro="Cada mercado tiene su registro de IVA, su sistema de envases y sus particularidades. Empezamos por los países donde más venden las empresas españolas."
-            />
-            <ul className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {countries.map((c) => (
-                <li key={c.slug}>
-                  <Link href={pathOf(c)} className="border-cream-50/15 hover:border-coral-500 hover:bg-cream-50/5 flex items-center justify-between rounded-2xl border px-4 py-3.5 font-semibold transition-colors">
-                    {c.navLabel}
-                    <Icon name="arrowRight" className="text-coral-500 size-4" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+      {/* ¿Cuál es tu situación? */}
+      <section aria-labelledby="h-situacion" id="situacion" className="border-sand-300 bg-paper-200/60 scroll-mt-24 border-y">
+        <div className="container-page py-20 lg:py-28">
+          <Heading
+            id="h-situacion"
+            title="¿Cuál es tu situación?"
+            intro="Elige el perfil que más se parece al de tu empresa. Te enseñamos lo que suele tocar en cada caso y dónde está explicado."
+          />
+          <div className="mt-10">
+            <SituationExplorer tools={toolNames} />
           </div>
-          <div className="lg:col-span-6">
-            <div className="bg-cream-100 rounded-[2rem] p-6 sm:p-8">
-              <EuropeMap />
+        </div>
+      </section>
+
+      {/* La plataforma */}
+      <section aria-labelledby="h-plataforma" id="plataforma" className="container-page scroll-mt-24 py-20 lg:py-28">
+        <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
+          <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
+            {platformOpen ? null : (
+              <Pill tone="info" className="mb-5">
+                En preparación
+              </Pill>
+            )}
+            <Heading
+              id="h-plataforma"
+              title="Tus países, registros y plazos en una sola cuenta"
+              intro={
+                platformOpen
+                  ? "El área privada de ECC: los registros, los plazos y los documentos de cada país donde vendes. La usas por tu cuenta o con nosotros como asesores."
+                  : "Estamos preparando el área privada de ECC: los registros, los plazos y los documentos de cada país donde vendes, en una cuenta que podrás usar por tu cuenta o con nosotros como asesores."
+              }
+            />
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <ButtonLink href={cta.href} variant="secondary" size="lg">
+                {cta.label}
+              </ButtonLink>
+              <ButtonLink href="/planes/" variant="ghost" size="lg">
+                Ver planes
+              </ButtonLink>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="container-page py-16 lg:py-24">
-        <SectionHeading eyebrow="Modalidades" title="Como mejor te encaje" intro="No hace falta cambiar de asesoría para trabajar con nosotros. Puedes encargarnos un trámite suelto o todo el cumplimiento internacional." />
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ["Trámite puntual", "Un alta de IVA, un registro de envases o una reclamación concreta."],
-            ["Consultoría cerrada", "Antes de abrir la tienda o de entrar en un país nuevo: informe y plan de acción."],
-            ["Cumplimiento recurrente", "Declaraciones periódicas de IVA y envases en cada país, con calendario."],
-            ["Defensa e incidencias", "Requerimientos, sanciones, cuentas bloqueadas y conflictos con plataformas."],
-          ].map(([t, d]) => (
-            <li key={t} className="border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6">
-              <p className="font-display text-lg font-semibold">{t}</p>
-              <p className="text-ink-700 mt-2 text-[0.95rem]">{d}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="container-page py-16 lg:py-24">
-        <div className="grid gap-12 lg:grid-cols-12">
-          <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
-            <SectionHeading
-              eyebrow="Herramientas gratuitas"
-              title="Sabe qué te toca antes de hablar con nadie"
-              intro="Evaluadores con reglas revisables y resultado inmediato, sin dejar el correo. Si quieres, conviertes el resultado en una solicitud de presupuesto sin repetir datos."
-            />
-            <ButtonLink href="/herramientas/" variant="ghost" className="mt-8" icon="arrowRight">
-              Ver las {tools.length} herramientas
-            </ButtonLink>
-          </div>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-            {tools.slice(0, 7).map((t, i) => (
-              <li key={t.slug} className={i === 0 ? "sm:col-span-2" : undefined}>
-                <Link
-                  href={`/herramientas/${t.slug}/`}
-                  className={`group flex h-full flex-col rounded-[var(--radius-card)] border p-6 transition-colors ${i === 0 ? "bg-coral-500 border-coral-500 text-ink-900" : "border-sand-300 bg-cream-50 hover:border-ink-900"}`}
-                >
-                  <span className={`text-xs font-semibold tracking-[0.12em] uppercase ${i === 0 ? "" : "text-ink-700"}`}>{t.minutes} min · sin registro</span>
-                  <span className="font-display mt-2 text-xl font-semibold">{t.name}</span>
-                  {i === 0 ? <span className="mt-2 max-w-lg">{t.intro}</span> : null}
-                  <Icon name="arrowRight" className="mt-4 size-5 transition-transform group-hover:translate-x-1" />
-                </Link>
-              </li>
-            ))}
+          <ul className="divide-sand-300 border-sand-300 divide-y border-y lg:col-span-7">
+            {platformModules.map((m) => {
+              const st = featureStatus(m, platformOpen);
+              return (
+                <li key={m.id} className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 py-6">
+                  <span className="bg-ink-900 text-paper-50 row-span-2 inline-flex size-11 items-center justify-center rounded-control">
+                    <Icon name={m.icon} className="size-5" />
+                  </span>
+                  <h3 className="font-display text-ink-900 flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-semibold">
+                    {m.name}
+                    {st === "soon" ? <Pill tone="neutral">{featureStatusLabel[st]}</Pill> : null}
+                  </h3>
+                  <p className="text-ink-700 leading-relaxed">{m.text}</p>
+                </li>
+              );
+            })}
           </ul>
         </div>
       </section>
 
-      <section className="border-sand-300 bg-cream-50 border-y">
-        <div className="container-page py-16 lg:py-24">
-          <SectionHeading eyebrow="Canales de venta" title="Sabemos cómo funciona tu marketplace" />
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {marketplaces.map((m) => (
-              <li key={m.slug}>
-                <Link href={pathOf(m)} className="group border-sand-300 bg-cream-100 hover:border-ink-900 flex h-full flex-col rounded-[var(--radius-card)] border p-6 transition-colors">
-                  <Icon name="store" className="text-coral-600 size-6" />
-                  <span className="font-display mt-4 text-lg font-semibold">{m.navLabel}</span>
-                  <span className="text-ink-700 mt-2 text-[0.93rem]">{m.intro.split(". ")[0]}.</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="bg-cream-200">
-        <div className="container-page py-16 lg:py-24">
-          <SectionHeading eyebrow="Cómo trabajamos" title="Del primer mensaje al calendario de vencimientos" />
-          <ol className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {steps.map((s) => (
-              <li key={s.n} className="border-ink-900 border-t-2 pt-5">
-                <span className="text-coral-700 font-display text-sm font-bold tracking-widest">{s.n}</span>
-                <p className="font-display mt-2 text-xl font-semibold">{s.title}</p>
-                <p className="text-ink-700 mt-2">{s.text}</p>
+      {/* Cómo funciona: es una secuencia real */}
+      <section aria-labelledby="h-como" className="bg-ink-900 text-paper-50">
+        <div className="container-page py-20 lg:py-28">
+          <Heading id="h-como" tone="dark" title="Del primer mensaje a los plazos al día" />
+          <ol className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+            {steps.map((s, i) => (
+              <li key={s.title} className="border-paper-50/20 border-t pt-6">
+                <span className="font-display text-copper-500 text-4xl leading-none font-medium tabular-nums" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <h3 className="font-display mt-4 text-xl font-semibold">
+                  <span className="sr-only">Paso {i + 1}: </span>
+                  {s.title}
+                </h3>
+                <p className="text-paper-200 mt-2 leading-relaxed">{s.text}</p>
               </li>
             ))}
           </ol>
         </div>
       </section>
 
-      <section id="contacto-expres" className="container-page scroll-mt-24 py-16 lg:py-24">
-        <div className="grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <SectionHeading eyebrow="Incidencias" title="¿Te ha pasado esto?" intro="Cuando hay un plazo corriendo o una cuenta bloqueada, lo primero es no empeorarlo. Escríbenos o llámanos y te decimos qué hacer hoy." />
-            <ul className="mt-8 grid gap-2">
-              {solutions.map((s) => (
-                <li key={s.slug}>
-                  <Link href={pathOf(s)} className="group border-sand-300 hover:border-ink-900 flex items-center justify-between gap-4 border-b py-4 text-lg font-medium">
-                    {s.navLabel}
-                    <Icon name="arrowRight" className="text-coral-600 size-5 shrink-0 transition-transform group-hover:translate-x-1" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="lg:col-span-6">
-            <p className="font-display mb-4 text-2xl font-semibold">Contacto exprés</p>
-            <ExpressContact />
-          </div>
-        </div>
-      </section>
-
-
-      <section className="container-page py-16 lg:py-24">
-        <div className="grid items-center gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <SectionHeading
-              eyebrow="Respaldo jurídico"
-              title="Detrás hay un despacho de abogados"
-              intro="European Commerce Compliance es una línea de servicio de Praetoria. Los asuntos jurídicos y fiscales los firma Praetoria Abogados; la tecnología de la plataforma la desarrolla Praetoria Tecnológica."
-            />
-            <ButtonLink href="/quienes-somos/" variant="ghost" className="mt-8" icon="arrowRight">
-              Conocer al equipo
-            </ButtonLink>
-          </div>
-          <div className="lg:col-span-6">
-            <dl className="grid gap-4 sm:grid-cols-2">
-              {[
-                ["Jurídico y fiscal", site.legalBacking],
-                ["Tecnología", site.techPartner],
-                ["Teléfono", site.phone],
-                ["Correo", site.email],
-              ].map(([k, v]) => (
-                <div key={k} className={`border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6 ${k === "Correo" || k === "Teléfono" ? "sm:col-span-2" : ""}`}>
-                  <dt className="text-ink-500 text-sm">{k}</dt>
-                  <dd className="font-display mt-1 text-[1.05rem] font-semibold [overflow-wrap:anywhere]">{v}</dd>
+      {/* Planes: adelanto. Importes de src/content/plans.ts (D-055) y de fees.ts para Gestión. */}
+      <section aria-labelledby="h-planes" className="container-page py-20 lg:py-28">
+        <Heading
+          id="h-planes"
+          title="Por tu cuenta o con asesor"
+          intro="Gratis y Control son planes de autoservicio. Gestión es el servicio con asesor, con los honorarios de la página de tarifas. Empresa se presupuesta a medida. Todos los precios, sin IVA."
+        />
+        {platformOpen ? null : (
+          <p className="border-ink-100 bg-ink-50 text-ink-700 mt-6 max-w-3xl rounded-control border px-4 py-3 text-[0.95rem]">
+            Gratis y Control todavía no se pueden contratar: la plataforma está en preparación. Los servicios con asesor sí se contratan ya, con hoja de encargo.
+          </p>
+        )}
+        <ul className="mt-12 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          {plans.map((p) => {
+            const price = planPriceText(p);
+            const service = p.id === "gestion";
+            return (
+              <li
+                key={p.id}
+                data-testid={`plan-${p.id}`}
+                className={`flex flex-col rounded-card border p-6 ${service ? "border-ink-900 bg-paper-50 shadow-[inset_0_3px_0_var(--color-copper-500)]" : "border-sand-300 bg-paper-50"}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <h3 className="font-display text-ink-900 text-2xl font-semibold">{p.name}</h3>
+                  {p.mode === "self-service" && !platformOpen ? <Pill tone={statusTone.preparing}>{featureStatusLabel.preparing}</Pill> : null}
                 </div>
-              ))}
-            </dl>
+                <p className="text-ink-700 mt-1 min-h-[3em] text-[0.93rem] leading-snug">{p.audience}</p>
+                <p className="border-sand-300 mt-5 border-t pt-5">
+                  <span className="font-display text-ink-900 block text-[1.75rem] leading-tight font-medium tabular-nums">{price.amount}</span>
+                  <span className="text-ink-500 mt-1 block text-sm">{price.detail}</span>
+                </p>
+                <ul className="mt-5 grid gap-2.5 text-[0.93rem]">
+                  {p.features.map((f) => {
+                    const st = featureStatus(f, platformOpen);
+                    // Los planes de autoservicio llevan «En preparación» en la tarjeta; en Gestión se marca función a función.
+                    const note = st === "soon" || (st === "preparing" && p.mode === "service") ? featureStatusLabel[st].toLowerCase() : null;
+                    return (
+                      <li key={f.label} className="flex gap-2.5">
+                        <Icon name={note ? "clock" : "check"} className={`mt-0.5 size-4 shrink-0 ${note ? "text-ink-500" : "text-copper-600"}`} />
+                        <span className={note ? "text-ink-500" : "text-ink-700"}>
+                          {f.label}
+                          {note ? <span> ({note})</span> : null}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="mt-10 flex flex-wrap gap-x-8 gap-y-3">
+          <Link href="/planes/" className="text-copper-700 inline-flex items-center gap-2 font-semibold underline-offset-4 hover:underline">
+            Comparar los planes
+            <Icon name="arrowRight" className="size-4" />
+          </Link>
+          <Link href="/tarifas/" className="text-copper-700 inline-flex items-center gap-2 font-semibold underline-offset-4 hover:underline">
+            Ver las tarifas de cada servicio
+            <Icon name="arrowRight" className="size-4" />
+          </Link>
+        </div>
+      </section>
+
+      {/* Lo que nunca hacemos: límites legales de docs/COMPETITIVE-FEATURES.md §4.4, contados al cliente */}
+      <section aria-labelledby="h-nunca" className="border-sand-300 bg-paper-50 border-y">
+        <div className="container-page py-20 lg:py-28">
+          <Heading id="h-nunca" title="Lo que nunca hacemos" intro="Límites que ponemos por escrito, porque afectan a tu dinero y a tu responsabilidad." />
+          <ul className="mt-12 grid gap-x-12 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
+            {never.map((n) => (
+              <li key={n.title} className="border-copper-500 border-l-2 pl-5">
+                <h3 className="font-display text-ink-900 text-xl leading-snug font-semibold">{n.title}</h3>
+                <p className="text-ink-700 mt-2 leading-relaxed">{n.text}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* Índice: servicios, países, canales e incidencias (enlazado interno) */}
+      <section aria-labelledby="h-indice" className="container-page py-20 lg:py-28">
+        <Heading id="h-indice" title="Servicios, países y canales" />
+        <div className="mt-12 grid gap-10 min-[480px]:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+          {directory.map((col) => (
+            <nav key={col.title} aria-labelledby={`h-indice-${col.title}`}>
+              <h3 id={`h-indice-${col.title}`} className="text-ink-500 border-ink-900 border-t-2 pt-4 font-sans text-sm font-semibold">
+                {col.title}
+              </h3>
+              <ul className="mt-3 grid gap-0.5">
+                {col.items.map((p) => (
+                  <li key={p.slug}>
+                    <Link href={pathOf(p)} className="text-ink-900 hover:text-copper-700 inline-block py-1.5 leading-snug underline-offset-4 hover:underline">
+                      {p.navLabel}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
+      </section>
+
+      {/* Preguntas frecuentes (las mismas del JSON-LD) */}
+      <section aria-labelledby="h-faq" className="border-sand-300 bg-paper-50 border-t">
+        <div className="container-page grid gap-10 py-20 lg:grid-cols-12 lg:py-28">
+          <div className="lg:col-span-4">
+            <h2 id="h-faq" className="text-display-md font-semibold">
+              Preguntas frecuentes
+            </h2>
+          </div>
+          <div className="lg:col-span-8">
+            <FaqList faqs={homeFaqs} />
           </div>
         </div>
       </section>
 
-      <section className="container-page grid gap-10 pb-8 lg:grid-cols-12">
-        <div className="lg:col-span-4">
-          <Eyebrow>Preguntas frecuentes</Eyebrow>
-          <h2 className="text-display-md font-bold">Antes de pedir presupuesto</h2>
-        </div>
-        <div className="lg:col-span-8">
-          <FaqList faqs={homeFaqs} />
+      {/* Llamada final */}
+      <section aria-labelledby="h-final" className="container-page py-16 lg:py-20">
+        <div className="bg-ink-900 text-paper-50 relative flex flex-col gap-8 overflow-hidden rounded-card px-6 py-12 sm:px-12 lg:flex-row lg:items-end lg:justify-between lg:px-16 lg:py-16">
+          <span aria-hidden="true" className="bg-copper-500 absolute top-0 left-6 h-1 w-24 sm:left-12 lg:left-16" />
+          <div className="max-w-2xl">
+            <h2 id="h-final" className="text-display-md font-semibold text-balance">
+              Cuéntanos dónde vendes y qué necesitas
+            </h2>
+            <p className="text-paper-200 mt-4 text-lg">Te contestamos con un presupuesto cerrado. Si hay un plazo corriendo o una cuenta bloqueada, llámanos.</p>
+          </div>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center lg:flex-col lg:items-end">
+            <ButtonLink href="#presupuesto" size="lg" icon="arrowRight">
+              Pedir presupuesto
+            </ButtonLink>
+            <a href={site.phoneHref} className="text-paper-50 inline-flex items-center gap-2 font-semibold underline-offset-4 hover:underline">
+              <Icon name="phone" className="text-copper-500 size-4.5" />
+              {site.phone}
+            </a>
+          </div>
         </div>
       </section>
-
-      <CtaBand title="Tu presupuesto, en tres pasos" text="Dinos dónde vendes y qué necesitas. Te contestamos con un presupuesto cerrado." href="#presupuesto" />
     </>
   );
 }

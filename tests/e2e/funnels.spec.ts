@@ -33,6 +33,23 @@ test("presupuesto rápido en la home: 3 pasos, resumen y referencia", async ({ p
   await expect(card.getByText(/ECC-\d{8}-[0-9A-F]{6}/)).toBeVisible();
 });
 
+test("home: explorador de situación, plataforma en preparación y aviso por contacto exprés", async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_PLATFORM_OPEN === "true", "solo con la plataforma cerrada");
+  await page.goto("/");
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.getByTestId("situacion-ue")).toBeVisible();
+  await expect(page.getByTestId("situacion-amazon")).toBeHidden();
+  await page.getByText("Vendedor de Amazon paneuropeo", { exact: true }).click();
+  await expect(page.getByTestId("situacion-amazon")).toBeVisible();
+  await expect(page.getByTestId("situacion-ue")).toBeHidden();
+  await expect(page.getByTestId("plan-control")).toContainText("19");
+  await expect(page.getByTestId("plan-control")).toContainText("En preparación");
+  await expect(page.locator("a[href='/registro/']")).toHaveCount(0);
+  await page.getByRole("link", { name: "Avísame cuando abra" }).click();
+  await expect(page).toHaveURL(/\/contacto\/\?asunto=plataforma$/);
+  await expect(page.getByLabel("¿Qué ocurre?")).toHaveValue(/abra la plataforma/);
+});
+
 test("herramienta → presupuesto sin repetir datos", async ({ page }) => {
   await page.goto("/herramientas/evaluador-epr-envases/");
   await page.getByRole("button", { name: "Siguiente" }).click();
