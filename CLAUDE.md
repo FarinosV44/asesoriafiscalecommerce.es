@@ -15,7 +15,7 @@ Plataforma completa por fases, reutilizando el código de Asesoría Fiscal Digit
 - Antes de ofrecer un servicio, distinguir si se presta directamente, con colaborador o sujeto a aceptación previa del encargo (matriz en docs/LEGAL-MATRIX.md). No firmar mandatos de representación sin seguro que cubra esa actividad.
 
 ## Reglas
-- Todo lo que lee el visitante, en español de España, natural y sin muletillas de IA. Documentación interna, en español.
+- Todo lo que lee el visitante, en español de España (o en inglés natural en las versiones inglesas y en la plataforma, D-058), sin muletillas de IA. Documentación interna, en español.
 - No inventar clientes, testimonios, cifras, colaboradores, certificaciones ni experiencia.
 - Ningún contenido jurídico se marca `approved` sin revisor real (docs/LEGAL-REVIEW.md). Desde D-039 (propietario) todo se indexa aunque esté pendiente de revisión; `HOLD_UNREVIEWED=true` vuelve a cerrarlo. El estado de revisión se sigue registrando con honestidad.
 - Reglas de herramientas en `src/rules/engine.ts`; cualquier cambio de criterio sube `RULES_VERSION`.
