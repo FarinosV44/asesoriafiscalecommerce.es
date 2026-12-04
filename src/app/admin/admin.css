@@ -2,13 +2,23 @@
  * Back office, Sistema Vía family (docs/design/admin-panel.md). `.adm` sits on the <body> of the
  * admin root layout, so portalled menus and dialogs inherit it, and the public site and the client
  * portal never load this file. Re-pointing the theme variables re-skins every admin screen at once;
- * the accent is copper (D-054), where DECA uses its blue; paper, ink and sand come from the shared palette.
+ * the coral scale stays as this product's accent, in the place DECA uses its blue.
  * Deliberately unlayered: these rules must beat the size utilities of the shared form primitives.
  */
 .adm {
-  --color-white: var(--color-paper-50); /* cards, sidebar, fields; the rest of the palette is inherited from globals.css */
-  --adm-rule-soft: #e3e7eb;
-  --adm-primary-hover: var(--color-copper-700);
+  --color-white: #fbfaf7; /* paper: cards, sidebar, fields */
+  --color-cream-50: #fbfaf7;
+  --color-cream-100: #f1efe9; /* ground of the content area, table heads */
+  --color-cream-200: #e8e6df;
+  --color-sand-300: #d8d4cb; /* hairlines */
+  --color-sand-500: #8d8a82; /* control borders: 3.3:1 on paper (WCAG 1.4.11) */
+  --color-ink-500: #5c5f66;
+  --color-ink-700: #3d4046;
+  --color-ink-900: #16181d;
+  --color-coral-50: #f8e7e3;
+  --color-coral-100: #f0cfc7;
+  --adm-rule-soft: #e7e4dc;
+  --adm-primary-hover: #8c2114;
 
   --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
@@ -50,7 +60,7 @@
   box-shadow: none;
 }
 .adm :focus-visible {
-  outline: 3px solid var(--color-copper-700);
+  outline: 3px solid var(--color-coral-700);
   outline-offset: 2px;
 }
 .adm [hidden] {
@@ -118,17 +128,17 @@
 }
 .adm [data-variant="secondary"],
 .adm .adm-btn-outline {
-  border-color: var(--color-copper-700);
-  color: var(--color-copper-700);
+  border-color: var(--color-coral-700);
+  color: var(--color-coral-700);
 }
 .adm [data-variant="secondary"]:hover:not(:disabled),
 .adm .adm-btn-outline:hover:not(:disabled) {
-  background: var(--color-copper-50);
-  color: var(--color-copper-700);
+  background: var(--color-coral-50);
+  color: var(--color-coral-700);
 }
 .adm [data-variant="primary"],
 .adm .adm-btn-primary {
-  background: var(--color-copper-600);
+  background: var(--color-coral-700);
   border-color: transparent;
   color: var(--color-white);
 }
@@ -142,7 +152,7 @@
   color: var(--color-danger-700);
 }
 .adm .adm-btn-danger:hover:not(:disabled) {
-  background: var(--color-danger-50);
+  background: #f5e1df;
 }
 .adm .adm-btn-danger-solid {
   background: var(--color-danger-700);
@@ -178,7 +188,7 @@
   background: var(--color-cream-100);
 }
 .adm-link-button {
-  color: var(--color-copper-700);
+  color: var(--color-coral-700);
   cursor: pointer;
   font-weight: 600;
 }
@@ -211,7 +221,7 @@
   border-color: var(--color-ink-500);
 }
 .adm :where(input[type="checkbox"], input[type="radio"]) {
-  accent-color: var(--color-copper-700);
+  accent-color: var(--color-coral-700);
 }
 .adm .adm-field {
   background: #fff;
@@ -232,13 +242,13 @@
   padding-left: 2.25rem;
 }
 .adm .adm-field:hover {
-  border-color: var(--color-copper-700);
+  border-color: var(--color-coral-700);
 }
 .adm .adm-field:focus-visible,
 .adm .adm-field:focus,
 .adm .adm-field-open {
-  border-color: var(--color-copper-700);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-copper-700) 14%, transparent);
+  border-color: var(--color-coral-700);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-coral-700) 14%, transparent);
   outline: none;
 }
 .adm .adm-search {
@@ -264,8 +274,8 @@
   border: 1px solid var(--color-sand-300);
   border-radius: 12px;
   box-shadow:
-    0 10px 28px -12px rgb(12 27 51 / 0.22),
-    0 2px 6px -2px rgb(12 27 51 / 0.08);
+    0 10px 28px -12px rgb(22 24 29 / 0.22),
+    0 2px 6px -2px rgb(22 24 29 / 0.08);
 }
 .adm-menu-up {
   animation-name: adm-menu-in-up;
@@ -322,7 +332,7 @@
   background: var(--color-white);
   border: 1px solid var(--color-sand-300);
   border-radius: 4px;
-  box-shadow: 0 24px 60px -24px rgb(12 27 51 / 0.45);
+  box-shadow: 0 24px 60px -24px rgb(22 24 29 / 0.45);
   color: var(--color-ink-900);
   margin: auto;
   max-width: min(28rem, calc(100vw - 2rem));
@@ -330,7 +340,7 @@
   width: 100%;
 }
 .adm-dialog::backdrop {
-  background: rgb(12 27 51 / 0.45);
+  background: rgb(22 24 29 / 0.45);
 }
 
 /* Disclosure: where the forms of a ficha live until they are needed */

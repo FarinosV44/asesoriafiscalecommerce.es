@@ -77,7 +77,7 @@ function Links({
               onClick={() => toggle(group.id)}
               className={cn(
                 "hover:bg-cream-100 flex w-full items-center justify-between gap-2 rounded-sm px-3 py-1.5 text-left text-[0.6875rem] font-semibold tracking-[0.12em] uppercase",
-                holds ? "text-copper-700" : "text-ink-500",
+                holds ? "text-coral-700" : "text-ink-500",
               )}
             >
               <span>{group.label}</span>
@@ -101,7 +101,7 @@ function Links({
                         className={cn(
                           "relative flex min-h-8 items-center gap-2 rounded-sm py-1.5 pr-3 pl-4 text-sm",
                           active
-                            ? "bg-copper-50 text-copper-700 before:bg-copper-700 font-semibold before:absolute before:inset-y-1 before:left-1 before:w-[3px] before:rounded-full"
+                            ? "bg-coral-50 text-coral-700 before:bg-coral-700 font-semibold before:absolute before:inset-y-1 before:left-1 before:w-[3px] before:rounded-full"
                             : "text-ink-900 hover:bg-cream-100",
                         )}
                       >
@@ -171,7 +171,7 @@ export function SidebarNav({
     <Link href="/admin/" className="flex min-w-0 items-center gap-2">
       <span
         aria-hidden="true"
-        className="bg-copper-500 text-ink-900 grid size-6 shrink-0 place-items-center rounded-sm text-sm font-bold"
+        className="bg-coral-500 text-ink-900 grid size-6 shrink-0 place-items-center rounded-sm text-sm font-bold"
       >
         E
       </span>

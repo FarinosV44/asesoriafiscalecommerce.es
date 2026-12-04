@@ -26,7 +26,7 @@ export default async function LeadDetail({ params, searchParams }: Props) {
         description={<span className="font-mono">{l.reference}</span>}
         badges={
           <>
-            <Pill tone={l.status === "nuevo" ? "accent" : "neutral"}>{l.status}</Pill>
+            <Pill tone={l.status === "nuevo" ? "coral" : "neutral"}>{l.status}</Pill>
             {l.urgent ? <Pill tone="danger">urgente</Pill> : null}
             <Pill tone={l.notification.team === "enviado" ? "success" : "warning"}>correo equipo: {l.notification.team}</Pill>
           </>
@@ -53,8 +53,8 @@ export default async function LeadDetail({ params, searchParams }: Props) {
           </Panel>
           <Panel title="Contactar">
             <ul className="grid gap-2 text-sm">
-              {l.email ? <li><a className="text-copper-700 font-semibold hover:underline" href={`mailto:${l.email}?subject=${encodeURIComponent(`Tu solicitud ${l.reference}`)}`}>{l.email}</a></li> : null}
-              {l.phone ? <li><a className="text-copper-700 font-semibold hover:underline" href={`tel:${l.phone.replace(/\s/g, "")}`}>{l.phone}</a></li> : null}
+              {l.email ? <li><a className="text-coral-700 font-semibold hover:underline" href={`mailto:${l.email}?subject=${encodeURIComponent(`Tu solicitud ${l.reference}`)}`}>{l.email}</a></li> : null}
+              {l.phone ? <li><a className="text-coral-700 font-semibold hover:underline" href={`tel:${l.phone.replace(/\s/g, "")}`}>{l.phone}</a></li> : null}
             </ul>
           </Panel>
           {l.tool ? (

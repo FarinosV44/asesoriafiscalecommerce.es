@@ -17,7 +17,7 @@ export interface FilterChip {
  */
 export function FilterBar({ action, label, children, chips = [], resetHref, submitLabel = "Aplicar", hideSubmit = false }: { action: string; label: string; children: ReactNode; chips?: readonly FilterChip[]; resetHref?: string; submitLabel?: string; hideSubmit?: boolean }) {
   return (
-    <div className="border-sand-300 bg-paper-50 shadow-soft rounded-card border p-4 sm:p-5">
+    <div className="border-sand-300 bg-cream-50 shadow-soft rounded-card border p-4 sm:p-5">
       <form method="get" action={action} role="search" aria-label={label} className="grid gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
         {children}
         {!hideSubmit && (
@@ -31,7 +31,7 @@ export function FilterBar({ action, label, children, chips = [], resetHref, subm
         <ul className="mt-4 flex flex-wrap items-center gap-2" aria-label="Filtros activos">
           {chips.map((c) => (
             <li key={c.label}>
-              <AppLink href={c.removeHref} aria-label={`Quitar el filtro ${c.label}`} className="border-ink-100 bg-ink-50 text-ink-900 hover:border-ink-700 inline-flex min-h-9 items-center gap-1.5 rounded-pill border px-3 text-sm font-semibold">
+              <AppLink href={c.removeHref} aria-label={`Quitar el filtro ${c.label}`} className="border-sand-300 bg-cream-200 text-ink-900 hover:border-ink-700 inline-flex min-h-9 items-center gap-1.5 rounded-pill border px-3 text-sm font-semibold">
                 {c.label}
                 <AppIcon name="close" className="size-3.5" strokeWidth={2.4} />
               </AppLink>

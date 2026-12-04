@@ -5,7 +5,7 @@ import { AppIcon, type AppIconName } from "./icons";
 export type AlertTone = "info" | "warn" | "error" | "success";
 
 const TONE: Record<AlertTone, { box: string; icon: AppIconName; iconTone: string; role: "status" | "alert" }> = {
-  info: { box: "border-ink-100 bg-ink-50", icon: "info", iconTone: "text-ink-700", role: "status" },
+  info: { box: "border-sand-300 bg-cream-200", icon: "info", iconTone: "text-ink-700", role: "status" },
   warn: { box: "border-warning-700/35 bg-warning-50", icon: "alert", iconTone: "text-warning-700", role: "status" },
   error: { box: "border-danger-700/35 bg-danger-50", icon: "alert", iconTone: "text-danger-700", role: "alert" },
   success: { box: "border-success-700/30 bg-success-50", icon: "check", iconTone: "text-success-700", role: "status" },

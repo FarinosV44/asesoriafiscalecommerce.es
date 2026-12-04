@@ -6,7 +6,7 @@ import { AppIcon, type AppIconName } from "./icons";
 export function EmptyState({ icon = "inbox", title, children, action, className }: { icon?: AppIconName; title: string; children?: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={cn("flex flex-col items-center gap-1 px-5 py-10 text-center", className)}>
-      <span aria-hidden className="bg-ink-50 text-ink-700 mb-3 grid size-12 place-items-center rounded-full">
+      <span aria-hidden className="bg-cream-200 text-ink-700 mb-3 grid size-12 place-items-center rounded-full">
         <AppIcon name={icon} className="size-6" />
       </span>
       <h3 className="text-lg font-semibold">{title}</h3>

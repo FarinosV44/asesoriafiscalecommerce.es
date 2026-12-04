@@ -26,14 +26,14 @@ export function PageHeader({
         {back ? (
           <Link
             href={back.href}
-            className="text-copper-700 mb-1.5 inline-flex items-center gap-1 text-sm hover:underline"
+            className="text-coral-700 mb-1.5 inline-flex items-center gap-1 text-sm hover:underline"
           >
             <Icon name="arrowLeft" className="size-3.5" />
             {back.label}
           </Link>
         ) : (
           <p className="adm-overline mb-1.5 flex items-center gap-2 tracking-[0.14em]">
-            <span aria-hidden="true" className="bg-copper-700 h-[3px] w-6" />
+            <span aria-hidden="true" className="bg-coral-700 h-[3px] w-6" />
             {eyebrow}
           </p>
         )}
@@ -87,11 +87,11 @@ export function Panel({
   );
 }
 
-export type Tone = "neutral" | "accent" | "danger" | "warning" | "success";
+export type Tone = "neutral" | "coral" | "danger" | "warning" | "success";
 
 const toneMark: Record<Tone, string> = {
   neutral: "",
-  accent: "",
+  coral: "",
   danger: "before:bg-danger-700",
   warning: "before:bg-warning-700",
   success: "",
@@ -128,7 +128,7 @@ export function StatCard({
   );
   const box = cn(
     "relative block h-full min-h-24 rounded-md border bg-white p-3 transition-colors",
-    active ? "border-copper-700 ring-copper-700 ring-1" : "border-sand-300",
+    active ? "border-coral-700 ring-coral-700 ring-1" : "border-sand-300",
     tone === "danger" || tone === "warning"
       ? cn(
           "overflow-hidden before:absolute before:inset-y-0 before:left-0 before:w-[3px]",
@@ -140,7 +140,7 @@ export function StatCard({
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      className={cn(box, !active && "hover:border-copper-700")}
+      className={cn(box, !active && "hover:border-coral-700")}
     >
       {body}
     </Link>
@@ -200,10 +200,10 @@ export function EmptyState({
 
 const pill: Record<Tone, string> = {
   neutral: "bg-cream-200 text-ink-700 border-sand-300",
-  accent: "bg-copper-50 text-copper-700 border-copper-100",
-  danger: "bg-danger-50 text-danger-700 border-danger-700/30",
-  warning: "bg-warning-50 text-warning-700 border-warning-700/30",
-  success: "bg-success-50 text-success-700 border-success-700/30",
+  coral: "bg-coral-50 text-coral-700 border-coral-100",
+  danger: "bg-[#f5e1df] text-danger-700 border-[#e6bdb9]",
+  warning: "bg-[#f5ebd8] text-warning-700 border-[#e4d0a8]",
+  success: "bg-[#e4f0e8] text-success-700 border-[#bcd9c6]",
 };
 
 export function Pill({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
@@ -243,7 +243,7 @@ export function Tabs({
                 className={cn(
                   "-mb-px inline-flex min-h-10 items-center gap-1.5 border-b-2 px-3 text-sm",
                   on
-                    ? "border-copper-700 text-ink-900 font-semibold"
+                    ? "border-coral-700 text-ink-900 font-semibold"
                     : "text-ink-500 hover:text-ink-900 border-transparent",
                 )}
               >
@@ -335,4 +335,4 @@ export function PageSkeleton() {
 export const buttonPrimary = "adm-btn adm-btn-primary";
 export const buttonSecondary = "adm-btn adm-btn-outline";
 export const buttonNeutral = "adm-btn";
-export const tableLink = "text-copper-700 font-semibold hover:underline";
+export const tableLink = "text-coral-700 font-semibold hover:underline";

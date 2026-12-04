@@ -125,7 +125,7 @@ export function SiteHeader({
         <div
           key={m.label}
           id={`mega-${i}`}
-          className="border-sand-300 bg-cream-50 absolute inset-x-0 top-full hidden border-b shadow-[0_24px_48px_-24px_rgb(12_27_51/0.25)] xl:block"
+          className="border-sand-300 bg-cream-50 absolute inset-x-0 top-full hidden border-b shadow-[0_24px_48px_-24px_rgb(27_21_18/0.25)] xl:block"
         >
           <div className="container-page grid grid-cols-12 gap-8 py-9">
             <div className={cn("grid gap-8", m.feature ? "col-span-8 grid-cols-3" : "col-span-12 grid-cols-4")}>

@@ -55,8 +55,8 @@ describe("plantillas de correo", () => {
       expect(e.subject, kind).not.toMatch(/[\r\n]/);
       expect(e.html.startsWith("<!doctype html>"), kind).toBe(true);
       expect(e.html, kind).toContain('lang="es"');
-      expect(e.html, kind).toContain("#12233f");
-      expect(e.html, kind).toContain("#a8541f");
+      expect(e.html, kind).toContain("#1b1512");
+      expect(e.html, kind).toContain("#f2462e");
       expect(e.html, kind).toContain('src="https://asesoriafiscalecommerce.es/brand/icon-192.png"');
       expect(e.html, kind).toContain("prefers-color-scheme: dark");
       expect(e.html, kind).toContain("info@praetoriaabogados.es");

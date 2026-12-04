@@ -1,3 +1,5 @@
+import "@fontsource-variable/outfit";
+import "@fontsource-variable/inter";
 import "../../globals.css";
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
@@ -25,7 +27,7 @@ export const metadata: Metadata = {
   icons: { icon: "/brand/favicon.svg?v=2", apple: "/brand/apple-touch-icon.png?v=2" },
 };
 
-export const viewport: Viewport = { themeColor: "#F5F6F6" };
+export const viewport: Viewport = { themeColor: "#FBF5EC" };
 
 const cookieLabel = { en: "Cookie preferences", fr: "Préférences de cookies", de: "Cookie-Einstellungen", it: "Preferenze cookie", nl: "Cookievoorkeuren" };
 
