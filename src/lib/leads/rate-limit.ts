@@ -27,6 +27,15 @@ export function allow(key: string, max = 5, windowMs = 10 * 60_000, now = Date.n
   return true;
 }
 
+/**
+ * ¿Ya se ha agotado el cupo de esta clave en la ventana actual? No cuenta como uso: sirve para bloquear antes de
+ * comprobar algo (p. ej. una contraseña) y anotar con `allow` solo los fallos.
+ */
+export function exhausted(key: string, max: number, now = Date.now()): boolean {
+  const e = hits.get(key);
+  return !!e && now < e.resetAt && e.count >= max;
+}
+
 function sweep(now: number) {
   lastSweep = now;
   for (const [key, e] of hits) if (now >= e.resetAt) hits.delete(key);

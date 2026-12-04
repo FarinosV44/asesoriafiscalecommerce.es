@@ -222,15 +222,16 @@ test("selector de idioma: equivalente real o portada del idioma, sin redirecció
   expect(res.status()).toBe(200);
 });
 
-test("panel de superadmin: protegido y con sus secciones", async ({ request }) => {
+// D-054 (doble guarda): /admin pide Basic Auth y, además, sesión de Supabase. Sin sesión, cada sección es la 404 fija
+// (tests/e2e/proxy-csp.spec.ts). Las secciones con sesión de personal se prueban con el entorno de Supabase de U8/U11.
+test("panel de superadmin: protegido por Basic Auth y sesión", async ({ request }) => {
   expect((await request.get("/admin/")).status()).toBe(401);
   const auth = { Authorization: "Basic " + Buffer.from(`${process.env.ADMIN_USER ?? "t"}:${process.env.ADMIN_PASSWORD ?? "t"}`).toString("base64") };
-  for (const p of ["/admin/", "/admin/solicitudes/", "/admin/contenido/", "/admin/seo/", "/admin/ajustes/"]) {
+  for (const p of ["/admin/", "/admin/solicitudes/", "/admin/contenido/", "/admin/seo/", "/admin/ajustes/", "/admin/solicitudes/ECC-00000000-XXXXXX/"]) {
     const r = await request.get(p, { headers: auth });
-    expect(r.status(), p).toBe(200);
+    expect(r.status(), p).toBe(404);
     expect(r.headers()["x-robots-tag"]).toContain("noindex");
   }
-  expect((await request.get("/admin/solicitudes/ECC-00000000-XXXXXX/", { headers: auth })).status()).toBe(404);
 });
 
 test("embudo EPR en italiano: preguntas de envases y solicitud guardada con idioma", async ({ page }) => {

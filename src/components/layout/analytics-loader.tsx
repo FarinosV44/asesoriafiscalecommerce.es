@@ -2,11 +2,13 @@
 
 import { useEffect } from "react";
 import { hasAnalyticsConsent, track } from "@/lib/analytics";
+import { isAnalyticsExcludedPath } from "@/lib/security/private-paths";
 
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 
 function load() {
-  if (!GA_ID || window.gtag) return;
+  // Nunca en la plataforma (área privada, acceso, /admin): sus URL no salen hacia terceros. Su CSP tampoco lo permitiría.
+  if (!GA_ID || window.gtag || isAnalyticsExcludedPath(window.location.pathname)) return;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function gtag() {
     // eslint-disable-next-line prefer-rest-params
