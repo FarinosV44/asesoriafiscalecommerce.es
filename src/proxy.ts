@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isPanelPath } from "@/lib/protected-path";
 
 function authorized(req: NextRequest, user: string, pass: string): boolean {
   const [scheme, encoded] = (req.headers.get("authorization") ?? "").split(" ");
@@ -25,7 +26,7 @@ const challenge = (realm: string) =>
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  if (pathname.startsWith("/interno") || pathname === "/admin" || pathname.startsWith("/admin/")) {
+  if (isPanelPath(pathname)) {
     const user = process.env.ADMIN_USER;
     const pass = process.env.ADMIN_PASSWORD;
     if (!user || !pass) return new NextResponse("Listado desactivado: falta ADMIN_USER / ADMIN_PASSWORD.", { status: 404 });
