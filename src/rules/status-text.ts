@@ -19,6 +19,7 @@ export type StatusReasonCode =
   | "missing_identified"
   | "missing_possible"
   | "pending_registration"
+  | "representative_missing"
   | "registration_expired"
   | "document_expired"
   | "document_expiring"
@@ -59,8 +60,8 @@ export interface StatusCatalog {
   /** Mensaje principal del contador. `month` es el mes (1-12) en que se supera el umbral, si se sabe. */
   thresholdMessage(state: ThresholdState, p: { year: number; percent: number; month?: number }): string;
   thresholdWarning(w: ThresholdWarning, p: { year: number }): string;
-  /** Etiqueta de la fuente del umbral (art. 73 LIVA). */
-  thresholdSource: string;
+  /** Etiquetas de las fuentes del umbral: art. 73 LIVA y art. 59 quater de la Directiva del IVA. */
+  thresholdSources: { liva: string; directive: string };
   /** Versiones visibles en el pie de cada estimación (sin la marca de revisión, D-005). */
   versions(v: VersionsLike): string;
 }
@@ -77,20 +78,21 @@ export const statusEn: StatusCatalog = {
     grey: "No data",
   },
   reason: {
-    missing_identified: "A registration that your data shows is required is missing",
+    missing_identified: "A registration your data shows you need is missing",
     missing_possible: "You may need this registration: worth reviewing",
     pending_registration: "Registration applied for or in progress",
+    representative_missing: "Registration in place, but no representative appointed",
     registration_expired: "The registration's validity has expired",
     document_expired: "Document expired",
     document_expiring: "Document expires in 30 days or less",
-    deadline_soon: "Deadline in 14 days or less, not marked",
-    deadline_unconfirmed: "Overdue, not confirmed: we don't know whether it was filed",
+    deadline_soon: "Deadline within 14 days, not yet marked",
+    deadline_unconfirmed: "Past deadline, not yet confirmed",
     threshold_near: "Your EU distance sales are at 80% of the threshold or more",
     threshold_exceeded_without_oss: "Distance-sales threshold exceeded without an OSS registration",
     profile_incomplete: "Complete the company profile to calculate the status",
   },
   requirementNote: {
-    ioss_intermediary_not_offered: "We do not act as an IOSS intermediary; we can put you in touch with one.",
+    ioss_intermediary_not_offered: "You will need an intermediary established in the EU; we do not act as one.",
     epr_rep_not_offered_directly: "We do not currently offer authorised representation for WEEE and batteries directly.",
   },
   notRequired: "Marked by you as not required",
@@ -142,7 +144,7 @@ export const statusEn: StatusCatalog = {
         return "Rows with invalid data have not been counted.";
     }
   },
-  thresholdSource: "Spanish VAT Act (Ley 37/1992), art. 73",
+  thresholdSources: { liva: "Spanish VAT Act (Ley 37/1992), art. 73", directive: "VAT Directive 2006/112/EC, art. 59c" },
   versions(v) {
     const parts = [`Rules ${v.rules}`, `Status ${v.status}`, `Calendar ${v.calendar}`];
     if (v.vatRates) parts.push(`VAT rates ${v.vatRates}`);
@@ -162,17 +164,18 @@ export const statusEs: StatusCatalog = {
     missing_identified: "Falta un registro que, según tus datos, es obligatorio",
     missing_possible: "Puede que necesites este registro: conviene revisarlo",
     pending_registration: "Registro solicitado o en trámite",
+    representative_missing: "Registro hecho, pero sin representante designado",
     registration_expired: "La validez del registro ha vencido",
     document_expired: "Documento caducado",
     document_expiring: "Documento que caduca en 30 días o menos",
     deadline_soon: "Plazo en 14 días o menos sin marcar",
-    deadline_unconfirmed: "Vencido sin confirmar: no sabemos si se presentó",
+    deadline_unconfirmed: "Vencido sin confirmar",
     threshold_near: "Tus ventas a distancia en la UE están al 80 % del umbral o más",
     threshold_exceeded_without_oss: "Umbral de ventas a distancia superado sin registro en la OSS",
     profile_incomplete: "Completa el perfil de la empresa para calcular el estado",
   },
   requirementNote: {
-    ioss_intermediary_not_offered: "No actuamos como intermediario IOSS; podemos coordinarte con uno.",
+    ioss_intermediary_not_offered: "Necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal.",
     epr_rep_not_offered_directly: "La representación autorizada de RAEE y pilas hoy no la ofrecemos directamente.",
   },
   notRequired: "Marcado por ti como no necesario",
@@ -224,7 +227,7 @@ export const statusEs: StatusCatalog = {
         return "Hay filas con datos no válidos que no se han contado.";
     }
   },
-  thresholdSource: "Ley 37/1992 del IVA, art. 73",
+  thresholdSources: { liva: "Ley 37/1992 del IVA, art. 73", directive: "Directiva 2006/112/CE del IVA, art. 59 quater" },
   versions(v) {
     const parts = [`Reglas ${v.rules}`, `Estado ${v.status}`, `Calendario ${v.calendar}`];
     if (v.vatRates) parts.push(`Tipos de IVA ${v.vatRates}`);

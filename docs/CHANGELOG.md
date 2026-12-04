@@ -1,6 +1,7 @@
 # Changelog
 
 ## Sin publicar — plataforma (D-054)
+- Estado por país del área privada (D2, `STATUS_VERSION 2026.12-s1`, revisión jurídica pendiente): semáforo por país, calendario personal sobre `calendar.ts` y contador del umbral OSS de 10.000 €, en inglés y español. Módulo puro en `src/rules/status.ts` con prueba de grafo de imports y huella de criterio.
 - Sistema de diseño «firma europea B2B» (U1, D-056): papel neutro, azul tinta y acento cobre; Newsreader (titulares) e IBM Plex Sans (texto), autoalojadas. El logotipo aprobado no cambia. Los nombres coral-* y cream-* quedan como alias de copper-* y paper-*. El panel /admin pasa a la paleta nueva. Botones con radio contenido en lugar de píldora.
 - Kit de interfaz de la plataforma (`src/components/app/ui/*`, `src/components/ui/form.tsx`) con pruebas de contraste de la paleta (`tests/unit/design-tokens.test.ts`).
 - Correo de la plataforma (U5): `src/server/email/` con plantilla base de ECC (azul tinta y cobre), correos de cuenta (bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada), plantillas de Supabase Auth en `supabase/templates/` y envío con registro idempotente (`email_log_claim`). Un solo emisor: `src/lib/email/send.ts` delega en `src/server/email/resend.ts` sin cambiar su contrato. Sin `EMAIL_FROM` no hay remitente por defecto. Ver docs/EMAIL.md.

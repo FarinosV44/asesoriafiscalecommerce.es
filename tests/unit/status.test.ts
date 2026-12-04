@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { EU_MARKETS } from "@/content/catalog";
 import { CALENDAR_VERSION } from "@/rules/calendar";
-import { compareCountries, countryLabel, EU27 } from "@/rules/countries";
+import { compareCountries, countryLabel, EU27, isIsoCountry, normaliseCountry } from "@/rules/countries";
 import { evaluateAll, evaluateAmazon, RULES_VERSION } from "@/rules/engine";
 import { vatRates } from "@/rules/vat-rates";
 import {
@@ -77,7 +77,7 @@ describe("versiones y revisión", () => {
     expect(STATUS_CATALOGS).toEqual({ en: statusEn, es: statusEs });
   });
   it("los dos catálogos tienen las mismas claves y ningún texto vacío ni repetido entre idiomas por descuido", () => {
-    const flat = (c: typeof statusEn) => ({ ...c.light, ...c.reason, ...c.requirementNote, ...c.notes, ...c.thresholdState, notRequired: c.notRequired, source: c.thresholdSource });
+    const flat = (c: typeof statusEn) => ({ ...c.light, ...c.reason, ...c.requirementNote, ...c.notes, ...c.thresholdState, notRequired: c.notRequired, liva: c.thresholdSources.liva, directive: c.thresholdSources.directive });
     const en = flat(statusEn);
     const es = flat(statusEs);
     expect(Object.keys(en).sort()).toEqual(Object.keys(es).sort());
@@ -99,7 +99,7 @@ describe("versiones y revisión", () => {
     expect(n.noFiling).toMatch(/ni presenta una declaración/);
     expect(statusEs.light).toEqual({ green: "Sin pendientes según tus datos", amber: "Revisar", red: "Acción necesaria", grey: "Sin datos" });
     expect(statusEs.notRequired).toBe("Marcado por ti como no necesario");
-    expect(statusEs.requirementNote.ioss_intermediary_not_offered).toBe("No actuamos como intermediario IOSS; podemos coordinarte con uno.");
+    expect(statusEs.requirementNote.ioss_intermediary_not_offered).toBe("Necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal.");
   });
   it("textos obligatorios de §4.7 (inglés)", () => {
     const n = statusEn.notes;
@@ -111,7 +111,9 @@ describe("versiones y revisión", () => {
     expect(n.oss).toMatch(/not a tax return/);
     expect(n.noFiling).toMatch(/files a tax return/);
     expect(statusEn.light).toEqual({ green: "Nothing pending based on your data", amber: "Review", red: "Action needed", grey: "No data" });
-    expect(statusEn.requirementNote.ioss_intermediary_not_offered).toMatch(/do not act as an IOSS intermediary/);
+    expect(statusEn.requirementNote.ioss_intermediary_not_offered).toBe("You will need an intermediary established in the EU; we do not act as one.");
+    // Sin colaborador confirmado, ningún texto promete ponerle en contacto con uno.
+    for (const c of [statusEn, statusEs]) expect(c.requirementNote.ioss_intermediary_not_offered).not.toMatch(/coordin|put you in touch/i);
   });
   it("los textos no afirman cumplimiento (lista de §6)", () => {
     for (const c of [statusEn, statusEs]) {
@@ -140,13 +142,22 @@ describe("catálogos", () => {
     expect(countryLabel("NON_EU")).toBe("Outside the EU: not tracked here");
     expect(countryLabel("OTHER_EU", "es")).toBe("Otros países de la UE");
     expect(countryLabel("EU", "es")).toMatch(/Unión Europea/);
-    expect(countryLabel("US")).toBe("US");
-    expect(countryLabel("US", "es")).toBe("US");
+    expect(countryLabel("ZZ")).toBe("ZZ");
+    expect(countryLabel("ZZ", "es")).toBe("ZZ");
+    expect(countryLabel("KR")).toBe("South Korea");
+    expect(countryLabel("KR", "es")).toBe("Corea del Sur");
+    for (const c of ["KR", "CN", "US", "JP", "IN", "TR", "CA", "AU", "HK", "TW", "SG", "IL", "UA", "AE", "BR", "MX", "CH", "NO"]) {
+      expect(countryLabel(c), c).not.toBe(c);
+      expect(countryLabel(c, "es"), c).not.toBe(c);
+    }
+    expect(normaliseCountry("EL")).toBe("GR");
+    expect(normaliseCountry("DE")).toBe("DE");
+    expect(isIsoCountry("EU")).toBe(false);
   });
   it("orden por nombre en cada idioma, luego códigos sin etiqueta, luego pseudofilas", () => {
-    const list = ["NON_EU", "US", "SE", "EU", "DE", "OTHER_EU", "ES", "AT", "GB"];
-    expect([...list].sort((a, b) => compareCountries(a, b, "es"))).toEqual(["DE", "AT", "ES", "GB", "SE", "US", "EU", "OTHER_EU", "NON_EU"]);
-    expect([...list].sort((a, b) => compareCountries(a, b))).toEqual(["AT", "DE", "ES", "SE", "GB", "US", "EU", "OTHER_EU", "NON_EU"]);
+    const list = ["NON_EU", "ZZ", "SE", "EU", "DE", "OTHER_EU", "ES", "AT", "GB", "US"];
+    expect([...list].sort((a, b) => compareCountries(a, b, "es"))).toEqual(["DE", "AT", "ES", "US", "GB", "SE", "ZZ", "EU", "OTHER_EU", "NON_EU"]);
+    expect([...list].sort((a, b) => compareCountries(a, b))).toEqual(["AT", "DE", "ES", "SE", "GB", "US", "ZZ", "EU", "OTHER_EU", "NON_EU"]);
   });
   it("etiquetas de registro: locales solo con nombres del motor, genéricas para el resto, en los dos idiomas", () => {
     expect(registrationLabel("DE", "epr", "packaging", "es")).toBe("LUCID y sistema dual");
@@ -223,14 +234,24 @@ describe("answersForEntity", () => {
     expect(answersForEntity(entity("ES", p))).toBeNull();
   });
 
-  it.each(["es", "ESP", "", "1A"])("país con formato inválido (%s) → null", (c) => {
+  it.each(["es", "ESP", "", "1A", "EU", "OTHER_EU"])("país con formato inválido o pseudofila (%s) → null", (c) => {
     expect(answersForEntity(entity(c))).toBeNull();
   });
 
-  it("con solo los mercados, lo demás toma los valores por defecto de la herramienta", () => {
-    const a = answersForEntity(entity("DE", { markets: ["FR", "FR", "DE"] }))!;
-    expect(a).toMatchObject({ establishment: "EU", markets: ["FR", "DE"], stockMarkets: ["ES"], crossBorderB2C: "unknown", products: ["general"] });
+  it.each(["markets", "stockMarkets", "channels", "crossBorderB2C", "importsLowValue", "products", "ownBrand", "manufacturerOutsideEU"])(
+    "sin %s el perfil está incompleto (no se rellena con los valores por defecto, que suponen stock en España)",
+    (field) => {
+      const p: Record<string, unknown> = profileOf();
+      delete p[field];
+      expect(answersForEntity(entity("DE", p))).toBeNull();
+    },
+  );
+
+  it("perfil completo: respuestas tal cual, sin repetidos; Grecia como EL se normaliza", () => {
+    const a = answersForEntity(entity("DE", profileOf({ markets: ["FR", "FR", "DE"], stockMarkets: [] })))!;
+    expect(a).toMatchObject({ establishment: "EU", markets: ["FR", "DE"], stockMarkets: [], crossBorderB2C: "none", products: ["general"] });
     expect(a.amazonProgram).toBeUndefined();
+    expect(answersForEntity(entity("EL"))?.establishment).toBe("EU");
   });
 });
 
@@ -334,6 +355,7 @@ describe("hallazgo → registro (§4.3)", () => {
       { findingId: "dac7", level: "identified", disposition: "informative" },
       { findingId: "epr-na", level: "not_applicable", disposition: "informative" },
       { findingId: "textile", level: "review", disposition: "review", country: "EU" },
+      { findingId: "textile", level: "identified", disposition: "review", country: "EU" }, // revisar los demás mercados
     ]);
   });
 });
@@ -423,8 +445,10 @@ describe("calendario personal", () => {
     expect(keys).not.toContain("303-2026-4");
     expect(keys).not.toContain("390-2026");
     expect(keys).toContain("303-2027-1"); // marzo está dentro del 1T
+    // OSS concedida el 15/04: aplica desde el trimestre siguiente (art. 57 quinquies Reglamento 282/2011).
     expect(keys).not.toContain("oss-2027-1");
-    expect(keys).toContain("oss-2027-2");
+    expect(keys).not.toContain("oss-2027-2");
+    expect(keys).toContain("oss-2027-3");
     expect(keys).not.toContain("intrastat-2027-1");
     expect(keys).toContain("intrastat-2027-3");
   });
@@ -497,7 +521,7 @@ describe("umbral OSS (§4.6)", () => {
 
   it("no cuentan las ventas al propio país ni fuera de la UE", () => {
     const r = run([sale(2027, 1, "DE", 50_000), sale(2027, 1, "GB", 20_000), sale(2027, 1, "US", 1_000), sale(2027, 1, "FR", 1_000), prev]);
-    expect(r).toMatchObject({ state: "below", currentYearCents: 100_000, excludedCents: { ownCountry: 5_000_000, outsideEu: 2_100_000 } });
+    expect(r).toMatchObject({ state: "below", currentYearCents: 100_000, excludedCents: { currentYear: { ownCountry: 5_000_000, outsideEu: 2_100_000 }, previousYear: { ownCountry: 0, outsideEu: 0 } } });
     expect(r.byDestination).toEqual([{ country: "FR", cents: 100_000 }]);
   });
 
@@ -551,7 +575,12 @@ describe("umbral OSS (§4.6)", () => {
   it("estimación con fuente y versiones", () => {
     const r = run([]);
     expect(r).toMatchObject({ estimate: true, lang: "es", thresholdCents: 1_000_000 });
-    expect(r.sources).toEqual([{ label: "Ley 37/1992 del IVA, art. 73", url: "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740" }]);
+    // Empresa alemana: primero la Directiva; española: primero la LIVA.
+    expect(r.sources).toEqual([
+      { label: "Directiva 2006/112/CE del IVA, art. 59 quater", url: "https://eur-lex.europa.eu/eli/dir/2006/112/oj" },
+      { label: "Ley 37/1992 del IVA, art. 73", url: "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740" },
+    ]);
+    expect(run([], "2027-06-15", entity("ES", profileOf())).sources.map((x) => x.label)).toEqual(["Ley 37/1992 del IVA, art. 73", "Directiva 2006/112/CE del IVA, art. 59 quater"]);
     expect(r.versions).toEqual(versions());
     expect(r.note).toBe(statusEs.notes.oss);
     expect(statusEs.thresholdMessage("near", { year: 2027, percent: 85 })).toContain("85 %");
@@ -563,7 +592,7 @@ describe("umbral OSS (§4.6)", () => {
     expect(r.lang).toBe("en");
     expect(r.message).toBe("You exceeded the €10,000 threshold in May 2027, according to your data. From the sale that exceeds it, the destination country's VAT applies.");
     expect(r.note).toBe(statusEn.notes.oss);
-    expect(r.sources[0].label).toBe("Spanish VAT Act (Ley 37/1992), art. 73");
+    expect(r.sources.map((x) => x.label)).toEqual(["VAT Directive 2006/112/EC, art. 59c", "Spanish VAT Act (Ley 37/1992), art. 73"]);
     expect(statusEn.thresholdWarning("previous_year_missing", { year: 2027 })).toContain("2026");
     expect(statusEn.thresholdMessage("exceeded_previous_year", { year: 2027, percent: 0 })).toContain("From 1 January 2027");
   });
@@ -628,7 +657,8 @@ describe("semáforo por país (§4.4)", () => {
       const ioss = eu.requirements.find((r) => r.req.kind === "ioss")!;
       expect(ioss.req.notes).toEqual(["ioss_intermediary_not_offered"]);
       expect(eu.light).toBe("red");
-      expect(rows[0].country).toBe("US");
+      // El país de establecimiento fuera de la UE no se sigue: va al final, gris y sin motivos.
+      expect(rows.at(-1)).toMatchObject({ country: "US", tracked: false, light: "grey", reasons: [] });
     });
   });
 
@@ -647,7 +677,8 @@ describe("semáforo por país (§4.4)", () => {
       ["concedido con validez futura → verde", req("FR", "vat"), [reg("FR", "vat", "granted", { valid_until: TODAY })], "green", [], true],
       ["concedido vencido ayer → rojo", req("FR", "vat"), [reg("FR", "vat", "granted", { valid_until: "2027-06-14" })], "red", ["registration_expired:reg-FR-vat"], false],
       ["no necesario → verde, marcado por el cliente", req("FR", "vat"), [reg("FR", "vat", "not_required")], "green", [], "user_says_not_required"],
-      ["representación pedida y sin representante → ámbar", req("ES", "vat", "possible", { needsRepresentative: true }), [reg("ES", "vat")], "green", [], false],
+      ["representación posible y registro sin representante → ámbar", req("ES", "vat", "possible", { needsRepresentative: true }), [reg("ES", "vat")], "amber", ["representative_missing:reg-ES-vat"], false],
+      ["representación identificada y registro sin representante → rojo", req("ES", "vat", "identified", { needsRepresentative: true }), [reg("ES", "vat")], "red", ["representative_missing:reg-ES-vat"], false],
       ["representación con tercero → cubierta", req("ES", "vat", "possible", { needsRepresentative: true }), [reg("ES", "vat", "granted", { representative: "third_party" })], "green", [], true],
       ["EPR: otro flujo no cubre envases", req("FR", "epr", "identified", { stream: "packaging" }), [reg("FR", "epr", "granted", { stream: "weee" })], "red", ["missing_identified:f-FR-epr"], false],
       ["registro de otro país no cubre", req("FR", "vat"), [reg("BE", "vat")], "red", ["missing_identified:f-FR-vat"], false],
@@ -656,12 +687,6 @@ describe("semáforo por país (§4.4)", () => {
       const rows = statusesFromPlan(input({ registrations: regs }), plan([r]));
       const row = byCountry(rows, r.country);
       expect(row.requirements[0].satisfied).toBe(satisfied);
-      if (r.needsRepresentative && satisfied === false) {
-        // La representación pendiente es posible: ámbar en su fila.
-        expect(row.light).toBe("amber");
-        expect(codes(row)).toEqual([`missing_possible:${r.findingId}`]);
-        return;
-      }
       expect(row.light).toBe(light);
       expect(codes(row)).toEqual(reasons);
     });
@@ -691,11 +716,72 @@ describe("semáforo por país (§4.4)", () => {
       expect(byCountry(rows, "SE")).toMatchObject({ light: "grey", reasons: [] });
     });
 
-    it("registro en un país desconocido (US) o fuera de la UE (CH): fila propia", () => {
-      const rows = statusesFromPlan(input({ registrations: [reg("CH", "vat"), reg("US", "vat", "granted", { valid_until: "2020-01-01" })] }), plan([]));
-      expect(byCountry(rows, "CH").light).toBe("green");
-      expect(byCountry(rows, "US").light).toBe("red");
-      expect(rows.map((r) => r.country)).toEqual(["ES", "CH", "US"]);
+    it("registros fuera de la UE y del Reino Unido (CH, US): filas no seguidas, al final, grises y sin motivos", () => {
+      const rows = statusesFromPlan(input({ registrations: [reg("CH", "vat"), reg("US", "vat", "granted", { valid_until: "2020-01-01" }), reg("GB", "vat")] }), plan([]));
+      expect(rows.map((r) => [r.country, r.tracked, r.light, r.reasons.length])).toEqual([
+        ["ES", true, "grey", 0],
+        ["GB", true, "green", 0],
+        ["CH", false, "grey", 0],
+        ["US", false, "grey", 0],
+      ]);
+      expect(byCountry(rows, "CH").registrations).toHaveLength(1);
+    });
+
+    it("Grecia registrada como EL se trata como GR", () => {
+      const rows = statusesFromPlan(input({ registrations: [reg("EL", "vat")] }), plan([req("GR", "vat")]));
+      expect(byCountry(rows, "GR")).toMatchObject({ light: "green", tracked: true });
+      expect(rows.some((r) => r.country === "EL")).toBe(false);
+    });
+
+    it("F1: requisito de la UE con el único registro vencido → rojo en la fila UE", () => {
+      const rows = statusesFromPlan(input({ registrations: [reg("IE", "gpsr_rp", "granted", { valid_until: "2027-01-01" })] }), plan([req("EU", "gpsr_rp")]));
+      const eu = byCountry(rows, "EU");
+      expect(eu.light).toBe("red");
+      expect(codes(eu)).toEqual(["registration_expired:reg-IE-gpsr_rp"]);
+      expect(eu.requirements[0].satisfied).toBe(false);
+      expect(byCountry(rows, "IE").light).toBe("red");
+    });
+
+    it("F1: uno vencido (AT) y otro vigente (IE) → cubre el vigente", () => {
+      const rows = statusesFromPlan(input({ registrations: [reg("AT", "gpsr_rp", "granted", { valid_until: "2027-01-01" }), reg("IE", "gpsr_rp")] }), plan([req("EU", "gpsr_rp")]));
+      const eu = byCountry(rows, "EU");
+      expect(eu.requirements[0]).toMatchObject({ satisfied: true, registration: { country: "IE" } });
+      expect(eu.light).toBe("green");
+      expect(byCountry(rows, "AT").light).toBe("red"); // el vencido sigue en rojo en su país
+    });
+
+    it("F1: un solicitado gana a un concedido vencido", () => {
+      const rows = statusesFromPlan(input({ registrations: [reg("AT", "gpsr_rp", "granted", { valid_until: "2027-01-01" }), reg("IE", "gpsr_rp", "requested")] }), plan([req("EU", "gpsr_rp")]));
+      expect(byCountry(rows, "EU").requirements[0].registration?.country).toBe("IE");
+      expect(codes(byCountry(rows, "EU"))).toEqual(["pending_registration:reg-IE-gpsr_rp"]);
+    });
+
+    it("F8: empresa española con NIF-IVA en la ficha: el IVA español cuenta como cubierto sin fila de registro", () => {
+      const e = entity("ES", profileOf(), { vat_number: "ESB12345678" });
+      const rows = statusesFromPlan(input({ entity: e }), plan([req("ES", "vat")]));
+      expect(byCountry(rows, "ES").requirements[0]).toMatchObject({ satisfied: true, via: "entity_vat_number" });
+      expect(byCountry(rows, "ES").light).toBe("green");
+      // No vale para la representación ni para empresas no españolas, ni con el NIF en blanco.
+      expect(byCountry(statusesFromPlan(input({ entity: e }), plan([req("ES", "vat", "possible", { needsRepresentative: true })])), "ES").requirements[0].satisfied).toBe(false);
+      expect(byCountry(statusesFromPlan(input({ entity: entity("DE", profileOf(), { vat_number: "DE123456789" }) }), plan([req("ES", "vat")])), "ES").light).toBe("red");
+      expect(byCountry(statusesFromPlan(input({ entity: entity("ES", profileOf(), { vat_number: "  " }) }), plan([req("ES", "vat")])), "ES").light).toBe("red");
+      // Una fila de registro manda sobre la ficha.
+      expect(byCountry(statusesFromPlan(input({ entity: e, registrations: [reg("ES", "vat", "suspended")] }), plan([req("ES", "vat")])), "ES").light).toBe("red");
+    });
+
+    it("F6: OSS posible y ventas por debajo del umbral → informativo; cerca → ámbar", () => {
+      const de = entity("DE", profileOf({ markets: ["FR"], stockMarkets: ["DE"] }));
+      const ossReq = req("DE", "oss_union", "possible");
+      const th = (euros: number) => ossThreshold({ entity: de, registrations: [], sales: [sale(2027, 1, "FR", euros)], today: TODAY });
+      const below = byCountry(statusesFromPlan(input({ entity: de, threshold: th(1_000) }), plan([ossReq])), "DE");
+      expect(below.requirements[0]).toMatchObject({ satisfied: false, info: "below_threshold" });
+      expect(below.light).toBe("grey");
+      expect(codes(below)).toEqual([]);
+      const near = byCountry(statusesFromPlan(input({ entity: de, threshold: th(9_000) }), plan([ossReq])), "DE");
+      expect(codes(near)).toEqual(["missing_possible:f-DE-oss_union", "threshold_near"]);
+      // Sin datos de ventas, se queda como estaba; y un OSS identificado no se rebaja nunca.
+      expect(codes(byCountry(statusesFromPlan(input({ entity: de }), plan([ossReq])), "DE"))).toEqual(["missing_possible:f-DE-oss_union"]);
+      expect(codes(byCountry(statusesFromPlan(input({ entity: de, threshold: th(1_000) }), plan([req("DE", "oss_union")])), "DE"))).toEqual(["missing_identified:f-DE-oss_union"]);
     });
 
     it("rojo manda sobre ámbar y ámbar sobre verde", () => {
@@ -838,7 +924,11 @@ describe("semáforo por país (§4.4)", () => {
         const profile = { markets: a.markets, stockMarkets: a.stockMarkets, channels: a.channels, crossBorderB2C: a.crossBorderB2C, importsLowValue: a.importsLowValue, products: a.products, ownBrand: a.ownBrand, manufacturerOutsideEU: a.manufacturerOutsideEU };
         if (a.establishment === "NONE") continue;
         const rows = countryStatuses(input({ entity: entity(country, profile) }));
-        expect(rows[0].country).toBe(country);
+        if (country === "US") expect(rows.find((r) => r.country === "US")).toMatchObject({ tracked: false, light: "grey" });
+        else expect(rows[0].country).toBe(country);
+        // Las filas seguidas van antes que las no seguidas.
+        const firstUntracked = rows.findIndex((r) => !r.tracked);
+        if (firstUntracked >= 0) expect(rows.slice(firstUntracked).every((r) => !r.tracked)).toBe(true);
         for (const r of rows) {
           for (const c of [statusEn, statusEs]) {
             expect(c.light[r.light]).toBeTruthy();

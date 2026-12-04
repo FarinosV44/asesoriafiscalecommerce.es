@@ -41,11 +41,30 @@ export const EU27 = [
 
 export type Eu27Code = (typeof EU27)[number]["code"];
 
-/** Países fuera de la UE con etiqueta propia: Reino Unido (mercado del catálogo) y los vecinos habituales. */
+/**
+ * Países fuera de la UE con etiqueta propia: Reino Unido (mercado del catálogo), los vecinos habituales y los países de
+ * establecimiento más frecuentes de los vendedores extranjeros. Solo Reino Unido se sigue en el estado por país.
+ */
 export const OTHER_COUNTRIES = [
   { code: "GB", es: "Reino Unido", en: "United Kingdom" },
   { code: "CH", es: "Suiza", en: "Switzerland" },
   { code: "NO", es: "Noruega", en: "Norway" },
+  { code: "AE", es: "Emiratos Árabes Unidos", en: "United Arab Emirates" },
+  { code: "AU", es: "Australia", en: "Australia" },
+  { code: "BR", es: "Brasil", en: "Brazil" },
+  { code: "CA", es: "Canadá", en: "Canada" },
+  { code: "CN", es: "China", en: "China" },
+  { code: "HK", es: "Hong Kong", en: "Hong Kong" },
+  { code: "IL", es: "Israel", en: "Israel" },
+  { code: "IN", es: "India", en: "India" },
+  { code: "JP", es: "Japón", en: "Japan" },
+  { code: "KR", es: "Corea del Sur", en: "South Korea" },
+  { code: "MX", es: "México", en: "Mexico" },
+  { code: "SG", es: "Singapur", en: "Singapore" },
+  { code: "TR", es: "Turquía", en: "Türkiye" },
+  { code: "TW", es: "Taiwán", en: "Taiwan" },
+  { code: "UA", es: "Ucrania", en: "Ukraine" },
+  { code: "US", es: "Estados Unidos", en: "United States" },
 ] as const satisfies readonly Entry[];
 
 /** Filas que no son un país: requisitos de toda la UE, la tarjeta «Otros países de la UE» y lo que queda fuera de la UE. */
@@ -68,8 +87,13 @@ const EU_SET: ReadonlySet<string> = new Set(EU27.map((c) => c.code));
 const BY_CODE: ReadonlyMap<string, Entry> = new Map(ALL.map((c) => [c.code, c]));
 
 export const isEu27 = (code: string): code is Eu27Code => EU_SET.has(code);
-export const isIsoCountry = (code: string): boolean => /^[A-Z]{2}$/.test(code);
-const isPseudo = (c: string): c is PseudoCountry => c === "EU" || c === "OTHER_EU" || c === "NON_EU";
+export const isPseudo = (c: string): c is PseudoCountry => c === "EU" || c === "OTHER_EU" || c === "NON_EU";
+/** Dos letras mayúsculas y no una pseudofila (`EU` está reservado). */
+export const isIsoCountry = (code: string): boolean => /^[A-Z]{2}$/.test(code) && !isPseudo(code);
+/** Grecia usa `EL` como prefijo de IVA y `GR` como código ISO: se guarda y compara siempre como `GR`. */
+export const normaliseCountry = (code: string): string => (code === "EL" ? "GR" : code);
+/** Países que el estado por país sigue: los 27 y Reino Unido, más las filas `EU` y `OTHER_EU`. */
+export const isTrackedCountry = (code: string): boolean => isEu27(code) || code === "GB" || code === "EU" || code === "OTHER_EU";
 
 /** Etiqueta en el idioma pedido (inglés por defecto). Un código sin etiqueta se muestra tal cual: no se inventa un nombre. */
 export function countryLabel(code: string, lang: Lang = "en"): string {

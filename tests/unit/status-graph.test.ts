@@ -8,7 +8,7 @@ import { reachable, rel, SRC } from "./import-graph";
  * `src/rules/status.ts` y sus catálogos son puros (docs/APP-DESIGN.md §4.2): no llegan a React, Next, Supabase, el código de
  * servidor ni a ningún paquete externo salvo zod (esquema del perfil, vía inputs.ts). Y no leen el reloj: `today` se inyecta.
  */
-const ENTRIES = ["rules/status.ts", "rules/status-text.ts", "rules/countries.ts", "rules/registrations.ts"];
+const ENTRIES = ["rules/status.ts", "rules/status-text.ts", "rules/countries.ts", "rules/registrations.ts", "rules/today.ts"];
 const FORBIDDEN_DIRS = /^(app|components|server|lib\/supabase|hooks)\//;
 const ALLOWED_PACKAGES = new Set(["zod"]);
 

@@ -4,8 +4,10 @@
  * personal (sobre `calendar.ts`) y el contador del umbral OSS.
  *
  * Reglas del módulo:
- * - Puro y determinista: sin React, Next, Supabase ni E/S; la fecha de hoy (`today`, AAAA-MM-DD) siempre se inyecta.
- *   Lo comprueba una prueba de grafo de importaciones (tests/unit/status-graph.test.ts).
+ * - Solo servidor: es puro, pero arrastra el catálogo inglés de reglas (`i18n/en.ts`, para los títulos de los plazos) y el
+ *   contenido de las herramientas (`inputs.ts`). No se importa desde componentes de cliente; la interfaz recibe el resultado.
+ * - Puro y determinista: sin React, Next, Supabase ni E/S; la fecha de hoy (`today`, AAAA-MM-DD) siempre se inyecta
+ *   (en el servidor, `todayInMadrid` de `today.ts` con el instante actual). Lo comprueba tests/unit/status-graph.test.ts.
  * - Todo texto visible sale de status-text.ts (inglés por defecto, español de España). Cualquier cambio de criterio o de esos
  *   textos sube STATUS_VERSION y se anota en docs/LEGAL-REVIEW.md. Una prueba de huella falla si cambia el criterio y no
  *   la versión (tests/unit/status-fingerprint.test.ts).
@@ -14,10 +16,10 @@
  * - Revisión jurídica pendiente (STATUS_REVIEW_STATUS); no se muestra (D-005).
  */
 import { buildCalendar, CALENDAR_VERSION, type CalendarInput, type Deadline } from "./calendar";
-import { compareCountries, isEu27, isIsoCountry } from "./countries";
+import { compareCountries, isEu27, isIsoCountry, isTrackedCountry, normaliseCountry } from "./countries";
 import { evaluateAll, RULES_VERSION, type Answers, type Finding, type Level } from "./engine";
 import { localiseDeadline } from "./i18n";
-import { answersFromInput, answersInputFor } from "./inputs";
+import { answersFieldsFor, answersFromInput, answersInputFor } from "./inputs";
 import { markets as catalogMarkets, type EstablishmentCode } from "@/content/catalog";
 import type {
   DeadlineMarkState,
@@ -56,13 +58,17 @@ export const DEADLINE_SOON_DAYS = 14;
 /** Documento que caduca en este número de días o menos: ámbar (§4.4). */
 export const DOCUMENT_EXPIRING_DAYS = 30;
 /**
- * Un plazo vencido sin marcar solo cuenta para el semáforo durante este número de días: más atrás, el calendario lo sigue
- * mostrando como «Vencido sin confirmar», pero el país no se queda en ámbar para siempre. Criterio propio, a revisar.
+ * Ventana de los vencidos sin marcar en el semáforo: cuentan desde el más tardío de (hoy − 365 días, alta de la entidad en la
+ * app). Más atrás, el calendario los sigue mostrando como «Vencido sin confirmar», pero el país no se queda en ámbar para
+ * siempre. En cada fila salen agregados en un único motivo con `count`. Criterio propio, a revisar.
  */
 export const OVERDUE_LOOKBACK_DAYS = 365;
 
-/** Fuente del umbral; la etiqueta sale del catálogo de textos (`thresholdSource`). */
-export const OSS_THRESHOLD_SOURCE_URL = "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740";
+/** Fuentes del umbral; las etiquetas salen del catálogo de textos (`thresholdSources`). */
+export const OSS_THRESHOLD_SOURCE_URLS = {
+  liva: "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740",
+  directive: "https://eur-lex.europa.eu/eli/dir/2006/112/oj",
+} as const;
 
 /** Formato de `Deadline.key` (contrato con `deadline_marks.deadline_key`, mismo patrón que el `check` SQL). */
 export const DEADLINE_KEY_PATTERN = /^(303|349|oss|ioss|intrastat|390)-[0-9]{4}(-[0-9]{1,2})?$/;
@@ -75,6 +81,10 @@ export type EntitySnapshot = {
   compliance_profile: unknown;
   intra_eu_operations: boolean | null;
   intrastat_obliged: boolean | null;
+  /** NIF-IVA declarado. Una empresa establecida en España con NIF-IVA cuenta como «IVA español» (ver `assess`). */
+  vat_number?: string | null;
+  /** Alta de la entidad en la app (timestamptz). Los vencidos anteriores no cuentan en el semáforo. */
+  created_at?: string | null;
 };
 
 export type RegistrationSnapshot = {
@@ -140,17 +150,31 @@ export type FindingItem = {
 };
 
 export type ReasonSeverity = "red" | "amber" | "grey";
-export type StatusReason = { code: StatusReasonCode; ref?: string; severity: ReasonSeverity };
+/** `count` solo en `deadline_unconfirmed`, que se agrega por fila (`ref` = el vencido más reciente). */
+export type StatusReason = { code: StatusReasonCode; ref?: string; severity: ReasonSeverity; count?: number };
+
+export type RequirementStatus = {
+  req: Requirement;
+  registration?: RegistrationSnapshot;
+  satisfied: boolean | "user_says_not_required";
+  /** Cubierto sin fila de registro: empresa establecida en España con NIF-IVA en la ficha de la entidad. */
+  via?: "entity_vat_number";
+  /** OSS posible y ventas registradas por debajo del umbral: solo informativo, no pone el país en ámbar. */
+  info?: "below_threshold";
+};
 
 export type CountryStatus = {
   country: string;
   light: CountryLight;
   reasons: StatusReason[];
-  requirements: { req: Requirement; registration?: RegistrationSnapshot; satisfied: boolean | "user_says_not_required" }[];
+  requirements: RequirementStatus[];
   nextDeadline?: Deadline;
   /** Registros de la empresa en ese país (en las filas `EU` y `OTHER_EU`, los que cubren sus requisitos). */
   registrations: RegistrationSnapshot[];
-  /** `false` en la fila `NON_EU`: «Fuera de la UE: no lo seguimos aquí». */
+  /**
+   * `false` en países fuera de la UE y del Reino Unido (también el de establecimiento de una empresa extranjera) y en la fila
+   * `NON_EU`: «no lo seguimos aquí». Esas filas van al final, en gris y sin motivos.
+   */
   tracked: boolean;
 };
 
@@ -183,6 +207,8 @@ export type ThresholdInput = {
   lang?: Lang;
 };
 
+export type ExcludedCents = { ownCountry: number; outsideEu: number };
+
 export type ThresholdStatus = {
   /** Siempre una estimación según los datos introducidos (§4.7). */
   estimate: true;
@@ -197,11 +223,12 @@ export type ThresholdStatus = {
   /** Mes (1-12) del año en curso en que se supera el umbral, si se sabe por datos mensuales. */
   crossedInMonth?: number;
   byDestination: { country: string; cents: number }[];
-  excludedCents: { ownCountry: number; outsideEu: number };
+  excludedCents: { currentYear: ExcludedCents; previousYear: ExcludedCents };
   hasOssRegistration: boolean;
   warnings: ThresholdWarning[];
   message: string;
   note: string;
+  /** Art. 73 LIVA primero para empresas españolas; art. 59 quater de la Directiva primero para el resto. */
   sources: readonly { label: string; url: string }[];
   versions: Versions;
 };
@@ -216,6 +243,9 @@ function parseDate(s: string | null | undefined): number | null {
   return new Date(t).toISOString().slice(0, 10) === s ? t : null;
 }
 
+/** Día civil de un timestamptz (`2026-12-03T10:00:00Z` o `2026-12-03 10:00:00+00`): sus diez primeros caracteres. */
+const parseDay = (s: string | null | undefined): number | null => (typeof s === "string" ? parseDate(s.slice(0, 10)) : null);
+
 function requireToday(today: string): number {
   const t = parseDate(today);
   if (t === null) throw new RangeError(`today no es una fecha AAAA-MM-DD válida: ${String(today)}`);
@@ -224,6 +254,17 @@ function requireToday(today: string): number {
 
 const daysFrom = (from: number, to: number) => Math.round((to - from) / DAY_MS);
 
+/* ---------- Normalización de países (EL → GR) ---------- */
+
+const normReg = (r: RegistrationSnapshot): RegistrationSnapshot => {
+  const c = normaliseCountry(r.country);
+  return c === r.country ? r : { ...r, country: c };
+};
+const normEntity = <E extends Pick<EntitySnapshot, "country_of_establishment">>(e: E): E => {
+  const c = normaliseCountry(e.country_of_establishment);
+  return c === e.country_of_establishment ? e : { ...e, country_of_establishment: c };
+};
+
 /* ---------- Perfil ---------- */
 
 const INTEGRAL_TOOL = "evaluador-obligaciones-ecommerce";
@@ -231,25 +272,35 @@ const MARKET_CODES: ReadonlySet<string> = new Set(catalogMarkets.map((m) => m.co
 
 /** ES, otro Estado de la UE, Reino Unido o fuera de la UE, a partir del país de establecimiento. */
 export function establishmentFor(country: string): Exclude<EstablishmentCode, "NONE"> {
-  if (country === "ES") return "ES";
-  if (country === "GB") return "GB";
-  return isEu27(country) ? "EU" : "NON_EU";
+  const c = normaliseCountry(country);
+  if (c === "ES") return "ES";
+  if (c === "GB") return "GB";
+  return isEu27(c) ? "EU" : "NON_EU";
 }
 
 let profileSchema: ReturnType<typeof answersInputFor> | undefined;
-function getProfileSchema() {
+let profileFields: readonly string[] | undefined;
+function getProfile() {
   profileSchema ??= answersInputFor(INTEGRAL_TOOL).omit({ establishment: true });
-  return profileSchema;
+  profileFields ??= answersFieldsFor(INTEGRAL_TOOL).filter((f) => f !== "establishment");
+  return { schema: profileSchema, fields: profileFields };
 }
 
-/** Respuestas del evaluador integral para la entidad, con `establishment` derivado del país. `null` = perfil incompleto. */
+/**
+ * Respuestas del evaluador integral para la entidad, con `establishment` derivado del país. `null` = perfil incompleto: falta
+ * alguna respuesta del evaluador (no se rellenan con los valores por defecto de la herramienta, que suponen stock en España) o
+ * alguna no es válida.
+ */
 export function answersForEntity(e: Pick<EntitySnapshot, "country_of_establishment" | "compliance_profile">): Answers | null {
-  if (!isIsoCountry(e.country_of_establishment)) return null;
+  const country = normaliseCountry(e.country_of_establishment);
+  if (!isIsoCountry(country)) return null;
   const p = e.compliance_profile;
   if (typeof p !== "object" || p === null || Array.isArray(p)) return null;
-  const parsed = getProfileSchema().safeParse(p);
+  const { schema, fields } = getProfile();
+  if (!fields.every((f) => Object.prototype.hasOwnProperty.call(p, f))) return null;
+  const parsed = schema.safeParse(p);
   if (!parsed.success) return null;
-  return answersFromInput({ ...(parsed.data as Partial<Answers>), establishment: establishmentFor(e.country_of_establishment) });
+  return answersFromInput({ ...(parsed.data as Partial<Answers>), establishment: establishmentFor(country) });
 }
 
 /* ---------- Hallazgo → registro (§4.3) ---------- */
@@ -302,7 +353,7 @@ function packCountry(id: string): string {
  * Requisitos repetidos (mismo país, tipo, flujo y representación) se funden con el nivel más alto.
  */
 export function requirementsFromFindings(f: readonly Finding[], ctx: { establishmentCountry: string; markets: readonly string[] }): Requirement[] {
-  const est = ctx.establishmentCountry;
+  const est = normaliseCountry(ctx.establishmentCountry);
   const estEu = isEu27(est);
   const out: Requirement[] = [];
   const add = (finding: Finding, r: Omit<Requirement, "findingId" | "level" | "service" | "link">) => {
@@ -344,12 +395,15 @@ export function requirementsFromFindings(f: readonly Finding[], ctx: { establish
   return [...byKey.values()];
 }
 
-/** Hallazgos que no generan registro: revisión, informativos, propuestas y, si los hubiera, ids desconocidos. */
+/**
+ * Hallazgos que no generan registro: revisión, informativos, propuestas y, si los hubiera, ids desconocidos. `textile` deja
+ * siempre una revisión de los demás mercados (la EPR textil se está implantando), también cuando genera el registro francés.
+ */
 export function findingItems(f: readonly Finding[]): FindingItem[] {
   const out: FindingItem[] = [];
   for (const x of f) {
     const d = classifyFinding(x.id);
-    const textileReview = x.id === "textile" && x.level !== "identified" && x.level !== "not_applicable";
+    const textileReview = x.id === "textile" && x.level !== "not_applicable";
     if (d === "registration" && !textileReview) continue;
     const item: FindingItem = { findingId: x.id, level: x.level, disposition: textileReview ? "review" : (d ?? "unknown") };
     if (x.id === "non-eu-seller" || textileReview) item.country = "EU";
@@ -359,6 +413,18 @@ export function findingItems(f: readonly Finding[]): FindingItem[] {
     out.push(item);
   }
   return out;
+}
+
+/** Requisitos y mercados de la entidad (`null` = perfil incompleto). Lo usa `countryStatuses`; útil para las pantallas. */
+export function planForEntity(entity: Pick<EntitySnapshot, "country_of_establishment" | "compliance_profile">): StatusPlan {
+  const e = normEntity(entity);
+  const answers = answersForEntity(e);
+  if (!answers) return null;
+  return {
+    requirements: requirementsFromFindings(evaluateAll(answers), { establishmentCountry: e.country_of_establishment, markets: answers.markets }),
+    markets: answers.markets,
+    stockMarkets: answers.stockMarkets,
+  };
 }
 
 /* ---------- Calendario personal (§4.5) ---------- */
@@ -371,9 +437,11 @@ const findReg = (regs: readonly RegistrationSnapshot[], country: string, kinds: 
  * Entrada de `calendar.ts` para la entidad. Solo modelos españoles (los de la AEAT). El 303 y el 390 solo para empresas no
  * establecidas en España con IVA español (D-044: nada del 303 nacional de las establecidas). El 349 e Intrastat españoles
  * exigen IVA español (establecida en España o registro (ES, vat) concedido): una empresa alemana sin NIF-IVA español los
- * presenta en Alemania, no aquí.
+ * presenta en Alemania, no aquí (desviación de §4.5, anotada en APP-DESIGN y LEGAL-REVIEW).
  */
-export function calendarInputFor(e: EntitySnapshot, regs: readonly RegistrationSnapshot[]): CalendarInput {
+export function calendarInputFor(entity: EntitySnapshot, registrations: readonly RegistrationSnapshot[]): CalendarInput {
+  const e = normEntity(entity);
+  const regs = registrations.map(normReg);
   const estES = e.country_of_establishment === "ES";
   const esVat = !!findReg(regs, "ES", ["vat"]);
   const spanishVat = estES || esVat;
@@ -398,15 +466,27 @@ function periodEnd(key: string): number | null {
   return Date.UTC(y, lastMonth, 0);
 }
 
-/** Desde cuándo aplica cada prefijo: la fecha de concesión del registro español que lo origina, si se conoce. */
+/** Primer día del trimestre siguiente al de `t`. */
+const nextQuarterStart = (t: number) => {
+  const d = new Date(t);
+  return Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3 + 3, 1);
+};
+
+/**
+ * Desde cuándo aplica cada prefijo, según el registro español que lo origina. OSS: desde el primer día del trimestre
+ * siguiente a la concesión (art. 57 quinquies del Reglamento de Ejecución (UE) 282/2011; la excepción de inicio anticipado
+ * no se modela y queda para revisión). IOSS y el resto: desde la concesión.
+ */
 function startFor(prefix: string, e: EntitySnapshot, regs: readonly RegistrationSnapshot[]): number | null {
   const g = (kinds: RegistrationKind[]) => parseDate(findReg(regs, "ES", kinds)?.granted_on);
   switch (prefix) {
     case "303":
     case "390":
       return g(["vat"]);
-    case "oss":
-      return g(["oss_union", "oss_non_union"]);
+    case "oss": {
+      const start = g(["oss_union", "oss_non_union"]);
+      return start === null ? null : nextQuarterStart(start);
+    }
     case "ioss":
       return g(["ioss"]);
     default:
@@ -415,18 +495,21 @@ function startFor(prefix: string, e: EntitySnapshot, regs: readonly Registration
 }
 
 /**
- * Plazos españoles que vencen en `year`, con su estado para la entidad y los títulos en `lang` (inglés por defecto). Se quitan los de periodos que terminaron antes de
- * conceder el registro que los origina. Las claves son las de `calendar.ts` (contrato con `deadline_marks`).
+ * Plazos españoles que vencen en `year`, con su estado para la entidad y los títulos en `lang` (inglés por defecto). Se quitan
+ * los de periodos que terminaron antes de que aplicara el registro que los origina (`startFor`). Las claves son las de
+ * `calendar.ts` (contrato con `deadline_marks`).
  */
 export function personalCalendar(
   year: number,
-  e: EntitySnapshot,
-  regs: readonly RegistrationSnapshot[],
+  entity: EntitySnapshot,
+  registrations: readonly RegistrationSnapshot[],
   marks: readonly DeadlineMarkSnapshot[],
   today: string,
   lang: Lang = DEFAULT_LANG,
 ): PersonalDeadline[] {
   const t = requireToday(today);
+  const e = normEntity(entity);
+  const regs = registrations.map(normReg);
   const marked = new Map(marks.map((m) => [m.deadline_key, m.state]));
   const out: PersonalDeadline[] = [];
   for (const d of buildCalendar(year, calendarInputFor(e, regs))) {
@@ -450,32 +533,46 @@ export function personalCalendar(
 
 /* ---------- Umbral OSS (§4.6) ---------- */
 
+/** Registro OSS de la Unión solicitado, en trámite o concedido: con él no se avisa del umbral. */
 const hasOss = (regs: readonly RegistrationSnapshot[]) =>
   regs.some((r) => r.kind === "oss_union" && (r.status === "granted" || r.status === "requested" || r.status === "in_progress"));
 
+const WARNING_ORDER: readonly ThresholdWarning[] = [
+  "stock_in_other_states",
+  "previous_year_missing",
+  "annual_and_monthly_mixed",
+  "manual_and_csv_same_period",
+  "future_rows_ignored",
+  "invalid_rows_ignored",
+];
+
 /**
- * Contador del umbral de 10.000 € (art. 73 LIVA): ventas a distancia a consumidores de otros Estados de la UE del año en
- * curso y del anterior. Solo para establecidos en la UE. No cuentan las ventas al propio país ni fuera de la UE; las B2B y
- * las del proveedor presunto no llegan a `oss_sales` (las excluye la importación). Un total anual (`month = null`) sustituye
- * a las filas mensuales del mismo país, año y origen.
+ * Contador del umbral de 10.000 € (art. 73 LIVA; art. 59 quater de la Directiva 2006/112/CE): ventas a distancia a
+ * consumidores de otros Estados de la UE del año en curso y del anterior. Solo para establecidos en la UE. No cuentan las
+ * ventas al propio país ni fuera de la UE; las B2B y las del proveedor presunto no llegan a `oss_sales` (las excluye la
+ * importación). Un total anual (`month = null`) sustituye a las filas mensuales del mismo país, año y origen.
  */
 export function ossThreshold(input: ThresholdInput): ThresholdStatus {
   const t = requireToday(input.today);
   const now = new Date(t);
   const Y = now.getUTCFullYear();
   const M = now.getUTCMonth() + 1;
-  const est = input.entity.country_of_establishment;
+  const entity = normEntity(input.entity);
+  const est = entity.country_of_establishment;
   const lang = input.lang ?? DEFAULT_LANG;
   const text = statusCatalog(lang);
+  const liva = { label: text.thresholdSources.liva, url: OSS_THRESHOLD_SOURCE_URLS.liva };
+  const directive = { label: text.thresholdSources.directive, url: OSS_THRESHOLD_SOURCE_URLS.directive };
   const warnings = new Set<ThresholdWarning>();
+  const zero = (): ExcludedCents => ({ ownCountry: 0, outsideEu: 0 });
   const base = {
     estimate: true as const,
     lang,
     year: Y,
     thresholdCents: OSS_THRESHOLD_CENTS,
-    hasOssRegistration: hasOss(input.registrations),
+    hasOssRegistration: hasOss(input.registrations.map(normReg)),
     note: text.notes.oss,
-    sources: [{ label: text.thresholdSource, url: OSS_THRESHOLD_SOURCE_URL }],
+    sources: est === "ES" ? [liva, directive] : [directive, liva],
     versions: versions(),
   };
   if (!isEu27(est)) {
@@ -486,50 +583,52 @@ export function ossThreshold(input: ThresholdInput): ThresholdStatus {
       previousYearCents: 0,
       percent: 0,
       byDestination: [],
-      excludedCents: { ownCountry: 0, outsideEu: 0 },
+      excludedCents: { currentYear: zero(), previousYear: zero() },
       warnings: [],
       message: text.thresholdMessage("not_applicable", { year: Y, percent: 0 }),
     };
   }
 
-  const answers = answersForEntity(input.entity);
+  const answers = answersForEntity(entity);
   if (answers && answers.stockMarkets.some((m) => m === "OTHER_EU" || (isEu27(m) && m !== est))) warnings.add("stock_in_other_states");
 
-  const excluded = { ownCountry: 0, outsideEu: 0 };
+  const excluded = { currentYear: zero(), previousYear: zero() };
   // (año|destino|origen) → { anual, mensual[1..12] }
   const groups = new Map<string, { year: number; dest: string; source: OssSaleSource; annual: number | null; monthly: number[] }>();
   let previousYearRows = 0;
-  for (const r of input.sales) {
+  for (const raw of input.sales) {
+    const dest = typeof raw.destination_country === "string" ? normaliseCountry(raw.destination_country) : "";
     const valid =
-      Number.isInteger(r.year) &&
-      (r.month === null || (Number.isInteger(r.month) && r.month >= 1 && r.month <= 12)) &&
-      Number.isSafeInteger(r.net_amount_cents) &&
-      r.net_amount_cents >= 0 &&
-      isIsoCountry(r.destination_country) &&
-      (r.source === "manual" || r.source === "csv_generic");
+      Number.isInteger(raw.year) &&
+      (raw.month === null || (Number.isInteger(raw.month) && raw.month >= 1 && raw.month <= 12)) &&
+      Number.isSafeInteger(raw.net_amount_cents) &&
+      raw.net_amount_cents >= 0 &&
+      isIsoCountry(dest) &&
+      (raw.source === "manual" || raw.source === "csv_generic");
     if (!valid) {
       warnings.add("invalid_rows_ignored");
       continue;
     }
-    if (r.year > Y || (r.year === Y && r.month !== null && r.month > M)) {
+    if (raw.year > Y || (raw.year === Y && raw.month !== null && raw.month > M)) {
       warnings.add("future_rows_ignored");
       continue;
     }
-    if (r.year < Y - 1) continue;
-    if (r.year === Y - 1) previousYearRows++;
-    if (r.destination_country === est) {
-      excluded.ownCountry += r.net_amount_cents;
+    if (raw.year < Y - 1) continue;
+    if (raw.year === Y - 1) previousYearRows++;
+    const ex = raw.year === Y ? excluded.currentYear : excluded.previousYear;
+    if (dest === est) {
+      ex.ownCountry += raw.net_amount_cents;
       continue;
     }
-    if (!isEu27(r.destination_country)) {
-      excluded.outsideEu += r.net_amount_cents;
+    if (!isEu27(dest)) {
+      ex.outsideEu += raw.net_amount_cents;
       continue;
     }
-    const key = `${r.year}|${r.destination_country}|${r.source}`;
+    const key = `${raw.year}|${dest}|${raw.source}`;
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { year: r.year, dest: r.destination_country, source: r.source, annual: null, monthly: new Array(13).fill(0) }));
-    if (r.month === null) g.annual = (g.annual ?? 0) + r.net_amount_cents;
-    else g.monthly[r.month] += r.net_amount_cents;
+    if (!g) groups.set(key, (g = { year: raw.year, dest, source: raw.source, annual: null, monthly: new Array(13).fill(0) }));
+    if (raw.month === null) g.annual = (g.annual ?? 0) + raw.net_amount_cents;
+    else g.monthly[raw.month] += raw.net_amount_cents;
   }
   if (previousYearRows === 0) warnings.add("previous_year_missing");
 
@@ -591,26 +690,32 @@ export function ossThreshold(input: ThresholdInput): ThresholdStatus {
   return status;
 }
 
-const WARNING_ORDER: readonly ThresholdWarning[] = [
-  "stock_in_other_states",
-  "previous_year_missing",
-  "annual_and_monthly_mixed",
-  "manual_and_csv_same_period",
-  "future_rows_ignored",
-  "invalid_rows_ignored",
-];
-
 /* ---------- Semáforo por país (§4.4) ---------- */
 
-const STATUS_RANK: Record<RegistrationStatus, number> = {
-  granted: 7,
-  not_required: 6,
-  in_progress: 5,
-  requested: 4,
-  planned: 3,
-  suspended: 2,
-  deregistered: 1,
+const expired = (r: RegistrationSnapshot, t: number) => {
+  const v = parseDate(r.valid_until);
+  return r.status === "granted" && v !== null && v < t;
 };
+
+/** Orden de preferencia entre registros candidatos: un concedido vencido queda por debajo de uno solicitado. */
+function rankOf(r: RegistrationSnapshot, t: number): number {
+  switch (r.status) {
+    case "granted":
+      return expired(r, t) ? 3.5 : 7;
+    case "not_required":
+      return 6;
+    case "in_progress":
+      return 5;
+    case "requested":
+      return 4;
+    case "planned":
+      return 3;
+    case "suspended":
+      return 2;
+    case "deregistered":
+      return 1;
+  }
+}
 
 function countryMatches(reqCountry: string, regCountry: string): boolean {
   if (reqCountry === "EU") return isEu27(regCountry);
@@ -618,30 +723,35 @@ function countryMatches(reqCountry: string, regCountry: string): boolean {
   return reqCountry === regCountry;
 }
 
-function registrationFor(req: Requirement, regs: readonly RegistrationSnapshot[]): RegistrationSnapshot | undefined {
+function registrationFor(req: Requirement, regs: readonly RegistrationSnapshot[], t: number): RegistrationSnapshot | undefined {
   let best: RegistrationSnapshot | undefined;
   for (const r of regs) {
     if (r.kind !== req.kind || (req.kind === "epr" && r.stream !== req.stream) || !countryMatches(req.country, r.country)) continue;
-    if (!best || STATUS_RANK[r.status] > STATUS_RANK[best.status] || (STATUS_RANK[r.status] === STATUS_RANK[best.status] && r.country < best.country)) best = r;
+    // Desempate estable e independiente del idioma: por código de país.
+    if (!best || rankOf(r, t) > rankOf(best, t) || (rankOf(r, t) === rankOf(best, t) && r.country < best.country)) best = r;
   }
   return best;
 }
 
-const expired = (r: RegistrationSnapshot, t: number) => {
-  const v = parseDate(r.valid_until);
-  return r.status === "granted" && v !== null && v < t;
-};
+type Assessment = { satisfied: RequirementStatus["satisfied"]; reason?: StatusReason; via?: RequirementStatus["via"] };
 
-function assess(req: Requirement, reg: RegistrationSnapshot | undefined, t: number): { satisfied: boolean | "user_says_not_required"; reason?: StatusReason } {
+function assess(req: Requirement, reg: RegistrationSnapshot | undefined, t: number, entity: EntitySnapshot): Assessment {
+  const sev: ReasonSeverity = req.level === "identified" ? "red" : "amber";
   const missing = (): StatusReason =>
     req.level === "identified" ? { code: "missing_identified", ref: req.findingId, severity: "red" } : { code: "missing_possible", ref: req.findingId, severity: "amber" };
-  if (!reg) return { satisfied: false, reason: missing() };
+  if (!reg) {
+    // Empresa española con NIF-IVA en su ficha: el IVA español está cubierto aunque no haya fila de registro (D4/D5 la proponen).
+    const vat = entity.vat_number?.trim();
+    if (req.country === "ES" && req.kind === "vat" && !req.needsRepresentative && entity.country_of_establishment === "ES" && vat)
+      return { satisfied: true, via: "entity_vat_number" };
+    return { satisfied: false, reason: missing() };
+  }
   switch (reg.status) {
     case "not_required":
       return { satisfied: "user_says_not_required" };
     case "granted":
-      if (expired(reg, t)) return { satisfied: false }; // el motivo lo pone el propio registro (registration_expired)
-      if (req.needsRepresentative && reg.representative === "none") return { satisfied: false, reason: missing() };
+      if (expired(reg, t)) return { satisfied: false, reason: { code: "registration_expired", ref: reg.id, severity: "red" } };
+      if (req.needsRepresentative && reg.representative === "none") return { satisfied: false, reason: { code: "representative_missing", ref: reg.id, severity: sev } };
       return { satisfied: true };
     case "requested":
     case "in_progress":
@@ -654,6 +764,7 @@ function assess(req: Requirement, reg: RegistrationSnapshot | undefined, t: numb
 const REASON_ORDER: readonly StatusReasonCode[] = [
   "missing_identified",
   "registration_expired",
+  "representative_missing",
   "document_expired",
   "missing_possible",
   "pending_registration",
@@ -676,16 +787,10 @@ export type StatusPlan = { requirements: readonly Requirement[]; markets: readon
 
 /** Estado por país a partir del perfil, los registros, documentos, marcas de plazos y el umbral OSS. */
 export function countryStatuses(input: StatusInput): CountryStatus[] {
-  const answers = answersForEntity(input.entity);
-  const plan: StatusPlan = answers
-    ? {
-        requirements: requirementsFromFindings(evaluateAll(answers), { establishmentCountry: input.entity.country_of_establishment, markets: answers.markets }),
-        markets: answers.markets,
-        stockMarkets: answers.stockMarkets,
-      }
-    : null;
-  return statusesFromPlan(input, plan);
+  return statusesFromPlan(input, planForEntity(input.entity));
 }
+
+type Row = { reasons: StatusReason[]; requirements: RequirementStatus[]; registrations: RegistrationSnapshot[]; overdue: { ref: string; date: string }[]; nextDeadline?: Deadline };
 
 /**
  * Núcleo del semáforo con los requisitos ya calculados (lo usa `countryStatuses`; separado para probar el criterio de estado
@@ -694,34 +799,46 @@ export function countryStatuses(input: StatusInput): CountryStatus[] {
 export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryStatus[] {
   const t = requireToday(input.today);
   const lang = input.lang ?? DEFAULT_LANG;
-  const est = input.entity.country_of_establishment;
-  const regs = input.registrations;
-  const rows = new Map<string, { reasons: StatusReason[]; requirements: CountryStatus["requirements"]; registrations: RegistrationSnapshot[]; nextDeadline?: Deadline }>();
+  const entity = normEntity(input.entity);
+  const est = entity.country_of_establishment;
+  const validEst = isIsoCountry(est);
+  const regs = input.registrations.map(normReg);
+  const rows = new Map<string, Row>();
   const row = (c: string) => {
     let r = rows.get(c);
-    if (!r) rows.set(c, (r = { reasons: [], requirements: [], registrations: [] }));
+    if (!r) rows.set(c, (r = { reasons: [], requirements: [], registrations: [], overdue: [] }));
     return r;
   };
 
-  row(est);
+  if (validEst) row(est);
   if (plan) for (const m of [...plan.markets, ...plan.stockMarkets]) row(m === "OTHER_EU" || m === "NON_EU" || isIsoCountry(m) ? m : "NON_EU");
   for (const r of regs) row(r.country).registrations.push(r);
 
   // Registros concedidos con validez vencida: rojo en su país.
   for (const r of regs) if (expired(r, t)) row(r.country).reasons.push({ code: "registration_expired", ref: r.id, severity: "red" });
 
-  // Requisitos.
+  // Requisitos. Si el registro que se toma está en otra fila (UE, «otros países»), el motivo va también a la del requisito.
+  const th = input.threshold;
   for (const req of plan?.requirements ?? []) {
-    const reg = registrationFor(req, regs);
-    const a = assess(req, reg, t);
+    const reg = registrationFor(req, regs, t);
+    const a = assess(req, reg, t, entity);
     const target = row(req.country);
-    target.requirements.push(reg ? { req, registration: reg, satisfied: a.satisfied } : { req, satisfied: a.satisfied });
+    const entry: RequirementStatus = { req, satisfied: a.satisfied };
+    if (reg) entry.registration = reg;
+    if (a.via) entry.via = a.via;
+    let reason = a.reason;
+    // OSS posible con ventas registradas por debajo del umbral (sin llegar al 80 %): informativo, no ámbar.
+    if (reason?.code === "missing_possible" && req.kind === "oss_union" && req.level === "possible" && th?.state === "below") {
+      entry.info = "below_threshold";
+      reason = undefined;
+    }
+    target.requirements.push(entry);
     if (reg && (req.country === "EU" || req.country === "OTHER_EU") && !target.registrations.includes(reg)) target.registrations.push(reg);
-    if (a.reason) target.reasons.push(a.reason);
+    if (reason) target.reasons.push(reason);
   }
 
   // Documentos con caducidad. Uno caducado no cuenta si hay otro posterior de la misma categoría y el mismo ámbito.
-  const docs = input.documents ?? [];
+  const docs = (input.documents ?? []).map((d) => (d.country && normaliseCountry(d.country) !== d.country ? { ...d, country: normaliseCountry(d.country) } : d));
   const regCountry = new Map(regs.map((r) => [r.id, r.country]));
   const scopeOf = (d: DocumentSnapshot) => (d.registration_id ? `r:${d.registration_id}` : d.country ? `c:${d.country}` : null);
   for (const d of docs) {
@@ -735,15 +852,19 @@ export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryS
     } else if (left <= DOCUMENT_EXPIRING_DAYS) row(country).reasons.push({ code: "document_expiring", ref: d.id, severity: "amber" });
   }
 
+  // Ventana de vencidos: desde el más tardío de (hoy − OVERDUE_LOOKBACK_DAYS, alta de la entidad).
+  const created = parseDay(entity.created_at);
+  const windowStart = Math.max(t - OVERDUE_LOOKBACK_DAYS * DAY_MS, created ?? -Infinity);
+
   // Plazos españoles: año anterior, actual y siguiente (para los vencimientos de enero vistos desde diciembre).
   const Y = new Date(t).getUTCFullYear();
   const marks = input.deadlineMarks ?? [];
-  const deadlines = [Y - 1, Y, Y + 1].flatMap((y) => personalCalendar(y, input.entity, regs, marks, input.today, lang));
+  const deadlines = [Y - 1, Y, Y + 1].flatMap((y) => personalCalendar(y, entity, regs, marks, input.today, lang));
   if (deadlines.length) {
     const es = row("ES");
     for (const d of deadlines) {
       if (d.state === "due_soon") es.reasons.push({ code: "deadline_soon", ref: d.key, severity: "amber" });
-      else if (d.state === "overdue_unconfirmed" && -d.daysLeft <= OVERDUE_LOOKBACK_DAYS) es.reasons.push({ code: "deadline_unconfirmed", ref: d.key, severity: "amber" });
+      else if (d.state === "overdue_unconfirmed" && parseDate(d.date)! >= windowStart) es.overdue.push({ ref: d.key, date: d.date });
     }
     const next = deadlines.filter((d) => d.state === "due_soon" || d.state === "upcoming").sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))[0];
     if (next) es.nextDeadline = { key: next.key, date: next.date, model: next.model, title: next.title, period: next.period };
@@ -753,14 +874,21 @@ export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryS
   for (const c of input.customDeadlines ?? []) {
     const due = parseDate(c.due_on);
     if (c.done_at || due === null || !c.country) continue;
+    const country = normaliseCountry(c.country);
     const left = daysFrom(t, due);
-    if (left >= 0 && left <= DEADLINE_SOON_DAYS) row(c.country).reasons.push({ code: "deadline_soon", ref: c.id, severity: "amber" });
-    else if (left < 0 && -left <= OVERDUE_LOOKBACK_DAYS) row(c.country).reasons.push({ code: "deadline_unconfirmed", ref: c.id, severity: "amber" });
+    if (left >= 0 && left <= DEADLINE_SOON_DAYS) row(country).reasons.push({ code: "deadline_soon", ref: c.id, severity: "amber" });
+    else if (left < 0 && due >= windowStart) row(country).overdue.push({ ref: c.id, date: c.due_on });
+  }
+
+  // Vencidos sin confirmar: un único motivo por fila, con el número y el más reciente como referencia.
+  for (const r of rows.values()) {
+    if (!r.overdue.length) continue;
+    const latest = [...r.overdue].sort((a, b) => b.date.localeCompare(a.date) || a.ref.localeCompare(b.ref))[0];
+    r.reasons.push({ code: "deadline_unconfirmed", ref: latest.ref, severity: "amber", count: r.overdue.length });
   }
 
   // Umbral OSS: en el país de establecimiento, solo si no hay registro OSS.
-  const th = input.threshold;
-  if (th && !th.hasOssRegistration) {
+  if (th && !th.hasOssRegistration && validEst) {
     if (th.state === "near") row(est).reasons.push({ code: "threshold_near", severity: "amber" });
     else if (th.state === "exceeded_current_year" || th.state === "exceeded_previous_year") row(est).reasons.push({ code: "threshold_exceeded_without_oss", severity: "amber" });
   }
@@ -769,8 +897,8 @@ export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryS
 
   const out: CountryStatus[] = [];
   for (const [country, r] of rows) {
-    const tracked = country !== "NON_EU";
-    const reasons = dedupeReasons(r.reasons);
+    const tracked = isTrackedCountry(country);
+    const reasons = tracked ? dedupeReasons(r.reasons) : [];
     const covered = r.requirements.some((x) => x.satisfied !== false) || r.registrations.some((x) => x.status === "granted" && !expired(x, t));
     const light: CountryLight = !tracked
       ? "grey"
@@ -800,7 +928,9 @@ export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryS
     if (r.nextDeadline) status.nextDeadline = r.nextDeadline;
     out.push(status);
   }
-  return out.sort((a, b) => (a.country === est ? -1 : b.country === est ? 1 : compareCountries(a.country, b.country, lang)));
+  // Primero las filas seguidas (el establecimiento delante); al final, las no seguidas.
+  const group = (s: CountryStatus) => (!s.tracked ? 2 : s.country === est ? 0 : 1);
+  return out.sort((a, b) => group(a) - group(b) || compareCountries(a.country, b.country, lang));
 }
 
 function dedupeReasons(list: StatusReason[]): StatusReason[] {

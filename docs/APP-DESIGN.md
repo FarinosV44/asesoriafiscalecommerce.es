@@ -594,23 +594,40 @@ export type EprStream = "packaging" | "weee" | "batteries" | "textiles" | "other
 export type Requirement = {
   findingId: string; level: Level; country: string | "EU" | "OTHER_EU";
   kind: RegistrationKind; stream?: EprStream; needsRepresentative?: boolean; service?: string; link?: string;
+  notes?: ("ioss_intermediary_not_offered" | "epr_rep_not_offered_directly")[];
 };
 export type CountryLight = "green" | "amber" | "red" | "grey";
 export type StatusReasonCode =
-  | "missing_identified" | "missing_possible" | "pending_registration" | "registration_expired"
+  | "missing_identified" | "missing_possible" | "pending_registration" | "registration_expired" | "representative_missing"
   | "document_expired" | "document_expiring" | "deadline_soon" | "deadline_unconfirmed"
   | "threshold_near" | "threshold_exceeded_without_oss" | "profile_incomplete";
-export type CountryStatus = { country: string; light: CountryLight; reasons: { code: StatusReasonCode; ref?: string }[];
-  requirements: { req: Requirement; registration?: RegistrationSnapshot; satisfied: boolean | "user_says_not_required" }[];
-  nextDeadline?: Deadline };
+export type StatusReason = { code: StatusReasonCode; ref?: string; severity: "red" | "amber" | "grey"; count?: number };
+export type CountryStatus = { country: string; light: CountryLight; reasons: StatusReason[];
+  requirements: { req: Requirement; registration?: RegistrationSnapshot; satisfied: boolean | "user_says_not_required";
+                  via?: "entity_vat_number"; info?: "below_threshold" }[];
+  nextDeadline?: Deadline; registrations: RegistrationSnapshot[]; tracked: boolean };
+export type EntitySnapshot = { country_of_establishment: string; compliance_profile: unknown;
+  intra_eu_operations: boolean | null; intrastat_obliged: boolean | null; vat_number?: string | null; created_at?: string | null };
 export type Versions = { rules: string; status: string; calendar: string; vatRates?: string };
 export function answersForEntity(e: EntitySnapshot): Answers | null;          // null = perfil incompleto
-export function requirementsFromFindings(f: readonly Finding[], ctx: { establishmentCountry: string }): Requirement[];
+export function planForEntity(e: EntitySnapshot): StatusPlan;                 // requisitos y mercados; null = perfil incompleto
+export function requirementsFromFindings(f: readonly Finding[], ctx: { establishmentCountry: string; markets: readonly string[] }): Requirement[];
+export function findingItems(f: readonly Finding[]): FindingItem[];          // revisión, informativos y propuestas
 export function countryStatuses(input: StatusInput): CountryStatus[];
+export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryStatus[];
 export function calendarInputFor(e: EntitySnapshot, regs: readonly RegistrationSnapshot[]): CalendarInput;
+export function personalCalendar(year: number, e: EntitySnapshot, regs, marks, today: string, lang?: Lang): PersonalDeadline[];
 export function ossThreshold(input: ThresholdInput): ThresholdStatus;
 export const versions: () => Versions;
 ```
+
+Implementación (D2, 2026.12-s1):
+- Ficheros en `src/rules/` (no en `src/content/app/`, porque son criterio y entran en la huella): `status.ts`, `status-text.ts` (textos visibles en inglés y español, D-058), `countries.ts` (UE-27, GB, CH, NO y los países de origen habituales de vendedores extranjeros, etiquetas fijas, D-025), `registrations.ts` (enumeraciones de la migración y etiquetas locales) y `today.ts` (`todayInMadrid(now)`, el único sitio que convierte un instante en el día de Madrid).
+- `status.ts` es puro pero solo de servidor: arrastra el catálogo inglés de reglas y el esquema de las herramientas. La interfaz recibe el resultado.
+- `ctx.markets` (mercados del perfil) hace falta para `ppwr-ar`, `weee` y `batt`, que se piden por mercado.
+- El perfil solo cuenta como completo si trae todas las respuestas del evaluador integral (salvo `establishment`, que sale del país). No se rellenan huecos con los valores por defecto de la herramienta, que suponen stock en España.
+- Filas `tracked: false`: países fuera de la UE y del Reino Unido (también el establecimiento de una empresa extranjera) y `NON_EU`. Van al final, en gris y sin motivos: «no lo seguimos aquí». `EL` se normaliza a `GR`.
+- **Para D4/D5:** una empresa establecida en España con `vat_number` cuenta como «IVA español» aunque no tenga fila (ES, `vat`) (`via: "entity_vat_number"`). Al dar de alta la entidad, conviene proponer crear esa fila (concedida, sin fecha) para que el calendario y la ficha la vean; el estado no la crea.
 
 ### 4.3 Hallazgo → registro (criterio nuevo, versionado y pendiente de revisión)
 
@@ -636,12 +653,13 @@ Prueba de exhaustividad: todo id que emite `evaluateAll` y `evaluateAmazon` sobr
 
 ### 4.4 Semáforo (por país)
 - **Gris, «Sin datos»:** perfil incompleto.
-- **Rojo, «Acción necesaria»:** un requisito de nivel `identified` sin registro, o con registro en estado planificado, suspendido o baja; un registro concedido con `valid_until` vencido; un mandato o poder de una representación caducado.
+- **Rojo, «Acción necesaria»:** un requisito de nivel `identified` sin registro, o con registro en estado planificado, suspendido o baja; un registro concedido con `valid_until` vencido (también en la fila del requisito cuando este es `EU` u `OTHER_EU` y el único candidato está vencido; un concedido vencido queda por detrás de uno solicitado o vigente); un requisito identificado que pide representante con el registro hecho y `representative = 'none'` (`representative_missing`); un mandato o poder de una representación caducado.
 - **Ámbar, «Revisar»:**
   - un requisito identificado con registro solicitado o en trámite;
-  - un requisito posible o de revisión sin registro;
+  - un requisito posible o de revisión sin registro (salvo la OSS posible con ventas registradas por debajo del 80 % del umbral: queda como información, `info: "below_threshold"`);
+  - un requisito posible que pide representante con el registro hecho y sin representante;
   - un plazo a 14 días o menos sin marcar;
-  - un plazo pasado sin marcar, que se muestra como «Vencido sin confirmar»: la app no sabe si se presentó;
+  - un plazo pasado sin marcar, que se muestra como «Vencido sin confirmar»: la app no sabe si se presentó. Para el semáforo solo cuentan los vencidos desde el más tardío de (hoy − 365 días, `entities.created_at`), y salen en un único motivo por fila con `count` y el más reciente como `ref`;
   - un documento que caduca en 30 días o menos;
   - el umbral OSS al 80 % o más, o superado sin registro OSS.
 - **Verde, «Sin pendientes según tus datos»:** nada de lo anterior y al menos un requisito cubierto. Un «No necesario» marcado por el cliente cuenta como cubierto, pero se ve como «Marcado por ti como no necesario».
@@ -652,8 +670,10 @@ Prueba de exhaustividad: todo id que emite `evaluateAll` y `evaluateAmazon` sobr
 - `esVatNonResident` = establecimiento distinto de ES y registro (ES, vat) concedido;
 - `oss` = registro (ES, `oss_union` u `oss_non_union`) concedido;
 - `ioss` = registro (ES, ioss) concedido;
-- `intraEu` = `entities.intra_eu_operations`;
-- `intrastat` = `entities.intrastat_obliged`.
+- `intraEu` = `entities.intra_eu_operations` **y** IVA español;
+- `intrastat` = `entities.intrastat_obliged` **y** IVA español.
+
+Desviación aplicada en D2 (pendiente de revisión): el 349 e Intrastat españoles exigen IVA español (empresa establecida en España o registro (ES, `vat`) concedido). Una empresa alemana sin NIF-IVA español los presenta en Alemania, no aquí. Los periodos que terminaron antes de que aplicara el registro que los origina no salen. La OSS aplica desde el primer día del trimestre siguiente a la concesión (art. 57 quinquies del Reglamento de Ejecución (UE) 282/2011; el inicio anticipado no se modela).
 
 Solo se calculan modelos españoles, porque `calendar.ts` calcula los de la AEAT. Para registros en otros países, la app dice «Plazos en <país>: los gestiona <quién>» y ofrece recordatorios propios. Para Fase 2 se propone `CALENDAR_VERSION` c4 con:
 - OSS e IOSS en cualquier Estado de identificación (fecha armonizada en la UE);
@@ -662,7 +682,7 @@ Solo se calculan modelos españoles, porque `calendar.ts` calcula los de la AEAT
 Las claves de `Deadline.key` pasan a ser contrato: una prueba fija su formato. Plazos nacionales de empresas establecidas en España: **[Pregunta 10]**.
 
 ### 4.6 Umbral OSS (`ossThreshold`)
-- Umbral de 10.000 € como constante con fuente (art. 73 LIVA), sumando año en curso y anterior, como el texto de `evaluateFiscal`.
+- Umbral de 10.000 € como constante con fuente, sumando año en curso y anterior, como el texto de `evaluateFiscal`. Fuentes: art. 59 quater de la Directiva 2006/112/CE y art. 73 LIVA; para empresas establecidas fuera de España se cita primero la Directiva. Las ventas excluidas (propio país, fuera de la UE) se informan por año.
 - Solo para establecidos en la UE.
 - Si hay stock en otro Estado de la UE, se avisa: «el umbral no se aplica si envías desde almacenes de otros países». **A verificar con el fiscalista.**
 - Estados posibles: por debajo; cerca (80 % o más); superado este año («desde la venta que lo supera, IVA del país de destino»); superado el año anterior («IVA de destino desde el 1 de enero»); no aplica.
@@ -807,7 +827,7 @@ Concurrencia: como mucho 3 escritores a la vez. En el lote 1, D1 y D2 pueden ir 
   - la reversión deja el esquema de U2 intacto.
 
 **D2 · Reglas de estado (puras)**
-- Ficheros: `src/rules/status.ts`, `src/content/app/registrations.ts` (etiquetas locales por país, tipo y flujo), `src/content/app/countries.ts` (EU-27, GB y otros, etiquetas fijas en español para no depender de `Intl.DisplayNames`, D-025), `tests/unit/status*.test.ts` y entrada en docs/LEGAL-REVIEW.md.
+- Ficheros: `src/rules/status.ts`, `src/rules/status-text.ts`, `src/rules/registrations.ts` (etiquetas locales por país, tipo y flujo), `src/rules/countries.ts` (etiquetas fijas en inglés y español, sin `Intl.DisplayNames`, D-025), `src/rules/today.ts`, `tests/unit/status*.test.ts` y entrada en docs/LEGAL-REVIEW.md. Se movieron de `src/content/app/` a `src/rules/` porque son criterio versionado (ver §4.2).
 - Aceptación: §4 completo; sin E/S; `today` inyectado.
 - Pruebas:
   - exhaustividad de ids sobre `answerMatrix`;

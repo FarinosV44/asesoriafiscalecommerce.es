@@ -15,13 +15,14 @@ import {
   findingItems,
   OSS_NEAR_PERCENT,
   OSS_THRESHOLD_CENTS,
-  OSS_THRESHOLD_SOURCE_URL,
+  OSS_THRESHOLD_SOURCE_URLS,
   ossThreshold,
   OVERDUE_LOOKBACK_DAYS,
   personalCalendar,
   requirementsFromFindings,
   STATUS_VERSION,
   statusesFromPlan,
+  type CountryStatus,
   type StatusInput,
 } from "@/rules/status";
 import { STATUS_CATALOGS, type StatusCatalog, type ThresholdState, type ThresholdWarning } from "@/rules/status-text";
@@ -34,7 +35,10 @@ import { doc, entity, finding, profileOf, reg, req, sale } from "./status-fixtur
  *   UPDATE_STATUS_FINGERPRINT=1 npx vitest run tests/unit/status-fingerprint.test.ts
  *
  * La regeneración se niega a escribir si la versión no ha cambiado. La huella se calcula sobre entradas sintéticas (hallazgos,
- * requisitos y registros fijos), no sobre la salida del motor: un cambio de `engine.ts` sube RULES_VERSION, no STATUS_VERSION.
+ * requisitos y registros fijos), no sobre la salida del motor, así que un cambio de reglas en `engine.ts` no obliga por sí solo
+ * a subir STATUS_VERSION. Sí entran, porque son parte del criterio del estado: las fechas de `calendar.ts` (secciones de
+ * calendario y semáforo con plazos) y el esquema del perfil de `inputs.ts` (sección `answers`); si cambian, la prueba lo
+ * señala y hay que decidir si el estado cambia de criterio. Los títulos traducidos de los plazos no entran (solo clave y fecha).
  */
 const FIXTURE = path.join(import.meta.dirname, "fixtures", "status.fingerprint.json");
 const h = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0, 16);
@@ -65,9 +69,9 @@ function texts(c: StatusCatalog) {
     notRequired: c.notRequired,
     notes: c.notes,
     thresholdState: c.thresholdState,
-    thresholdMessage: states.flatMap((s) => [1, 5, 12, undefined].map((month) => c.thresholdMessage(s, { year: 2027, percent: 85, month }))),
+    thresholdMessage: states.flatMap((s) => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, undefined].map((month) => c.thresholdMessage(s, { year: 2027, percent: 85, month }))),
     thresholdWarning: warnings.map((w) => c.thresholdWarning(w, { year: 2027 })),
-    thresholdSource: c.thresholdSource,
+    thresholdSources: c.thresholdSources,
     versions: [c.versions({ rules: "R", status: "S", calendar: "C" }), c.versions({ rules: "R", status: "S", calendar: "C", vatRates: "V" })],
     countries: [...codes, "EU", "OTHER_EU", "NON_EU", "US"].map((x) => countryLabel(x, lang)),
     registrations: [...codes, "OTHER_EU"].flatMap((country) =>
@@ -78,6 +82,9 @@ function texts(c: StatusCatalog) {
     statuses: registrationStatusLabel[lang],
   };
 }
+
+/** Para la huella: el plazo siguiente solo por clave y fecha (los títulos traducidos salen de i18n/en.ts, no de este módulo). */
+const strip = (rows: CountryStatus[]) => rows.map((r) => ({ ...r, nextDeadline: r.nextDeadline ? { key: r.nextDeadline.key, date: r.nextDeadline.date } : undefined }));
 
 function statusScenarios(): Record<string, unknown> {
   const TODAY = "2027-06-15";
@@ -102,11 +109,11 @@ function statusScenarios(): Record<string, unknown> {
           reg("IE", "gpsr_rp", status),
           reg("CZ", "vat", status),
         ];
-        out[`regs:${status}:${valid_until}:${representative}`] = statusesFromPlan(base({ registrations: regs }), plan(reqs, ["FR", "OTHER_EU", "NON_EU"]));
+        out[`regs:${status}:${valid_until}:${representative}`] = strip(statusesFromPlan(base({ registrations: regs }), plan(reqs, ["FR", "OTHER_EU", "NON_EU"])));
       }
-  out["incomplete"] = statusesFromPlan(base({ registrations: [reg("FR", "vat", "granted", { valid_until: "2027-01-01" })] }), null);
-  out["empty"] = statusesFromPlan(base(), plan([]));
-  out["documents"] = statusesFromPlan(
+  out["incomplete"] = strip(statusesFromPlan(base({ registrations: [reg("FR", "vat", "granted", { valid_until: "2027-01-01" })] }), null));
+  out["empty"] = strip(statusesFromPlan(base(), plan([])));
+  out["documents"] = strip(statusesFromPlan(
     base({
       registrations: [reg("ES", "vat"), reg("IT", "vat")],
       documents: [
@@ -119,11 +126,11 @@ function statusScenarios(): Record<string, unknown> {
       ],
     }),
     plan([req("ES", "vat")]),
-  );
+  ));
   const de = entity("DE", profileOf({ markets: ["ES"] }), { intra_eu_operations: true, intrastat_obliged: true });
   for (const today of ["2027-01-20", "2027-02-02", "2026-12-31", "2028-02-15"])
     for (const lang of ["en", "es"] as const)
-      out[`deadlines:${today}:${lang}`] = statusesFromPlan(
+      out[`deadlines:${today}:${lang}`] = strip(statusesFromPlan(
         {
           entity: de,
           registrations: [reg("ES", "vat", "granted", { granted_on: "2026-09-01" }), reg("ES", "ioss")],
@@ -136,13 +143,45 @@ function statusScenarios(): Record<string, unknown> {
           lang,
         },
         plan([req("ES", "vat")], ["ES", "FR", "OTHER_EU"]),
-      );
+      ));
   for (const state of ["below", "near", "exceeded_current_year", "exceeded_previous_year", "not_applicable"] as const)
     for (const hasOssRegistration of [false, true])
-      out[`threshold:${state}:${hasOssRegistration}`] = statusesFromPlan(
+      out[`threshold:${state}:${hasOssRegistration}`] = strip(statusesFromPlan(
         base({ threshold: { ...ossThreshold({ entity: entity("ES"), registrations: [], sales: [], today: TODAY }), state, hasOssRegistration } }),
-        plan([]),
-      );
+        plan([req("ES", "oss_union", "possible"), req("ES", "oss_union", "identified", { findingId: "oss-id", needsRepresentative: false })]),
+      ));
+
+  // Varios registros candidatos para un mismo requisito (UE, «otros países»), con vencidos, solicitados y no necesarios.
+  const candidates = [
+    [reg("AT", "gpsr_rp", "granted", { valid_until: "2027-01-01" }), reg("IE", "gpsr_rp", "requested")],
+    [reg("AT", "gpsr_rp", "granted", { valid_until: "2027-01-01" }), reg("IE", "gpsr_rp")],
+    [reg("SK", "gpsr_rp", "planned"), reg("CZ", "gpsr_rp", "suspended"), reg("PL", "gpsr_rp", "not_required", { id: "nr" })],
+    [reg("CZ", "vat", "granted", { valid_until: "2027-01-01" }), reg("RO", "vat", "in_progress"), reg("DE", "vat")],
+    [reg("IE", "gpsr_rp", "granted", { valid_until: "2027-01-01" })],
+  ];
+  candidates.forEach((regs, i) => {
+    out[`candidates:${i}`] = strip(statusesFromPlan(base({ registrations: regs }), plan([req("EU", "gpsr_rp"), req("OTHER_EU", "vat", "review")], ["OTHER_EU"])));
+  });
+
+  // OSS: estado del registro × resultado del umbral.
+  for (const status of REGISTRATION_STATUSES)
+    for (const euros of [1_000, 9_000, 11_000]) {
+      const de2 = entity("DE", profileOf({ markets: ["FR"], stockMarkets: ["DE"] }));
+      const regs = [reg("DE", "oss_union", status)];
+      const threshold = ossThreshold({ entity: de2, registrations: regs, sales: [sale(2027, 1, "FR", euros)], today: TODAY });
+      out[`oss:${status}:${euros}`] = strip(statusesFromPlan(base({ entity: de2, registrations: regs, threshold }), plan([req("DE", "oss_union", "possible")], ["FR"])));
+    }
+
+  // Ficha con NIF-IVA, fecha de alta, Grecia como EL y país de establecimiento fuera de la UE.
+  out["vat_number"] = strip(statusesFromPlan(base({ entity: entity("ES", profileOf(), { vat_number: "ESB12345678" }) }), plan([req("ES", "vat"), req("ES", "vat", "possible", { needsRepresentative: true })])));
+  out["created_at"] = strip(
+    statusesFromPlan(
+      { entity: { ...de, created_at: "2026-11-01T09:00:00Z" }, registrations: [reg("ES", "vat")], today: "2026-12-04" },
+      plan([req("ES", "vat")], ["ES"]),
+    ),
+  );
+  out["greece_el"] = strip(statusesFromPlan(base({ registrations: [reg("EL", "vat")] }), plan([req("GR", "vat")])));
+  out["korea"] = strip(statusesFromPlan(base({ entity: entity("KR", profileOf()), registrations: [reg("KR", "vat"), reg("US", "vat")] }), plan([req("ES", "vat")], ["ES", "NON_EU"])));
   return out;
 }
 
@@ -179,7 +218,7 @@ function thresholdScenarios(): unknown[] {
 function current(): Record<string, string> {
   const findings = FINDING_IDS.flatMap((id) => LEVELS.map((l) => finding(id, l, { service: "svc", link: "/l/" })));
   const sections: Record<string, unknown> = {
-    constants: { OSS_THRESHOLD_CENTS, OSS_NEAR_PERCENT, DEADLINE_SOON_DAYS, DOCUMENT_EXPIRING_DAYS, OVERDUE_LOOKBACK_DAYS, OSS_THRESHOLD_SOURCE_URL, key: DEADLINE_KEY_PATTERN.source },
+    constants: { OSS_THRESHOLD_CENTS, OSS_NEAR_PERCENT, DEADLINE_SOON_DAYS, DOCUMENT_EXPIRING_DAYS, OVERDUE_LOOKBACK_DAYS, OSS_THRESHOLD_SOURCE_URLS, key: DEADLINE_KEY_PATTERN.source },
     classify: FINDING_IDS.map((id) => [id, classifyFinding(id) ?? null]),
     requirements: CONTEXTS.map((ctx) => [requirementsFromFindings(findings, ctx), ...findings.map((f) => requirementsFromFindings([f], ctx))]),
     items: findingItems(findings),
@@ -197,8 +236,16 @@ function current(): Record<string, string> {
         ),
       ),
     ),
-    personalCalendar: ["2027-01-20", "2027-04-20", "2027-04-21"].map((today) =>
-      personalCalendar(2027, entity("DE", profileOf(), { intra_eu_operations: true }), [reg("ES", "vat", "granted", { granted_on: "2027-03-01" }), reg("ES", "oss_non_union", "granted", { granted_on: "2027-04-15" })], [{ deadline_key: "349-2027-1", state: "not_applicable" }], today).map((d) => [d.key, d.state]),
+    personalCalendar: ["2027-01-20", "2027-04-20", "2027-04-21"].flatMap((today) =>
+      ["2027-03-01", "2027-04-01", "2027-04-15", null].map((ossGranted) =>
+        personalCalendar(
+          2027,
+          entity("DE", profileOf(), { intra_eu_operations: true }),
+          [reg("ES", "vat", "granted", { granted_on: "2027-03-01" }), reg("ES", "oss_non_union", "granted", { granted_on: ossGranted }), reg("ES", "ioss", "granted", { granted_on: "2027-02-10" })],
+          [{ deadline_key: "349-2027-1", state: "not_applicable" }],
+          today,
+        ).map((d) => [d.key, d.date, d.state, d.daysLeft]),
+      ),
     ),
     statuses: statusScenarios(),
     threshold: thresholdScenarios(),

@@ -61,7 +61,7 @@ export const kindLabel: Record<Lang, Record<RegistrationKind, string>> = {
   es: {
     vat: "Número de IVA",
     oss_union: "Ventanilla única OSS (régimen de la Unión)",
-    oss_non_union: "Ventanilla única OSS (régimen exterior a la Unión)",
+    oss_non_union: "Ventanilla única OSS (régimen exterior de la Unión)",
     ioss: "Ventanilla única de importación (IOSS)",
     eori: "Número EORI",
     epr: "Registro de productor (EPR)",
