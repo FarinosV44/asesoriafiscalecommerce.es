@@ -1,3 +1,5 @@
+import "@fontsource-variable/outfit";
+import "@fontsource-variable/inter";
 import "./globals.css";
 import type { Metadata } from "next";
 

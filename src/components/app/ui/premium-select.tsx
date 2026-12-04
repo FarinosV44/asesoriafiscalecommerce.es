@@ -287,7 +287,7 @@ export function PremiumSelect({
             style={{ left: pos.left, width: pos.width, ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }) }}
           >
             {searchable && (
-              <div className="flex items-center gap-2 border-b border-paper-200 px-3.5">
+              <div className="flex items-center gap-2 border-b border-cream-200 px-3.5">
                 <AppIcon name="search" className="size-4 text-ink-500" />
                 <input
                   ref={search}
@@ -323,13 +323,13 @@ export function PremiumSelect({
                     aria-selected={isSel}
                     onPointerMove={() => setActive(i)}
                     onClick={() => pick(o)}
-                    className={`flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-control px-3 py-2 text-[0.95rem] ${i === active ? "bg-ink-50" : ""} ${isSel ? "font-semibold" : ""}`}
+                    className={`flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.95rem] ${i === active ? "bg-cream-200" : ""} ${isSel ? "font-semibold" : ""}`}
                   >
                     <span className="min-w-0">
                       <span className="block break-words">{o.label}</span>
                       {o.description && <span className="block text-sm font-normal text-ink-500">{o.description}</span>}
                     </span>
-                    {isSel && <AppIcon name="check" className="size-4 text-copper-600" strokeWidth={2.2} />}
+                    {isSel && <AppIcon name="check" className="size-4 text-coral-600" strokeWidth={2.2} />}
                   </li>
                 );
               })}

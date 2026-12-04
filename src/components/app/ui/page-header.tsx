@@ -15,7 +15,7 @@ export function PageHeader({ title, description, eyebrow, actions, back }: { tit
             </AppLink>
           </p>
         )}
-        {eyebrow && <p className="text-copper-600 mb-1 text-sm font-semibold">{eyebrow}</p>}
+        {eyebrow && <p className="text-coral-600 mb-1 text-sm font-semibold">{eyebrow}</p>}
         <h1 className="wrap-anywhere text-[1.875rem] leading-tight font-semibold tracking-tight sm:text-[2.25rem]">{title}</h1>
         {description && <p className="text-ink-700 mt-1.5 max-w-2xl">{description}</p>}
       </div>

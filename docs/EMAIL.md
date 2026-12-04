@@ -59,7 +59,7 @@ Criterios:
 | `src/server/email/security-ops.ts` | Cambio de contraseña y retirada del 2FA con aviso solo si salen bien (validación y llamadas a Auth inyectadas) |
 | `src/server/email/service-db.ts` | Cliente service role solo para `email_log` (provisional, ver «Pendiente») |
 
-Marca: nombre y buzón salen de `src/content/site.ts`. Colores del tema D-054: azul tinta `#12233f` con acento cobre `#a8541f` (blanco sobre cobre 5,31:1). Logotipo: `public/brand/icon-192.png`, el aprobado, a 40 px. Una prueba falla si cualquier asunto, HTML, texto plano, plantilla de Supabase o archivo del código de correo contiene la marca, el dominio o un remitente de la plataforma de origen.
+Marca: nombre y buzón salen de `src/content/site.ts`. Colores de la marca (el propietario mantuvo la paleta original): tinta `#1b1512`, coral `#f2462e` y crema `#fbf5ec`; el botón lleva texto tinta sobre coral (4,90:1, el blanco no llega a 4,5:1) y los enlaces coral oscuro `#c8341f` (5,29:1 sobre blanco). Contrastes en `tests/unit/email-brand-colors.test.ts`. Logotipo: `public/brand/icon-192.png`, el aprobado, a 40 px. Una prueba falla si cualquier asunto, HTML, texto plano, plantilla de Supabase o archivo del código de correo contiene la marca, el dominio o un remitente de la plataforma de origen.
 
 ## Variables de entorno
 

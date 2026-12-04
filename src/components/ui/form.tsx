@@ -75,7 +75,7 @@ export function TextField({ label, value, onChange, onBlur, error, hint, type = 
           {isPassword && (
             <button
               type="button"
-              className="absolute inset-y-0 right-1 my-auto grid size-11 place-items-center rounded-md text-ink-700 hover:bg-paper-200 hover:text-ink-900"
+              className="absolute inset-y-0 right-1 my-auto grid size-11 place-items-center rounded-md text-ink-700 hover:bg-cream-200 hover:text-ink-900"
               aria-pressed={reveal}
               aria-label={reveal ? "Ocultar contraseña" : "Mostrar contraseña"}
               onClick={() => setReveal((v) => !v)}
@@ -121,7 +121,7 @@ export function CheckField({ label, checked, onChange, error, onBlur, inputRef }
   const errId = `${id}-err`;
   return (
     <div>
-      <label htmlFor={id} className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-control text-[0.95rem]">
+      <label htmlFor={id} className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg text-[0.95rem]">
         <input
           id={id}
           ref={inputRef}

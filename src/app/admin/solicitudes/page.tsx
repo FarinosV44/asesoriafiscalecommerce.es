@@ -83,7 +83,7 @@ export default async function LeadsPage({ searchParams }: Props) {
                     <td>{funnelLabel[l.funnel] ?? l.funnel}{l.locale !== "es" ? ` (${l.locale})` : ""}</td>
                     <td className="tabular-nums">{fmt.format(new Date(l.receivedAt))}</td>
                     <td><Pill tone={l.notification.team === "enviado" ? "success" : "warning"}>{l.notification.team}</Pill></td>
-                    <td><Pill tone={l.status === "nuevo" ? "accent" : l.status === "ganado" ? "success" : "neutral"}>{l.status}</Pill></td>
+                    <td><Pill tone={l.status === "nuevo" ? "coral" : l.status === "ganado" ? "success" : "neutral"}>{l.status}</Pill></td>
                   </tr>
                 ))}
               </tbody>

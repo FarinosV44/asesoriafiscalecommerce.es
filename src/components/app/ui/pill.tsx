@@ -8,8 +8,8 @@ const TONE: Record<PillTone, { cls: string; icon: AppIconName | null }> = {
   ok: { cls: "bg-success-50 text-success-700 border-success-700/25", icon: "check" },
   warn: { cls: "bg-warning-50 text-warning-700 border-warning-700/30", icon: "clock" },
   stop: { cls: "bg-danger-50 text-danger-700 border-danger-700/30", icon: "alert" },
-  info: { cls: "bg-ink-50 text-ink-700 border-ink-100", icon: "info" },
-  neutral: { cls: "bg-paper-200 text-ink-700 border-sand-300", icon: null },
+  info: { cls: "bg-cream-200 text-ink-700 border-sand-300", icon: "info" },
+  neutral: { cls: "bg-cream-200 text-ink-700 border-sand-300", icon: null },
 };
 
 /** Estado como glifo más texto (nunca solo color). Se usa en tablas, tarjetas y fichas. */
