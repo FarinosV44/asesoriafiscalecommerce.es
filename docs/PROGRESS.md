@@ -6,6 +6,10 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.
 - Pendiente: parámetro opcional de recorte en `Logo` si el propietario quiere eliminar el matiz del recorte en el pie; el resto de unidades de docs/PLATFORM-PORT.md.
 
+## Plataforma, U9 portadas / y /en/ (04/12/2026, rama feat/plataforma)
+- Hecho: el propietario pidió no cambiar mucho la portada; se descartó el rediseño y se mejoró la anterior: franja de confianza con datos comprobables, adelanto de plataforma y planes (`src/components/home/plans-teaser.tsx`, `src/content/plans.ts` con versión inglesa), formulario «Avísame cuando abra» (`funnel: "notify"`), «Lo que nunca hacemos» (`src/content/commitments.ts`), preguntas frecuentes nuevas y textos corregidos. Lo mismo en /en/ (adelanto y compromisos). Pruebas `tests/unit/plans.test.ts`, `tests/unit/home.test.ts` y E2E de las dos portadas (aviso y enlaces internos).
+- Pendiente: /planes/ y /registro/ (U7 y U4: cambiar `PLANS_PAGE` y `REGISTER_ROUTE_READY`; un test lo exige); encender `NEXT_PUBLIC_PLATFORM_OPEN` cuando abra la Fase 1; revisión jurídica de los textos nuevos (docs/LEGAL-REVIEW.md); las meta descriptions de /fr/, /de/, /it/ y /nl/ pasan de 160 caracteres (no tocadas).
+
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
 

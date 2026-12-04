@@ -63,6 +63,15 @@ Amazon FBM, Etsy, eBay, dropshipping y productos digitales: notas de revisión e
 - Calendario, reglas 2026.11-c2 y c3: solo obligaciones internacionales y de no establecidos; el modelo 369 de OSS e IOSS vence el último día del mes aunque sea inhábil (cita: Reglamento de Ejecución (UE) 282/2011 y guía OSS de la Comisión; confirmar artículo).
 - FAQ inglesa del representante fiscal (`tools-en.ts`): la empresa sigue siendo el sujeto pasivo; el representante responde solo en supuestos concretos (LEGAL-MATRIX 1b).
 
+## Portadas / y /en/ (U9, 04/12/2026), pendiente
+Textos nuevos de `src/app/(es)/page.tsx`, `src/content/commitments.ts` (español e inglés), `src/content/plans.ts` (español e inglés) y `src/components/home/plans-teaser.tsx`. Ninguno revisado todavía.
+- Pregunta frecuente del representante fiscal: obligatorio en general para empresas de fuera de la UE con obligaciones de IVA en España (art. 164.Uno.7.º LIVA) y excepción que, según la Agencia Tributaria, hoy solo alcanza a Noruega; voluntario para empresas de la UE. Mismo criterio que /servicios/representacion-fiscal/.
+- Promesa de devolución íntegra si se paga un servicio y no se acepta el encargo (D-045). Hoy no hay cobro en línea; el texto es la política.
+- Pregunta frecuente «¿Quién presenta las declaraciones en otros países?»: las españolas, ECC; en otros países, un colaborador local identificado en el presupuesto antes de empezar.
+- «Lo que nunca hacemos» / «What we never do» (seis puntos, misma redacción en los dos idiomas): aceptación previa del encargo; el IVA lo paga el cliente a cada Administración; declaraciones fuera de España por colaborador local identificado en el presupuesto; no se certifica la conformidad de productos y ECC solo figura como persona responsable GPSR tras evaluar el producto, firmar el mandato y confirmar el seguro (LEGAL-MATRIX 7 y 8); no se actúa como intermediario IOSS (D-029); no se publican testimonios ni cifras inventadas.
+- Aviso de apertura de la plataforma (`funnel: "notify"`, formulario en / y /en/): base art. 6.1.b RGPD; se conserva hasta enviar el aviso y nunca más de doce meses (política de privacidad española y traducción inglesa). No hay borrado automático de solicitudes en el código: el plazo se cumple a mano, como el del resto de solicitudes. Si la plataforma tarda más de doce meses en abrir, las más antiguas se borran sin aviso.
+- Planes en inglés: «Managed» (Gestión) y «Enterprise» (Empresa); precios sin IVA; Control «€19/month or €190/year».
+
 ## Aprobados (D-053, 02/12/2026)
 Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisión: 02/06/2027.
 - /blog/numero-iva-intracomunitario/

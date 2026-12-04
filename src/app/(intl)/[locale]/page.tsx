@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { fitWordsStyle } from "@/lib/fit-words";
 import { notFound } from "next/navigation";
+import { CommitmentsSection } from "@/components/home/commitments-section";
+import { PlansTeaser } from "@/components/home/plans-teaser";
 import { IntlExpress } from "@/components/intl/intl-express";
 import { IntlQuote } from "@/components/intl/intl-quote";
 import { Eyebrow, SectionHeading } from "@/components/sections/blocks";
@@ -91,6 +93,14 @@ export default async function Hub({ params }: Props) {
           ) : null}
         </div>
       </section>
+
+      {/* Inglés, primer idioma internacional: adelanto de planes y compromisos, como en la portada española. */}
+      {locale === "en" ? (
+        <>
+          <PlansTeaser locale="en" />
+          <CommitmentsSection locale="en" />
+        </>
+      ) : null}
 
       <section className="container-page grid gap-10 py-16 lg:grid-cols-12 lg:py-24">
         <div className="lg:col-span-5">

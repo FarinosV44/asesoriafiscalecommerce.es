@@ -33,6 +33,46 @@ test("presupuesto rápido en la home: 3 pasos, resumen y referencia", async ({ p
   await expect(card.getByText(/ECC-\d{8}-[0-9A-F]{6}/)).toBeVisible();
 });
 
+for (const l of [
+  { path: "/", name: "Nombre", email: "Correo electrónico", privacy: /He leído la/, send: "Avísame", done: "Apuntado", preparing: "En preparación", month: "19 €/mes" },
+  { path: "/en/", name: "Name", email: "Email", privacy: /I have read the/, send: "Notify me", done: "You're on the list", preparing: "In preparation", month: "€19/month" },
+]) {
+  test(`portada ${l.path}: planes en preparación y «avísame» sin urgencia ni llamada`, async ({ page }) => {
+    test.skip(process.env.NEXT_PUBLIC_PLATFORM_OPEN === "true", "solo con la plataforma cerrada");
+    await page.goto(l.path);
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.getByTestId("plan-control")).toContainText(l.month);
+    for (const id of ["free", "control", "empresa"]) await expect(page.getByTestId(`plan-${id}`)).toContainText(l.preparing);
+    await expect(page.locator("a[href='/registro/'], a[href='/planes/']")).toHaveCount(0);
+    const form = page.locator("#avisame");
+    await form.getByLabel(l.name, { exact: true }).fill("Prueba E2E");
+    await form.getByLabel(l.email, { exact: true }).fill("e2e@example.com");
+    await form.getByLabel(l.privacy).check();
+    await waitHuman(page);
+    await form.getByRole("button", { name: l.send, exact: true }).click();
+    await expect(form.getByText(l.done)).toBeVisible();
+    await expect(form.getByText(/ECC-\d{8}-[0-9A-F]{6}/)).toBeVisible();
+  });
+
+  test(`portada ${l.path}: todos los enlaces internos responden`, async ({ page, request }) => {
+    await page.goto(l.path);
+    const hrefs = await page.locator("a[href^='/'], a[href^='#']").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+    const paths = new Set<string>();
+    for (const h of hrefs) {
+      const [pathAndQuery, hash] = h.split("#");
+      const path = (pathAndQuery || l.path).split("?")[0];
+      paths.add(path);
+      // Anclas de la propia portada: el destino tiene que existir.
+      if (hash && path === l.path) expect(await page.locator(`[id="${hash}"]`).count(), `#${hash}`).toBe(1);
+    }
+    expect(paths.size).toBeGreaterThan(10);
+    for (const p of paths) {
+      const r = await request.get(p, { maxRedirects: 2 });
+      expect(r.status(), p).toBeLessThan(400);
+    }
+  });
+}
+
 test("herramienta → presupuesto sin repetir datos", async ({ page }) => {
   await page.goto("/herramientas/evaluador-epr-envases/");
   await page.getByRole("button", { name: "Siguiente" }).click();

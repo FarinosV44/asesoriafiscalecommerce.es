@@ -1,20 +1,25 @@
 import Link from "next/link";
 import { ExpressContact } from "@/components/forms/express-contact";
 import { QuickQuote } from "@/components/forms/quick-quote";
+import { CommitmentsSection } from "@/components/home/commitments-section";
+import { PlansTeaser } from "@/components/home/plans-teaser";
 import { JsonLd } from "@/components/seo/json-ld";
 import { CtaBand, Eyebrow, FaqList, SectionHeading } from "@/components/sections/blocks";
 import { EuropeMap } from "@/components/sections/europe-map";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { intlLocales } from "@/content/intl/types";
+import { CONTROL_PRICE } from "@/content/plans";
 import { pagesOf, pathOf } from "@/content/registry";
 import { site } from "@/content/site";
 import { tools } from "@/content/tools";
+import { platformLive } from "@/lib/platform";
 import { faqLd, meta } from "@/lib/seo";
 
 export const metadata = meta({
   title: "Asesoría fiscal y jurídica para ecommerce internacional | ECC",
   description:
-    "IVA internacional, OSS, EPR y registro de envases, GPSR y abogados para tiendas online y vendedores de Amazon. Respaldo jurídico de Praetoria Abogados. Presupuesto en 3 pasos.",
+    "IVA internacional, OSS, EPR, envases y GPSR para tiendas online y vendedores de Amazon en España y Europa. Respaldo de Praetoria Abogados. Presupuesto cerrado.",
   path: "/",
 });
 
@@ -49,29 +54,59 @@ const areas: { icon: IconName; title: string; text: string; href: string; items:
   },
 ];
 
+/** Idiomas de atención: español y los de las páginas internacionales («español, inglés, … y neerlandés»). */
+const languages = (() => {
+  const names = new Intl.DisplayNames("es", { type: "language" });
+  const list = ["es", ...intlLocales].map((l) => names.of(l) ?? l);
+  return { count: list.length, text: `${list.slice(0, -1).join(", ")} y ${list[list.length - 1]}` };
+})();
+const countWord: Record<number, string> = { 5: "Cinco", 6: "Seis", 7: "Siete" };
+
+/** «ICAV» a partir de «Ilustre Colegio de Abogados de Valencia (ICAV)». */
+const barShort = /\(([^)]+)\)/.exec(site.provider.bar)?.[1] ?? site.provider.bar;
+
 const steps = [
   { n: "01", title: "Nos cuentas tu caso", text: "Con el formulario de tres pasos, una herramienta gratuita o por teléfono." },
-  { n: "02", title: "Diagnóstico", text: "Revisamos dónde estás, dónde vendes y qué te falta. Sin coste." },
+  { n: "02", title: "Revisión del caso", text: "Vemos dónde estás, dónde vendes y qué te falta. Estudiarlo para presupuestar no tiene coste." },
   { n: "03", title: "Presupuesto cerrado", text: "Alcance, entregables, plazos y quién presta cada parte. Por escrito." },
   { n: "04", title: "Lo ponemos en marcha", text: "Altas, registros y declaraciones, con un calendario de vencimientos." },
 ];
 
+// Un solo array para la lista visible y el JSON-LD (FAQPage): no pueden separarse.
 const homeFaqs = [
   {
     q: "¿Qué diferencia hay con una gestoría?",
     a: "Una gestoría lleva bien la fiscalidad nacional. Nosotros nos centramos en lo que aparece al vender online fuera de España: IVA en otros países, envases, seguridad de productos y conflictos con plataformas, con abogados en el mismo equipo.",
   },
   {
+    q: "¿Trabajáis con empresas de fuera de España?",
+    a: `Sí. Atendemos a empresas de otros países de la UE y de fuera de ella que venden en España o en el resto de Europa. La información y el presupuesto, en ${languages.text}.`,
+  },
+  {
     q: "¿Trabajáis con vendedores pequeños?",
     a: "Sí. Muchos problemas aparecen precisamente al empezar a vender fuera, cuando todavía no hay volumen para un departamento propio.",
   },
   {
+    q: "¿Necesito un representante fiscal en España?",
+    a: "Si tu empresa está fuera de la UE y tiene obligaciones de IVA en España, en general sí: lo exige el artículo 164.Uno.7.º de la Ley del IVA, y la Agencia Tributaria indica que hoy la excepción solo alcanza a Noruega. Si tu empresa está en la UE, es voluntario.",
+  },
+  {
+    q: "¿Quién presenta las declaraciones en otros países?",
+    a: "Las declaraciones españolas las presentamos nosotros. En otros países presenta un colaborador local, que te identificamos en el presupuesto antes de empezar.",
+  },
+  {
     q: "¿Publicáis precios?",
-    a: "Sí. En la página de tarifas están los honorarios orientativos de cada servicio. El importe final depende de los países, los canales y el volumen, y te lo damos cerrado y por escrito antes de empezar.",
+    a: "Sí. En la página de tarifas están los honorarios orientativos de cada servicio, sin IVA. El importe final depende de los países, los canales y el volumen, y te lo damos cerrado y por escrito antes de empezar.",
+  },
+  {
+    q: "¿Qué es la plataforma y cuánto cuesta?",
+    a: platformLive
+      ? `Es una cuenta para llevar los registros, los plazos y los documentos de cada país donde vendes. Tiene un plan gratuito y el plan Control, de ${CONTROL_PRICE.monthly} € al mes o ${CONTROL_PRICE.yearly} € al año sin IVA. Si nos contratas como asesores, Control va incluido mientras dure el encargo.`
+      : `Es el área privada que estamos preparando: una cuenta para llevar los registros, los plazos y los documentos de cada país donde vendes. Tendrá un plan gratuito y el plan Control, de ${CONTROL_PRICE.monthly} € al mes o ${CONTROL_PRICE.yearly} € al año sin IVA. Si nos contratas como asesores, Control irá incluido mientras dure el encargo.`,
   },
   {
     q: "¿Quién está detrás?",
-    a: "European Commerce Compliance es una línea de servicio de Praetoria. La parte jurídica y fiscal la respalda Praetoria Abogados y la tecnología, Praetoria Tecnológica.",
+    a: `European Commerce Compliance es una línea de servicio de Praetoria. La parte jurídica y fiscal la respalda ${site.legalBacking} y la tecnología, ${site.techPartner}.`,
   },
 ];
 
@@ -93,7 +128,7 @@ export default function Home() {
               Asesoría fiscal y jurídica para <span className="text-coral-600">ecommerce internacional</span>
             </h1>
             <p className="text-ink-700 mt-7 max-w-2xl animate-[rise-in_600ms_var(--ease-out-soft)_120ms_both] text-lg leading-relaxed sm:text-xl">
-              IVA, EPR y cumplimiento para vender en España y Europa. Para tiendas online y vendedores de Amazon, Shopify y otros marketplaces, con abogados para cuando una plataforma te bloquea.
+              IVA, EPR y seguridad de producto para vender en España y en el resto de Europa, también si tu empresa está fuera de la UE. Para tiendas online y vendedores de Amazon, Shopify y otros marketplaces, con el respaldo jurídico de {site.legalBacking} para cuando una plataforma te bloquee la cuenta.
             </p>
             <div className="mt-9 flex animate-[rise-in_600ms_var(--ease-out-soft)_220ms_both] flex-col gap-3 sm:flex-row">
               <ButtonLink href="#presupuesto" size="lg" variant="secondary" icon="arrowRight">
@@ -117,18 +152,28 @@ export default function Home() {
         </div>
       </section>
 
-
       <section aria-label="Respaldo profesional y trámites frecuentes" className="bg-ink-900 text-cream-50">
         <div className="container-page grid gap-10 py-12 lg:grid-cols-12 lg:items-center lg:py-14">
+          {/* Solo hechos comprobables: site.ts, tarifas publicadas, idiomas de las páginas y herramientas publicadas */}
           <dl className="grid gap-6 sm:grid-cols-2 lg:col-span-7">
             {[
-              ["Respaldo jurídico", "Praetoria Abogados, letrado colegiado en el ICAV"],
-              ["Un solo equipo", "IVA, envases, producto y derecho, coordinados"],
-              ["Presupuesto cerrado", "Alcance, plazos y quién presta cada parte, por escrito"],
-              ["Sin registro", "Herramientas y presupuesto sin crear cuenta"],
-            ].map(([k, v]) => (
+              { k: "Respaldo jurídico", v: `${site.legalBacking}, letrado colegiado n.º ${site.provider.barNumber} del ${barShort}` },
+              { k: "Presupuesto cerrado", v: "Alcance, plazos y quién presta cada parte, por escrito" },
+              { k: "Tarifas publicadas", v: "Honorarios orientativos de cada servicio, sin IVA", href: "/tarifas/" },
+              { k: `${countWord[languages.count] ?? languages.count} idiomas`, v: languages.text.charAt(0).toUpperCase() + languages.text.slice(1) },
+              { k: `${tools.length} herramientas gratuitas`, v: "Sin registro y sin dejar el correo", href: "/herramientas/" },
+              { k: "Un solo equipo", v: "IVA, envases, producto y derecho, coordinados" },
+            ].map(({ k, v, href }) => (
               <div key={k} className="border-coral-500 border-l-2 pl-4">
-                <dt className="font-display text-lg font-semibold">{k}</dt>
+                <dt className="font-display text-lg font-semibold">
+                  {href ? (
+                    <Link href={href} className="decoration-coral-500 hover:decoration-cream-50 underline underline-offset-4">
+                      {k}
+                    </Link>
+                  ) : (
+                    k
+                  )}
+                </dt>
                 <dd className="text-cream-200 mt-1 text-[0.95rem]">{v}</dd>
               </div>
             ))}
@@ -234,6 +279,8 @@ export default function Home() {
         </ul>
       </section>
 
+      <PlansTeaser />
+
       <section className="container-page py-16 lg:py-24">
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
@@ -318,7 +365,6 @@ export default function Home() {
         </div>
       </section>
 
-
       <section className="container-page py-16 lg:py-24">
         <div className="grid items-center gap-12 lg:grid-cols-12">
           <div className="lg:col-span-6">
@@ -348,6 +394,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <CommitmentsSection />
 
       <section className="container-page grid gap-10 pb-8 lg:grid-cols-12">
         <div className="lg:col-span-4">

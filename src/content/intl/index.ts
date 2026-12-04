@@ -62,7 +62,7 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
   en: {
     metaTitle: "Selling in Spain from abroad: EPR, VAT and legal support",
     metaDescription:
-      "Local support for foreign companies selling in Spain: EPR representative, packaging registration, Spanish VAT, fiscal representative, GPSR and e-commerce lawyers.",
+      "Your local partner for selling in Spain: EPR representative, packaging registration, Spanish VAT, fiscal representative, GPSR and e-commerce lawyers.",
     eyebrow: "For companies selling into Spain",
     h1: "Your tax, EPR and legal contact in Spain",
     intro:
@@ -70,7 +70,7 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
     p0: "Most requested",
     p1: "Also for your Spanish launch",
     trust: [
-      ["Spanish law firm", "Praetoria Abogados, lawyer registered with the Valencia Bar"],
+      ["Spanish law firm", "Praetoria Abogados, lawyer no. 13981 of the Valencia Bar (ICAV)"],
       ["One contact", "EPR, VAT, product safety and legal, coordinated"],
       ["Written quote", "Scope and who does what, agreed before we start"],
       ["Six languages", "Spanish, English, French, Italian, German and Dutch"],
