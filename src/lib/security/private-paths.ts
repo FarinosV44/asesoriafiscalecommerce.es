@@ -8,7 +8,8 @@
  */
 
 /** Rutas con la CSP estricta (nonce por petición). Toda página bajo ellas debe renderizarse en dinámico. */
-export const STRICT_CSP_PREFIXES = ["/app", "/admin", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/auth/confirm", "/planes"] as const;
+// /interno: listado de solicitudes con datos personales de los leads (D-028); se renderiza por petición.
+export const STRICT_CSP_PREFIXES = ["/app", "/admin", "/interno", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/auth/confirm", "/planes"] as const;
 
 /**
  * Rutas de la plataforma que nunca se indexan ni se cachean en compartido (X-Robots-Tag noindex y Cache-Control
@@ -64,9 +65,9 @@ export function isNoindexPath(pathname: string): boolean {
   return matchesPrefix(pathname, PRIVATE_ROBOTS_PREFIXES);
 }
 
-/** ¿Ruta donde nunca se carga analítica? Las mismas que no se indexan. */
+/** ¿Ruta donde nunca se carga analítica? Las que no se indexan y /interno (datos personales de los leads). */
 export function isAnalyticsExcludedPath(pathname: string): boolean {
-  return isNoindexPath(pathname);
+  return isNoindexPath(pathname) || isInternalPath(pathname);
 }
 
 /**

@@ -94,6 +94,45 @@ test.describe("/admin: doble guarda (Basic Auth y sesión)", () => {
   });
 });
 
+test.describe("/interno (datos personales de los leads)", () => {
+  test("CSP estricta con nonce, sin analítica, scripts con nonce y sin violaciones", async ({ browser }) => {
+    test.skip(NO_ADMIN, "servidor sin ADMIN_*");
+    const ctx = await browser.newContext({ httpCredentials: { username: process.env.ADMIN_USER ?? "t", password: process.env.ADMIN_PASSWORD ?? "t" } });
+    const page = await ctx.newPage();
+    const violations = watchCsp(page);
+    const res = await page.goto("/interno/solicitudes/");
+    expect(res?.status()).toBe(200);
+    const policies = await cspHeaders(res!);
+    expect(policies).toHaveLength(1);
+    expect(policies[0]).not.toMatch(/google/);
+    const nonce = nonceOf(policies[0]);
+    for (const tag of executableScriptTags(await res!.text())) expect(tag, `script sin nonce: ${tag}`).toContain(`nonce="${nonce}"`);
+    expect(res!.headers()["x-robots-tag"]).toContain("noindex");
+    await page.waitForFunction(() => "next" in window);
+    expect(violations).toEqual([]);
+    await ctx.close();
+  });
+
+  test("10 contraseñas erróneas desde una IP: 429, también con la buena; otra IP entra", async ({ request }) => {
+    test.skip(NO_ADMIN, "servidor sin ADMIN_*");
+    // IP de documentación (RFC 5737) distinta en cada ejecución: el límite vive en memoria del servidor 10 minutos.
+    const ip = `198.51.100.${Math.floor(Math.random() * 250) + 1}`;
+    const bad = { Authorization: "Basic " + Buffer.from("x:y").toString("base64"), "X-Forwarded-For": ip };
+    for (let i = 0; i < 10; i++) expect((await request.get("/interno/solicitudes/", { headers: bad })).status()).toBe(401);
+    const blocked = await request.get("/interno/solicitudes/", { headers: { ...adminAuth, "X-Forwarded-For": ip } });
+    expect(blocked.status()).toBe(429);
+    expect(blocked.headers()["retry-after"]).toBe("600");
+    expect((await request.get("/interno/solicitudes/", { headers: { ...adminAuth, "X-Forwarded-For": "203.0.113.200" } })).status()).toBe(200);
+  });
+});
+
+test("CSP estricta con el origen de Supabase del entorno de ejecución", async ({ request }) => {
+  const runtime = process.env.E2E_RUNTIME_SUPABASE_URL;
+  test.skip(!runtime, "solo con E2E_RUNTIME_SUPABASE_URL (servidor arrancado con otro NEXT_PUBLIC_SUPABASE_URL que el del build)");
+  const res = await request.get("/acceso/", { headers: publicAuth, maxRedirects: 0 });
+  expect((await cspHeaders(res))[0]).toContain(`connect-src 'self' ${new URL(runtime!).origin};`);
+});
+
 test("/app sin sesión: redirige a /acceso/?next= sin cachear ni indexar", async ({ request }) => {
   const res = await request.get("/app/", { headers: publicAuth, maxRedirects: 0 });
   expect(res.status()).toBe(307);
@@ -152,7 +191,10 @@ test.describe("sitio público sin cambios", () => {
     const res = await request.get("/", { headers: { ...publicAuth, accept: "text/markdown" } });
     expect(res.status()).toBe(200);
     expect(res.headers()["content-type"]).toContain("text/markdown");
+    expect(res.headers()["vary"]).toMatch(/\bAccept\b/);
     expect(await res.text()).toMatch(/^# /m);
+    // La variante HTML no lleva Vary: Accept aunque el proxy lo ponga: Next 16 sobrescribe el Vary de las páginas
+    // (docs/PLATFORM-PORT.md, U3). El proxy sí lo añade (tests/unit/proxy.test.ts).
   });
 
   test("/embed/: frame-ancestors *, sin X-Frame-Options y sin violaciones", async ({ page, request }) => {

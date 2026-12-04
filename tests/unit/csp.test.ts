@@ -110,12 +110,12 @@ describe("upgrade-insecure-requests", () => {
 });
 
 describe("isStrictCspPath", () => {
-  it.each(["/app/", "/app", "/app/paises/", "/admin/", "/admin/solicitudes/", "/acceso/", "/acceso/mfa/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/auth/confirm/", "/planes/", "/planes"])(
+  it.each(["/app/", "/app", "/app/paises/", "/admin/", "/admin/solicitudes/", "/interno/solicitudes/", "/%69nterno/", "/acceso/", "/acceso/mfa/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/auth/confirm/", "/planes/", "/planes"])(
     "%s es estricta",
     (p) => expect(isStrictCspPath(p)).toBe(true),
   );
   it.each([
-    "/", "/herramientas/", "/tarifas/", "/presupuesto/", "/embed/calendario-fiscal-ecommerce/", "/interno/solicitudes/", "/api/leads/",
+    "/", "/herramientas/", "/tarifas/", "/presupuesto/", "/embed/calendario-fiscal-ecommerce/", "/api/leads/",
     "/applet/", "/application/", "/administracion/", "/acceso-denegado/", "/planes-de-precios/", "/auth/callback/", "/x/app/", "/nf-404/",
   ])("%s es laxa", (p) => expect(isStrictCspPath(p)).toBe(false));
 });
@@ -142,6 +142,10 @@ describe("rutas sin indexar y sin analítica", () => {
       expect(isAnalyticsExcludedPath(p)).toBe(true);
     },
   );
+  it("/interno (datos personales de los leads): sin analítica; su noindex lo pone el proxy y robots.txt ya la excluye", () => {
+    for (const p of ["/interno/solicitudes/", "/%69nterno/solicitudes/"]) expect(isAnalyticsExcludedPath(p)).toBe(true);
+    expect(isAnalyticsExcludedPath("/internos/")).toBe(false);
+  });
   it.each(["/", "/planes/", "/tarifas/", "/herramientas/", "/embed/x/", "/authors/", "/apps/"])("%s se puede indexar y medir", (p) => {
     expect(isNoindexPath(p)).toBe(false);
     expect(isAnalyticsExcludedPath(p)).toBe(false);

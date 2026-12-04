@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { getScriptNonceFromHeader } from "next/dist/server/app-render/get-script-nonce-from-header";
-import { decideProxy, type ProxyEnv, type ProxyInput } from "@/lib/security/proxy-decision";
+import { basicAuthorized, decideProxy, negotiatesMarkdown, type ProxyEnv, type ProxyInput } from "@/lib/security/proxy-decision";
 
 /** Sesión simulada de Supabase para privateAreaProxy (sin red). */
 const session: { user: null | { id: string; factors?: { factor_type: string; status: string }[] }; aal: string | null } = { user: null, aal: null };
@@ -16,6 +15,10 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 const { proxy, config } = await import("@/proxy");
+const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server");
+// Las utilidades de Next parchean console.warn y, fuera de un servidor Next, ese parche falla («AsyncLocalStorage accessed in
+// runtime where it is not available»). limitIp avisa por console.warn sin IP identificable: aquí se silencia.
+vi.spyOn(console, "warn").mockImplementation(() => {});
 
 const basic = (u: string, p: string) => `Basic ${Buffer.from(`${u}:${p}`).toString("base64")}`;
 const ADMIN: ProxyEnv = { adminUser: "adm", adminPassword: "a:pw" };
@@ -96,7 +99,7 @@ describe("matcher: el webhook de Stripe no pasa por el proxy (tope de cuerpo de 
   it.each(["/api/stripe/webhook/", "/api/stripe/webhook", "/_next/static/chunks/a.js", "/brand/logo.svg", "/og.png"])("%s queda fuera", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url, nextConfig })).toBe(false);
   });
-  it.each(["/", "/app/", "/admin/", "/api/stripe/reconcile/", "/api/stripe/webhooks-test/", "/api/leads/", "/acceso/", "/embed/x/"])("%s pasa por el proxy", (url) => {
+  it.each(["/", "/app/", "/admin/", "/api/stripe/reconcile/", "/api/stripe/webhooks-test/", "/api/stripe/webhook/x/", "/api/stripe/webhookx/", "/api/leads/", "/acceso/", "/embed/x/"])("%s pasa por el proxy", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url, nextConfig })).toBe(true);
   });
 });
@@ -214,9 +217,88 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     expect((await proxy(req("/api/stripe/reconcile/", {}, "POST"))).status).toBe(200);
   });
 
-  it("/interno autorizado conserva noindex y no-store", async () => {
+  it("/interno autorizado conserva noindex y no-store y ahora lleva CSP estricta sin analítica", async () => {
     const res = await proxy(req("/interno/solicitudes/", { authorization: basic("adm", "a:pw") }));
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(res.headers.get("cache-control")).toBe("no-store");
+    const csp = res.headers.get("content-security-policy")!;
+    expect(getScriptNonceFromHeader(csp)).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(csp).not.toMatch(/google/);
+    expect(res.headers.get("x-middleware-request-content-security-policy")).toBe(csp);
+  });
+
+  it("Vary: Accept en las dos variantes de una página pública (HTML y Markdown) y en ninguna otra respuesta", async () => {
+    expect((await proxy(req("/servicios/"))).headers.get("vary")).toContain("Accept");
+    expect((await proxy(req("/servicios/", { accept: "text/markdown" }))).headers.get("vary")).toContain("Accept");
+    expect((await proxy(req("/"))).headers.get("vary")).toContain("Accept");
+    for (const p of ["/api/leads/", "/acceso/", "/og.png", "/interno/solicitudes/"]) {
+      expect((await proxy(req(p, { authorization: basic("adm", "a:pw") }))).headers.get("vary") ?? "", p).not.toContain("Accept");
+    }
+  });
+
+  it("CSP estricta con el origen de Supabase de tiempo de ejecución (supabaseConfig), no el del build", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://runtime-ecc.supabase.co/");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
+    expect((await proxy(req("/acceso/"))).headers.get("content-security-policy")).toContain("connect-src 'self' https://runtime-ecc.supabase.co;");
+    // Sin anon key Supabase no está configurado (privateAreaProxy tampoco lo usa): connect-src queda en self.
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    expect((await proxy(req("/acceso/"))).headers.get("content-security-policy")).toContain("connect-src 'self';");
+  });
+
+  describe("intentos fallidos de Basic Auth", () => {
+    const from = (ip: string, auth?: string) => ({ "x-forwarded-for": ip, ...(auth ? { authorization: auth } : {}) });
+
+    it("10 fallos desde una IP: la siguiente petición es 429 aunque traiga la contraseña buena; otra IP sigue entrando", async () => {
+      const ip = "203.0.113.10";
+      for (let i = 0; i < 10; i++) expect((await proxy(req("/interno/solicitudes/", from(ip, basic("adm", `mala-${i}`))))).status).toBe(401);
+      const blocked = await proxy(req("/interno/solicitudes/", from(ip, basic("adm", "a:pw"))));
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers.get("retry-after")).toBe("600");
+      expect((await proxy(req("/admin/", from(ip, basic("adm", "a:pw"))))).status).toBe(429);
+      expect((await proxy(req("/interno/solicitudes/", from("203.0.113.11", basic("adm", "a:pw"))))).status).toBe(200);
+      // Las páginas públicas no piden contraseña fuera de staging: no se bloquean.
+      expect((await proxy(req("/", from(ip)))).status).toBe(200);
+    });
+
+    it("los fallos cuentan en staging también", async () => {
+      vi.stubEnv("STAGING_USER", "stg");
+      vi.stubEnv("STAGING_PASSWORD", "spw");
+      const ip = "203.0.113.20";
+      for (let i = 0; i < 10; i++) expect((await proxy(req("/", from(ip, basic("stg", "x"))))).status).toBe(401);
+      expect((await proxy(req("/", from(ip, basic("stg", "spw"))))).status).toBe(429);
+      // Las exenciones de staging no se ven afectadas.
+      expect((await proxy(req("/api/health/", from(ip)))).status).toBe(200);
+    });
+
+    it("una petición sin credenciales (el primer 401 del navegador) no cuenta como fallo", async () => {
+      const ip = "203.0.113.30";
+      for (let i = 0; i < 20; i++) expect((await proxy(req("/interno/solicitudes/", from(ip)))).status).toBe(401);
+      expect((await proxy(req("/interno/solicitudes/", from(ip, basic("adm", "a:pw"))))).status).toBe(200);
+    });
+
+    it("sin IP identificable (red privada o sin cabecera) no se limita (D-050)", async () => {
+      for (let i = 0; i < 15; i++) await proxy(req("/interno/solicitudes/", from("10.0.0.5", basic("adm", "x"))));
+      expect((await proxy(req("/interno/solicitudes/", from("10.0.0.5", basic("adm", "a:pw"))))).status).toBe(200);
+    });
+  });
+});
+
+describe("basicAuthorized (resúmenes SHA-256 y timingSafeEqual)", () => {
+  it("acepta solo las credenciales exactas; la contraseña puede llevar ':' y caracteres no ASCII", () => {
+    expect(basicAuthorized(basic("adm", "a:pw"), "adm", "a:pw")).toBe(true);
+    expect(basicAuthorized(`Basic ${Buffer.from("adm:contraseña", "utf8").toString("base64")}`, "adm", "contraseña")).toBe(true);
+    for (const bad of [basic("adm", "a:p"), basic("adm", "a:pwx"), basic("Adm", "a:pw"), basic("", ""), "Basic", "Bearer x", "Basic !!!", null, `Basic ${Buffer.from("admsin-dos-puntos").toString("base64")}`]) {
+      expect(basicAuthorized(bad, "adm", "a:pw")).toBe(false);
+    }
+  });
+});
+
+describe("negotiatesMarkdown", () => {
+  it("solo GET/HEAD de páginas públicas", () => {
+    expect(negotiatesMarkdown("/", "GET")).toBe(true);
+    expect(negotiatesMarkdown("/servicios/oss/", "HEAD")).toBe(true);
+    for (const [p, m] of [["/servicios/", "POST"], ["/api/md/index/", "GET"], ["/acceso/", "GET"], ["/interno/solicitudes/", "GET"], ["/og.png", "GET"], ["/_next/data/x", "GET"]]) {
+      expect(negotiatesMarkdown(p, m), `${m} ${p}`).toBe(false);
+    }
   });
 });

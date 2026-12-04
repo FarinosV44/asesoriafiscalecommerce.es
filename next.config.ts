@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
       // Los widgets de /embed/ se pueden insertar en cualquier web; el resto del sitio, en ninguna.
       { source: "/embed/:path*", headers: [...base, { key: "Content-Security-Policy", value: embedCsp }] },
       { source: "/:path((?!embed/).*)", headers: [...base, { key: "X-Frame-Options", value: "DENY" }, { key: "Content-Security-Policy", value: csp }] },
+      // No se añade aquí Vary: Accept para las páginas HTML: Next 16 lo pisa al servirlas (app-page-runtime.js hace
+      // res.setHeader('Vary', ...)). La variante Markdown sí lo lleva (src/proxy.ts). Ver docs/PLATFORM-PORT.md, U3.
     ];
   },
 };
