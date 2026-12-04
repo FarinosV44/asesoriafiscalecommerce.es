@@ -11,9 +11,10 @@ export default function Page() {
       <p>{site.provider.legalName}, NIF {site.provider.taxId}, {site.provider.address}. Contacto: {site.email}.</p>
       <h2>Qué datos tratamos y para qué</h2>
       <p>Los que nos das en los formularios (nombre, correo, teléfono, empresa y la información de tu consulta, incluido, si lo autorizas, el resultado de una herramienta gratuita) para responder a tu solicitud y preparar un presupuesto. Base jurídica: aplicación de medidas precontractuales a petición tuya (art. 6.1.b RGPD).</p>
+      <p>Si nos pides que te avisemos cuando abra la plataforma, usamos tu nombre y tu correo solo para ese aviso. Base jurídica: tu petición (art. 6.1.b RGPD). Puedes pedir que lo borremos en cualquier momento.</p>
       <p>Si marcas la casilla correspondiente, te enviaremos novedades normativas y comerciales. Base jurídica: tu consentimiento, que puedes retirar en cualquier momento.</p>
       <h2>Conservación</h2>
-      <p>Las solicitudes que no se conviertan en encargo se conservan como máximo doce meses. Si contratas, se aplican los plazos legales de la relación profesional.</p>
+      <p>Las solicitudes que no se conviertan en encargo se conservan como máximo doce meses; las de aviso de apertura de la plataforma, hasta enviar el aviso y nunca más de doce meses. Si contratas, se aplican los plazos legales de la relación profesional.</p>
       <h2>Destinatarios</h2>
       <p>No cedemos tus datos salvo obligación legal. Si tu caso requiere un profesional en otro país, te lo pediremos antes. Usamos proveedores con contrato de encargo de tratamiento: Hostinger para el alojamiento y Resend para el envío de correos. Resend puede tratar datos en Estados Unidos con las garantías del artículo 46 del RGPD.</p>
       <h2>Tus derechos</h2>

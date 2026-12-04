@@ -1,78 +1,110 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { nextDeadlines } from "@/components/home/compliance-sheet";
-import { pageByPath } from "@/content/registry";
-import { situations } from "@/content/situations";
-import { getTool } from "@/content/tools";
-import { parseQuotePrefillLight } from "@/lib/prefill-light";
+import { CommitmentsSection } from "@/components/home/commitments-section";
+import { PlansTeaser } from "@/components/home/plans-teaser";
+import { commitments } from "@/content/commitments";
+import { hubCopy } from "@/content/intl";
+import { NOTIFY_ANCHOR, PLANS_ANCHOR, PLANS_PAGE, REGISTER_ROUTE_READY, platformLive } from "@/lib/platform";
 
-const src = (p: string) => readFileSync(path.resolve(import.meta.dirname, "../../src", p), "utf8");
-const home = src("app/(es)/page.tsx");
-const sheet = src("components/home/compliance-sheet.tsx");
+const root = process.cwd();
+const esHome = readFileSync(join(root, "src/app/(es)/page.tsx"), "utf8");
 
-describe("portada: «¿Cuál es tu situación?»", () => {
-  it("cuatro perfiles de ECC (D-046) con enlaces a páginas que existen", () => {
-    expect(situations.map((s) => s.id)).toEqual(["ue", "fuera-ue", "amazon", "marca"]);
-    for (const s of situations) {
-      expect(s.tasks.length, s.id).toBeGreaterThanOrEqual(3);
-      for (const t of s.tasks) expect(pageByPath(t.href), `${s.id}: ${t.href}`).toBeDefined();
-      for (const slug of s.toolSlugs) expect(getTool(slug), `${s.id}: ${slug}`).toBeDefined();
-    }
+describe("portada española", () => {
+  it("meta description de 160 caracteres como máximo, con las palabras clave de ECC", () => {
+    const d = /description:\s*"([^"]+)"/.exec(esHome)?.[1] ?? "";
+    expect(d.length).toBeGreaterThan(80);
+    expect(d.length).toBeLessThanOrEqual(160);
+    for (const k of ["IVA internacional", "OSS", "EPR", "envases", "GPSR", "Amazon", "Praetoria Abogados"]) expect(d).toContain(k);
+    expect(esHome).toContain('title: "Asesoría fiscal y jurídica para ecommerce internacional | ECC"');
   });
 
-  it("el presupuesto de cada perfil llega con servicios válidos marcados", () => {
-    for (const s of situations) {
-      const u = new URL(s.quoteHref, "https://example.test");
-      expect(u.pathname).toBe("/presupuesto/");
-      const parsed = parseQuotePrefillLight(u.searchParams);
-      expect(parsed.services.length, s.id).toBeGreaterThan(0);
-    }
-    expect(parseQuotePrefillLight(new URL(situations[1].quoteHref, "https://x.test").searchParams).establishment).toBe("NON_EU");
+  it("conserva todo lo que enlazaba la portada anterior", () => {
+    for (const href of [
+      "#presupuesto",
+      "#contacto-expres",
+      "/paises/alemania/",
+      "/servicios/oss-ioss/",
+      "/soluciones/registro-lucid-alemania/",
+      "/servicios/gpsr-seguridad-productos/",
+      "/soluciones/cuenta-amazon-suspendida/",
+      "/servicios/epr-registro-envases/",
+      "/servicios/iva-internacional/",
+      "/servicios/abogados-ecommerce/",
+      "/herramientas/",
+      "/quienes-somos/",
+    ])
+      expect(esHome, href).toContain(`"${href}"`);
+    for (const piece of ["<QuickQuote />", "<ExpressContact />", "<EuropeMap />", 'pagesOf("pais")', 'pagesOf("marketplace")', 'pagesOf("solucion")'])
+      expect(esHome, piece).toContain(piece);
+  });
+
+  it("FAQ con el texto corregido, el tiempo verbal según la plataforma y un solo array para lista y JSON-LD", () => {
+    expect(esHome).toContain("En otros países presenta un colaborador local, que te identificamos en el presupuesto antes de empezar.");
+    expect(esHome).toMatch(/platformLive\s*\?\s*`Es una cuenta[^`]*Tiene un plan gratuito/);
+    expect(esHome).toMatch(/:\s*`Es el área privada que estamos preparando[^`]*Tendrá un plan gratuito/);
+    expect(esHome).toContain("<JsonLd data={faqLd(homeFaqs)} />");
+    expect(esHome).toContain("<FaqList faqs={homeFaqs} />");
+    expect(esHome).not.toMatch(/El diagnóstico inicial no tiene coste|Revisamos dónde estás, dónde vendes y qué te falta\. Sin coste/);
+  });
+
+  it("franja de confianza con datos comprobables y enlaces a tarifas y herramientas", () => {
+    expect(esHome).toContain("site.provider.barNumber");
+    expect(esHome).toMatch(/k: "Tarifas publicadas"[^}]*href: "\/tarifas\/"/);
+    expect(esHome).toMatch(/herramientas gratuitas`[^}]*href: "\/herramientas\/"/);
   });
 });
 
-describe("portada: ficha de ejemplo del hero", () => {
-  it("los próximos plazos salen del calendario fiscal y se agrupan por fecha", () => {
-    const d = nextDeadlines(new Date("2026-12-03T10:00:00Z"));
-    expect(d).toEqual([
-      { date: "2027-02-01", models: ["303", "349", "390"] },
-      { date: "2027-04-20", models: ["303", "349"] },
-    ]);
+describe("portada inglesa", () => {
+  it("meta description de 160 caracteres como máximo", () => {
+    expect(hubCopy.en.metaDescription.length).toBeLessThanOrEqual(160);
+    for (const k of ["EPR", "VAT", "GPSR", "Spain"]) expect(hubCopy.en.metaDescription).toContain(k);
   });
 
-  it("se rotula como ejemplo con una empresa ficticia", () => {
-    expect(sheet).toContain(">Ejemplo<");
-    expect(sheet).toMatch(/Empresa ficticia/);
-    expect(sheet).toMatch(/empresa inventada/);
+  it("el adelanto de planes y los compromisos solo se añaden en inglés", () => {
+    const hub = readFileSync(join(root, "src/app/(intl)/[locale]/page.tsx"), "utf8");
+    expect(hub).toMatch(/locale === "en" \? \(\s*<>\s*<PlansTeaser locale="en" \/>\s*<CommitmentsSection locale="en" \/>/);
   });
 });
 
-describe("portada: SEO y textos", () => {
-  it("title, H1 y descripción con palabras de ECC, sin las de Asesoría Fiscal Digital (SEO-SEGMENTATION §1)", () => {
-    expect(home).toContain('title: "Asesoría fiscal y jurídica para ecommerce internacional | ECC"');
-    expect(home).toContain(">Asesoría fiscal y jurídica para ecommerce internacional<");
-    const head = home.slice(home.indexOf("export const metadata"), home.indexOf("export const revalidate"));
-    expect(head).not.toMatch(/aut[oó]nomo|asesor[ií]a fiscal online|gestor[ií]a|renta|IRPF|cuota/i);
+describe("adelanto de planes", () => {
+  for (const locale of ["es", "en"] as const) {
+    it(`${locale}: ancla de planes, aviso de apertura y nada contratable mientras esté cerrada`, () => {
+      const html = renderToStaticMarkup(createElement(PlansTeaser, { locale }));
+      expect(html).toContain(`id="${PLANS_ANCHOR}"`);
+      if (!platformLive) {
+        expect(html).toContain(`id="${NOTIFY_ANCHOR}"`);
+        expect(html).toContain(locale === "en" ? "Free, Control and Enterprise cannot be purchased yet" : "Gratis, Control y Empresa todavía no se pueden contratar");
+        expect(html).not.toContain('href="/registro/"');
+      }
+      expect(html).not.toContain('href="/planes/"');
+    });
+  }
+});
+
+describe("rutas de la plataforma", () => {
+  it("REGISTER_ROUTE_READY y PLANS_PAGE coinciden con las rutas que existen", () => {
+    expect(REGISTER_ROUTE_READY).toBe(existsSync(join(root, "src/app/(es)/registro/page.tsx")));
+    expect(PLANS_PAGE !== null).toBe(existsSync(join(root, "src/app/(es)/planes/page.tsx")));
+  });
+});
+
+describe("lo que nunca hacemos", () => {
+  it("mismos compromisos en español e inglés, con el texto revisado del GPSR y del colaborador local", () => {
+    expect(commitments.en).toHaveLength(commitments.es.length);
+    const es = commitments.es.map((c) => c.text).join(" ");
+    const en = commitments.en.map((c) => c.text).join(" ");
+    expect(es).toContain("tras evaluar tu producto, firmar el mandato y confirmar el seguro");
+    expect(en).toContain("after assessing your product, signing the mandate and confirming insurance cover");
+    expect(es).toContain("un colaborador local que te identificamos en el presupuesto antes de empezar");
+    expect(es + en).toMatch(/importe íntegro[\s\S]*full amount/);
   });
 
-  it("mantiene el formulario de presupuesto, FAQPage y WebSite en JSON-LD", () => {
-    expect(home).toContain('id="presupuesto"');
-    expect(home).toContain("<QuickQuote />");
-    expect(home).toContain("faqLd(homeFaqs)");
-    expect(home).toContain('"@type": "WebSite"');
-  });
-
-  it("sin cifras comerciales inventadas ni muletillas", () => {
-    const text = home + sheet;
-    expect(text).not.toMatch(/\+\s?\d+\s*(clientes|empresas|vendedores)|\d+\s*(clientes|años de experiencia)|\d+\s*%\s*(de ahorro|menos)/i);
-    expect(text).not.toMatch(/líderes|soluciones integrales|no dudes en|cabe destacar|en definitiva/i);
-    expect(text).not.toMatch(/asesoriafiscaldigital|Asesoría Fiscal Digital/);
-  });
-
-  it("cada sección tiene nombre accesible", () => {
-    const sections = home.match(/<section\b[^>]*>/g) ?? [];
-    expect(sections.length).toBeGreaterThanOrEqual(10);
-    for (const s of sections) expect(s, s).toMatch(/aria-labelledby=|aria-label=/);
+  it("se pinta con un h3 por compromiso bajo su h2", () => {
+    const html = renderToStaticMarkup(createElement(CommitmentsSection, { locale: "en" }));
+    expect(html).toContain(">What we never do</h2>");
+    expect(html.match(/<h3/g)).toHaveLength(commitments.en.length);
   });
 });

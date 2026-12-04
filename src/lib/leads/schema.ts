@@ -8,7 +8,8 @@ const codes = <T extends readonly { code: string }[]>(list: T) =>
 const text = (max: number) => z.string().trim().max(max);
 
 export const leadSchema = z.object({
-  funnel: z.enum(["quick", "tool", "express", "intl"]),
+  /** `notify`: aviso de apertura de la plataforma (portada), sin urgencia ni llamada. */
+  funnel: z.enum(["quick", "tool", "express", "intl", "notify"]),
   /** Idioma de la página desde la que se envía (#40). */
   locale: z.enum(["es", "en", "fr", "de", "it", "nl"]).default("es"),
   name: text(120).min(2, "Indica tu nombre"),

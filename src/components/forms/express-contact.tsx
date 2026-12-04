@@ -8,7 +8,6 @@ import { site } from "@/content/site";
 import { Check, Field, Honeypot, inputClass } from "./fields";
 import { captureEntry, submitLead } from "./lead-source";
 import { track } from "@/lib/analytics";
-import { PLATFORM_NOTIFY_MESSAGE } from "@/lib/platform";
 
 /** Contacto exprés: tres campos y teléfono visible, para quien quiere hablar ya. */
 export function ExpressContact({ dark = false }: { dark?: boolean }) {
@@ -19,13 +18,7 @@ export function ExpressContact({ dark = false }: { dark?: boolean }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [state, setState] = useState<{ status: "idle" | "sending" | "done" | "error"; reference?: string; message?: string }>({ status: "idle" });
   const startedAt = useRef(Date.now());
-  useEffect(() => {
-    captureEntry();
-    // «Avísame cuando abra» (portada): llega con ?asunto=plataforma y el mensaje ya escrito. Solo ese valor; nada más de la URL.
-    if (new URLSearchParams(window.location.search).get("asunto") === "plataforma") {
-      setF((prev) => (prev.message ? prev : { ...prev, message: PLATFORM_NOTIFY_MESSAGE }));
-    }
-  }, []);
+  useEffect(() => captureEntry(), []);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();

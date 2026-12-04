@@ -19,10 +19,16 @@ export const privacyCopy: Record<IntlLocale, (p: P) => PrivacyCopy> = {
         h2: "What we collect and why",
         p: [
           "The details you enter in our forms (name, email, phone, company and what you tell us about your case) so we can answer your request and prepare a quote. We never ask for documents or data about third parties at this stage. Legal basis: steps taken at your request before entering into a contract (Article 6(1)(b) GDPR).",
+          "If you ask us to tell you when the platform opens, we use your name and email only for that notice. Legal basis: your request (Article 6(1)(b) GDPR). You can ask us to delete it at any time.",
           "If you tick the box, we will email you regulatory updates. Legal basis: your consent, which you can withdraw at any time.",
         ],
       },
-      { h2: "How long we keep it", p: ["Requests that do not become an engagement are kept for up to twelve months. If you instruct us, the statutory retention periods for the professional relationship apply."] },
+      {
+        h2: "How long we keep it",
+        p: [
+          "Requests that do not become an engagement are kept for up to twelve months; requests to be notified when the platform opens, until we send the notice and never for more than twelve months. If you instruct us, the statutory retention periods for the professional relationship apply.",
+        ],
+      },
       {
         h2: "Who receives it",
         p: [

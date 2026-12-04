@@ -1,16 +1,18 @@
-import { feesByIntent, formatFee, type Fee } from "./fees";
+import { formatFee, type Fee } from "./fees";
+import { pricesByEsSlug } from "./prices";
 
 /**
  * Planes de la plataforma (D-055, D-057; docs/APP-DESIGN.md §3). Fuente única de nombres, precios y resumen de funciones
- * para las páginas públicas (portada y, cuando exista, /planes/). Los derechos y límites reales los resuelve el módulo de
+ * para las páginas públicas (portada española, portada inglesa /en/ y, cuando exista, /planes/). Cada texto lleva su versión
+ * inglesa al lado (`en`) para que las dos portadas no se separen. Los derechos y límites reales los resuelve el módulo de
  * facturación (U7); esto es lo que se enseña al visitante.
  *
  * - Identificadores de plan en código y SQL: `free`, `control`, `empresa` (D-055). «Gestión» NO es una suscripción: es el
  *   nivel de servicio con asesor, con los honorarios de `fees.ts`/`prices.ts`, y se muestra como una columna más.
- * - Honestidad (D-057, regla `built`): cada función lleva la fase en la que llega. Con la plataforma cerrada todo sale «En
- *   preparación»; abierta, las de la Fase 1 salen como incluidas y las demás como «Próximamente». Nada se marca incluido
- *   antes de existir.
- * - Importes: Control 19 €/mes o 190 €/año sin IVA (D-055). El de Gestión se lee de `fees.ts`; aquí no se escribe ninguno.
+ * - Honestidad (D-057): cada función lleva la fase en la que llega. Con la plataforma cerrada todo lo de la plataforma sale
+ *   «En preparación»; abierta, lo de la Fase 1 sale incluido y lo demás «Próximamente». Nada lleva tic antes de existir.
+ * - Importes: Control 19 €/mes o 190 €/año sin IVA (D-055). El de Gestión es la cuota «Gestión recurrente por país» de
+ *   `prices.ts` (la misma de /tarifas/), elegida por su nombre y comprobada como mensual.
  */
 export type PlanId = "free" | "control" | "empresa";
 export type PlanTierId = PlanId | "gestion";
@@ -24,7 +26,9 @@ export const PLAN_TIER_ORDER: readonly PlanTierId[] = ["free", "control", "gesti
  */
 export type Phase = 0 | 1 | 2 | 3;
 
-export type PlanFeature = { label: string; phase: Phase };
+export type PlanLocale = "es" | "en";
+
+export type PlanFeature = { label: string; en: string; phase: Phase };
 
 export type PlanPrice =
   | { kind: "free" }
@@ -37,76 +41,82 @@ export type PlanTier = {
   name: string;
   /** Para quién es, en una línea. */
   audience: string;
+  en: { name: string; audience: string };
   price: PlanPrice;
   /** Resumen para la portada (la tabla completa irá en /planes/). */
   features: PlanFeature[];
-  /** Plan de autoservicio (se contrata en la plataforma) o servicio con asesor (se contrata con hoja de encargo). */
-  mode: "self-service" | "service";
+  /** Plan de la plataforma (Gratis, Control, Empresa: se contrata cuando abra) o servicio con asesor (Gestión: hoja de encargo). */
+  mode: "platform" | "service";
 };
 
 /** Precio de Control (D-055). Único sitio donde se escriben estos importes. */
 export const CONTROL_PRICE = { monthly: 19, yearly: 190 } as const;
 
 /** Cuota de gestión recurrente por país: la misma entrada que usa /tarifas/ (prices.ts, «Gestión recurrente por país»). */
-const managementFee = feesByIntent.vat?.[2];
-if (!managementFee) throw new Error("fees.ts: falta la cuota de gestión recurrente de IVA (vat[2])");
+export const MANAGEMENT_FEE_LABEL = "Gestión recurrente por país";
+const managementFee = pricesByEsSlug["iva-internacional"]?.find((i) => i.label === MANAGEMENT_FEE_LABEL)?.fee;
+if (!managementFee || managementFee.unit !== "month") throw new Error(`prices.ts: falta «${MANAGEMENT_FEE_LABEL}» con cuota mensual en iva-internacional`);
 
 export const plans: readonly PlanTier[] = [
   {
     id: "free",
     name: "Gratis",
     audience: "Para ver qué te toca en cada país y no perder un plazo.",
+    en: { name: "Free", audience: "See what applies to you in each country and never miss a deadline." },
     price: { kind: "free" },
-    mode: "self-service",
+    mode: "platform",
     features: [
-      { label: "Estado por país según tus datos", phase: 1 },
-      { label: "Países y registros", phase: 1 },
-      { label: "Calendario de plazos con descarga .ics", phase: 1 },
-      { label: "Contador del umbral OSS", phase: 1 },
-      { label: "Documentos con fecha de caducidad", phase: 1 },
+      { label: "Estado por país según tus datos", en: "Status in each country, from your own data", phase: 1 },
+      { label: "Países y registros", en: "Countries and registrations", phase: 1 },
+      { label: "Calendario de plazos con descarga .ics", en: "Deadline calendar with .ics download", phase: 1 },
+      { label: "Contador del umbral OSS", en: "OSS threshold tracker", phase: 1 },
+      { label: "Documentos con fecha de caducidad", en: "Documents with expiry dates", phase: 1 },
     ],
   },
   {
     id: "control",
     name: "Control",
     audience: "Para quien lleva su cumplimiento o trabaja con otro proveedor.",
+    en: { name: "Control", audience: "For teams that run their own compliance or work with another provider." },
     price: { kind: "subscription", monthly: CONTROL_PRICE.monthly, yearly: CONTROL_PRICE.yearly, currency: "EUR", vatIncluded: false },
-    mode: "self-service",
+    mode: "platform",
     features: [
-      { label: "Todo lo del plan Gratis", phase: 1 },
-      { label: "Ficha de cumplimiento exportable", phase: 1 },
-      { label: "Importación de ventas en CSV", phase: 1 },
-      { label: "Hasta 2 empresas", phase: 1 },
-      { label: "Hasta 3 usuarios", phase: 2 },
-      { label: "CSV de Amazon y Shopify", phase: 2 },
-      { label: "Estimación de IVA por país", phase: 2 },
-      { label: "Fichas EPR y GPSR de producto", phase: 2 },
-      { label: "Avisos por correo", phase: 2 },
+      { label: "Todo lo del plan Gratis", en: "Everything in Free", phase: 1 },
+      { label: "Ficha de cumplimiento exportable", en: "Exportable compliance sheet", phase: 1 },
+      { label: "Importación de ventas en CSV", en: "Sales import from CSV", phase: 1 },
+      { label: "Hasta 2 empresas", en: "Up to 2 companies", phase: 1 },
+      { label: "Hasta 3 usuarios", en: "Up to 3 users", phase: 2 },
+      { label: "CSV de Amazon y Shopify", en: "Amazon and Shopify CSV files", phase: 2 },
+      { label: "Estimación de IVA por país", en: "VAT estimate per country", phase: 2 },
+      { label: "Fichas EPR y GPSR de producto", en: "EPR and GPSR product sheets", phase: 2 },
+      { label: "Avisos por correo", en: "Email reminders", phase: 2 },
     ],
   },
   {
     id: "gestion",
     name: "Gestión",
     audience: "Con asesor: altas, declaraciones y representación.",
-    price: { kind: "fees", fee: managementFee, feeLabel: "gestión recurrente por país" },
+    en: { name: "Managed", audience: "With an adviser: registrations, returns and representation." },
+    price: { kind: "fees", fee: managementFee, feeLabel: MANAGEMENT_FEE_LABEL.toLowerCase() },
     mode: "service",
     features: [
-      { label: "Altas, declaraciones y representación con hoja de encargo", phase: 0 },
-      { label: "Plan Control incluido mientras dure el encargo", phase: 1 },
-      { label: "Encargos, expedientes y persona de contacto en tu cuenta", phase: 1 },
-      { label: "Declaraciones con tu aprobación", phase: 2 },
-      { label: "Cartas de la Administración, resumidas", phase: 2 },
+      { label: "Altas, declaraciones y representación con hoja de encargo", en: "Registrations, returns and representation under a signed engagement letter", phase: 0 },
+      { label: "Plan Control incluido mientras dure el encargo", en: "Control plan included for as long as the engagement lasts", phase: 1 },
+      { label: "Encargos, expedientes y persona de contacto en tu cuenta", en: "Engagements, case files and your named contact in your account", phase: 1 },
+      { label: "Declaraciones con tu aprobación", en: "Returns filed after your approval", phase: 2 },
+      { label: "Cartas de la Administración, resumidas", en: "Letters from the tax authorities, summarised", phase: 2 },
     ],
   },
   {
     id: "empresa",
     name: "Empresa",
     audience: "Para grupos, agencias y empresas con varias sociedades.",
+    en: { name: "Enterprise", audience: "For groups, agencies and businesses with several companies." },
     price: { kind: "quote" },
-    mode: "service",
+    mode: "platform",
     features: [
-      { label: "Empresas y usuarios a medida", phase: 2 },
-      { label: "API o MCP privado", phase: 3 },
+      { label: "Empresas y usuarios a medida", en: "Companies and users to suit you", phase: 2 },
+      { label: "API o MCP privado", en: "Private API or MCP server", phase: 3 },
     ],
   },
 ];
@@ -117,20 +127,34 @@ export function getPlan(id: PlanTierId): PlanTier {
   return p;
 }
 
-const eur = (n: number) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
+const eur = (n: number, l: PlanLocale) =>
+  new Intl.NumberFormat(l === "en" ? "en-IE" : "es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 
-/** Precio en una línea («19 €/mes», «0 €», «desde 119 €/mes + IVA», «A medida») y su detalle. */
-export function planPriceText(p: PlanTier): { amount: string; detail: string } {
+/** Nombre, público y funciones del plan en el idioma de la página. */
+export function planText(p: PlanTier, l: PlanLocale = "es") {
+  return l === "en" ? { name: p.en.name, audience: p.en.audience, features: p.features.map((f) => f.en) } : { name: p.name, audience: p.audience, features: p.features.map((f) => f.label) };
+}
+
+/** Precio en una línea («19 €/mes», «0 €», «desde 119 €/mes», «A medida») y su detalle; todo sin IVA. */
+export function planPriceText(p: PlanTier, l: PlanLocale = "es"): { amount: string; detail: string } {
+  const en = l === "en";
   switch (p.price.kind) {
     case "free":
-      return { amount: eur(0), detail: "Plan de entrada de la plataforma" };
+      return { amount: eur(0, l), detail: en ? "The platform's entry plan" : "Plan de entrada de la plataforma" };
     case "subscription":
-      return { amount: `${eur(p.price.monthly)}/mes`, detail: `o ${eur(p.price.yearly)}/año. Precios sin IVA.` };
+      return en
+        ? { amount: `${eur(p.price.monthly, l)}/month`, detail: `or ${eur(p.price.yearly, l)}/year. Prices exclude VAT.` }
+        : { amount: `${eur(p.price.monthly, l)}/mes`, detail: `o ${eur(p.price.yearly, l)}/año. Precios sin IVA.` };
     case "fees":
-      // «desde 119 €/mes + IVA» → «desde 119 €/mes»: la tarjeta ya dice «sin IVA» en el detalle.
-      return { amount: formatFee(p.price.fee, "es").replace(/\s*\+ IVA$/, ""), detail: `Sin IVA. Cuota de ${p.price.feeLabel}; altas y declaraciones, según tarifas.` };
+      // «desde 119 €/mes + IVA» → «desde 119 €/mes»: el detalle ya dice «sin IVA».
+      return {
+        amount: formatFee(p.price.fee, l).replace(/\s*\+ (IVA|VAT)$/, ""),
+        detail: en
+          ? "Excluding VAT. Monthly management fee per country; registrations and returns at published fees."
+          : `Sin IVA. Cuota de ${p.price.feeLabel}; altas y declaraciones, según tarifas.`,
+      };
     case "quote":
-      return { amount: "A medida", detail: "Presupuesto según empresas, países y usuarios" };
+      return en ? { amount: "Tailored", detail: "Quoted on companies, countries and users" } : { amount: "A medida", detail: "Presupuesto según empresas, países y usuarios" };
   }
 }
 
@@ -193,4 +217,11 @@ export const featureStatusLabel: Record<FeatureStatus, string> = {
   available: "Incluido",
   preparing: "En preparación",
   soon: "Próximamente",
+};
+
+export const featureStatusLabelEn: Record<FeatureStatus, string> = {
+  now: "Available",
+  available: "Included",
+  preparing: "In preparation",
+  soon: "Coming later",
 };
