@@ -1,16 +1,16 @@
 {
   "version": "2026.12-s1",
   "sections": {
-    "constants": "a01e1fb568813fdc",
+    "constants": "cc801f00738b224e",
     "classify": "790df8c30aaa0215",
     "requirements": "238159011bcafbfd",
     "items": "87d358ed3ab8e411",
     "answers": "463f7bb863194fd2",
     "calendarInput": "1c1dff1a8caf7c63",
-    "personalCalendar": "bfeea7ae473ef2ef",
-    "statuses": "7e2b03866969e917",
-    "threshold": "d8b01afd4465fc25",
-    "texts:en": "f8306f792131ddb6",
-    "texts:es": "ffb73b7bf6b1680f"
+    "personalCalendar": "d965fc319075602b",
+    "statuses": "0f0819e66289960c",
+    "threshold": "0b01aefe6d5ac3cc",
+    "texts:en": "172a6c55aeff1e1e",
+    "texts:es": "b42c221c0181a3f6"
   }
 }

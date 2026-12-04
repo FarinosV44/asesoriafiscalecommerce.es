@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countryStatuses,
+  isSpanishVatNumber,
   ossThreshold,
   personalCalendar,
   planForEntity,
@@ -29,6 +30,90 @@ describe("F2: perfil a medias", () => {
       expect(rows.flatMap((r) => r.requirements)).toEqual([]);
       expect(rows.some((r) => r.country === "ES")).toBe(false);
       for (const r of rows) expect(r.light).toBe("grey");
+    }
+  });
+});
+
+describe("segunda revisión (R1-R3, F8)", () => {
+  it("R1: empresa coreana con el perfil vacío: su fila (no seguida) muestra «completa tu perfil»", () => {
+    for (const profile of [{}, { markets: ["ES"] }]) {
+      const rows = countryStatuses({ entity: entity("KR", profile), registrations: [], today: TODAY });
+      expect(rows).toEqual([expect.objectContaining({ country: "KR", tracked: false, light: "grey", reasons: [{ code: "profile_incomplete", severity: "grey" }] })]);
+    }
+  });
+
+  it("R2: un mandato caducado en una fila no seguida sigue saliendo en rojo; un registro vencido allí no", () => {
+    const rows = countryStatuses({
+      entity: entity("KR", profileOf({ markets: ["ES"], stockMarkets: [] })),
+      registrations: [reg("CH", "vat", "granted", { valid_until: "2027-01-01" })],
+      documents: [
+        { id: "m1", category: "mandate", country: "KR", registration_id: null, expires_on: "2027-05-01" },
+        { id: "p1", category: "power_of_attorney", country: null, registration_id: "reg-CH-vat", expires_on: "2027-06-01" },
+      ],
+      today: TODAY,
+    });
+    expect(byCountry(rows, "KR")).toMatchObject({ tracked: false, light: "red", reasons: [{ code: "document_expired", ref: "m1", severity: "red" }] });
+    expect(byCountry(rows, "CH")).toMatchObject({ tracked: false, light: "red", reasons: [{ code: "document_expired", ref: "p1", severity: "red" }] });
+    // Las filas no seguidas siguen al final.
+    expect(rows.filter((r) => r.tracked).every((r) => rows.indexOf(r) < rows.indexOf(byCountry(rows, "KR")))).toBe(true);
+  });
+
+  describe("R3: la OSS posible solo se rebaja con datos de ventas fiables", () => {
+    const ossOf = (stockMarkets: string[], sales: ReturnType<typeof sale>[]) => {
+      const e = entity("DE", profileOf({ markets: ["FR"], stockMarkets }));
+      const threshold = ossThreshold({ entity: e, registrations: [], sales, today: TODAY });
+      const plan = { requirements: [{ findingId: "oss", level: "possible" as const, country: "DE", kind: "oss_union" as const }], markets: ["FR"], stockMarkets };
+      return byCountry(statusesFromPlan({ entity: e, registrations: [], threshold, today: TODAY }, plan), "DE");
+    };
+    const withPrev = [sale(2027, 1, "FR", 1_000), sale(2026, null, "FR", 500)];
+
+    it("con ventas de este año y del anterior y sin stock fuera: informativa", () => {
+      const de = ossOf(["DE"], withPrev);
+      expect(de.requirements[0].info).toBe("below_threshold");
+      expect(de.light).toBe("grey");
+    });
+
+    it("stock en DE y PL: sigue en ámbar (el umbral no aplicaría)", () => {
+      const de = ossOf(["DE", "PL"], withPrev);
+      expect(de.requirements[0].info).toBeUndefined();
+      expect(de.light).toBe("amber");
+    });
+
+    it("sin ventas, o sin el año anterior: sigue en ámbar", () => {
+      for (const sales of [[], [sale(2027, 1, "FR", 1_000)], [sale(2026, null, "FR", 500)]]) {
+        const de = ossOf(["DE"], sales);
+        expect(de.requirements[0].info, JSON.stringify(sales)).toBeUndefined();
+        expect(de.light).toBe("amber");
+      }
+    });
+  });
+
+  it.each([
+    ["ESB12345678", true],
+    ["B12345678", true],
+    ["es 12345678-z", true],
+    ["ESX1234567L", true],
+    ["ES123", false],
+    ["DE123456789", false],
+    ["ESI2345678A", false],
+    ["", false],
+  ])("F8: NIF-IVA español por su forma (%s → %s)", (vat_number, ok) => {
+    expect(isSpanishVatNumber(vat_number)).toBe(ok);
+    const rows = statusesFromPlan(
+      { entity: entity("ES", profileOf(), { vat_number }), registrations: [], today: TODAY },
+      { requirements: [{ findingId: "vat-es", level: "identified", country: "ES", kind: "vat" }], markets: ["ES"], stockMarkets: ["ES"] },
+    );
+    expect(byCountry(rows, "ES").light).toBe(ok ? "green" : "red");
+  });
+
+  it("F8: una fila (ES, vat) planificada o suspendida manda sobre el NIF-IVA de la ficha", () => {
+    for (const status of ["planned", "suspended"] as const) {
+      const rows = statusesFromPlan(
+        { entity: entity("ES", profileOf(), { vat_number: "ESB12345678" }), registrations: [reg("ES", "vat", status)], today: TODAY },
+        { requirements: [{ findingId: "vat-es", level: "identified", country: "ES", kind: "vat" }], markets: ["ES"], stockMarkets: ["ES"] },
+      );
+      expect(byCountry(rows, "ES").requirements[0]).toMatchObject({ satisfied: false });
+      expect(byCountry(rows, "ES").requirements[0].via).toBeUndefined();
     }
   });
 });
@@ -84,7 +169,10 @@ describe("F5: vencidos sin confirmar agregados y ventana desde el alta", () => {
 describe("inicio de la OSS (art. 57 quinquies Reglamento 282/2011)", () => {
   it.each([
     ["concedida a mitad de trimestre", "2026-05-15", ["oss-2026-3"]],
-    ["concedida el 1 de enero: aplica desde el 1 de abril", "2026-01-01", ["oss-2026-2", "oss-2026-3"]],
+    // R4: granted_on es la fecha de efecto; el primer día de un trimestre abre ese mismo trimestre.
+    ["con efecto el 1 de enero: desde el primer trimestre", "2026-01-01", ["oss-2026-1", "oss-2026-2", "oss-2026-3"]],
+    ["con efecto el 1 de julio: desde el tercer trimestre", "2026-07-01", ["oss-2026-3"]],
+    ["concedida el 31 de marzo: desde el segundo trimestre", "2026-03-31", ["oss-2026-2", "oss-2026-3"]],
   ])("%s", (_, granted_on, keys) => {
     const list = personalCalendar(2026, entity("ES"), [reg("ES", "oss_union", "granted", { granted_on })], [], "2026-06-01");
     expect(list.map((d) => d.key)).toEqual(keys);

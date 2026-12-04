@@ -67,7 +67,7 @@ export const OVERDUE_LOOKBACK_DAYS = 365;
 /** Fuentes del umbral; las etiquetas salen del catálogo de textos (`thresholdSources`). */
 export const OSS_THRESHOLD_SOURCE_URLS = {
   liva: "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740",
-  directive: "https://eur-lex.europa.eu/eli/dir/2006/112/oj",
+  directive: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32006L0112",
 } as const;
 
 /** Formato de `Deadline.key` (contrato con `deadline_marks.deadline_key`, mismo patrón que el `check` SQL). */
@@ -173,7 +173,8 @@ export type CountryStatus = {
   registrations: RegistrationSnapshot[];
   /**
    * `false` en países fuera de la UE y del Reino Unido (también el de establecimiento de una empresa extranjera) y en la fila
-   * `NON_EU`: «no lo seguimos aquí». Esas filas van al final, en gris y sin motivos.
+   * `NON_EU`: «no lo seguimos aquí». Esas filas van al final, en gris, y solo conservan el perfil incompleto y la caducidad
+   * de documentos (`UNTRACKED_REASONS`), que sí colorean la fila.
    */
   tracked: boolean;
 };
@@ -466,16 +467,18 @@ function periodEnd(key: string): number | null {
   return Date.UTC(y, lastMonth, 0);
 }
 
-/** Primer día del trimestre siguiente al de `t`. */
-const nextQuarterStart = (t: number) => {
+/** `t` si es el primer día de un trimestre; si no, el primer día del trimestre siguiente. */
+const quarterStartOnOrAfter = (t: number) => {
   const d = new Date(t);
+  if (d.getUTCDate() === 1 && d.getUTCMonth() % 3 === 0) return t;
   return Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3 + 3, 1);
 };
 
 /**
- * Desde cuándo aplica cada prefijo, según el registro español que lo origina. OSS: desde el primer día del trimestre
- * siguiente a la concesión (art. 57 quinquies del Reglamento de Ejecución (UE) 282/2011; la excepción de inicio anticipado
- * no se modela y queda para revisión). IOSS y el resto: desde la concesión.
+ * Desde cuándo aplica cada prefijo, según el registro español que lo origina. OSS: `granted_on` se lee como fecha de efecto;
+ * si cae en el primer día de un trimestre, desde ese trimestre; si no, desde el siguiente (art. 57 quinquies del Reglamento
+ * de Ejecución (UE) 282/2011). Si `granted_on` es la fecha de solicitud o de efecto y la excepción de inicio anticipado
+ * quedan para revisión. IOSS y el resto: desde la concesión.
  */
 function startFor(prefix: string, e: EntitySnapshot, regs: readonly RegistrationSnapshot[]): number | null {
   const g = (kinds: RegistrationKind[]) => parseDate(findReg(regs, "ES", kinds)?.granted_on);
@@ -485,7 +488,7 @@ function startFor(prefix: string, e: EntitySnapshot, regs: readonly Registration
       return g(["vat"]);
     case "oss": {
       const start = g(["oss_union", "oss_non_union"]);
-      return start === null ? null : nextQuarterStart(start);
+      return start === null ? null : quarterStartOnOrAfter(start);
     }
     case "ioss":
       return g(["ioss"]);
@@ -733,6 +736,16 @@ function registrationFor(req: Requirement, regs: readonly RegistrationSnapshot[]
   return best;
 }
 
+/**
+ * NIF-IVA español por su forma (sin dígito de control): prefijo `ES` opcional y NIF de persona física (8 cifras y letra), NIE
+ * (X/Y/Z, 7 cifras y letra) o persona jurídica (letra, 7 cifras y cifra o letra). Se ignoran espacios, guiones y puntos.
+ */
+export function isSpanishVatNumber(v: string | null | undefined): boolean {
+  if (typeof v !== "string") return false;
+  const s = v.toUpperCase().replace(/[\s.-]/g, "").replace(/^ES/, "");
+  return /^([0-9]{8}[A-Z]|[XYZ][0-9]{7}[A-Z]|[A-HJNP-SUVW][0-9]{7}[0-9A-J])$/.test(s);
+}
+
 type Assessment = { satisfied: RequirementStatus["satisfied"]; reason?: StatusReason; via?: RequirementStatus["via"] };
 
 function assess(req: Requirement, reg: RegistrationSnapshot | undefined, t: number, entity: EntitySnapshot): Assessment {
@@ -740,9 +753,9 @@ function assess(req: Requirement, reg: RegistrationSnapshot | undefined, t: numb
   const missing = (): StatusReason =>
     req.level === "identified" ? { code: "missing_identified", ref: req.findingId, severity: "red" } : { code: "missing_possible", ref: req.findingId, severity: "amber" };
   if (!reg) {
-    // Empresa española con NIF-IVA en su ficha: el IVA español está cubierto aunque no haya fila de registro (D4/D5 la proponen).
-    const vat = entity.vat_number?.trim();
-    if (req.country === "ES" && req.kind === "vat" && !req.needsRepresentative && entity.country_of_establishment === "ES" && vat)
+    // Empresa española con NIF-IVA español en su ficha: el IVA español está cubierto aunque no haya fila de registro (D4/D5 la
+    // proponen). Solo sin fila: una fila (ES, vat) en cualquier estado (planificada, suspendida, baja…) manda sobre la ficha.
+    if (req.country === "ES" && req.kind === "vat" && !req.needsRepresentative && entity.country_of_establishment === "ES" && isSpanishVatNumber(entity.vat_number))
       return { satisfied: true, via: "entity_vat_number" };
     return { satisfied: false, reason: missing() };
   }
@@ -778,6 +791,13 @@ const REASON_ORDER: readonly StatusReasonCode[] = [
 const SEVERITY_RANK: Record<ReasonSeverity, number> = { red: 0, amber: 1, grey: 2 };
 const KIND_ORDER: readonly RegistrationKind[] = ["vat", "oss_union", "oss_non_union", "ioss", "eori", "epr", "gpsr_rp"];
 const STREAM_ORDER: readonly EprStream[] = ["packaging", "weee", "batteries", "textiles", "other"];
+
+/**
+ * Motivos que se mantienen en las filas no seguidas (`tracked: false`): el aviso de perfil incompleto (con una empresa de
+ * fuera de la UE sin mercados, es la única fila) y la caducidad de los documentos que ha subido el cliente, en especial
+ * mandatos y poderes. El resto (requisitos, plazos, registros) no se evalúa fuera de la UE y del Reino Unido.
+ */
+const UNTRACKED_REASONS: ReadonlySet<StatusReasonCode> = new Set(["profile_incomplete", "document_expired", "document_expiring"]);
 
 /** Documentos de representación: su caducidad es roja (§4.4: «un mandato o poder de una representación caducado»). */
 const REPRESENTATION_DOCS: ReadonlySet<DocumentCategory> = new Set(["mandate", "power_of_attorney"]);
@@ -819,6 +839,13 @@ export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryS
 
   // Requisitos. Si el registro que se toma está en otra fila (UE, «otros países»), el motivo va también a la del requisito.
   const th = input.threshold;
+  // OSS posible y ventas por debajo del umbral (sin llegar al 80 %): informativo, no ámbar. Solo si el dato es fiable: hay
+  // ventas que cuentan este año, consta el año anterior y no hay stock en otros Estados (el umbral no aplicaría).
+  const belowWithData =
+    th?.state === "below" &&
+    th.currentYearCents > 0 &&
+    !th.warnings.includes("previous_year_missing") &&
+    !th.warnings.includes("stock_in_other_states");
   for (const req of plan?.requirements ?? []) {
     const reg = registrationFor(req, regs, t);
     const a = assess(req, reg, t, entity);
@@ -827,8 +854,7 @@ export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryS
     if (reg) entry.registration = reg;
     if (a.via) entry.via = a.via;
     let reason = a.reason;
-    // OSS posible con ventas registradas por debajo del umbral (sin llegar al 80 %): informativo, no ámbar.
-    if (reason?.code === "missing_possible" && req.kind === "oss_union" && req.level === "possible" && th?.state === "below") {
+    if (reason?.code === "missing_possible" && req.kind === "oss_union" && req.level === "possible" && belowWithData) {
       entry.info = "below_threshold";
       reason = undefined;
     }
@@ -898,19 +924,17 @@ export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryS
   const out: CountryStatus[] = [];
   for (const [country, r] of rows) {
     const tracked = isTrackedCountry(country);
-    const reasons = tracked ? dedupeReasons(r.reasons) : [];
+    const reasons = dedupeReasons(tracked ? r.reasons : r.reasons.filter((x) => UNTRACKED_REASONS.has(x.code)));
     const covered = r.requirements.some((x) => x.satisfied !== false) || r.registrations.some((x) => x.status === "granted" && !expired(x, t));
-    const light: CountryLight = !tracked
-      ? "grey"
-      : reasons.some((x) => x.severity === "red")
-        ? "red"
-        : reasons.some((x) => x.severity === "amber")
-          ? "amber"
-          : !plan
-            ? "grey"
-            : covered
-              ? "green"
-              : "grey";
+    const light: CountryLight = reasons.some((x) => x.severity === "red")
+      ? "red"
+      : reasons.some((x) => x.severity === "amber")
+        ? "amber"
+        : !tracked || !plan
+          ? "grey"
+          : covered
+            ? "green"
+            : "grey";
     const status: CountryStatus = {
       country,
       light,

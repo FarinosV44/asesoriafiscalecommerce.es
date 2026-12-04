@@ -626,8 +626,8 @@ Implementación (D2, 2026.12-s1):
 - `status.ts` es puro pero solo de servidor: arrastra el catálogo inglés de reglas y el esquema de las herramientas. La interfaz recibe el resultado.
 - `ctx.markets` (mercados del perfil) hace falta para `ppwr-ar`, `weee` y `batt`, que se piden por mercado.
 - El perfil solo cuenta como completo si trae todas las respuestas del evaluador integral (salvo `establishment`, que sale del país). No se rellenan huecos con los valores por defecto de la herramienta, que suponen stock en España.
-- Filas `tracked: false`: países fuera de la UE y del Reino Unido (también el establecimiento de una empresa extranjera) y `NON_EU`. Van al final, en gris y sin motivos: «no lo seguimos aquí». `EL` se normaliza a `GR`.
-- **Para D4/D5:** una empresa establecida en España con `vat_number` cuenta como «IVA español» aunque no tenga fila (ES, `vat`) (`via: "entity_vat_number"`). Al dar de alta la entidad, conviene proponer crear esa fila (concedida, sin fecha) para que el calendario y la ficha la vean; el estado no la crea.
+- Filas `tracked: false`: países fuera de la UE y del Reino Unido (también el establecimiento de una empresa extranjera) y `NON_EU`. Van al final, en gris: «no lo seguimos aquí». Solo conservan el aviso de perfil incompleto (con una empresa de fuera de la UE sin mercados es la única fila) y la caducidad de documentos, que sí la colorean (un mandato o poder caducado, rojo). `EL` se normaliza a `GR`.
+- **Para D4/D5:** una empresa establecida en España con `vat_number` de forma española (`isSpanishVatNumber`: prefijo `ES` opcional y NIF, NIE o NIF de persona jurídica, sin dígito de control) cuenta como «IVA español» aunque no tenga fila (ES, `vat`) (`via: "entity_vat_number"`). Solo sin fila: una fila (ES, `vat`) planificada, suspendida o dada de baja manda sobre la ficha. Al dar de alta la entidad, conviene proponer crear esa fila (concedida, sin fecha) para que el calendario y la ficha la vean; el estado no la crea.
 
 ### 4.3 Hallazgo → registro (criterio nuevo, versionado y pendiente de revisión)
 
@@ -656,7 +656,7 @@ Prueba de exhaustividad: todo id que emite `evaluateAll` y `evaluateAmazon` sobr
 - **Rojo, «Acción necesaria»:** un requisito de nivel `identified` sin registro, o con registro en estado planificado, suspendido o baja; un registro concedido con `valid_until` vencido (también en la fila del requisito cuando este es `EU` u `OTHER_EU` y el único candidato está vencido; un concedido vencido queda por detrás de uno solicitado o vigente); un requisito identificado que pide representante con el registro hecho y `representative = 'none'` (`representative_missing`); un mandato o poder de una representación caducado.
 - **Ámbar, «Revisar»:**
   - un requisito identificado con registro solicitado o en trámite;
-  - un requisito posible o de revisión sin registro (salvo la OSS posible con ventas registradas por debajo del 80 % del umbral: queda como información, `info: "below_threshold"`);
+  - un requisito posible o de revisión sin registro (salvo la OSS posible con ventas por debajo del 80 % del umbral, ventas de este año que cuentan, el año anterior introducido y sin stock en otros Estados: queda como información, `info: "below_threshold"`);
   - un requisito posible que pide representante con el registro hecho y sin representante;
   - un plazo a 14 días o menos sin marcar;
   - un plazo pasado sin marcar, que se muestra como «Vencido sin confirmar»: la app no sabe si se presentó. Para el semáforo solo cuentan los vencidos desde el más tardío de (hoy − 365 días, `entities.created_at`), y salen en un único motivo por fila con `count` y el más reciente como `ref`;
@@ -673,7 +673,7 @@ Prueba de exhaustividad: todo id que emite `evaluateAll` y `evaluateAmazon` sobr
 - `intraEu` = `entities.intra_eu_operations` **y** IVA español;
 - `intrastat` = `entities.intrastat_obliged` **y** IVA español.
 
-Desviación aplicada en D2 (pendiente de revisión): el 349 e Intrastat españoles exigen IVA español (empresa establecida en España o registro (ES, `vat`) concedido). Una empresa alemana sin NIF-IVA español los presenta en Alemania, no aquí. Los periodos que terminaron antes de que aplicara el registro que los origina no salen. La OSS aplica desde el primer día del trimestre siguiente a la concesión (art. 57 quinquies del Reglamento de Ejecución (UE) 282/2011; el inicio anticipado no se modela).
+Desviación aplicada en D2 (pendiente de revisión): el 349 e Intrastat españoles exigen IVA español (empresa establecida en España o registro (ES, `vat`) concedido). Una empresa alemana sin NIF-IVA español los presenta en Alemania, no aquí. Los periodos que terminaron antes de que aplicara el registro que los origina no salen. La OSS aplica desde el trimestre de `granted_on` si es su primer día (se lee como fecha de efecto) y, si no, desde el trimestre siguiente (art. 57 quinquies del Reglamento de Ejecución (UE) 282/2011; el inicio anticipado no se modela).
 
 Solo se calculan modelos españoles, porque `calendar.ts` calcula los de la AEAT. Para registros en otros países, la app dice «Plazos en <país>: los gestiona <quién>» y ofrece recordatorios propios. Para Fase 2 se propone `CALENDAR_VERSION` c4 con:
 - OSS e IOSS en cualquier Estado de identificación (fecha armonizada en la UE);
@@ -752,7 +752,7 @@ Exportación de pedidos; columnas **a verificar con una exportación real**. Una
 | Encargo activo solo con conflicto revisado, KYC, hoja de encargo firmada y aceptación del personal. Las representaciones exigen además mandato y capacidad confirmada (seguro). | LM §2, §3.1; D-023, D-035 | `eng_acceptance`, disparador y `provider_capabilities`. |
 | «Presenta ECC» solo en modelos españoles directos (035/369, 036, 303, 349, 390, Intrastat). Fuera de España, «Mediante colaborador: <nombre>». | COMPETITIVE-FEATURES §4.4 | `reg_ecc_direct_only_es`, `reg_named`, `check` de `filings` (Fase 2). |
 | Pagos: solo instrucciones y justificante. ECC no cobra ni adelanta el IVA del cliente: «Pagas tú directamente a la Administración». | LM 1b | No hay columnas para ello (Fase 2). Texto. |
-| No se ofrece intermediación IOSS: «No actuamos como intermediario IOSS; podemos coordinarte con uno». El alta en IOSS por Checkout solo para entidades establecidas en ES o la UE. | D-029, LM 3b | `reg_no_ioss_intermediary`, alcance ausente y elegibilidad en el catálogo de cobro. |
+| No se ofrece intermediación IOSS: «Normalmente necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal». Sin colaborador confirmado, no se promete ponerle en contacto con uno. El alta en IOSS por Checkout solo para entidades establecidas en ES o la UE. | D-029, LM 3b | `reg_no_ioss_intermediary`, alcance ausente y elegibilidad en el catálogo de cobro. |
 | RAEE y pilas: inscripción como gestión solo para entidades españolas. La representación autorizada «hoy no la ofrecemos directamente». | LM 5-6, D-048 | `reg_no_direct_weee_batt_rep`, alcance ausente y elegibilidad. |
 | GPSR: la app nunca dice que un producto «es conforme». ECC no figura como persona responsable antes del mandato y el seguro: «Nuestro nombre solo puede figurar en tus productos tras firmar el mandato». | LM 7-8 | `check` de estados de `products` (Fase 2), capacidad y prueba de textos (lista de palabras prohibidas: «conforme», «certificado», «homologado», «cumples»). |
 | Representaciones: «Se acepta tras estudiar el caso y con mandato escrito». | D-023 | Texto. Sin Checkout para artículos que exigen capacidad mientras no esté confirmada. |

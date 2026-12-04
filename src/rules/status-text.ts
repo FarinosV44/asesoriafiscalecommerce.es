@@ -92,7 +92,7 @@ export const statusEn: StatusCatalog = {
     profile_incomplete: "Complete the company profile to calculate the status",
   },
   requirementNote: {
-    ioss_intermediary_not_offered: "You will need an intermediary established in the EU; we do not act as one.",
+    ioss_intermediary_not_offered: "You will usually need an intermediary established in the EU; we do not act as one.",
     epr_rep_not_offered_directly: "We do not currently offer authorised representation for WEEE and batteries directly.",
   },
   notRequired: "Marked by you as not required",
@@ -175,7 +175,7 @@ export const statusEs: StatusCatalog = {
     profile_incomplete: "Completa el perfil de la empresa para calcular el estado",
   },
   requirementNote: {
-    ioss_intermediary_not_offered: "Necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal.",
+    ioss_intermediary_not_offered: "Normalmente necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal.",
     epr_rep_not_offered_directly: "La representación autorizada de RAEE y pilas hoy no la ofrecemos directamente.",
   },
   notRequired: "Marcado por ti como no necesario",

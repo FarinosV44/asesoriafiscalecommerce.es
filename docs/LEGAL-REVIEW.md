@@ -61,22 +61,22 @@ Antes de aprobar, el propietario debe decidir:
 4. Caducidad de mandatos y poderes en rojo; de otros documentos, ámbar.
 5. Vencidos sin confirmar: solo cuentan desde el más tardío de (hoy − 365 días, alta de la entidad en la app) y se agregan en un motivo por país.
 6. Umbral de 10.000 €: año en curso y anterior; «cerca» desde el 80 %; sin aviso si hay OSS solicitada, en trámite o concedida.
-7. OSS posible con ventas registradas por debajo del 80 % del umbral: solo informativa, no pone el país en ámbar.
+7. OSS posible con ventas por debajo del 80 % del umbral: solo informativa (no pone el país en ámbar) si hay ventas de este año que cuentan, consta el año anterior y no hay stock en otros Estados. En cualquier otro caso sigue en ámbar.
 8. Ventas excluidas del umbral: al propio país y fuera de la UE (por año); un total anual sustituye a los meses del mismo país y año.
 9. Aviso de que el umbral no se aplica con stock en otros Estados.
 10. Calendario: 303 y 390 solo para no establecidos con IVA español (D-044); 349 e Intrastat españoles solo con IVA español (desviación de §4.5); periodos anteriores a la concesión del registro, fuera.
-11. Empresa española con NIF-IVA en la ficha: cuenta como IVA español aunque no tenga la fila de registro.
-12. Textos visibles en inglés y español: «estimación según tus datos, no declaración ni certificado», nota IOSS neutral («necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal», D-029) y nota de RAEE y pilas sin representación directa.
+11. Empresa española con NIF-IVA de forma española en la ficha (prefijo ES opcional; NIF, NIE o persona jurídica): cuenta como IVA español si no hay fila de registro. Una fila planificada, suspendida o de baja manda sobre la ficha.
+12. Textos visibles en inglés y español: «estimación según tus datos, no declaración ni certificado», nota IOSS neutral («normalmente necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal», D-029) y nota de RAEE y pilas sin representación directa.
 
 Para el letrado, además:
 - Alcance del umbral: vendedor establecido en un solo Estado, inclusión de los servicios TBE y la opción por tributar en destino.
-- Exclusión de las ventas del proveedor presunto (art. 14 bis Directiva) frente al art. 14 bis.2 (entregas desde terceros países).
-- Inicio de la OSS: implementado desde el primer día del trimestre siguiente a la concesión (art. 57 quinquies del Reglamento 282/2011). Confirmar y decidir si se modela el inicio anticipado (primera entrega antes de la solicitud, comunicada antes del día 10 del mes siguiente).
+- Exclusión del umbral de las ventas en que la plataforma es proveedor presunto: art. 14 bis.1 de la Directiva (ventas a distancia de bienes importados de hasta 150 € facilitadas por plataformas) y art. 14 bis.2 (entregas dentro de la UE de vendedores no establecidos en la UE a través de plataformas). Confirmar que ninguna de las dos cuenta para el umbral del vendedor.
+- Inicio de la OSS (art. 57 quinquies del Reglamento 282/2011): implementado leyendo `granted_on` como fecha de efecto; si es el primer día de un trimestre, desde ese trimestre; si no, desde el siguiente. Confirmar si el dato que introducirá el cliente es la fecha de solicitud o la de efecto, y si se modela el inicio anticipado (primera entrega antes de la solicitud, comunicada antes del día 10 del mes siguiente).
 - RAEE y pilas: representante autorizado en otros Estados cuando el productor no está establecido allí.
 - Francia (AGEC): representante para envases y textiles de productores extranjeros.
 - `gpsr-operator` para importadores establecidos en la UE (hoy pide persona responsable a nivel UE).
 - EORI británico para vendedores de la UE al Reino Unido.
-- IOSS para Reino Unido y Noruega (hoy no se piden).
+- IOSS de empresas del Reino Unido y de Noruega: hoy reciben el requisito IOSS a nivel UE con la nota del intermediario, como cualquier empresa de fuera de la UE. Confirmar si Noruega (acuerdo de asistencia mutua con la UE) queda exenta del intermediario y si el Reino Unido no.
 - Último 303 tras la baja del registro de IVA en España (hoy no se genera nada después de la baja).
 
 ## Canales (D-042)

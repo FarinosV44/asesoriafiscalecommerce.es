@@ -99,7 +99,7 @@ describe("versiones y revisión", () => {
     expect(n.noFiling).toMatch(/ni presenta una declaración/);
     expect(statusEs.light).toEqual({ green: "Sin pendientes según tus datos", amber: "Revisar", red: "Acción necesaria", grey: "Sin datos" });
     expect(statusEs.notRequired).toBe("Marcado por ti como no necesario");
-    expect(statusEs.requirementNote.ioss_intermediary_not_offered).toBe("Necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal.");
+    expect(statusEs.requirementNote.ioss_intermediary_not_offered).toBe("Normalmente necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal.");
   });
   it("textos obligatorios de §4.7 (inglés)", () => {
     const n = statusEn.notes;
@@ -111,7 +111,7 @@ describe("versiones y revisión", () => {
     expect(n.oss).toMatch(/not a tax return/);
     expect(n.noFiling).toMatch(/files a tax return/);
     expect(statusEn.light).toEqual({ green: "Nothing pending based on your data", amber: "Review", red: "Action needed", grey: "No data" });
-    expect(statusEn.requirementNote.ioss_intermediary_not_offered).toBe("You will need an intermediary established in the EU; we do not act as one.");
+    expect(statusEn.requirementNote.ioss_intermediary_not_offered).toBe("You will usually need an intermediary established in the EU; we do not act as one.");
     // Sin colaborador confirmado, ningún texto promete ponerle en contacto con uno.
     for (const c of [statusEn, statusEs]) expect(c.requirementNote.ioss_intermediary_not_offered).not.toMatch(/coordin|put you in touch/i);
   });
@@ -577,7 +577,7 @@ describe("umbral OSS (§4.6)", () => {
     expect(r).toMatchObject({ estimate: true, lang: "es", thresholdCents: 1_000_000 });
     // Empresa alemana: primero la Directiva; española: primero la LIVA.
     expect(r.sources).toEqual([
-      { label: "Directiva 2006/112/CE del IVA, art. 59 quater", url: "https://eur-lex.europa.eu/eli/dir/2006/112/oj" },
+      { label: "Directiva 2006/112/CE del IVA, art. 59 quater", url: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32006L0112" },
       { label: "Ley 37/1992 del IVA, art. 73", url: "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740" },
     ]);
     expect(run([], "2027-06-15", entity("ES", profileOf())).sources.map((x) => x.label)).toEqual(["Ley 37/1992 del IVA, art. 73", "Directiva 2006/112/CE del IVA, art. 59 quater"]);
@@ -772,7 +772,8 @@ describe("semáforo por país (§4.4)", () => {
     it("F6: OSS posible y ventas por debajo del umbral → informativo; cerca → ámbar", () => {
       const de = entity("DE", profileOf({ markets: ["FR"], stockMarkets: ["DE"] }));
       const ossReq = req("DE", "oss_union", "possible");
-      const th = (euros: number) => ossThreshold({ entity: de, registrations: [], sales: [sale(2027, 1, "FR", euros)], today: TODAY });
+      // Con el año anterior introducido (si falta, no se rebaja: ver status-review.test.ts).
+      const th = (euros: number) => ossThreshold({ entity: de, registrations: [], sales: [sale(2027, 1, "FR", euros), sale(2026, null, "FR", 100)], today: TODAY });
       const below = byCountry(statusesFromPlan(input({ entity: de, threshold: th(1_000) }), plan([ossReq])), "DE");
       expect(below.requirements[0]).toMatchObject({ satisfied: false, info: "below_threshold" });
       expect(below.light).toBe("grey");

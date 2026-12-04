@@ -168,7 +168,7 @@ function statusScenarios(): Record<string, unknown> {
     for (const euros of [1_000, 9_000, 11_000]) {
       const de2 = entity("DE", profileOf({ markets: ["FR"], stockMarkets: ["DE"] }));
       const regs = [reg("DE", "oss_union", status)];
-      const threshold = ossThreshold({ entity: de2, registrations: regs, sales: [sale(2027, 1, "FR", euros)], today: TODAY });
+      const threshold = ossThreshold({ entity: de2, registrations: regs, sales: [sale(2027, 1, "FR", euros), sale(2026, null, "FR", 100)], today: TODAY });
       out[`oss:${status}:${euros}`] = strip(statusesFromPlan(base({ entity: de2, registrations: regs, threshold }), plan([req("DE", "oss_union", "possible")], ["FR"])));
     }
 
@@ -181,6 +181,19 @@ function statusScenarios(): Record<string, unknown> {
     ),
   );
   out["greece_el"] = strip(statusesFromPlan(base({ registrations: [reg("EL", "vat")] }), plan([req("GR", "vat")])));
+  out["korea_incomplete_docs"] = strip(
+    statusesFromPlan(
+      base({
+        entity: entity("KR", {}),
+        registrations: [reg("CH", "vat", "granted", { valid_until: "2027-01-01" })],
+        documents: [doc("m1", "mandate", "2027-05-01", { country: "KR" }), doc("d2", "other", "2027-06-20", { country: "US" })],
+      }),
+      null,
+    ),
+  );
+  out["vat_number_forms"] = ["ESB12345678", "B12345678", "es 12345678-z", "X1234567L", "ES123", "DE123456789", "ESI2345678A"].map((vat_number) =>
+    strip(statusesFromPlan(base({ entity: entity("ES", profileOf(), { vat_number }) }), plan([req("ES", "vat")]))),
+  );
   out["korea"] = strip(statusesFromPlan(base({ entity: entity("KR", profileOf()), registrations: [reg("KR", "vat"), reg("US", "vat")] }), plan([req("ES", "vat")], ["ES", "NON_EU"])));
   return out;
 }
