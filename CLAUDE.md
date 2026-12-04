@@ -11,7 +11,7 @@ Plataforma completa por fases, reutilizando el código de Asesoría Fiscal Digit
 - La frontera es el perfil del cliente, la complejidad y la intención, no la palabra «IVA». Desempate: quien vende online solo en España es de AFD; pasa a ECC con ventas a la UE por encima del umbral, stock en otro país, marketplaces de otros países, productos con EPR o GPSR, o empresa no establecida.
 - Propiedad de palabras clave: `docs/SEO-SEGMENTATION.md`. Si una URL de ECC compite con una palabra de AFD, se ajusta la de ECC.
 - Derivación entre empresas: transparente y voluntaria, con enlaces UTM sin datos personales (`src/lib/sister.ts`). Nunca se comparten datos de clientes, credenciales ni bases de datos entre sociedades sin base jurídica, información al cliente y consentimiento.
-- Prioridad de idiomas: inglés, francés, alemán, italiano, neerlandés y español. Adaptar al mercado, no traducir literalmente.
+- Prioridad de idiomas (D-058: el inglés es el primer idioma de la plataforma): inglés, francés, alemán, italiano, neerlandés y español. Adaptar al mercado, no traducir literalmente.
 - Antes de ofrecer un servicio, distinguir si se presta directamente, con colaborador o sujeto a aceptación previa del encargo (matriz en docs/LEGAL-MATRIX.md). No firmar mandatos de representación sin seguro que cubra esa actividad.
 
 ## Reglas
