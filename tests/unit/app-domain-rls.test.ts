@@ -124,7 +124,8 @@ describe("otro cliente no lee ni escribe nada de la entidad ajena", () => {
   }
 
   it("un anónimo (sin sesión) no lee ninguna tabla del dominio", async () => {
-    for (const table of Object.keys(EA_READS).filter((x) => x !== "cases")) {
+    // storage.objects: como en Supabase, anon tiene privilegios de tabla; la RLS no le deja ver nada (abajo).
+    for (const table of Object.keys(EA_READS).filter((x) => x !== "cases" && x !== "storage.objects")) {
       await expect(t.as(null, "aal1", `select * from ${table.includes(".") ? table : `public.${table}`}`), table).rejects.toThrow(/permission denied/);
     }
   });
@@ -329,7 +330,12 @@ describe("segundo factor", () => {
   let EF: string;
   beforeAll(async () => {
     [{ id: EF }] = await t.as<{ id: string }>(MF, "aal2", `select public.create_entity('Mfa Oy', 'FI', 'FI12345678') as id`);
-    await t.db.query(`insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EF}/${randomUUID()}.png`]);
+    const name = `${EF}/${randomUUID()}.png`;
+    await t.db.query(`insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [name]);
+    await t.db.query(
+      `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at) values ($1, $2, 'Foto', 'other', 'image/png', 10, $3, now())`,
+      [EF, name, "e".repeat(64)],
+    );
   });
 
   it("con factor verificado y aal1 no lee ni escribe nada de su entidad ni crea otra", async () => {
@@ -402,7 +408,10 @@ describe("storage: bucket entity-documents por ruta de entidad", () => {
     expect((await t.as(A, "aal1", `select name from storage.objects where name = $1`, [objectName])).length).toBe(1);
     expect((await t.as(V, "aal1", `select name from storage.objects where name = $1`, [objectName])).length).toBe(1);
     expect(await t.as(B, "aal2", `select name from storage.objects where name = $1`, [objectName])).toEqual([]);
-    await expect(t.as(null, "aal1", `select name from storage.objects`)).rejects.toThrow(/permission denied/);
+    // anon tiene privilegios de tabla en storage.objects (como en Supabase): decide la RLS, que no le da nada.
+    expect(await t.as(null, "aal1", `select name from storage.objects`)).toEqual([]);
+    await expect(t.as(null, "aal1", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
+    expect(await t.as(null, "aal1", `delete from storage.objects where name = $1 returning name`, [objectName])).toEqual([]);
     await expect(t.as(A, "aal2", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
     expect(await t.as(A, "aal2", `delete from storage.objects where name = $1 returning name`, [objectName])).toEqual([]);
     expect((await one<{ n: number }>(`select count(*)::int as n from storage.objects where name = $1`, [objectName])).n).toBe(1);
@@ -412,7 +421,128 @@ describe("storage: bucket entity-documents por ruta de entidad", () => {
     const odd = `${EA}/../${EB}/x.pdf`;
     await t.db.query(`insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [odd]);
     expect(await t.as(A, "aal1", `select name from storage.objects where name = $1`, [odd])).toEqual([]);
-    expect(await one(`select app_private.storage_entity($1) as e`, [odd])).toEqual({ e: null });
-    expect(await one(`select app_private.storage_entity($1) as e`, [objectName])).toEqual({ e: EA });
+  });
+});
+
+describe("auditoría de seguridad de 13548f4: RLS evaluada una vez y visibilidad", () => {
+  it("#1 ninguna política llama por fila a las funciones de pertenencia SECURITY DEFINER", async () => {
+    const r = await t.db.query<{ p: string }>(
+      `select schemaname || '.' || tablename || '.' || policyname as p from pg_policies
+        where coalesce(qual, '') || coalesce(with_check, '') ~ '(can_access_entity|can_edit_entity|can_manage_entity|entity_role)\\('`,
+    );
+    expect(r.rows).toEqual([]);
+  });
+
+  // `(select mfa_ok())` ya da un InitPlan en cualquier tabla: lo que se comprueba es que el filtro de la entidad sea
+  // `= ANY ((InitPlan array_N).col1)` y que ninguna función de app_private aparezca en un Filter (llamada por fila). Con
+  // la política antigua el plan mostraba `Filter: ... app_private.can_access_entity(entity_id)`.
+  it("#1 el plan calcula las entidades del usuario una sola vez (InitPlan), sin llamadas ni subplanes por fila", async () => {
+    for (const [table, sql] of Object.entries(EA_READS)) {
+      const plan = (await t.as<{ "QUERY PLAN": string }>(A, "aal2", `explain ${sql}`, [EA])).map((r) => r["QUERY PLAN"]).join("\n");
+      expect(plan, `${table}\n${plan}`).toMatch(/= ANY \(\(InitPlan array_\d+\)\.col1\)/);
+      // cases es de los cimientos: su política conserva las funciones del cliente y del personal asignado.
+      if (table !== "cases") {
+        expect(plan, `${table}\n${plan}`).not.toMatch(/app_private\./);
+        expect(plan, `${table}\n${plan}`).not.toMatch(/SubPlan/);
+      }
+    }
+  });
+
+  it("#1 con muchas filas ajenas la lectura no llama a la función por fila (guarda de rendimiento)", async () => {
+    // 20.000 ventas de otra entidad (carga directa sin los topes, solo para medir el plan).
+    await t.db.exec(`alter table public.oss_sales disable trigger user`);
+    try {
+      await t.db.query(
+        `insert into public.oss_sales (entity_id, year, month, destination_country, net_amount_cents)
+         select $1, 2021 + g / 8112, 1 + (g / 676) % 12, chr(65 + g % 26) || chr(65 + (g / 26) % 26), g
+           from generate_series(0, 19999) g`,
+        [EB],
+      );
+    } finally {
+      await t.db.exec(`alter table public.oss_sales enable trigger user`);
+    }
+    const plan = (await t.as<{ "QUERY PLAN": string }>(A, "aal2", `explain (analyze, costs off, timing off, summary off) select count(*) from public.oss_sales`))
+      .map((r) => r["QUERY PLAN"]).join("\n");
+    // Una sola evaluación del conjunto y ningún subplan ni función por fila: el filtro compara con un array calculado.
+    expect(plan).toMatch(/= ANY \(\(InitPlan array_\d+\)\.col1\)/);
+    expect(plan).not.toMatch(/app_private\.|SubPlan/);
+    const mine = (await one<{ n: number }>(`select count(*)::int as n from public.oss_sales where entity_id = $1`, [EA])).n;
+    expect((await t.as<{ n: number }>(A, "aal2", `select count(*)::int as n from public.oss_sales`))[0].n).toBe(mine);
+    await t.db.query(`delete from public.oss_sales where entity_id = $1`, [EB]);
+  }, 60_000);
+
+  it("#7 el cliente no edita los datos de un documento probatorio", async () => {
+    const [{ id }] = await t.asService<{ id: string }>(
+      `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at, uploaded_by, evidence)
+       values ($1, $2, 'Justificante', 'filing_receipt', 'application/pdf', 10, $3, now(), $4, true) returning id`,
+      [EA, `${EA}/${randomUUID()}.pdf`, "7".repeat(64), A],
+    );
+    for (const who of [A, AD, M]) {
+      expect(await t.as(who, "aal1", `update public.documents set title = 'Cambiado' where id = $1 returning id`, [id]), who).toEqual([]);
+    }
+    expect((await one<{ title: string }>(`select title from public.documents where id = $1`, [id])).title).toBe("Justificante");
+    // Lo que no es probatorio, sí.
+    expect(await t.as(M, "aal1", `update public.documents set title = title where id = $1 returning id`, [docClient])).toEqual([{ id: docClient }]);
+  });
+
+  it("#8 un encargo en borrador no lo ve nadie de la entidad", async () => {
+    const draft = (await one<{ id: string }>(`insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-0002', '{oss-returns}', 'direct') returning id`, [EA])).id;
+    for (const who of [A, AD]) {
+      expect(await t.as(who, "aal2", `select id from public.engagements where id = $1`, [draft]), who).toEqual([]);
+      expect(await t.as(who, "aal2", `select id from public.engagements where id = $1`, [ENG]), who).toEqual([{ id: ENG }]);
+    }
+    await t.db.query(`delete from public.engagements where id = $1`, [draft]);
+  });
+
+  it("#8 hoja de encargo, mandato, justificante de pago o documento de un encargo: solo owner y admin (también en storage)", async () => {
+    const [{ id: linked, storage_path: linkedPath }] = await t.asService<{ id: string; storage_path: string }>(
+      `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at, engagement_id, uploaded_by_staff)
+       values ($1, $2, 'Alta censal', 'registration_certificate', 'application/pdf', 10, $3, now(), $4, true) returning id, storage_path`,
+      [EA, `${EA}/${randomUUID()}.pdf`, "8".repeat(64), ENG],
+    );
+    const [{ id: receipt }] = await t.asService<{ id: string }>(
+      `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at, uploaded_by)
+       values ($1, $2, 'Justificante', 'payment_receipt', 'application/pdf', 10, $3, now(), $4) returning id`,
+      [EA, `${EA}/${randomUUID()}.pdf`, "6".repeat(64), M],
+    );
+    const staffPath = (await one<{ p: string }>(`select storage_path as p from public.documents where id = $1`, [docStaff])).p;
+    await t.db.query(`insert into storage.objects (bucket_id, name) values ('entity-documents', $1), ('entity-documents', $2)`, [staffPath, linkedPath]);
+    const docs = (who: string) => t.as<{ id: string }>(who, "aal1", `select id from public.documents where id = any ($1) order by id`, [[docStaff, linked, receipt, docClient]]);
+    const objs = (who: string) => t.as<{ name: string }>(who, "aal1", `select name from storage.objects where name = any ($1) order by name`, [[staffPath, linkedPath, objectName]]);
+    for (const who of [A, AD]) {
+      expect((await docs(who)).map((r) => r.id), who).toEqual([docStaff, linked, receipt, docClient].sort());
+      expect((await objs(who)).map((r) => r.name), who).toEqual([staffPath, linkedPath, objectName].sort());
+    }
+    for (const who of [M, V]) {
+      expect((await docs(who)).map((r) => r.id), who).toEqual([docClient]);
+      expect((await objs(who)).map((r) => r.name), who).toEqual([objectName]);
+      // Ni editando: el que lo subió (M) tampoco cambia un justificante de pago.
+      expect(await t.as(who, "aal1", `update public.documents set title = 'x' where id = $1 returning id`, [receipt])).toEqual([]);
+    }
+  });
+
+  it("#11 aunque otra migración abra subidas genéricas, el bucket entity-documents sigue cerrado al cliente", async () => {
+    await t.db.query(`insert into storage.buckets (id, name, public) values ('avatars', 'avatars', false) on conflict do nothing`);
+    await t.db.query(`create policy generic_select on storage.objects for select to authenticated using (bucket_id = 'avatars')`);
+    await t.db.query(`create policy generic_insert on storage.objects for insert to authenticated with check (true)`);
+    await t.db.query(`create policy generic_update on storage.objects for update to authenticated using (true) with check (true)`);
+    await t.db.query(`create policy generic_delete on storage.objects for delete to authenticated using (true)`);
+    const avatar = `${A}/${randomUUID()}.png`;
+    try {
+      // La política genérica abre otros buckets (prueba de que la simulación funciona)…
+      await t.as(A, "aal2", `insert into storage.objects (bucket_id, name) values ('avatars', $1)`, [avatar]);
+      // …pero no este: ni subir, ni cambiar, ni borrar, ni mover un objeto dentro.
+      await expect(t.as(A, "aal2", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
+      expect(await t.as(A, "aal2", `update storage.objects set metadata = '{}' where name = $1 returning name`, [objectName])).toEqual([]);
+      expect(await t.as(A, "aal2", `delete from storage.objects where name = $1 returning name`, [objectName])).toEqual([]);
+      await expect(
+        t.as(A, "aal2", `update storage.objects set bucket_id = 'entity-documents', name = $2 where name = $1`, [avatar, `${EA}/${randomUUID()}.pdf`]),
+      ).rejects.toThrow(/row-level security/);
+      await expect(t.as(null, "aal1", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
+      expect((await one<{ n: number }>(`select count(*)::int as n from storage.objects where name = $1`, [objectName])).n).toBe(1);
+    } finally {
+      await t.db.exec(`drop policy generic_select on storage.objects; drop policy generic_insert on storage.objects; drop policy generic_update on storage.objects; drop policy generic_delete on storage.objects`);
+      await t.db.query(`delete from storage.objects where bucket_id = 'avatars'`);
+    }
   });
 });

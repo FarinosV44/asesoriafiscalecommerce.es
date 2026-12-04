@@ -51,6 +51,16 @@ language sql immutable set search_path = '' as $$
      and not exists (select 1 from unnest(p) x where x is null or x !~ '^[A-Z]{2}$')
 $$;
 
+-- ¿Es un nombre del propio despacho (ECC, European Commerce Compliance, PRAETORIA)? Sin distinguir mayúsculas ni acentos.
+-- Un tercero declarado por el cliente no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'.
+create or replace function app_private.is_reserved_provider_name(p text) returns boolean
+language sql immutable set search_path = '' as $$
+  select p is not null and (
+    regexp_replace(translate(lower(p), 'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc'), '[^a-z0-9]', '', 'g')
+      ~ '(praetoria|europeancommercecompliance)'
+    or translate(lower(p), 'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc') ~ '(^|[^a-z0-9])e\.?c\.?c\.?([^a-z0-9]|$)')
+$$;
+
 -- Nombres (colaboradores): de 1 a 160 caracteres, sin nulos.
 create or replace function app_private.valid_names(p text[]) returns boolean
 language sql immutable set search_path = '' as $$
@@ -125,6 +135,33 @@ language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(app_private.entity_role(p_entity) in ('owner', 'admin'), false)
 $$;
 
+-- Conjuntos de entidades del usuario actual, para las POLÍTICAS: se evalúan una vez por consulta (InitPlan) con
+-- `entity_id = any (array(select …))`, en lugar de una llamada SECURITY DEFINER por fila (coste lineal en el tamaño de
+-- la tabla aunque el usuario no tenga filas: denegación de servicio barata). Las RPC siguen usando can_*_entity.
+-- p_min_role: 'viewer' (cualquier miembro), 'member' (puede editar), 'admin' (owner o admin) u 'owner'.
+create or replace function app_private.my_entity_ids(p_min_role text) returns setof uuid
+language sql stable security definer set search_path = public, pg_temp as $$
+  select m.entity_id from public.entity_members m
+   where m.user_id = auth.uid()
+     and case p_min_role
+           when 'viewer' then true
+           when 'member' then m.role in ('owner', 'admin', 'member')
+           when 'admin' then m.role in ('owner', 'admin')
+           when 'owner' then m.role = 'owner'
+           else false
+         end
+$$;
+
+-- Lectura: miembros y profesional activo con aal2 y expediente abierto asignado a la entidad (igual que can_access_entity).
+create or replace function app_private.my_accessible_entity_ids() returns setof uuid
+language sql stable security definer set search_path = public, pg_temp as $$
+  select m.entity_id from public.entity_members m where m.user_id = auth.uid()
+  union
+  select c.entity_id from public.cases c
+   where c.entity_id is not null and c.assigned_to = auth.uid() and c.status not in ('closed', 'cancelled')
+     and app_private.aal2() and app_private.staff_role() = 'professional'
+$$;
+
 -- Límites que dependen del plan (§2.7). STUB: null = sin límite (como con el cobro apagado). D3/U7 lo redefine con
 -- `create or replace` (misma firma) para leer billing_config.enforce_limits y account_limits(owner). Claves: entities,
 -- seats, storageMb, importsPerMonth (PlanLimits de §3.1). Los disparadores de esta migración ya lo consultan.
@@ -160,8 +197,10 @@ create table public.engagements (
   countries text[] not null default '{}' check (cardinality(countries) <= 30 and app_private.valid_countries(countries)),
   mode text not null check (mode in ('direct', 'collaborator', 'mixed')),
   collaborator_names text[] not null default '{}' check (cardinality(collaborator_names) <= 10 and app_private.valid_names(collaborator_names)),
-  -- Gestión incluye Control para TODA la cuenta del propietario (D-057; app_private.account_has_app_engagement).
-  includes_app boolean not null default true,
+  -- Gestión incluye Control para TODA la cuenta del propietario (D-057; app_private.account_has_app_engagement). Por
+  -- defecto NO: un encargo puntual (p. ej. 'legal') no debe dar Control sin que el admin lo decida
+  -- (admin_engagement_create exige el valor explícito).
+  includes_app boolean not null default false,
   conflict_checked_at timestamptz,
   kyc_completed_at timestamptz,
   engagement_letter_signed_at timestamptz,
@@ -184,7 +223,10 @@ create table public.engagements (
     and engagement_letter_signed_at is not null and accepted_at is not null and accepted_by is not null)),
   constraint eng_collaborator_named check (mode = 'direct' or cardinality(collaborator_names) >= 1),
   constraint eng_dates check (ends_on is null or starts_on is null or ends_on >= starts_on),
-  constraint eng_fee_unit check ((recurring_fee_cents is null) = (recurring_unit is null))
+  constraint eng_fee_unit check ((recurring_fee_cents is null) = (recurring_unit is null)),
+  -- Una representación vigente (activa o suspendida) siempre tiene el mandato firmado: no se puede quitar después.
+  constraint eng_rep_mandate check (status not in ('active', 'suspended') or mandate_signed_at is not null
+    or not (scopes && array['fiscal-representation', 'epr-authorised-rep', 'gpsr-responsible-person']::text[]))
 );
 create index engagements_entity_idx on public.engagements (entity_id, status);
 create index engagements_advisory_idx on public.engagements (advisory_request_id) where advisory_request_id is not null;
@@ -220,6 +262,14 @@ begin
         end if;
       end if;
     end loop;
+  end if;
+  -- Un encargo no se cierra mientras haya registros que digan que ECC los gestiona o representa con él: antes se
+  -- devuelven al cliente con admin_registrations_hand_back (auditada).
+  if tg_op = 'UPDATE' and new.status in ('ended', 'cancelled', 'declined') and old.status is distinct from new.status
+     and exists (select 1 from public.country_registrations r
+                  where r.engagement_id = new.id
+                    and (r.managed_by in ('ecc', 'ecc_collaborator') or r.representative in ('ecc', 'ecc_collaborator'))) then
+    raise exception 'engagement_has_ecc_registrations' using errcode = 'P0001';
   end if;
   return new;
 end $$;
@@ -387,11 +437,11 @@ drop policy cases_select on public.cases;
 create policy cases_select on public.cases for select to authenticated
   using (client_id = auth.uid()
       or (assigned_to = auth.uid() and app_private.is_assigned_staff(id))
-      or (entity_id is not null and app_private.can_manage_entity(entity_id)));
+      or entity_id = any (array(select app_private.my_entity_ids('admin'))));
 drop policy cases_insert_client on public.cases;
 create policy cases_insert_client on public.cases for insert to authenticated
   with check (client_id = auth.uid() and status = 'requested' and assigned_to is null and engagement_id is null
-              and (entity_id is null or app_private.can_edit_entity(entity_id)));
+              and (entity_id is null or entity_id = any (array(select app_private.my_entity_ids('member')))));
 
 -- open_client_case pasa a ser por entidad (drop y create; la firma de tres argumentos desaparece). SECURITY INVOKER:
 -- se aplican RLS (también mfa_required), los GRANT por columna, el límite diario y la pertenencia.
@@ -460,6 +510,11 @@ create table public.country_registrations (
   constraint reg_no_ioss_intermediary check (not (kind = 'ioss' and representative = 'ecc')),                              -- D-029, LM 3b
   constraint reg_no_direct_weee_batt_rep check (not (kind = 'epr' and stream in ('weee', 'batteries') and representative = 'ecc')), -- LM 5-6, D-048
   constraint reg_ecc_rep_scope check (representative <> 'ecc' or (country = 'ES' and kind in ('vat', 'epr', 'gpsr_rp'))),
+  -- EPR: ECC solo representa en envases (D-029); textil, RAEE, pilas u otros, no.
+  constraint reg_ecc_epr_rep_packaging check (not (kind = 'epr' and representative = 'ecc') or stream = 'packaging'),
+  -- Un tercero no puede llevar el nombre del despacho (ECC, PRAETORIA): «lo gestiona ECC» solo con los valores 'ecc*'.
+  constraint reg_names_not_ecc check (not app_private.is_reserved_provider_name(managed_by_name)
+                                      and not app_private.is_reserved_provider_name(representative_name)),
   constraint reg_not_required_reason check (status <> 'not_required' or not_required_reason is not null),
   constraint reg_dates check (granted_on is null or requested_on is null or granted_on >= requested_on),
   constraint reg_unique unique nulls not distinct (entity_id, country, kind, stream)
@@ -479,10 +534,14 @@ language plpgsql volatile security definer set search_path = public, pg_temp as 
 declare
   v_eng_entity uuid;
   v_eng_status text;
+  v_eng_scopes text[];
+  v_eng_mandate timestamptz;
   v_cap text;
+  v_scope text;
 begin
   if new.engagement_id is not null then
-    select e.entity_id, e.status into v_eng_entity, v_eng_status from public.engagements e where e.id = new.engagement_id;
+    select e.entity_id, e.status, e.scopes, e.mandate_signed_at into v_eng_entity, v_eng_status, v_eng_scopes, v_eng_mandate
+      from public.engagements e where e.id = new.engagement_id;
     if v_eng_entity is distinct from new.entity_id then
       raise exception 'cross_entity_reference:engagement_id' using errcode = 'P0001';
     end if;
@@ -503,6 +562,19 @@ begin
     v_cap := case new.kind when 'vat' then 'fiscal_rep_es' when 'epr' then 'epr_authorised_rep_es' when 'gpsr_rp' then 'gpsr_responsible_person' end;
     if v_cap is not null and not exists (select 1 from public.provider_capabilities c where c.capability = v_cap and c.confirmed) then
       raise exception 'registration_capability_not_confirmed' using errcode = 'P0001', hint = v_cap;
+    end if;
+  end if;
+  -- La representación por ECC exige que el encargo la incluya (alcance correspondiente) y el mandato firmado.
+  if new.representative = 'ecc' and new.engagement_id is not null
+     and (tg_op = 'INSERT' or old.representative is distinct from 'ecc' or new.kind is distinct from old.kind
+          or new.engagement_id is distinct from old.engagement_id) then
+    v_scope := case new.kind when 'vat' then 'fiscal-representation' when 'epr' then 'epr-authorised-rep'
+                             when 'gpsr_rp' then 'gpsr-responsible-person' end;
+    if v_scope is not null and not (v_scope = any (coalesce(v_eng_scopes, '{}'))) then
+      raise exception 'registration_engagement_scope_missing' using errcode = 'P0001', hint = v_scope;
+    end if;
+    if v_scope is not null and v_eng_mandate is null then
+      raise exception 'registration_mandate_required' using errcode = 'P0001';
     end if;
   end if;
   return new;
@@ -724,8 +796,9 @@ create trigger documents_updated before update on public.documents for each row 
 create trigger documents_refs before insert or update of registration_id, engagement_id, case_id, entity_id on public.documents
   for each row execute function app_private.same_entity_refs('registration_id', 'country_registrations', 'engagement_id', 'engagements', 'case_id', 'cases');
 
--- Topes de documentos: 2.000 por entidad (duro) y almacenamiento del plan (stub, en MB) sumando size_bytes de las
--- entidades del propietario, bajo un bloqueo consultivo por propietario.
+-- Topes de documentos, bajo un bloqueo consultivo por propietario: 2.000 por entidad y 10 GB por propietario (duros,
+-- valen aunque el cobro esté apagado) y el almacenamiento del plan (stub, en MB), sumando size_bytes de las entidades
+-- del propietario.
 create or replace function app_private.documents_limits() returns trigger
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -740,14 +813,15 @@ begin
   if v_n >= 2000 then
     raise exception 'hard_limit:documents' using errcode = 'P0001', hint = 'Como mucho 2.000 documentos por empresa';
   end if;
+  select coalesce(sum(d.size_bytes), 0) into v_bytes
+    from public.documents d join public.entities e on e.id = d.entity_id
+   where e.billing_owner_id = v_owner;
+  if v_bytes + new.size_bytes > 10737418240 then
+    raise exception 'hard_limit:storage' using errcode = 'P0001', hint = 'Como mucho 10 GB por cuenta';
+  end if;
   v_limit := app_private.plan_limit(v_owner, 'storageMb');
-  if v_limit is not null then
-    select coalesce(sum(d.size_bytes), 0) into v_bytes
-      from public.documents d join public.entities e on e.id = d.entity_id
-     where e.billing_owner_id = v_owner;
-    if v_bytes + new.size_bytes > v_limit * 1048576 then
-      raise exception 'plan_limit:storageMb' using errcode = 'P0001';
-    end if;
+  if v_limit is not null and v_bytes + new.size_bytes > v_limit * 1048576 then
+    raise exception 'plan_limit:storageMb' using errcode = 'P0001';
   end if;
   return new;
 end $$;
@@ -766,26 +840,46 @@ end $$;
 create trigger documents_retention_hold before delete on public.documents
   for each row execute function app_private.documents_retention_hold();
 
+-- Y no se desarma en dos pasos: evidence no pasa de true a false ni retain_until se adelanta (o se vacía) salvo con
+-- admin_document_retention_set, que deja rastro. Esa función activa app_private.retention_override solo dentro de su
+-- transacción; PostgREST no expone set_config, así que ni el cliente ni el servidor la fijan por otra vía.
+create or replace function app_private.documents_retention_lock() returns trigger
+language plpgsql volatile set search_path = '' as $$
+begin
+  if coalesce(current_setting('app_private.retention_override', true), '') <> 'on' then
+    if old.evidence and not new.evidence then
+      raise exception 'document_evidence_locked' using errcode = 'P0001';
+    end if;
+    if old.retain_until is not null and (new.retain_until is null or new.retain_until < old.retain_until) then
+      raise exception 'document_retention_locked' using errcode = 'P0001';
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger documents_retention_lock before update of evidence, retain_until on public.documents
+  for each row execute function app_private.documents_retention_lock();
+
 -- Bucket privado (§2.6): 10 MB y PDF, JPEG, PNG o WebP.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('entity-documents', 'entity-documents', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do nothing;
 
--- Entidad dueña de un objeto del bucket por su ruta <entity_id>/<uuid>.<ext>; null si la ruta no tiene esa forma.
-create or replace function app_private.storage_entity(p_name text) returns uuid
-language sql immutable set search_path = '' as $$
-  select case
-    when p_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png|webp)$'
-    then split_part(p_name, '/', 1)::uuid
-  end
-$$;
-
--- Solo lectura para quien accede a la entidad. Sin INSERT, UPDATE ni DELETE para authenticated: sube y borra el servidor.
+-- Lectura: un objeto se ve si su fila de documents se ve (la subconsulta aplica la RLS de documents, también los
+-- documentos reservados a owner y admin, y documents.storage_path siempre está dentro de su entidad). Objetos sin fila
+-- (huérfanos o rutas raras): nadie desde el cliente. La lista se calcula una vez por consulta (InitPlan).
 create policy entity_documents_select on storage.objects for select to authenticated
-  using (bucket_id = 'entity-documents' and app_private.can_access_entity(app_private.storage_entity(name)));
+  using (bucket_id = 'entity-documents' and name = any (array(select d.storage_path from public.documents d)));
 create policy entity_documents_mfa_required on storage.objects as restrictive for all to authenticated
   using (bucket_id <> 'entity-documents' or ((select app_private.mfa_ok()) and (select app_private.not_anonymous())))
   with check (bucket_id <> 'entity-documents' or ((select app_private.mfa_ok()) and (select app_private.not_anonymous())));
+-- Sin INSERT, UPDATE ni DELETE del cliente en este bucket, aunque otra migración añada después una política permisiva
+-- genérica (p. ej. «cada usuario en su carpeta») sin filtrar por bucket: sube y borra solo el servidor (service_role).
+create policy entity_documents_no_client_insert on storage.objects as restrictive for insert to anon, authenticated
+  with check (bucket_id <> 'entity-documents');
+create policy entity_documents_no_client_update on storage.objects as restrictive for update to anon, authenticated
+  using (bucket_id <> 'entity-documents') with check (bucket_id <> 'entity-documents');
+create policy entity_documents_no_client_delete on storage.objects as restrictive for delete to anon, authenticated
+  using (bucket_id <> 'entity-documents');
 
 -- =====================================================================
 -- 8. Cobro de servicios de precio cerrado (D-045, D-057): el pago no activa el servicio.
@@ -825,6 +919,30 @@ create index service_payments_created_idx on public.service_payments (created_at
 create trigger service_payments_updated before update on public.service_payments for each row execute function public.set_updated_at();
 create trigger service_payments_refs before insert or update of case_id, engagement_id, entity_id on public.service_payments
   for each row execute function app_private.same_entity_refs('engagement_id', 'engagements', 'case_id', 'cases');
+
+-- Solo transiciones permitidas (cualquier camino del servidor): cobro pending → paid | expired | failed; paid →
+-- refund_pending | refunded; refund_pending → refunded | paid (devolución fallida). Aceptación: pending → accepted |
+-- declined. Lo cobrado (artículo, precio, cantidad, importe, moneda) no cambia una vez fuera de 'pending'.
+create or replace function app_private.service_payments_transition() returns trigger
+language plpgsql volatile set search_path = '' as $$
+begin
+  if new.status is distinct from old.status and not (
+       (old.status = 'pending' and new.status in ('paid', 'expired', 'failed'))
+    or (old.status = 'paid' and new.status in ('refund_pending', 'refunded'))
+    or (old.status = 'refund_pending' and new.status in ('refunded', 'paid'))) then
+    raise exception 'service_payment_transition_invalid' using errcode = 'P0001', hint = old.status || ' -> ' || new.status;
+  end if;
+  if new.acceptance is distinct from old.acceptance and not (old.acceptance = 'pending' and new.acceptance in ('accepted', 'declined')) then
+    raise exception 'service_payment_acceptance_invalid' using errcode = 'P0001', hint = old.acceptance || ' -> ' || new.acceptance;
+  end if;
+  if old.status <> 'pending' and (new.item_id, new.price_ref, new.quantity, new.amount_cents, new.currency)
+       is distinct from (old.item_id, old.price_ref, old.quantity, old.amount_cents, old.currency) then
+    raise exception 'service_payment_immutable' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+create trigger service_payments_transition before update on public.service_payments
+  for each row execute function app_private.service_payments_transition();
 
 -- =====================================================================
 -- 9. Preferencias de avisos (D10, opcional en Fase 1): por miembro y entidad. La clave foránea a entity_members borra las
@@ -915,18 +1033,36 @@ begin
 end $$;
 
 -- Capacidad del despacho para representar: solo el admin, con la fecha de confirmación del seguro (LEGAL-MATRIX §3.1).
+-- Retirar una capacidad con encargos vigentes (activos o suspendidos) que la usan, o con registros que ECC representa
+-- con ella, exige p_force = true, que queda en la auditoría con los recuentos (el admin tendrá que gestionarlos).
 create or replace function public.admin_set_provider_capability(
-  p_admin uuid, p_admin_email text, p_capability text, p_confirmed boolean, p_insurance_confirmed_at timestamptz, p_note text
+  p_admin uuid, p_admin_email text, p_capability text, p_confirmed boolean, p_insurance_confirmed_at timestamptz, p_note text,
+  p_force boolean default false
 ) returns boolean
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   v_before boolean;
+  v_scope text := case p_capability when 'fiscal_rep_es' then 'fiscal-representation'
+                                    when 'epr_authorised_rep_es' then 'epr-authorised-rep'
+                                    when 'gpsr_responsible_person' then 'gpsr-responsible-person' end;
+  v_kind text := case p_capability when 'fiscal_rep_es' then 'vat' when 'epr_authorised_rep_es' then 'epr'
+                                   when 'gpsr_responsible_person' then 'gpsr_rp' end;
+  v_engagements integer := 0;
+  v_registrations integer := 0;
 begin
   perform app_private.require_service_role();
   perform app_private.assert_admin(p_admin);
   select c.confirmed into v_before from public.provider_capabilities c where c.capability = p_capability for update;
   if not found then
     return false;
+  end if;
+  if v_before and not coalesce(p_confirmed, false) then
+    select count(*) into v_engagements from public.engagements e where e.status in ('active', 'suspended') and v_scope = any (e.scopes);
+    select count(*) into v_registrations from public.country_registrations r where r.representative = 'ecc' and r.kind = v_kind;
+    if (v_engagements > 0 or v_registrations > 0) and not coalesce(p_force, false) then
+      raise exception 'capability_in_use' using errcode = 'P0001',
+        hint = v_engagements || ' encargos y ' || v_registrations || ' registros dependen de ella';
+    end if;
   end if;
   update public.provider_capabilities
      set confirmed = coalesce(p_confirmed, false),
@@ -937,7 +1073,62 @@ begin
    where capability = p_capability;
   insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
   values (p_admin, left(p_admin_email, 320), 'capability.set', '/admin/capacidades/', p_capability,
-          jsonb_build_object('from', v_before, 'to', coalesce(p_confirmed, false), 'insurance', p_insurance_confirmed_at is not null));
+          jsonb_build_object('from', v_before, 'to', coalesce(p_confirmed, false), 'insurance', p_insurance_confirmed_at is not null,
+                             'forced', coalesce(p_force, false) and (v_engagements > 0 or v_registrations > 0),
+                             'dependent_engagements', v_engagements, 'dependent_registrations', v_registrations));
+  return true;
+end $$;
+
+-- Devuelve al cliente los registros que cita un encargo: lo que ECC gestionaba pasa a 'client', lo que representaba a
+-- 'none', y se quita el enlace al encargo. Paso previo obligatorio para terminar, cancelar o rechazar el encargo.
+create or replace function public.admin_registrations_hand_back(p_admin uuid, p_admin_email text, p_engagement uuid) returns integer
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v integer;
+begin
+  perform app_private.require_service_role();
+  perform app_private.assert_admin(p_admin);
+  perform 1 from public.engagements e where e.id = p_engagement for update;
+  update public.country_registrations r set
+    managed_by = case when r.managed_by in ('ecc', 'ecc_collaborator') then 'client' else r.managed_by end,
+    managed_by_name = case when r.managed_by in ('ecc', 'ecc_collaborator') then null else r.managed_by_name end,
+    representative = case when r.representative in ('ecc', 'ecc_collaborator') then 'none' else r.representative end,
+    representative_name = case when r.representative in ('ecc', 'ecc_collaborator') then null else r.representative_name end,
+    engagement_id = null
+  where r.engagement_id = p_engagement;
+  get diagnostics v = row_count;
+  insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
+  values (p_admin, left(p_admin_email, 320), 'registration.hand_back', '/admin/encargos/' || p_engagement::text || '/', p_engagement::text,
+          jsonb_build_object('registrations', v));
+  return v;
+end $$;
+
+-- Única vía para desmarcar lo probatorio o adelantar su conservación (documents_retention_lock), con motivo y auditoría.
+create or replace function public.admin_document_retention_set(
+  p_admin uuid, p_admin_email text, p_document uuid, p_evidence boolean, p_retain_until date, p_reason text
+) returns boolean
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_old public.documents%rowtype;
+begin
+  perform app_private.require_service_role();
+  perform app_private.assert_admin(p_admin);
+  if p_evidence is null or length(btrim(coalesce(p_reason, ''))) not between 5 and 500 then
+    raise exception 'document_retention_reason_required' using errcode = '22023';
+  end if;
+  select * into v_old from public.documents d where d.id = p_document for update;
+  if not found then
+    return false;
+  end if;
+  perform set_config('app_private.retention_override', 'on', true);
+  update public.documents d set evidence = p_evidence, retain_until = p_retain_until where d.id = p_document;
+  perform set_config('app_private.retention_override', 'off', true);
+  -- Solo metadatos: nunca el texto del motivo.
+  insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
+  values (p_admin, left(p_admin_email, 320), 'document.retention', '/admin/documentos/' || p_document::text || '/', p_document::text,
+          jsonb_build_object('evidence_from', v_old.evidence, 'evidence_to', p_evidence,
+                             'retain_until_earlier', v_old.retain_until is not null and (p_retain_until is null or p_retain_until < v_old.retain_until),
+                             'reason_chars', length(btrim(p_reason))));
   return true;
 end $$;
 
@@ -956,13 +1147,16 @@ declare
 begin
   perform app_private.require_service_role();
   perform app_private.assert_admin(p_admin);
+  if p_includes_app is null then
+    raise exception 'engagement_includes_app_required' using errcode = '22023';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('engagements:reference', 7120));
   select coalesce(max(split_part(e.reference, '-', 4)::integer), 0) + 1 into v_n
     from public.engagements e where e.reference like 'ECC-E-' || v_year || '-%';
   v_ref := 'ECC-E-' || v_year || '-' || lpad(v_n::text, 4, '0');
   insert into public.engagements (entity_id, reference, advisory_request_id, scopes, countries, mode, collaborator_names, includes_app)
   values (p_entity, v_ref, p_advisory_request_id, p_scopes, coalesce(p_countries, '{}'), p_mode, coalesce(p_collaborator_names, '{}'),
-          coalesce(p_includes_app, true))
+          p_includes_app)
   returning engagements.id into v_id;
   insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
   values (p_admin, left(p_admin_email, 320), 'engagement.create', '/admin/encargos/' || v_id::text || '/', v_id::text,
@@ -1074,7 +1268,7 @@ declare
 begin
   perform app_private.require_service_role();
   delete from public.service_payments s
-   where s.status <> 'refund_pending' and coalesce(s.paid_at, s.created_at) < now() - interval '6 years';
+   where s.status <> 'refund_pending' and coalesce(s.refunded_at, s.paid_at, s.created_at) < now() - interval '6 years';
   get diagnostics v = row_count;
   return v;
 end $$;
@@ -1111,68 +1305,91 @@ alter table public.service_payments enable row level security;
 alter table public.deadline_alert_prefs enable row level security;
 
 -- Ninguna política da acceso al administrador ni a soporte: solo a los miembros y al profesional asignado (lectura).
-create policy entities_select on public.entities for select to authenticated using (app_private.can_access_entity(id));
+-- Patrón: `entity_id = any (array(select app_private.my_*()))`, que el planificador evalúa una sola vez (InitPlan).
+create policy entities_select on public.entities for select to authenticated
+  using (id = any (array(select app_private.my_accessible_entity_ids())));
 create policy entities_update on public.entities for update to authenticated
-  using (app_private.can_manage_entity(id)) with check (app_private.can_manage_entity(id));
+  using (id = any (array(select app_private.my_entity_ids('admin'))))
+  with check (id = any (array(select app_private.my_entity_ids('admin'))));
 
 create policy entity_members_select on public.entity_members for select to authenticated
-  using (app_private.entity_role(entity_id) is not null);
+  using (entity_id = any (array(select app_private.my_entity_ids('viewer'))));
 
 -- provider_capabilities: sin políticas (solo service_role, con función auditada).
 
-create policy engagements_select on public.engagements for select to authenticated using (app_private.can_manage_entity(entity_id));
+-- Encargos: owner y admin de la entidad, y nunca un borrador (precios internos antes de enviarlo).
+create policy engagements_select on public.engagements for select to authenticated
+  using (status <> 'draft' and entity_id = any (array(select app_private.my_entity_ids('admin'))));
 
 -- Registros: el cliente solo escribe filas suyas o de terceros, nunca las que gestiona o representa ECC (antes y después).
-create policy registrations_select on public.country_registrations for select to authenticated using (app_private.can_access_entity(entity_id));
+create policy registrations_select on public.country_registrations for select to authenticated
+  using (entity_id = any (array(select app_private.my_accessible_entity_ids())));
 create policy registrations_insert on public.country_registrations for insert to authenticated
-  with check (app_private.can_edit_entity(entity_id) and managed_by in ('client', 'third_party')
+  with check (entity_id = any (array(select app_private.my_entity_ids('member'))) and managed_by in ('client', 'third_party')
               and representative in ('none', 'third_party') and engagement_id is null);
 create policy registrations_update on public.country_registrations for update to authenticated
-  using (app_private.can_edit_entity(entity_id) and managed_by in ('client', 'third_party')
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))) and managed_by in ('client', 'third_party')
          and representative in ('none', 'third_party') and engagement_id is null)
-  with check (app_private.can_edit_entity(entity_id) and managed_by in ('client', 'third_party')
+  with check (entity_id = any (array(select app_private.my_entity_ids('member'))) and managed_by in ('client', 'third_party')
               and representative in ('none', 'third_party') and engagement_id is null);
 create policy registrations_delete on public.country_registrations for delete to authenticated
-  using (app_private.can_edit_entity(entity_id) and managed_by in ('client', 'third_party')
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))) and managed_by in ('client', 'third_party')
          and representative in ('none', 'third_party') and engagement_id is null);
 
-create policy deadline_marks_select on public.deadline_marks for select to authenticated using (app_private.can_access_entity(entity_id));
+create policy deadline_marks_select on public.deadline_marks for select to authenticated
+  using (entity_id = any (array(select app_private.my_accessible_entity_ids())));
 create policy deadline_marks_insert on public.deadline_marks for insert to authenticated
-  with check (app_private.can_edit_entity(entity_id) and not marked_by_staff);
+  with check (entity_id = any (array(select app_private.my_entity_ids('member'))) and not marked_by_staff);
 create policy deadline_marks_delete on public.deadline_marks for delete to authenticated
-  using (app_private.can_edit_entity(entity_id) and not marked_by_staff);
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))) and not marked_by_staff);
 
-create policy custom_deadlines_select on public.custom_deadlines for select to authenticated using (app_private.can_access_entity(entity_id));
-create policy custom_deadlines_insert on public.custom_deadlines for insert to authenticated with check (app_private.can_edit_entity(entity_id));
+create policy custom_deadlines_select on public.custom_deadlines for select to authenticated
+  using (entity_id = any (array(select app_private.my_accessible_entity_ids())));
+create policy custom_deadlines_insert on public.custom_deadlines for insert to authenticated
+  with check (entity_id = any (array(select app_private.my_entity_ids('member'))));
 create policy custom_deadlines_update on public.custom_deadlines for update to authenticated
-  using (app_private.can_edit_entity(entity_id)) with check (app_private.can_edit_entity(entity_id));
-create policy custom_deadlines_delete on public.custom_deadlines for delete to authenticated using (app_private.can_edit_entity(entity_id));
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))))
+  with check (entity_id = any (array(select app_private.my_entity_ids('member'))));
+create policy custom_deadlines_delete on public.custom_deadlines for delete to authenticated
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))));
 
-create policy sales_imports_select on public.sales_imports for select to authenticated using (app_private.can_access_entity(entity_id));
-create policy sales_imports_delete on public.sales_imports for delete to authenticated using (app_private.can_edit_entity(entity_id));
+create policy sales_imports_select on public.sales_imports for select to authenticated
+  using (entity_id = any (array(select app_private.my_accessible_entity_ids())));
+create policy sales_imports_delete on public.sales_imports for delete to authenticated
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))));
 
 -- Ventas: el cliente solo toca las manuales; lo importado se escribe con sales_import_commit y se borra con su importación.
-create policy oss_sales_select on public.oss_sales for select to authenticated using (app_private.can_access_entity(entity_id));
+create policy oss_sales_select on public.oss_sales for select to authenticated
+  using (entity_id = any (array(select app_private.my_accessible_entity_ids())));
 create policy oss_sales_insert on public.oss_sales for insert to authenticated
-  with check (app_private.can_edit_entity(entity_id) and source = 'manual' and import_id is null);
+  with check (entity_id = any (array(select app_private.my_entity_ids('member'))) and source = 'manual' and import_id is null);
 create policy oss_sales_update on public.oss_sales for update to authenticated
-  using (app_private.can_edit_entity(entity_id) and source = 'manual' and import_id is null)
-  with check (app_private.can_edit_entity(entity_id) and source = 'manual' and import_id is null);
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))) and source = 'manual' and import_id is null)
+  with check (entity_id = any (array(select app_private.my_entity_ids('member'))) and source = 'manual' and import_id is null);
 create policy oss_sales_delete on public.oss_sales for delete to authenticated
-  using (app_private.can_edit_entity(entity_id) and source = 'manual' and import_id is null);
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))) and source = 'manual' and import_id is null);
 
--- Documentos: lectura por acceso; el cliente solo edita los datos de lo que no subió ECC. Alta y borrado: servidor.
-create policy documents_select on public.documents for select to authenticated using (app_private.can_access_entity(entity_id));
+-- Documentos: lectura por acceso, salvo los del encargo (enlazados a uno, hoja de encargo, mandato o justificante de
+-- pago), que solo ven owner y admin. El cliente edita los datos de lo que ni subió ECC ni es probatorio.
+-- Alta y borrado: servidor.
+create policy documents_select on public.documents for select to authenticated
+  using (entity_id = any (array(select app_private.my_accessible_entity_ids()))
+         and ((engagement_id is null and category not in ('engagement_letter', 'payment_receipt', 'mandate'))
+              or entity_id = any (array(select app_private.my_entity_ids('admin')))));
 create policy documents_update on public.documents for update to authenticated
-  using (app_private.can_edit_entity(entity_id) and not uploaded_by_staff)
-  with check (app_private.can_edit_entity(entity_id) and not uploaded_by_staff);
+  using (entity_id = any (array(select app_private.my_entity_ids('member'))) and not uploaded_by_staff and not evidence
+         and ((engagement_id is null and category not in ('engagement_letter', 'payment_receipt', 'mandate'))
+              or entity_id = any (array(select app_private.my_entity_ids('admin')))))
+  with check (entity_id = any (array(select app_private.my_entity_ids('member'))) and not uploaded_by_staff and not evidence
+              and ((engagement_id is null and category not in ('engagement_letter', 'payment_receipt', 'mandate'))
+                   or entity_id = any (array(select app_private.my_entity_ids('admin')))));
 
 create policy service_payments_select on public.service_payments for select to authenticated
-  using (entity_id is not null and app_private.can_manage_entity(entity_id));
+  using (entity_id = any (array(select app_private.my_entity_ids('admin'))));
 
 create policy deadline_alert_prefs_own on public.deadline_alert_prefs for all to authenticated
-  using (user_id = auth.uid() and app_private.can_access_entity(entity_id))
-  with check (user_id = auth.uid() and app_private.can_access_entity(entity_id));
+  using (user_id = (select auth.uid()) and entity_id = any (array(select app_private.my_accessible_entity_ids())))
+  with check (user_id = (select auth.uid()) and entity_id = any (array(select app_private.my_accessible_entity_ids())));
 
 -- Segundo factor y sesiones anónimas: RESTRICTIVA en todas las tablas nuevas (también en las de solo servidor).
 do $$
@@ -1204,19 +1421,25 @@ revoke all on function
   app_private.account_has_app_engagement(uuid), app_private.entities_guard_update(), app_private.entities_limits(),
   app_private.entity_members_guard(), app_private.entity_row_cap(), app_private.same_entity_refs(), app_private.set_author(),
   app_private.cases_domain_guard(), app_private.country_registrations_guard(), app_private.documents_limits(),
-  app_private.documents_retention_hold(), app_private.storage_entity(text), app_private.assert_admin(uuid),
+  app_private.documents_retention_hold(), app_private.assert_admin(uuid),
+  app_private.my_entity_ids(text), app_private.my_accessible_entity_ids(), app_private.is_reserved_provider_name(text),
+  app_private.documents_retention_lock(), app_private.service_payments_transition(),
   public.open_client_case(uuid, text, text, text), public.sales_import_commit(uuid, uuid, text, text, text, integer, text[], integer, integer, jsonb, jsonb),
   public.create_entity(text, text, text), public.delete_entity(uuid), public.entity_contacts(uuid),
-  public.admin_set_provider_capability(uuid, text, text, boolean, timestamptz, text),
+  public.admin_set_provider_capability(uuid, text, text, boolean, timestamptz, text, boolean),
   public.admin_engagement_create(uuid, text, uuid, text[], text[], text, text[], boolean, uuid),
   public.admin_engagement_update(uuid, text, uuid, jsonb),
   public.admin_engagement_transition(uuid, text, uuid, text, text),
+  public.admin_registrations_hand_back(uuid, text, uuid),
+  public.admin_document_retention_set(uuid, text, uuid, boolean, date, text),
   public.service_payments_purge(), public.engagements_purge()
   from public, anon, authenticated;
 
--- authenticated: lo que llaman las políticas (también las de storage.objects) y las RPC del propio usuario.
-grant execute on function app_private.entity_role(uuid), app_private.can_access_entity(uuid), app_private.can_edit_entity(uuid),
-  app_private.can_manage_entity(uuid), app_private.storage_entity(text) to authenticated;
+-- authenticated: los conjuntos que evalúan las políticas, can_edit_entity (la usa open_client_case, que es SECURITY
+-- INVOKER), el validador de un check que el cliente dispara al escribir registros y las RPC del propio usuario.
+-- entity_role, can_access_entity y can_manage_entity solo las usan otras funciones SECURITY DEFINER.
+grant execute on function app_private.my_entity_ids(text), app_private.my_accessible_entity_ids(), app_private.can_edit_entity(uuid),
+  app_private.is_reserved_provider_name(text) to authenticated;
 grant execute on function public.open_client_case(uuid, text, text, text), public.create_entity(text, text, text),
   public.delete_entity(uuid), public.entity_contacts(uuid) to authenticated;
 
@@ -1257,8 +1480,12 @@ grant select on public.provider_capabilities, public.engagements to service_role
 grant select, delete on public.sales_imports to service_role;
 grant select, insert, update on public.service_payments to service_role;
 
+-- El validador del check reg_names_not_ecc se ejecuta con el rol que escribe (el EXECUTE se comprueba al evaluarlo).
+grant execute on function app_private.is_reserved_provider_name(text) to service_role;
 grant execute on function public.sales_import_commit(uuid, uuid, text, text, text, integer, text[], integer, integer, jsonb, jsonb),
-  public.admin_set_provider_capability(uuid, text, text, boolean, timestamptz, text),
+  public.admin_set_provider_capability(uuid, text, text, boolean, timestamptz, text, boolean),
+  public.admin_registrations_hand_back(uuid, text, uuid),
+  public.admin_document_retention_set(uuid, text, uuid, boolean, date, text),
   public.admin_engagement_create(uuid, text, uuid, text[], text[], text, text[], boolean, uuid),
   public.admin_engagement_update(uuid, text, uuid, jsonb),
   public.admin_engagement_transition(uuid, text, uuid, text, text),

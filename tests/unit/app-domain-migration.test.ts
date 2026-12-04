@@ -17,13 +17,18 @@ const DOMAIN_TABLES = [
 ];
 /** Lo que authenticated puede ejecutar de lo que crea esta migración. */
 const CLIENT_FUNCTIONS = [
-  "app_private.can_access_entity", "app_private.can_edit_entity", "app_private.can_manage_entity", "app_private.entity_role",
-  "app_private.storage_entity", "public.create_entity", "public.delete_entity", "public.entity_contacts", "public.open_client_case",
+  "app_private.can_edit_entity", "app_private.is_reserved_provider_name", "app_private.my_accessible_entity_ids",
+  "app_private.my_entity_ids", "public.create_entity", "public.delete_entity", "public.entity_contacts", "public.open_client_case",
+];
+/** Las usan solo otras funciones SECURITY DEFINER: nadie las ejecuta directamente (salvo el propietario). */
+const INTERNAL_FUNCTIONS = [
+  "app_private.can_access_entity", "app_private.can_manage_entity", "app_private.entity_role",
 ];
 /** Solo servidor: service_role y nadie más. */
 const SERVICE_FUNCTIONS = [
   "public.admin_engagement_create", "public.admin_engagement_transition", "public.admin_engagement_update",
   "public.admin_set_provider_capability", "public.engagements_purge", "public.sales_import_commit", "public.service_payments_purge",
+  "public.admin_registrations_hand_back", "public.admin_document_retention_set",
 ];
 
 const U = "e0000000-0000-4000-8000-000000000001"; // propietario
@@ -41,8 +46,8 @@ async function seedOwner(t: TestDb, owner = U, country = "DE"): Promise<string> 
 let refSeq = 1000;
 async function acceptedEngagement(t: TestDb, entity: string, scopes: string[]): Promise<string> {
   return (await t.one<{ id: string }>(
-    `insert into public.engagements (entity_id, reference, status, scopes, mode, conflict_checked_at, kyc_completed_at, engagement_letter_signed_at, accepted_at, accepted_by)
-     values ($1, $4, 'accepted', $2, 'direct', now(), now(), now(), now(), $3) returning id`,
+    `insert into public.engagements (entity_id, reference, status, scopes, mode, conflict_checked_at, kyc_completed_at, engagement_letter_signed_at, accepted_at, accepted_by, includes_app)
+     values ($1, $4, 'accepted', $2, 'direct', now(), now(), now(), now(), $3, true) returning id`,
     [entity, scopes, ADMIN, `ECC-E-2026-${++refSeq}`],
   )).id;
 }
@@ -77,6 +82,9 @@ describe("estructura y privilegios", () => {
     )).rows;
     expect(storage).toEqual([
       { policyname: "entity_documents_mfa_required", permissive: "RESTRICTIVE", cmd: "ALL" },
+      { policyname: "entity_documents_no_client_delete", permissive: "RESTRICTIVE", cmd: "DELETE" },
+      { policyname: "entity_documents_no_client_insert", permissive: "RESTRICTIVE", cmd: "INSERT" },
+      { policyname: "entity_documents_no_client_update", permissive: "RESTRICTIVE", cmd: "UPDATE" },
       { policyname: "entity_documents_select", permissive: "PERMISSIVE", cmd: "SELECT" },
     ]);
   });
@@ -93,9 +101,9 @@ describe("estructura y privilegios", () => {
               p.prosecdef as definer, p.proconfig as cfg
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname || '.' || p.proname = any ($1)`,
-      [[...CLIENT_FUNCTIONS, ...SERVICE_FUNCTIONS]],
+      [[...CLIENT_FUNCTIONS, ...SERVICE_FUNCTIONS, ...INTERNAL_FUNCTIONS]],
     )).rows;
-    expect(rows.map((r) => r.fn).sort()).toEqual([...CLIENT_FUNCTIONS, ...SERVICE_FUNCTIONS].sort());
+    expect(rows.map((r) => r.fn).sort()).toEqual([...CLIENT_FUNCTIONS, ...SERVICE_FUNCTIONS, ...INTERNAL_FUNCTIONS].sort());
     for (const r of rows) {
       expect(r.anon, `${r.fn} anon`).toBe(false);
       expect(r.cfg?.some((c) => c.startsWith("search_path=")), `${r.fn} search_path`).toBe(true);
@@ -103,6 +111,9 @@ describe("estructura y privilegios", () => {
         expect(r.auth, `${r.fn} authenticated`).toBe(false);
         expect(r.svc, `${r.fn} service_role`).toBe(true);
         expect(r.definer, `${r.fn} definer`).toBe(true);
+      } else if (INTERNAL_FUNCTIONS.includes(r.fn)) {
+        expect(r.auth, `${r.fn} authenticated`).toBe(false);
+        expect(r.svc, `${r.fn} service_role`).toBe(false);
       } else {
         expect(r.auth, `${r.fn} authenticated`).toBe(true);
       }
@@ -225,8 +236,10 @@ describe("límites legales (check y disparadores; valen también para el servido
 
   it("registros: sin intermediación IOSS, sin representar RAEE o pilas, ECC directo solo en España y terceros con nombre", async () => {
     await expect(reg(`country, kind, representative, engagement_id`, `'ES', 'ioss', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_no_ioss_intermediary|reg_ecc_rep_scope/);
-    await expect(reg(`country, kind, stream, representative, engagement_id`, `'ES', 'epr', 'weee', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_no_direct_weee_batt_rep/);
-    await expect(reg(`country, kind, stream, representative, engagement_id`, `'ES', 'epr', 'batteries', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_no_direct_weee_batt_rep/);
+    await expect(reg(`country, kind, stream, representative, engagement_id`, `'ES', 'epr', 'weee', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_no_direct_weee_batt_rep|reg_ecc_epr_rep_packaging/);
+    await expect(reg(`country, kind, stream, representative, engagement_id`, `'ES', 'epr', 'batteries', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_no_direct_weee_batt_rep|reg_ecc_epr_rep_packaging/);
+    // D-029: ECC solo representa EPR de envases (textil u «otros», tampoco).
+    await expect(reg(`country, kind, stream, representative, engagement_id`, `'ES', 'epr', 'textiles', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_ecc_epr_rep_packaging|check/);
     await expect(reg(`country, kind, managed_by, engagement_id`, `'FR', 'vat', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_ecc_direct_only_es/);
     await expect(reg(`country, kind, representative, engagement_id`, `'FR', 'vat', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_ecc_rep_scope/);
     await expect(reg(`country, kind, representative, engagement_id`, `'ES', 'oss_union', 'ecc', $2`, [ENG])).rejects.toThrow(/reg_ecc_rep_scope/);
@@ -283,7 +296,18 @@ describe("límites legales (check y disparadores; valen también para el servido
     await expect(t.asService(`delete from public.documents where id = $1`, [id])).rejects.toThrow(/document_retention_hold/);
     await t.db.query(`update public.documents set retain_until = current_date + 1 where id = $1`, [id]);
     await expect(t.db.query(`delete from public.documents where id = $1`, [id])).rejects.toThrow(/document_retention_hold/);
-    await t.db.query(`update public.documents set retain_until = current_date - 1 where id = $1`, [id]);
+    // No se desarma en dos pasos (auditoría 13548f4 #6): ni evidence a false ni retain_until antes, salvo con la
+    // función auditada.
+    await expect(t.asService(`update public.documents set evidence = false where id = $1`, [id])).rejects.toThrow(/document_evidence_locked/);
+    await expect(t.asService(`update public.documents set retain_until = current_date - 1 where id = $1`, [id])).rejects.toThrow(/document_retention_locked/);
+    await expect(t.asService(`update public.documents set retain_until = null where id = $1`, [id])).rejects.toThrow(/document_retention_locked/);
+    await t.asService(`update public.documents set retain_until = current_date + 30 where id = $1`, [id]); // alargar, sí
+    await expect(t.asService(`select public.admin_document_retention_set($1, 'a@x.test', $2, true, current_date - 1, 'x')`, [ADMIN, id])).rejects.toThrow(/document_retention_reason_required/);
+    await expect(t.asService(`select public.admin_document_retention_set($1, 'a@x.test', $2, true, current_date - 1, 'Plazo legal cumplido')`, [PRO, id])).rejects.toThrow(/permission denied/);
+    expect(await t.asService(`select public.admin_document_retention_set($1, 'a@x.test', $2, true, current_date - 1, 'Plazo legal cumplido') as ok`, [ADMIN, id])).toEqual([{ ok: true }]);
+    const audit = await t.one<{ meta: Record<string, unknown> }>(`select meta from public.admin_audit_log where action = 'document.retention' and target_id = $1`, [id]);
+    expect(audit.meta).toMatchObject({ evidence_from: true, evidence_to: true, retain_until_earlier: true });
+    expect(JSON.stringify(audit.meta)).not.toContain("Plazo");
     await t.asService(`delete from public.documents where id = $1`, [id]);
   });
 
@@ -591,6 +615,14 @@ describe("reversión", () => {
     const E = (await t.as<{ id: string }>(U, "aal1", `select public.create_entity('Para borrar', 'DE', null) as id`))[0].id;
     await t.as(U, "aal1", `insert into public.country_registrations (entity_id, country, kind) values ($1, 'DE', 'vat')`, [E]);
     await t.db.query(`insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'Sin entidad')`, [U]);
+    // Con el bucket todavía presente, la reversión se detiene y no toca nada (una sola transacción).
+    const applied = await schemaSnapshot(t.db);
+    await expect(t.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)))).rejects.toThrow(/Borra antes el bucket/);
+    await t.db.exec("rollback");
+    expect(await schemaSnapshot(t.db)).toEqual(applied);
+    // Lo que haría la API de Storage: vaciar y borrar el bucket.
+    await t.db.query(`delete from storage.objects where bucket_id = 'entity-documents'`);
+    await t.db.query(`delete from storage.buckets where id = 'entity-documents'`);
     await t.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
     const got = await schemaSnapshot(t.db);
     for (const k of Object.keys(expected) as (keyof typeof expected)[]) expect(got[k], k).toEqual(expected[k]);
@@ -607,5 +639,226 @@ describe("reversión", () => {
   it("la reversión no está en supabase/migrations (el CLI nunca la ejecuta)", () => {
     expect(migrationFiles().some((f) => f.includes(".down."))).toBe(false);
     expect(path.relative(root, rollbackDir)).toBe(path.join("supabase", "rollback"));
+  });
+});
+
+/** Términos de la configuración de planes y cobro de U7 (APP-DESIGN §3.1, §6). */
+const U7_BILLING = /\b(plan_config|user_plan_overrides|billing_config|plan_default_limits|valid_plan_limits|account_limits|account_plan)\b/i;
+const PLAN_LIMIT_REDEFINED = /create\s+(or\s+replace\s+)?function\s+app_private\.plan_limit\s*\(/i;
+
+/**
+ * Las migraciones posteriores al dominio que ya hablan de planes o cobro tienen que redefinir app_private.plan_limit
+ * (en esa o en una anterior posterior al dominio): si no, el stub seguiría devolviendo «sin límite» con el cobro
+ * encendido. Devuelve las que incumplen.
+ */
+function migrationsMissingPlanLimit(files: { name: string; sql: string }[]): string[] {
+  const after = files.filter((f) => f.name > `${MIGRATION}.sql`).sort((a, b) => a.name.localeCompare(b.name));
+  const bad: string[] = [];
+  let redefined = false;
+  for (const f of after) {
+    const code = f.sql.replace(/--.*$/gm, "");
+    if (PLAN_LIMIT_REDEFINED.test(code)) redefined = true;
+    if (U7_BILLING.test(code) && !redefined) bad.push(f.name);
+  }
+  return bad;
+}
+
+describe("auditoría de seguridad de 13548f4", () => {
+  let t: TestDb;
+  let E: string;
+  const svc = <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => t.asService<T>(sql, params);
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    await t.users(U, W, ADMIN, PRO);
+    await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'admin', 'Admin'), ($2, 'professional', 'Pro')`, [ADMIN, PRO]);
+    await t.db.query(`update public.provider_capabilities set confirmed = true, insurance_confirmed_at = now(), confirmed_by = $1`, [ADMIN]);
+    E = await seedOwner(t, U, "DE");
+  }, 60_000);
+
+  /** Encargo activo, con mandato firmado. */
+  const activeEngagement = async (entity: string, scopes: string[]) => {
+    const id = await acceptedEngagement(t, entity, scopes);
+    await t.db.query(`update public.engagements set mandate_signed_at = now() where id = $1`, [id]);
+    await t.db.query(`update public.engagements set status = 'active' where id = $1`, [id]);
+    return id;
+  };
+
+  it("#2 representar como ECC exige el alcance del encargo que corresponde (y su mandato)", async () => {
+    const E2 = await seedOwner(t, U, "IT");
+    const onlyReturns = await activeEngagement(E2, ["vat-returns"]);
+    const rep = (kind: string, stream: string | null, eng: string) =>
+      svc(`insert into public.country_registrations (entity_id, country, kind, stream, representative, engagement_id) values ($1, 'ES', $2, $3, 'ecc', $4) returning id`, [E2, kind, stream, eng]);
+    await expect(rep("vat", null, onlyReturns)).rejects.toThrow(/registration_engagement_scope_missing/);
+    await expect(rep("gpsr_rp", null, onlyReturns)).rejects.toThrow(/registration_engagement_scope_missing/);
+    await expect(rep("epr", "packaging", onlyReturns)).rejects.toThrow(/registration_engagement_scope_missing/);
+    const fiscal = await activeEngagement(E2, ["fiscal-representation"]);
+    await expect(rep("gpsr_rp", null, fiscal)).rejects.toThrow(/registration_engagement_scope_missing/);
+    await rep("vat", null, fiscal);
+    // Tampoco se pasa después a un encargo sin el alcance.
+    await expect(svc(`update public.country_registrations set engagement_id = $2 where entity_id = $1 and kind = 'vat'`, [E2, onlyReturns])).rejects.toThrow(/registration_engagement_scope_missing/);
+    // El mandato lo garantiza además eng_rep_mandate: un encargo vigente con representación no puede perderlo.
+    await expect(t.db.query(`update public.engagements set mandate_signed_at = null where id = $1`, [fiscal])).rejects.toThrow(/eng_rep_mandate/);
+    await t.db.query(`update public.engagements set status = 'suspended' where id = $1`, [fiscal]);
+    await expect(t.db.query(`update public.engagements set mandate_signed_at = null where id = $1`, [fiscal])).rejects.toThrow(/eng_rep_mandate/);
+    await expect(
+      t.db.query(
+        `insert into public.engagements (entity_id, reference, status, scopes, mode, conflict_checked_at, kyc_completed_at, engagement_letter_signed_at, accepted_at, accepted_by) values ($1, 'ECC-E-2026-7777', 'suspended', '{gpsr-responsible-person}', 'direct', now(), now(), now(), now(), $2)`,
+        [E2, ADMIN],
+      ),
+    ).rejects.toThrow(/eng_rep_mandate/);
+  });
+
+  it("#3 ECC solo representa EPR de envases (D-029)", async () => {
+    const E3 = await seedOwner(t, W, "NL");
+    const eng = await activeEngagement(E3, ["epr-authorised-rep"]);
+    for (const stream of ["textiles", "other", "weee", "batteries"]) {
+      await expect(
+        svc(`insert into public.country_registrations (entity_id, country, kind, stream, representative, engagement_id) values ($1, 'ES', 'epr', $2, 'ecc', $3)`, [E3, stream, eng]),
+        stream,
+      ).rejects.toThrow(/reg_ecc_epr_rep_packaging|reg_no_direct_weee_batt_rep/);
+    }
+    await svc(`insert into public.country_registrations (entity_id, country, kind, stream, representative, engagement_id) values ($1, 'ES', 'epr', 'packaging', 'ecc', $2)`, [E3, eng]);
+    // Un tercero sí puede representar textil.
+    await svc(`insert into public.country_registrations (entity_id, country, kind, stream, representative, representative_name) values ($1, 'ES', 'epr', 'textiles', 'third_party', 'Textil Rep SL')`, [E3]);
+  });
+
+  it("#4a un encargo no se cierra con registros de ECC; antes se devuelven al cliente con una función auditada", async () => {
+    const E4 = await seedOwner(t, U, "AT");
+    const eng = await activeEngagement(E4, ["fiscal-representation", "vat-returns"]);
+    const [{ id: repId }] = await svc<{ id: string }>(`insert into public.country_registrations (entity_id, country, kind, representative, engagement_id) values ($1, 'ES', 'vat', 'ecc', $2) returning id`, [E4, eng]);
+    const [{ id: mgdId }] = await svc<{ id: string }>(`insert into public.country_registrations (entity_id, country, kind, managed_by, engagement_id) values ($1, 'ES', 'oss_union', 'ecc', $2) returning id`, [E4, eng]);
+    const close = (to: string) => svc(`select public.admin_engagement_transition($1, 'a@x.test', $2, $3, 'completed')`, [ADMIN, eng, to]);
+    await expect(close("ended")).rejects.toThrow(/engagement_has_ecc_registrations/);
+    await expect(svc(`select public.admin_registrations_hand_back($1, 'p@x.test', $2)`, [PRO, eng])).rejects.toThrow(/permission denied/);
+    await expect(t.as(U, "aal2", `select public.admin_registrations_hand_back($1, 'a@x.test', $2)`, [ADMIN, eng])).rejects.toThrow(/permission denied/);
+    expect(await svc(`select public.admin_registrations_hand_back($1, 'a@x.test', $2) as n`, [ADMIN, eng])).toEqual([{ n: 2 }]);
+    const rows = (await t.db.query(`select id, managed_by, representative, representative_name, engagement_id from public.country_registrations where id = any ($1) order by kind`, [[repId, mgdId]])).rows;
+    expect(rows).toEqual([
+      { id: mgdId, managed_by: "client", representative: "none", representative_name: null, engagement_id: null },
+      { id: repId, managed_by: "client", representative: "none", representative_name: null, engagement_id: null },
+    ]);
+    expect((await t.one<{ meta: unknown }>(`select meta from public.admin_audit_log where action = 'registration.hand_back' and target_id = $1`, [eng])).meta).toEqual({ registrations: 2 });
+    await close("ended");
+    expect((await t.one<{ status: string }>(`select status from public.engagements where id = $1`, [eng])).status).toBe("ended");
+  });
+
+  it("#4b retirar una capacidad con encargos o registros que dependen de ella exige forzarlo, y queda en la auditoría", async () => {
+    const E5 = await seedOwner(t, W, "BE");
+    const eng = await activeEngagement(E5, ["gpsr-responsible-person"]);
+    await svc(`insert into public.country_registrations (entity_id, country, kind, representative, engagement_id) values ($1, 'ES', 'gpsr_rp', 'ecc', $2)`, [E5, eng]);
+    const unconfirm = (force?: boolean) =>
+      force === undefined
+        ? svc(`select public.admin_set_provider_capability($1, 'a@x.test', 'gpsr_responsible_person', false, null, null) as ok`, [ADMIN])
+        : svc(`select public.admin_set_provider_capability($1, 'a@x.test', 'gpsr_responsible_person', false, null, null, $2) as ok`, [ADMIN, force]);
+    await expect(unconfirm()).rejects.toThrow(/capability_in_use/);
+    await expect(unconfirm(false)).rejects.toThrow(/capability_in_use/);
+    expect((await t.one<{ confirmed: boolean }>(`select confirmed from public.provider_capabilities where capability = 'gpsr_responsible_person'`)).confirmed).toBe(true);
+    expect(await unconfirm(true)).toEqual([{ ok: true }]);
+    const audit = await t.one<{ meta: Record<string, unknown> }>(
+      `select meta from public.admin_audit_log where action = 'capability.set' and target_id = 'gpsr_responsible_person' order by id desc limit 1`,
+    );
+    expect(audit.meta).toMatchObject({ from: true, to: false, forced: true, dependent_engagements: 1, dependent_registrations: 1 });
+    // Volver a confirmarla no exige forzar.
+    expect(await svc(`select public.admin_set_provider_capability($1, 'a@x.test', 'gpsr_responsible_person', true, now(), null) as ok`, [ADMIN])).toEqual([{ ok: true }]);
+  });
+
+  it("#5 tope duro de 10 GB por propietario aunque el cobro esté apagado", async () => {
+    const big = await seedOwner(t, PRO, "SE");
+    // 1.024 documentos de 10 MiB = 10 GiB exactos: cabe.
+    await svc(
+      `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at)
+       select $1::uuid, $1::text || '/' || gen_random_uuid() || '.pdf', 'Grande', 'other', 'application/pdf', 10485760, encode(sha256(convert_to(g::text, 'UTF8')), 'hex'), now()
+         from generate_series(1, 1024) g`,
+      [big],
+    );
+    const oneMore = (entity: string) =>
+      svc(`insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at) values ($1, $2, 'Uno más', 'other', 'application/pdf', 1, $3, now())`, [entity, `${entity}/${randomUUID()}.pdf`, "f".repeat(64)]);
+    await expect(oneMore(big)).rejects.toThrow(/hard_limit:storage/);
+    // También repartido entre las entidades del mismo propietario.
+    await expect(oneMore(await seedOwner(t, PRO, "FI"))).rejects.toThrow(/hard_limit:storage/);
+  }, 60_000);
+
+  it("#5 una migración posterior que toque planes o cobro (U7) tiene que redefinir app_private.plan_limit", () => {
+    const files = migrationFiles().map((f) => ({ name: path.basename(f), sql: readSql(f) }));
+    expect(migrationsMissingPlanLimit(files)).toEqual([]);
+    // La guarda funciona: un ejemplo que incumple y otros que cumplen.
+    expect(migrationsMissingPlanLimit([{ name: "20270101000000_billing.sql", sql: "create table public.plan_config (id text);" }])).toEqual(["20270101000000_billing.sql"]);
+    expect(
+      migrationsMissingPlanLimit([
+        { name: "20270101000000_billing.sql", sql: "create table public.plan_config (id text);\ncreate or replace function app_private.plan_limit(p_owner uuid, p_key text) returns bigint language sql as $$ select 1 $$;" },
+        { name: "20270102000000_more.sql", sql: "alter table public.billing_config add column x int;" },
+      ]),
+    ).toEqual([]);
+    expect(migrationsMissingPlanLimit([{ name: "20270101000000_x.sql", sql: "-- plan_config solo en un comentario\nselect 1;" }])).toEqual([]);
+  });
+
+  it("#6 evidence no vuelve a false ni retain_until se adelanta, ni desde el servidor, salvo con la función auditada", async () => {
+    const [{ id }] = await svc<{ id: string }>(
+      `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at, evidence, retain_until) values ($1, $2, 'Prueba', 'other', 'application/pdf', 10, $3, now(), true, current_date + 365) returning id`,
+      [E, `${E}/${randomUUID()}.pdf`, "9".repeat(64)],
+    );
+    await expect(svc(`update public.documents set evidence = false where id = $1`, [id])).rejects.toThrow(/document_evidence_locked/);
+    await expect(t.db.query(`update public.documents set retain_until = current_date where id = $1`, [id])).rejects.toThrow(/document_retention_locked/);
+    await expect(svc(`delete from public.documents where id = $1`, [id])).rejects.toThrow(/document_retention_hold/);
+    await expect(svc(`select public.admin_document_retention_set($1, 'a@x.test', $2, false, null, null)`, [ADMIN, id])).rejects.toThrow(/document_retention_reason_required/);
+    await svc(`select public.admin_document_retention_set($1, 'a@x.test', $2, false, null, 'Subido por error')`, [ADMIN, id]);
+    // El permiso de la función no se queda puesto para la siguiente sentencia.
+    await svc(`update public.documents set evidence = true, retain_until = current_date + 10 where id = $1`, [id]);
+    await expect(svc(`update public.documents set evidence = false where id = $1`, [id])).rejects.toThrow(/document_evidence_locked/);
+  });
+
+  it("#9 includes_app es false por defecto y admin_engagement_create exige el valor", async () => {
+    const id = (await t.one<{ id: string }>(`insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-5001', '{legal}', 'direct') returning id`, [E])).id;
+    expect((await t.one<{ v: boolean }>(`select includes_app as v from public.engagements where id = $1`, [id])).v).toBe(false);
+    await expect(svc(`select * from public.admin_engagement_create($1, 'a@x.test', $2, '{oss-returns}', '{}', 'direct', '{}', null, null)`, [ADMIN, E])).rejects.toThrow(/engagement_includes_app_required/);
+    const [row] = await svc<{ id: string }>(`select * from public.admin_engagement_create($1, 'a@x.test', $2, '{oss-returns}', '{}', 'direct', '{}', false, null)`, [ADMIN, E]);
+    expect((await t.one<{ v: boolean }>(`select includes_app as v from public.engagements where id = $1`, [row.id])).v).toBe(false);
+  });
+
+  it("#10 un tercero no puede llamarse como el despacho (ECC, European Commerce Compliance, Praetoria)", async () => {
+    const third = (col: "managed_by" | "representative", name: string, country: string) =>
+      svc(`insert into public.country_registrations (entity_id, country, kind, ${col}, ${col}_name) values ($1, $2, 'vat', 'third_party', $3)`, [E, country, name]);
+    for (const name of ["ECC", "E.C.C. Spain SL", "ecc", "European Commerce Compliance", "EUROPEAN-COMMERCE-COMPLIANCE S.L.", "Praetoria", "Praetória Consultores", "Grupo PRAETORIA"]) {
+      await expect(third("representative", name, "PL"), name).rejects.toThrow(/reg_names_not_ecc/);
+      await expect(third("managed_by", name, "PL"), name).rejects.toThrow(/reg_names_not_ecc/);
+    }
+    await third("representative", "Ecco Rep GmbH", "CZ");
+    await third("managed_by", "Steuerbüro Becker", "SK");
+  });
+
+  it("#13 pagos: solo transiciones permitidas y lo cobrado no cambia", async () => {
+    const [{ id }] = await svc<{ id: string }>(`insert into public.service_payments (entity_id, item_id, price_ref, amount_cents) values ($1, 'alta-oss', 'p@1', 15000) returning id`, [E]);
+    const upd = (set: string) => svc(`update public.service_payments set ${set} where id = $1`, [id]);
+    await expect(upd(`status = 'refunded', paid_at = now(), refunded_at = now()`)).rejects.toThrow(/service_payment_transition_invalid/);
+    await expect(upd(`status = 'refund_pending', paid_at = now()`)).rejects.toThrow(/service_payment_transition_invalid/);
+    await upd(`status = 'paid', paid_at = now()`);
+    await expect(upd(`status = 'pending'`)).rejects.toThrow(/service_payment_transition_invalid/);
+    await expect(upd(`amount_cents = 1`)).rejects.toThrow(/service_payment_immutable/);
+    await expect(upd(`price_ref = 'otro'`)).rejects.toThrow(/service_payment_immutable/);
+    await upd(`acceptance = 'accepted', decided_at = now()`);
+    await expect(upd(`acceptance = 'pending'`)).rejects.toThrow(/service_payment_acceptance_invalid/);
+    await upd(`status = 'refund_pending'`);
+    await upd(`status = 'refunded', refunded_at = now()`);
+    await expect(upd(`status = 'paid'`)).rejects.toThrow(/service_payment_transition_invalid/);
+    // Rechazo: pagado pasa a devolución pendiente y rechazado a la vez.
+    const [{ id: id2 }] = await svc<{ id: string }>(`insert into public.service_payments (entity_id, item_id, price_ref, amount_cents, status, paid_at) values ($1, 'alta-oss', 'p@1', 15000, 'paid', now()) returning id`, [E]);
+    await svc(`update public.service_payments set status = 'refund_pending', acceptance = 'declined', decided_at = now() where id = $1`, [id2]);
+    await expect(svc(`update public.service_payments set acceptance = 'accepted' where id = $1`, [id2])).rejects.toThrow(/service_payment_acceptance_invalid/);
+  });
+
+  it("#13 la purga de pagos cuenta los 6 años desde la devolución, no desde el pago", async () => {
+    await t.db.query(`delete from public.service_payments`);
+    const P = await seedOwner(t, W, "LU");
+    const ins = (status: string, paid: string, refunded: string | null) =>
+      t.db.query(
+        `insert into public.service_payments (entity_id, item_id, price_ref, amount_cents, status, paid_at, refunded_at, created_at) values ($1, 'alta-oss', 'p@1', 100, $2, now() - $3::interval, now() - $4::interval, now() - interval '8 years')`,
+        [P, status, paid, refunded],
+      );
+    await ins("refunded", "7 years", "5 years"); // pagado hace 7 años y devuelto hace 5: se conserva
+    await ins("refunded", "8 years", "7 years"); // devuelto hace 7: se purga
+    await ins("paid", "7 years", null); // pagado hace 7: se purga
+    expect(await svc(`select public.service_payments_purge() as n`)).toEqual([{ n: 2 }]);
+    expect((await t.db.query(`select status from public.service_payments where entity_id = $1`, [P])).rows).toEqual([{ status: "refunded" }]);
   });
 });

@@ -16,14 +16,13 @@ import { seedUserData } from "./helpers/seed-user";
  */
 const AUTHENTICATED_EXECUTE = [
   "app_private.can_access_client",
-  "app_private.can_access_entity",
   "app_private.can_edit_entity",
-  "app_private.can_manage_entity",
-  "app_private.entity_role",
   "app_private.is_assigned_staff",
+  "app_private.is_reserved_provider_name",
   "app_private.mfa_ok",
+  "app_private.my_accessible_entity_ids",
+  "app_private.my_entity_ids",
   "app_private.not_anonymous",
-  "app_private.storage_entity",
   "public.accept_privacy_policy",
   "public.create_entity",
   "public.delete_entity",
@@ -141,7 +140,9 @@ describe("migraciones de Supabase", () => {
     const policies = async () => (await t.one<{ n: number }>(`select count(*)::int as n from pg_policies where policyname = 'mfa_required'`)).n;
     const before = await policies();
     expect(before).toBeGreaterThanOrEqual(10);
-    // Cada migración tiene su reversión; se revierten en orden inverso (la de dominio antes que la de cimientos).
+    // Cada migración tiene su reversión; se revierten en orden inverso (la de dominio antes que la de cimientos). El
+    // bucket del dominio se borra antes, como haría la API de Storage (la reversión lo exige).
+    await t.db.query(`delete from storage.buckets where id = 'entity-documents'`);
     for (const f of [...migrationFiles()].reverse()) {
       await t.db.exec(readSql(path.join(rollbackDir, path.basename(f).replace(/\.sql$/, ".down.sql"))));
     }

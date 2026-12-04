@@ -41,6 +41,9 @@ Fuente: `C:\Users\afarp\autonomos` (Asesoría Fiscal Digital). Destino: esta ram
 - **Lote E**: U10 derechos de datos · U11 E2E, axe, CSP y auditoría de seguridad.
 Cuellos compartidos (se serializan): `src/proxy.ts`, `next.config.ts`, `csp.ts`, `package.json`, `src/content/site.ts`, `globals.css`, `supabase/migrations/*`.
 
+## PostgREST: límite de filas por respuesta (recomendación, D1)
+Antes de abrir el área privada, fijar `db-max-rows` en el proyecto de Supabase de ECC (Settings → API → Max rows; propuesta: 1000). Las políticas del dominio ya se evalúan una vez por consulta (InitPlan, auditoría de 13548f4), pero sin tope una sola petición de un cliente con muchas filas propias (5.000 ventas, 2.000 documentos por empresa) devuelve todo de golpe. Las pantallas paginan con `range()`. No se ha aplicado en ningún proyecto.
+
 ## No verificado
 Node ≥ 22.12 en Hostinger; cadena de proxies de Hostinger; tamaño real de los eventos de Stripe frente al límite de cuerpo; configuración de Google y Supabase; contraste de la paleta nueva; las migraciones de AFD solo se han probado en PGlite.
 

@@ -6,16 +6,27 @@
 -- Con datos reales, la reversión se hace con migraciones correctoras hacia delante (APP-DESIGN §2.10).
 -- No está en supabase/migrations a propósito: el CLI nunca la ejecuta. Se ejecuta a mano en el editor SQL, después de
 -- una copia de seguridad, y se borra la fila de la migración de supabase_migrations.schema_migrations si se va a volver a
--- aplicar. El bucket entity-documents debe estar VACÍO (vaciarlo antes con la API de Storage; Supabase no deja borrar
--- objetos con SQL): si no lo está, el borrado del bucket falla y no se revierte nada.
+-- aplicar. ANTES, vaciar y borrar el bucket entity-documents con la API de Storage o el panel (Supabase no deja borrar
+-- objetos ni buckets con SQL): si el bucket sigue existiendo, el script se detiene sin tocar nada.
+-- Todo va en UNA transacción: si algo falla (también con psql sin --single-transaction), no queda a medias.
 -- Probada en PGlite: tests/unit/app-domain-migration.test.ts (aplicar, revertir, comparar con los cimientos y volver a
--- aplicar).
+-- aplicar; y fallo atómico con el bucket presente).
 -- =====================================================================
+begin;
+
+do $$
+begin
+  if exists (select 1 from storage.buckets where id = 'entity-documents') then
+    raise exception 'Borra antes el bucket entity-documents con la API de Storage (vaciándolo primero)';
+  end if;
+end $$;
 
 -- Storage
 drop policy if exists entity_documents_select on storage.objects;
 drop policy if exists entity_documents_mfa_required on storage.objects;
-delete from storage.buckets where id = 'entity-documents';
+drop policy if exists entity_documents_no_client_insert on storage.objects;
+drop policy if exists entity_documents_no_client_update on storage.objects;
+drop policy if exists entity_documents_no_client_delete on storage.objects;
 
 -- Correos y métricas que solo existen con el dominio.
 delete from public.email_log where kind in ('deadline_reminder', 'document_expiry', 'service_payment_received', 'service_payment_refunded');
@@ -61,7 +72,14 @@ drop function if exists public.sales_import_commit(uuid, uuid, text, text, text,
 drop function if exists public.create_entity(text, text, text);
 drop function if exists public.delete_entity(uuid);
 drop function if exists public.entity_contacts(uuid);
-drop function if exists public.admin_set_provider_capability(uuid, text, text, boolean, timestamptz, text);
+drop function if exists public.admin_set_provider_capability(uuid, text, text, boolean, timestamptz, text, boolean);
+drop function if exists public.admin_registrations_hand_back(uuid, text, uuid);
+drop function if exists public.admin_document_retention_set(uuid, text, uuid, boolean, date, text);
+drop function if exists app_private.documents_retention_lock();
+drop function if exists app_private.service_payments_transition();
+drop function if exists app_private.my_entity_ids(text);
+drop function if exists app_private.my_accessible_entity_ids();
+drop function if exists app_private.is_reserved_provider_name(text);
 drop function if exists public.admin_engagement_create(uuid, text, uuid, text[], text[], text, text[], boolean, uuid);
 drop function if exists public.admin_engagement_update(uuid, text, uuid, jsonb);
 drop function if exists public.admin_engagement_transition(uuid, text, uuid, text, text);
@@ -80,7 +98,6 @@ drop function if exists app_private.same_entity_refs();
 drop function if exists app_private.set_author();
 drop function if exists app_private.account_has_app_engagement(uuid);
 drop function if exists app_private.assert_admin(uuid);
-drop function if exists app_private.storage_entity(text);
 drop function if exists app_private.plan_limit(uuid, text);
 drop function if exists app_private.can_manage_entity(uuid);
 drop function if exists app_private.can_edit_entity(uuid);
@@ -89,3 +106,5 @@ drop function if exists app_private.entity_role(uuid);
 drop function if exists app_private.valid_engagement_scopes(text[]);
 drop function if exists app_private.valid_countries(text[]);
 drop function if exists app_private.valid_names(text[]);
+
+commit;

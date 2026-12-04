@@ -460,6 +460,20 @@ U10 (derechos de datos) tiene que incluir todas estas tablas en la exportación 
 - **Purgas** (service_role, por PostgREST): `service_payments_purge` y `engagements_purge`, a 6 años, plazos **a verificar** por el letrado. La purga de agregados de más de 5 años sigue pendiente (pregunta 7).
 - **No verificado**: versión de PostgreSQL del proyecto de ECC; crear políticas sobre `storage.objects` desde la migración con el rol `postgres` en el Supabase real (mismo patrón que AFD); coste de los topes por fila en una importación de 2.000 filas en el servidor real.
 
+**Tras la auditoría de seguridad del commit 13548f4** (misma migración, aún sin aplicar; cada punto con su prueba en PGlite):
+- **RLS evaluada una vez por consulta**: las políticas ya no llaman por fila a `can_*_entity` (SECURITY DEFINER, coste lineal en el tamaño de la tabla aunque el usuario no tenga filas). Usan `entity_id = any (array(select app_private.my_entity_ids(rol)))` o `my_accessible_entity_ids()` (miembro o profesional asignado), que el planificador calcula una vez (InitPlan) y que además usan el índice. Una prueba lee el plan de cada tabla y de `storage.objects`. `entity_role`, `can_access_entity` y `can_manage_entity` ya no se conceden a `authenticated` (solo las usan otras funciones SECURITY DEFINER); `storage_entity` desaparece: el objeto del bucket se ve si se ve su fila de `documents`.
+- **Representación por ECC**: además de la capacidad confirmada, el encargo tiene que incluir el alcance correspondiente (IVA → `fiscal-representation`, EPR → `epr-authorised-rep`, GPSR → `gpsr-responsible-person`) y el mandato firmado. EPR solo en envases (D-029, `reg_ecc_epr_rep_packaging`). Un encargo activo o suspendido con representación no puede perder el mandato (`eng_rep_mandate`).
+- **Ciclo del encargo**: no pasa a `ended`, `cancelled` ni `declined` mientras haya registros que ECC gestiona o representa con él; antes se devuelven al cliente con `admin_registrations_hand_back` (auditada: lo de ECC pasa a `client` o `none` y se quita el enlace). Retirar una capacidad con encargos vigentes o registros que dependen de ella exige `p_force`, que queda en la auditoría con los recuentos.
+- **Tope duro de almacenamiento**: 10 GB por propietario, aunque el cobro esté apagado. Una prueba falla si una migración posterior habla de planes o cobro de U7 (`plan_config`, `billing_config`, `user_plan_overrides`…) sin redefinir `app_private.plan_limit`. **Nota para U7/D3**: redefinir `plan_limit(owner, clave)` con la misma firma en la migración que crea la configuración de planes (o antes); el tope duro de 10 GB se queda.
+- **Lo probatorio no se desarma en dos pasos**: `evidence` no vuelve a false ni `retain_until` se adelanta o se vacía, ni siquiera con service_role, salvo con `admin_document_retention_set` (motivo obligatorio; la auditoría guarda solo metadatos). El cliente no edita los datos de un documento probatorio.
+- **Visibilidad**: los encargos en borrador no los ve nadie de la entidad. Los documentos enlazados a un encargo, las hojas de encargo, los mandatos y los justificantes de pago solo los ven owner y admin (también en storage).
+- **`includes_app`** es false por defecto y `admin_engagement_create` exige el valor.
+- **Nombres**: un tercero (`managed_by_name`, `representative_name`) no puede llamarse ECC, European Commerce Compliance ni Praetoria (sin distinguir mayúsculas ni acentos).
+- **Storage**: políticas RESTRICTIVAS que niegan INSERT, UPDATE y DELETE en `entity-documents` a `anon` y `authenticated`, aunque una migración posterior añada una política permisiva genérica.
+- **Pagos**: solo transiciones permitidas (`pending` → `paid` | `expired` | `failed`; `paid` → `refund_pending` | `refunded`; `refund_pending` → `refunded` | `paid`; aceptación solo desde `pending`), y artículo, precio e importe no cambian fuera de `pending`. La purga cuenta 6 años desde `coalesce(refunded_at, paid_at, created_at)`.
+- **Reversión** en una sola transacción; se detiene si el bucket sigue existiendo (vaciarlo y borrarlo antes con la API de Storage).
+- **Acceso del profesional**: empieza cuando el expediente asignado está en `requested` (cualquier estado salvo `closed` y `cancelled`), antes de aceptar el encargo. Ver pregunta 18 de §8.
+
 ---
 
 ## 3. Planes y acceso por plan
@@ -929,6 +943,7 @@ Antes de cada commit: `npm run typecheck && npm test && npm run build`, y E2E si
 15. **[Pregunta]** Cuota recurrente de Gestión: con el enlace que pega el admin, Stripe no devuelve a qué encargo corresponde el pago. ¿Se marca a mano en Fase 1 y se generan enlaces con metadatos por API en Fase 2?
 16. **[Supuesto]** Una entidad exige país de establecimiento. Quien aún no tiene empresa usa las herramientas públicas.
 17. **[Supuesto]** Los nombres de columna de Amazon y Shopify están sin verificar. Hace falta un informe real del propietario, anonimizado, antes de D-Fase 2.
+18. **[Pregunta]** El profesional asignado lee los datos de la empresa (registros, plazos, ventas, documentos no reservados) desde que el expediente está en `requested`, antes de que el cliente acepte presupuesto o encargo. ¿Se mantiene (propuesta: sí, para poder presupuestar con datos) o se limita a partir de `accepted`? Cambiarlo es una línea en `my_accessible_entity_ids` y `can_access_entity`.
 
 ## 9. Riesgos abiertos
 - **Dinero:**
