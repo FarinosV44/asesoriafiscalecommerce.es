@@ -2,6 +2,10 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, IMPORTS núcleo de lectura (05/12/2026, rama `imports` sobre feat/plataforma)
+- Hecho: `src/lib/import/` con lector CSV por flujo (30 MB y 300.000 filas aplicados al leer, BOM, separador detectado, comillas, CRLF), lectores de Amazon (informe de transacciones de IVA) y Shopify (pedidos) por lista blanca de columnas, detección de formato por cabeceras y salida `SalesAggregate` idéntica a la de VATEST. Pruebas con fixtures sintéticos (inyección de fórmulas, columnas personales descartadas, límites). Detalle en docs/APP-DESIGN.md §5.4 bis.
+- Pendiente: ruta de subida, aviso de encargado, `sales_import_commit` v2 y migración `sales_aggregates` (columna `currency`, `net_cents` con signo), tras el marco `/app/` y D7. Los nombres de columna no están verificados: hacen falta informes reales anonimizados de Amazon y Shopify. Al integrar, `types.ts` y `vat-estimate.ts` deben quedar con un solo origen del tipo.
+
 ## Correo de contacto único (05/12/2026, rama feat/plataforma, D-067)
 - Hecho: comercial@asesoriafiscalecommerce.es en todo el sitio, la plataforma, los correos y `.env.example`; los enlaces a la web de praetoriaabogados.es no cambian.
 - Pendiente (propietario): crear el buzón en Hostinger, poner `EMAIL_TEAM_TO` y `EMAIL_REPLY_TO` en Hostinger y verificar el dominio en Resend.
