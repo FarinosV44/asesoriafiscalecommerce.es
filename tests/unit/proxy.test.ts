@@ -107,12 +107,12 @@ describe("decideProxy: /app y Markdown", () => {
   });
 });
 
-describe("matcher: el webhook de Stripe no pasa por el proxy (tope de cuerpo de 128 KB)", () => {
+describe("matcher: el webhook de Stripe y las subidas de archivos no pasan por el proxy (tope de cuerpo de 128 KB)", () => {
   const nextConfig = { trailingSlash: true };
-  it.each(["/api/stripe/webhook/", "/api/stripe/webhook", "/_next/static/chunks/a.js", "/brand/logo.svg", "/og.png"])("%s queda fuera", (url) => {
+  it.each(["/api/stripe/webhook/", "/api/stripe/webhook", "/api/app/upload/documentos/", "/api/app/upload/ventas/", "/_next/static/chunks/a.js", "/brand/logo.svg", "/og.png"])("%s queda fuera", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url, nextConfig })).toBe(false);
   });
-  it.each(["/", "/app/", "/admin/", "/api/stripe/reconcile/", "/api/cron/housekeeping/", "/api/stripe/webhooks-test/", "/api/stripe/webhook/x/", "/api/stripe/webhookx/", "/api/leads/", "/acceso/", "/embed/x/"])("%s pasa por el proxy", (url) => {
+  it.each(["/", "/app/", "/admin/", "/api/stripe/reconcile/", "/api/cron/housekeeping/", "/api/stripe/webhooks-test/", "/api/stripe/webhook/x/", "/api/stripe/webhookx/", "/api/app/", "/api/app/uploads/", "/api/app/other/upload/", "/api/leads/", "/acceso/", "/embed/x/"])("%s pasa por el proxy", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url, nextConfig })).toBe(true);
   });
 });

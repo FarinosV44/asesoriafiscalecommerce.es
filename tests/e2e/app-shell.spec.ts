@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
@@ -43,6 +44,31 @@ interface Mock {
   entityLimit: number | null;
   /** Factor al que está atada la sesión tras un `verify` (regla de GoTrue: retirarlo baja la sesión a aal1). */
   boundFactor: string | null;
+  /** Documentos (D8): filas de `documents`, objetos del bucket `entity-documents` y registro de llamadas. */
+  docs: MockDoc[];
+  objects: Map<string, { bytes: Buffer; contentType: string }>;
+  docLog: string[];
+  /** `document_register` falla con este mensaje (p. ej. `plan_limit:storageMb`). */
+  registerError: string | null;
+  failObjectUpload: boolean;
+  failSign: boolean;
+}
+
+interface MockDoc {
+  id: string;
+  entity_id: string;
+  storage_path: string;
+  title: string;
+  category: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+  expires_on: string | null;
+  uploaded_by: string | null;
+  uploaded_by_staff: boolean;
+  evidence: boolean;
+  engagement_id: string | null;
 }
 
 interface MockEntity {
@@ -110,9 +136,15 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null };
+const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null, docs: [], objects: new Map(), docLog: [], registerError: null, failObjectUpload: false, failSign: false };
 
-function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null } = {}) {
+function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null; docs?: MockDoc[] } = {}) {
+  mock.docs = over.docs ?? [];
+  mock.objects = new Map(mock.docs.map((d) => [d.storage_path, { bytes: Buffer.from("%PDF-1.7\n% prueba\n"), contentType: d.mime_type }]));
+  mock.docLog = [];
+  mock.registerError = null;
+  mock.failObjectUpload = false;
+  mock.failSign = false;
   mock.user = over.user ?? baseUser();
   mock.profile = over.profile === undefined ? completeProfile() : over.profile;
   // Por defecto, quien tiene empresa en su perfil ya tiene su primera empresa (D4); sin empresa en el perfil, ninguna.
@@ -146,6 +178,17 @@ const send = (res: ServerResponse, status: number, data?: unknown) => {
   res.writeHead(status, { ...CORS, "content-type": "application/json" });
   res.end(data === undefined ? undefined : JSON.stringify(data));
 };
+async function rawBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  return Buffer.concat(chunks);
+}
+/** Rol de la persona en una empresa (RLS: sin pertenencia no ve ni toca nada). */
+const roleIn = (entityId: string) => mock.members.find((m) => m.entity.id === entityId)?.role ?? null;
+const RANK: Record<string, number> = { viewer: 1, member: 2, admin: 3, owner: 4 };
+const atLeast = (entityId: string, min: string) => (RANK[roleIn(entityId) ?? ""] ?? 0) >= RANK[min]!;
+/** Lo que el cliente gestiona de un documento (misma regla que la política `documents_update` y `document_delete`). */
+const manageable = (d: MockDoc) => atLeast(d.entity_id, "member") && !d.evidence && !d.uploaded_by_staff && (d.engagement_id === null || atLeast(d.entity_id, "admin"));
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
@@ -223,6 +266,76 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const id = mock.members.length === 0 ? ENTITY_A : NEW_ENTITY;
     mock.members.push({ role: "owner", entity: entityOf({ id, legal_name: String(b.p_legal_name), country_of_establishment: String(b.p_country), vat_number: b.p_vat_number ? String(b.p_vat_number) : null, created_at: new Date().toISOString() }) });
     return send(res, 200, id);
+  }
+  // ── Documentos (D8): PostgREST, funciones y storage ──
+  if (p === "/rest/v1/documents" && req.method === "GET") {
+    const eq = (k: string) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
+    const entity = url.searchParams.get("entity_id") ? eq("entity_id") : null;
+    const id = url.searchParams.get("id") ? eq("id") : null;
+    const rows = mock.docs.filter((d) => atLeast(d.entity_id, "viewer") && (!entity || d.entity_id === entity) && (!id || d.id === id));
+    return send(res, 200, [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+  }
+  if (p === "/rest/v1/documents" && req.method === "PATCH") {
+    const id = (url.searchParams.get("id") ?? "").replace(/^eq\./, "");
+    const patch = await body(req);
+    const d = mock.docs.find((x) => x.id === id && manageable(x));
+    if (!d) return send(res, 200, []);
+    mock.docLog.push(`patch:${id}`);
+    Object.assign(d, patch);
+    return send(res, 200, [{ id }]);
+  }
+  if (p === "/rest/v1/rpc/document_register" && req.method === "POST") {
+    const b = await body(req);
+    mock.docLog.push("register");
+    if (mock.registerError) return send(res, 400, { code: "P0001", message: mock.registerError, details: null, hint: null });
+    if (!atLeast(String(b.p_entity), "member")) return send(res, 403, { code: "42501", message: "document_forbidden", details: null, hint: null });
+    if (mock.docs.some((d) => d.entity_id === b.p_entity && d.sha256 === b.p_sha256)) return send(res, 409, { code: "P0001", message: "document_duplicate", details: null, hint: null });
+    const id = randomUUID();
+    mock.docs.push({ id, entity_id: String(b.p_entity), storage_path: String(b.p_path), title: String(b.p_title), category: String(b.p_category), mime_type: String(b.p_mime), size_bytes: Number(b.p_size), sha256: String(b.p_sha256), created_at: new Date().toISOString(), expires_on: b.p_expires_on ? String(b.p_expires_on) : null, uploaded_by: USER_ID, uploaded_by_staff: false, evidence: false, engagement_id: null });
+    return send(res, 200, id);
+  }
+  if (p === "/rest/v1/rpc/document_delete" && req.method === "POST") {
+    const b = await body(req);
+    mock.docLog.push("delete-row");
+    const i = mock.docs.findIndex((d) => d.id === b.p_document && manageable(d));
+    if (i < 0) return send(res, 400, { code: "P0001", message: "document_not_found", details: null, hint: null });
+    mock.docs.splice(i, 1);
+    return send(res, 204);
+  }
+  const obj = /^\/storage\/v1\/object\/(?:(sign|info)\/)?entity-documents\/(.+)$/.exec(p);
+  if (obj && req.method === "POST" && !obj[1]) {
+    const path = decodeURIComponent(obj[2]!);
+    const bytes = await rawBody(req);
+    mock.docLog.push(`upload:${path}`);
+    // Política de storage: solo con la fila ya registrada para esa ruta por esta persona.
+    if (mock.failObjectUpload || !mock.docs.some((d) => d.storage_path === path && atLeast(d.entity_id, "member"))) return send(res, 400, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy: secreto-interno" });
+    mock.objects.set(path, { bytes, contentType: String(req.headers["content-type"] ?? "application/octet-stream") });
+    return send(res, 200, { Key: `entity-documents/${path}`, Id: randomUUID() });
+  }
+  if (obj && req.method === "POST" && obj[1] === "sign") {
+    const path = decodeURIComponent(obj[2]!);
+    mock.docLog.push(`sign:${path}`);
+    if (mock.failSign || !mock.docs.some((d) => d.storage_path === path && atLeast(d.entity_id, "viewer"))) return send(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
+    return send(res, 200, { signedURL: `/object/sign/entity-documents/${path}?token=prueba` });
+  }
+  if (obj && req.method === "GET" && obj[1] === "sign") {
+    const o = mock.objects.get(decodeURIComponent(obj[2]!));
+    if (!o) return send(res, 404, { message: "Object not found" });
+    const name = url.searchParams.get("download") ?? "file";
+    mock.docLog.push(`download:${name}`);
+    res.writeHead(200, { ...CORS, "content-type": o.contentType, "content-disposition": `attachment; filename="${name}"`, "x-content-type-options": "nosniff" });
+    return res.end(o.bytes);
+  }
+  if (obj && req.method === "GET" && obj[1] === "info") {
+    const path = decodeURIComponent(obj[2]!);
+    return mock.objects.has(path) ? send(res, 200, { name: path }) : send(res, 404, { statusCode: "404", error: "not_found", message: "Object not found" });
+  }
+  if (p === "/storage/v1/object/entity-documents" && req.method === "DELETE") {
+    const prefixes = ((await body(req)).prefixes ?? []) as string[];
+    mock.docLog.push("delete-object");
+    // Política de storage: solo se borra mientras la fila existe y el cliente la gestiona; si no, la lista vuelve vacía sin error.
+    const removed = prefixes.filter((path) => mock.docs.some((d) => d.storage_path === path && manageable(d)) && mock.objects.delete(path));
+    return send(res, 200, removed.map((name) => ({ name, bucket_id: "entity-documents" })));
   }
   if (p === "/rest/v1/profiles" && req.method === "GET") return send(res, 200, mock.profile ? [mock.profile] : []);
   if (p === "/rest/v1/profiles" && req.method === "PATCH") {
@@ -1351,4 +1464,395 @@ test.describe("empresas (D4)", () => {
     const o = await overflowOf(page);
     expect(o.offenders).toEqual([]);
   });
+});
+
+// ── Documentos (D8): lista, subida, descarga, edición y borrado de los documentos de la empresa ───────────────────────────────
+test.describe("documentos (D8)", () => {
+  const DOC_A = "eeeeeeee-eeee-4eee-8eee-000000000001";
+  const DOC_B = "eeeeeeee-eeee-4eee-8eee-000000000002";
+  const DOC_C = "eeeeeeee-eeee-4eee-8eee-000000000003";
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const docOf = (over: Partial<MockDoc> = {}): MockDoc => ({
+    id: DOC_A,
+    entity_id: ENTITY_A,
+    storage_path: `${ENTITY_A}/${randomUUID()}.pdf`,
+    title: "VAT certificate",
+    category: "vat_certificate",
+    mime_type: "application/pdf",
+    size_bytes: 123_456,
+    sha256: "a".repeat(64),
+    created_at: "2026-12-03T10:00:00Z",
+    expires_on: null,
+    uploaded_by: USER_ID,
+    uploaded_by_staff: false,
+    evidence: false,
+    engagement_id: null,
+    ...over,
+  });
+  const PDF = Buffer.from("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
+  const roleMembers = (role: string) => [{ role, entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co." }) }];
+  const LONG = "Certificado de residencia fiscal expedido por la Agencia Tributaria de Corea del Sur para el ejercicio 2026 copia compulsada";
+  const several = () => [
+    docOf({ id: DOC_A, title: "VAT certificate", expires_on: day(10), created_at: "2026-12-03T10:00:00Z" }),
+    docOf({ id: DOC_B, title: LONG, category: "tax_residence_certificate", mime_type: "image/png", storage_path: `${ENTITY_A}/${randomUUID()}.png`, sha256: "b".repeat(64), size_bytes: 2_345_678, expires_on: day(-3), uploaded_by: null, created_at: "2026-12-02T10:00:00Z" }),
+    docOf({ id: DOC_C, title: "Signed engagement terms", category: "contract", uploaded_by_staff: true, uploaded_by: null, sha256: "c".repeat(64), size_bytes: 880, created_at: "2026-12-01T10:00:00Z" }),
+  ];
+  type Upload = { name: string; mimeType: string; buffer: Buffer };
+  const pick = (page: Page, file: Upload) => page.getByTestId("document-file").setInputFiles(file);
+  const fillAndSend = async (page: Page, file: Upload, category: string) => {
+    await pick(page, file);
+    await page.getByLabel("Category").selectOption({ label: category });
+    await page.getByTestId("document-submit").click();
+  };
+  const noViolations = async (page: Page, label: string) => {
+    const { default: AxeBuilder } = await import("@axe-core/playwright");
+    const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), label).toEqual([]);
+  };
+
+  test("sin sesión: la lista y la ficha redirigen a /acceso/ y la ruta de subida no acepta a un anónimo", async ({ request }) => {
+    for (const path of ["/app/documentos/", `/app/documentos/${DOC_A}/`]) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.status(), path).toBe(307);
+      expect(new URL(res.headers().location!, ORIGIN).searchParams.get("next")).toBe(path);
+    }
+    const anon = await request.post(`/api/app/upload/documentos/?entity=${ENTITY_A}`, { multipart: { file: { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, category: "contract" }, headers: { origin: ORIGIN }, maxRedirects: 0 });
+    expect([401, 403]).toContain(anon.status());
+    expect(anon.headers()["cache-control"]).toMatch(/no-store/);
+  });
+
+  test("un origen ajeno o sin origen no sube nada aunque haya sesión (CSRF)", async ({ context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    const multipart = { file: { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, category: "contract" };
+    const evil = await context.request.post(`/api/app/upload/documentos/?entity=${ENTITY_A}`, { multipart, headers: { origin: "https://evil.example" } });
+    expect(evil.status()).toBe(403);
+    const none = await context.request.post(`/api/app/upload/documentos/?entity=${ENTITY_A}`, { multipart });
+    expect(none.status()).toBe(403);
+    expect(mock.docLog).toEqual([]);
+  });
+
+  test("estado vacío honesto, menú con la entrada activa, aviso de privacidad y subida visible (en inglés)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: roleMembers("owner") });
+    const csp = watchCsp(page);
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.locator("h1")).toHaveText("Documents");
+    await expect(page.getByRole("navigation", { name: "Private area" }).getByRole("link", { name: "Documents" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("No documents yet")).toBeVisible();
+    await expect(page.getByTestId("document-summary")).toContainText("0 documents");
+    await expect(page.getByTestId("document-privacy")).toContainText("Files stay until you delete them");
+    await expect(page.getByTestId("document-upload-form")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/coming soon|próximamente/i);
+    expect(csp).toEqual([]);
+  });
+
+  test("subir un PDF: valida, muestra el resultado y el documento aparece en la lista con quién lo añadió", async ({ page, context }) => {
+    // 1920 px: la lista es una tabla (por debajo de 1536 px son tarjetas).
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    // Sin archivo ni categoría: avisos en su sitio y nada viaja.
+    await page.getByTestId("document-submit").click();
+    await expect(page.getByTestId("document-file-error")).toHaveText("Choose a file first.");
+    expect(mock.docLog).toEqual([]);
+    await pick(page, { name: "Signed contract 2026.pdf", mimeType: "application/pdf", buffer: PDF });
+    await expect(page.getByLabel("Name")).toHaveValue("Signed contract 2026");
+    await page.getByTestId("document-submit").click();
+    await expect(errorsOf(page)).toContainText("Choose a category from the list.");
+    await page.getByLabel("Category").selectOption({ label: "Contract" });
+    await page.getByLabel("Expiry date").fill(day(200));
+    await page.getByTestId("document-submit").click();
+    await expect(page.getByTestId("document-uploaded")).toHaveText("Uploaded: Signed contract 2026.");
+    expect(mock.docLog.filter((l) => l === "register" || l.startsWith("upload:"))).toEqual(["register", expect.stringMatching(new RegExp(`^upload:${ENTITY_A}/[0-9a-f-]{36}\\.pdf$`))]);
+    expect(mock.docs).toHaveLength(1);
+    expect(mock.docs[0]).toMatchObject({ title: "Signed contract 2026", category: "contract", mime_type: "application/pdf", entity_id: ENTITY_A, expires_on: day(200) });
+    expect([...mock.objects.values()][0]).toMatchObject({ contentType: "application/pdf" });
+    // La lista se refresca sola y el formulario queda limpio.
+    const row = page.getByRole("row", { name: /Signed contract 2026/ });
+    await expect(row).toContainText("PDF");
+    await expect(row).toContainText("You");
+    await expect(row).toContainText("Valid until");
+    await expect(page.getByTestId("document-summary")).toContainText("1 document");
+    await expect(page.getByLabel("Name")).toHaveValue("");
+  });
+
+  test("un HTML disfrazado de PDF se rechaza con un aviso claro y no se registra ni se sube nada", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    await fillAndSend(page, { name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from("<!doctype html><html><body><script>alert(1)</script></body></html>".padEnd(64, " ")) }, "Contract");
+    await expect(page.getByTestId("document-file-error")).toContainText("This file type is not accepted");
+    await expect(page.getByTestId("document-file")).toBeFocused();
+    expect(mock.docLog).toEqual([]);
+    expect(mock.docs).toHaveLength(0);
+  });
+
+  test("un PDF con JavaScript se rechaza y dice por qué", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    await fillAndSend(page, { name: "form.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n1 0 obj\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>\nendobj\n") }, "Contract");
+    await expect(page.getByTestId("document-file-error")).toContainText("scripts, forms, attachments or automatic actions");
+    expect(mock.docs).toHaveLength(0);
+  });
+
+  test("un archivo de más de 10 MB se avisa en el navegador sin enviarlo", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    await fillAndSend(page, { name: "big.pdf", mimeType: "application/pdf", buffer: Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]) }, "Contract");
+    await expect(page.getByTestId("document-file-error")).toContainText("larger than 10 MB");
+    expect(mock.docLog).toEqual([]);
+  });
+
+  test("duplicado y límite del plan: mensajes propios, sin el texto de la base de datos y sin dejar objetos", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    mock.registerError = "plan_limit:storageMb detalle interno";
+    await fillAndSend(page, { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(alertOf(page)).toContainText("reached the storage included in your plan");
+    await expect(page.locator("body")).not.toContainText("detalle interno");
+    mock.registerError = null;
+    await fillAndSend(page, { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(page.getByTestId("document-uploaded")).toBeVisible();
+    await fillAndSend(page, { name: "same.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(alertOf(page)).toContainText("This exact file is already in your documents");
+    expect(mock.docs).toHaveLength(1);
+    expect(mock.objects.size).toBe(1);
+  });
+
+  test("si el almacenamiento falla después de registrar, la fila se retira y no se promete nada", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    mock.failObjectUpload = true;
+    await fillAndSend(page, { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(alertOf(page)).toContainText("We could not save the file. Nothing was added.");
+    await expect(page.locator("body")).not.toContainText("secreto-interno");
+    expect(mock.docs).toHaveLength(0);
+    expect(mock.docLog).toEqual(expect.arrayContaining(["register", expect.stringMatching(/^upload:/), "delete-row"]));
+  });
+
+  test("descargar: enlace firmado como adjunto con un nombre seguro derivado del título y del tipo", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: roleMembers("viewer"), docs: [docOf({ title: "Certificado de IVA ñ", id: DOC_A })] });
+    await gotoReady(page, "/app/documentos/");
+    const download = page.waitForEvent("download");
+    await page.locator("[data-testid=document-download]:visible").first().click();
+    const d = await download;
+    expect(d.suggestedFilename()).toBe("Certificado-de-IVA-n.pdf");
+    expect(mock.docLog).toEqual(expect.arrayContaining([expect.stringMatching(/^sign:/), "download:Certificado-de-IVA-n.pdf"]));
+  });
+
+  test("un fallo al firmar el enlace se avisa junto al botón, sin texto interno", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: [docOf()] });
+    await gotoReady(page, "/app/documentos/");
+    mock.failSign = true;
+    await page.locator("[data-testid=document-download]:visible").first().click();
+    await expect(alertOf(page)).toContainText("Something went wrong. Try again.");
+  });
+
+  test("un lector ve la lista y descarga, pero no sube ni edita ni borra", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("viewer"), docs: [docOf({ title: "Reader copy" })] });
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByTestId("document-readonly")).toContainText("You can read documents but not add them");
+    await expect(page.getByTestId("document-upload-form")).toHaveCount(0);
+    await expect(page.getByTestId("document-add")).toHaveCount(0);
+    await page.locator("[data-testid=document-link]:visible").first().click();
+    await expect(page.locator("h1")).toHaveText("Reader copy");
+    await expect(page.getByTestId("document-readonly")).toContainText("Read only");
+    await expect(page.getByTestId("document-edit-form")).toHaveCount(0);
+    await expect(page.getByTestId("document-delete")).toHaveCount(0);
+    await expect(page.locator("[data-testid=document-download]:visible").first()).toBeVisible();
+  });
+
+  test("un documento aportado por ECC o de un encargo no se edita ni se borra desde el cliente", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: [docOf({ id: DOC_C, title: "Signed engagement terms", uploaded_by_staff: true, uploaded_by: null })] });
+    await gotoReady(page, `/app/documentos/${DOC_C}/`);
+    await expect(page.getByTestId("document-locked")).toContainText("added by ECC or belongs to an engagement");
+    await expect(page.getByTestId("document-edit-form")).toHaveCount(0);
+    await expect(page.getByTestId("document-delete")).toHaveCount(0);
+    await expect(page.getByTestId("document-facts")).toContainText("ECC");
+  });
+
+  test("editar nombre, categoría y caducidad de la ficha; la lista lo refleja; un nombre vacío se avisa", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("member"), docs: [docOf({ title: "Old name" })] });
+    await gotoReady(page, `/app/documentos/${DOC_A}/`);
+    await page.getByLabel("Name").fill("   ");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(errorsOf(page)).toContainText("Write a name for the document.");
+    expect(mock.docLog).toEqual([]);
+    await page.getByLabel("Name").fill("New name");
+    await page.getByLabel("Category").selectOption({ label: "Contract" });
+    await page.getByLabel("Expiry date").fill(day(400));
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("document-saved")).toHaveText("Saved.");
+    expect(mock.docs[0]).toMatchObject({ title: "New name", category: "contract", expires_on: day(400) });
+    await expect(page.locator("h1")).toHaveText("New name");
+  });
+
+  test("borrar: confirmación en la página, primero el objeto y después la fila, vuelta a la lista con aviso; «Keep it» no borra", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: [docOf({ title: "To remove" })] });
+    await gotoReady(page, `/app/documentos/${DOC_A}/`);
+    await page.getByTestId("document-delete").click();
+    await expect(page.getByTestId("document-delete-confirm")).toContainText("Delete this document for good?");
+    await expect(page.getByTestId("document-delete-yes")).toBeFocused();
+    await page.getByRole("button", { name: "Keep it" }).click();
+    await expect(page.getByTestId("document-delete")).toBeFocused();
+    expect(mock.docs).toHaveLength(1);
+    await page.getByTestId("document-delete").click();
+    await page.getByTestId("document-delete-yes").click();
+    await expect(page.getByTestId("document-deleted")).toHaveText("Document deleted.");
+    expect(new URL(page.url()).pathname).toBe("/app/documentos/");
+    expect(mock.docs).toHaveLength(0);
+    expect(mock.objects.size).toBe(0);
+    expect(mock.docLog.filter((l) => l.startsWith("delete"))).toEqual(["delete-object", "delete-row"]);
+    await expect(page.getByText("No documents yet")).toBeVisible();
+  });
+
+  test("un documento de otra empresa o un id que no es uuid dan 404 dentro del marco", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: [docOf({ id: DOC_B, entity_id: ENTITY_FOREIGN, storage_path: `${ENTITY_FOREIGN}/${randomUUID()}.pdf` })] });
+    for (const id of [DOC_B, "no-es-un-uuid", DOC_A]) {
+      const res = await page.goto(`/app/documentos/${id}/`);
+      expect(res?.status(), id).toBe(404);
+      await expect(page.getByRole("navigation", { name: "Private area" })).toBeVisible();
+    }
+  });
+
+  test("con dos empresas, la lista es la de la empresa activa y la subida lleva su id", async ({ page, context }) => {
+    const members = [
+      { role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co." }) },
+      { role: "owner", entity: entityOf({ id: ENTITY_B, legal_name: "Beta Trading GmbH", created_at: "2026-12-02T10:00:00Z" }) },
+    ];
+    await setup(context, { members, docs: [docOf({ title: "Acme only" }), docOf({ id: DOC_B, entity_id: ENTITY_B, title: "Beta only", storage_path: `${ENTITY_B}/${randomUUID()}.pdf`, sha256: "d".repeat(64) })] });
+    await context.addCookies([{ name: "ecc_entity", value: ENTITY_B, url: `${ORIGIN}/app/` }]);
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByRole("link", { name: "Beta only" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Acme only" })).toHaveCount(0);
+    await fillAndSend(page, { name: "n.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(page.getByTestId("document-uploaded")).toBeVisible();
+    expect(mock.docs.find((d) => d.title === "n")?.entity_id).toBe(ENTITY_B);
+  });
+
+  test("español: textos naturales en la lista, la subida, la ficha y los avisos", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: several() }, "es");
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.locator("h1")).toHaveText("Documentos");
+    await expect(page.getByRole("navigation", { name: "Área privada" }).getByRole("link", { name: "Documentos" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("document-summary")).toContainText("3 documentos");
+    await expect(page.getByRole("heading", { name: "Subir un documento" })).toBeVisible();
+    await expect(page.getByTestId("document-privacy")).toContainText("Los archivos se conservan");
+    await expect(page.locator("body")).toContainText("Caducado");
+    await page.getByTestId("document-submit").click();
+    await expect(page.getByTestId("document-file-error")).toHaveText("Elige primero un archivo.");
+    await page.locator("[data-testid=document-link]:visible").first().click();
+    await expect(page.getByRole("heading", { name: "Detalles" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Borrar documento" })).toBeVisible();
+  });
+
+  const WIDTHS_D8 = [320, 375, 768, 1024, 1280, 1920];
+  for (const lang of ["en", "es"] as const) {
+    for (const width of WIDTHS_D8) {
+      test(`${lang} a ${width} px: la lista (nombres largos, caducados, ECC), la ficha y el vacío caben en el ancho y los botones de una fila quedan alineados`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await setup(context, { members: roleMembers("owner"), docs: several() }, lang);
+        for (const path of ["/app/documentos/", `/app/documentos/${DOC_B}/`, `/app/documentos/${DOC_A}/`]) {
+          await gotoReady(page, path);
+          const o = await overflowOf(page);
+          expect(o.offenders, `${path} @${width}`).toEqual([]);
+          expect(o.scrollWidth, `${path} @${width}`).toBeLessThanOrEqual(o.vw);
+        }
+        await gotoReady(page, `/app/documentos/${DOC_A}/`);
+        await page.getByTestId("document-delete").click();
+        const confirm = await overflowOf(page);
+        expect(confirm.offenders, `confirmar @${width}`).toEqual([]);
+        // Lista: los botones «Descargar» no se estrujan (una sola línea de texto), miden lo mismo y quedan alineados a la izquierda entre filas o tarjetas.
+        await gotoReady(page, "/app/documentos/");
+        const buttons = await page.locator("[data-testid=document-download]:visible").evaluateAll((els) =>
+          els.map((e) => {
+            const r = e.getBoundingClientRect();
+            return { h: Math.round(r.height), w: Math.round(r.width), left: Math.round(r.left) };
+          }),
+        );
+        expect(buttons.length).toBe(3);
+        expect(new Set(buttons.map((x) => x.h)).size, `alto de los botones @${width}`).toBe(1);
+        expect(new Set(buttons.map((x) => x.left)).size, `alineación a la izquierda @${width}`).toBe(1);
+        for (const x of buttons) expect(x.w, `botón estrujado @${width}`).toBeGreaterThanOrEqual(100);
+        await setup(context, { members: roleMembers("owner") }, lang);
+        await gotoReady(page, "/app/documentos/");
+        const empty = await overflowOf(page);
+        expect(empty.offenders, `vacío @${width}`).toEqual([]);
+        expect(empty.scrollWidth, `vacío @${width}`).toBeLessThanOrEqual(empty.vw);
+      });
+    }
+  }
+
+  test("tarjetas del móvil: todas del mismo ancho y sin recortar texto (320 px)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await setup(context, { members: roleMembers("owner"), docs: several() });
+    await gotoReady(page, "/app/documentos/");
+    const cards = await page.locator("ul[aria-label='Documents of this company'] > li:visible").evaluateAll((els) => els.map((e) => ({ w: Math.round(e.getBoundingClientRect().width), clipped: e.scrollWidth > e.clientWidth + 1 })));
+    expect(cards.length).toBe(3);
+    expect(new Set(cards.map((c) => c.w)).size).toBe(1);
+    expect(cards.some((c) => c.clipped)).toBe(false);
+  });
+
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 900],
+  ] as const) {
+    for (const lang of ["en", "es"] as const) {
+      test(`axe a ${width} px en ${lang}: lista con errores, ficha con confirmación de borrado y vista de lector sin violaciones`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height });
+        await setup(context, { members: roleMembers("owner"), docs: several() }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await page.getByTestId("document-submit").click();
+        await expect(page.getByTestId("document-file-error")).toBeVisible();
+        await noViolations(page, `lista @${width} ${lang}`);
+        await gotoReady(page, `/app/documentos/${DOC_A}/`);
+        await page.getByTestId("document-delete").click();
+        await noViolations(page, `ficha @${width} ${lang}`);
+        await setup(context, { members: roleMembers("viewer"), docs: several() }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await noViolations(page, `lector @${width} ${lang}`);
+      });
+    }
+  }
+
+  test("teclado: el archivo, los campos y el envío se alcanzan con Tab en orden", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, { members: roleMembers("owner"), docs: [docOf()] });
+    await gotoReady(page, "/app/documentos/");
+    await page.getByTestId("document-file").focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Name")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Category")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Expiry date")).toBeFocused();
+    // El campo de fecha del navegador tiene un tramo por día, mes y año: se sale de él con Tab hasta llegar al botón.
+    for (let i = 0; i < 5 && !(await page.getByTestId("document-submit").evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(page.getByTestId("document-submit")).toBeFocused();
+  });
+
+  for (const [name, width, height] of [
+    ["mobile", 390, 844],
+    ["desktop", 1280, 900],
+    ["wide", 1920, 1080],
+  ] as const) {
+    test(`capturas ${name}`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const lang of ["en", "es"] as const) {
+        await setup(context, { members: roleMembers("owner") }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await page.screenshot({ path: `test-results/d8-screens/vacio-${lang}-${name}.png`, fullPage: true });
+        await setup(context, { members: roleMembers("owner"), docs: several() }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await page.screenshot({ path: `test-results/d8-screens/lista-${lang}-${name}.png`, fullPage: true });
+        await gotoReady(page, `/app/documentos/${DOC_A}/`);
+        await page.getByTestId("document-delete").click();
+        await page.screenshot({ path: `test-results/d8-screens/ficha-${lang}-${name}.png`, fullPage: true });
+        await setup(context, { members: roleMembers("viewer"), docs: several() }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await page.screenshot({ path: `test-results/d8-screens/lector-${lang}-${name}.png`, fullPage: true });
+      }
+    });
+  }
 });

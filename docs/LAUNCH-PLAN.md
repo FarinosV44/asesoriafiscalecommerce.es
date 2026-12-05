@@ -55,7 +55,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | VATEST | `src/rules/vat-estimate.ts` con `VAT_ESTIMATE_VERSION` y pantalla | D7, IMPORTS | M |
 | EPR | `/app/epr/` y `epr_quantities` | D4 | M |
 | GPSR | `/app/productos/` y `products`; prohibido afirmar conformidad | D4 | M |
-| D8 | Documentos (subida, descarga, borrado), portado de AFD sin OCR | D4 | M |
+| D8 | Documentos (subida, descarga, borrado), portado de AFD sin OCR. **Hecho en la rama `d8` (05/12/2026, sin integrar; docs/APP-DESIGN.md §1.6)** | D4 | M |
 | REPORTS | `/app/informes/`, ficha imprimible, CSV con protección de fórmulas | D5, D6, D7, VATEST, EPR, GPSR | M |
 | U10 | Exportar y borrar la cuenta (portado de AFD); cancela suscripciones vivas | todas las migraciones | L |
 | QA | E2E con Supabase y Stripe de prueba, axe, seguridad, privacidad, textos, auditoría visual completa | todo | L |

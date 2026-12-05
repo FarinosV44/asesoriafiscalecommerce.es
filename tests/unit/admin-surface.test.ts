@@ -110,6 +110,9 @@ const USE_SERVER_REVIEWED = [
   // administración ni cliente de servicio; los enlaces de contraseña reservan el envío antes de generarse (G2).
   "app/(plataforma)/app/(shell)/seguridad/actions.ts",
   "app/(plataforma)/app/actions.ts",
+  // Documentos (D8): cada acción recibe entityId explícito y llama a requireEntityAccess (descarga: viewer; borrado y edición: member),
+  // límite por titular, sin administración ni cliente de servicio (RLS y políticas de storage autorizan); ver tests/unit/documents-core.test.ts.
+  "app/(plataforma)/app/documents-actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
 ];

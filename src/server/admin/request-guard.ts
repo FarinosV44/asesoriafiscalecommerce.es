@@ -2,26 +2,10 @@ import "server-only";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
-/** Primer valor de una cabecera que un proxy puede haber encadenado («a.example, b.internal»), como hace Next. */
-const firstValue = (v: string | null | undefined): string | null => {
-  const first = v?.split(",")[0]?.trim();
-  return first ? first : null;
-};
+import { sameOriginRequest } from "@/lib/security/same-origin";
 
-/**
- * Origen de la petición = el propio sitio (comprobación explícita añadida a la protección CSRF de las server actions).
- * Regla EXACTA de Next: el host esperado es el primer valor de X-Forwarded-Host y, solo si falta, el de Host; el Origin ha
- * de coincidir con él. No se aceptan los dos a la vez: un proxy que añada un X-Forwarded-Host distinto no abre el origen.
- */
-export function sameOriginRequest(origin: string | null, host: string | null, forwardedHost?: string | null): boolean {
-  const expected = (firstValue(forwardedHost) ?? firstValue(host))?.toLowerCase();
-  if (!origin || !expected) return false;
-  try {
-    return new URL(origin).host.toLowerCase() === expected;
-  } catch {
-    return false;
-  }
-}
+// La regla vive en `lib/security/same-origin.ts` (pura) para que también la usen las rutas de subida del área privada sin importar `server/admin`.
+export { sameOriginRequest };
 
 /** En las acciones del panel, antes de requireAdmin(): una petición de otro origen recibe la 404 de cualquier ruta. */
 export async function assertSameOrigin(): Promise<void> {

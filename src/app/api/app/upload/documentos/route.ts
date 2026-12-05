@@ -1,0 +1,33 @@
+import { randomUUID } from "node:crypto";
+import { platformLang } from "@/lib/platform-i18n";
+import { loadEntityEntitlements } from "@/server/billing/entitlements";
+import { requireEntityAccess } from "@/server/app/entity";
+import { sameOriginRequest } from "@/lib/security/same-origin";
+import { allowDocumentUpload } from "@/server/auth/limiters";
+import { handleDocumentUpload } from "@/server/documents/upload";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * Subida de documentos de una empresa (D8). Esta ruta no pasa por el proxy (matcher de `src/proxy.ts`: el tope de cuerpo de 128 KB
+ * truncaría el archivo), así que la guarda es entera de `handleDocumentUpload`: mismo origen, sesión con 2FA y condiciones,
+ * pertenencia y rol, límite por titular, tipo real por los bytes, y alta con la sesión de la persona (sin clave de servicio).
+ * Solo POST: cualquier otro método recibe 405 de Next.
+ */
+export async function POST(req: Request) {
+  return handleDocumentUpload(req, {
+    lang: platformLang,
+    sameOrigin: (r) => sameOriginRequest(r.headers.get("origin"), r.headers.get("host"), r.headers.get("x-forwarded-host")),
+    access: async (entityId, minRole) => {
+      const a = await requireEntityAccess(entityId, minRole);
+      return a ? { supabase: a.supabase, userId: a.user.id, role: a.role } : null;
+    },
+    allow: (userId) => allowDocumentUpload(userId),
+    storageLimit: async (a, entityId) => {
+      const e = await loadEntityEntitlements(a.supabase, entityId);
+      return { enforced: e.enforced, limitMb: e.limits.storageMb };
+    },
+    newId: randomUUID,
+  });
+}

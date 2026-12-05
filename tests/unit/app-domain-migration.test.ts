@@ -80,11 +80,17 @@ describe("estructura y privilegios", () => {
     const storage = (await db.query<{ policyname: string; permissive: string; cmd: string }>(
       `select policyname, permissive, cmd from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`,
     )).rows;
+    // D8 (20261206080000_documents_client.sql) sustituye las dos restrictivas «sin INSERT ni DELETE de cliente» por otras con la
+    // condición de lo que el cliente gestiona, y añade las permisivas correspondientes (documents-client-migration.test.ts).
     expect(storage).toEqual([
+      { policyname: "entity_documents_client_delete", permissive: "PERMISSIVE", cmd: "DELETE" },
+      { policyname: "entity_documents_client_insert", permissive: "PERMISSIVE", cmd: "INSERT" },
+      { policyname: "entity_documents_delete_guard", permissive: "RESTRICTIVE", cmd: "DELETE" },
+      { policyname: "entity_documents_insert_guard", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_mfa_required", permissive: "RESTRICTIVE", cmd: "ALL" },
+      { policyname: "entity_documents_no_anon_delete", permissive: "RESTRICTIVE", cmd: "DELETE" },
+      { policyname: "entity_documents_no_anon_insert", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_no_anon_select", permissive: "RESTRICTIVE", cmd: "SELECT" },
-      { policyname: "entity_documents_no_client_delete", permissive: "RESTRICTIVE", cmd: "DELETE" },
-      { policyname: "entity_documents_no_client_insert", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_no_client_update", permissive: "RESTRICTIVE", cmd: "UPDATE" },
       { policyname: "entity_documents_select", permissive: "PERMISSIVE", cmd: "SELECT" },
       { policyname: "entity_documents_select_guard", permissive: "RESTRICTIVE", cmd: "SELECT" },
@@ -608,7 +614,7 @@ async function schemaSnapshot(db: PGlite) {
 describe("reversión", () => {
   it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
     // Referencia: el esquema sin esta migración ni las que la prueba revierte antes (cobro de U7, que depende de esta, y CRON).
-    const REVERTED = new Set([`${MIGRATION}.sql`, "20261204100000_billing.sql", "20261205130000_cron.sql"]);
+    const REVERTED = new Set([`${MIGRATION}.sql`, "20261204100000_billing.sql", "20261205130000_cron.sql", "20261206080000_documents_client.sql"]);
     const others = migrationFiles().filter((f) => !REVERTED.has(path.basename(f)));
     expect(others.map((f) => path.basename(f))).toContain("20261203220000_foundations.sql");
     const base = await createTestDb({ migrate: false });
@@ -629,7 +635,8 @@ describe("reversión", () => {
     // Lo que haría la API de Storage: vaciar y borrar el bucket.
     await t.db.query(`delete from storage.objects where bucket_id = 'entity-documents'`);
     await t.db.query(`delete from storage.buckets where id = 'entity-documents'`);
-    // Las migraciones posteriores (cron, cobro de U7) se revierten antes del dominio, en orden inverso a como se aplicaron.
+    // Las migraciones posteriores (documentos de D8, cron, cobro de U7) se revierten antes del dominio, en orden inverso a como se aplicaron.
+    await t.db.exec(readSql(path.join(rollbackDir, "20261206080000_documents_client.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, "20261205130000_cron.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, "20261204100000_billing.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
@@ -643,6 +650,7 @@ describe("reversión", () => {
     await t.db.exec(readSql(path.join(migrationsDir, `${MIGRATION}.sql`)));
     await t.db.exec(readSql(path.join(migrationsDir, "20261204100000_billing.sql")));
     await t.db.exec(readSql(path.join(migrationsDir, "20261205130000_cron.sql")));
+    await t.db.exec(readSql(path.join(migrationsDir, "20261206080000_documents_client.sql")));
     const again = await createTestDb();
     expect(await schemaSnapshot(t.db)).toEqual(await schemaSnapshot(again.db));
   }, 120_000);

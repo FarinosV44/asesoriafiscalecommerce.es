@@ -48,12 +48,12 @@ export function DataTable<T>({
   maxHeight?: string;
   minWidth?: string;
   /** Punto de corte desde el que se ve la tabla (por debajo, tarjetas). */
-  cardsBelow?: "md" | "lg";
+  cardsBelow?: "md" | "lg" | "2xl";
   /** Clases extra por fila (resaltar el periodo elegido, una fila de totales…). */
   rowClassName?: (row: T) => string;
 }) {
-  const tableShow = cardsBelow === "lg" ? "hidden lg:block" : "hidden md:block";
-  const cardsShow = cardsBelow === "lg" ? "lg:hidden" : "md:hidden";
+  const tableShow = cardsBelow === "2xl" ? "hidden 2xl:block" : cardsBelow === "lg" ? "hidden lg:block" : "hidden md:block";
+  const cardsShow = cardsBelow === "2xl" ? "2xl:hidden" : cardsBelow === "lg" ? "lg:hidden" : "md:hidden";
   if (loading) {
     return (
       <div aria-busy="true" className="border-sand-300 bg-cream-50 rounded-card space-y-2 border p-4">
