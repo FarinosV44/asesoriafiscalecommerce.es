@@ -103,6 +103,9 @@ Textos nuevos de `src/app/(es)/page.tsx`, `src/content/commitments.ts` (español
 - Aviso de apertura de la plataforma (`funnel: "notify"`, formulario en / y /en/): base art. 6.1.b RGPD; se conserva hasta enviar el aviso y nunca más de doce meses (política de privacidad española y traducción inglesa). No hay borrado automático de solicitudes en el código: el plazo se cumple a mano, como el del resto de solicitudes. Si la plataforma tarda más de doce meses en abrir, las más antiguas se borran sin aviso.
 - Planes en inglés: «Managed» (Gestión) y «Enterprise» (Empresa); precios sin IVA; Control «€19/month or €190/year».
 
+## Correo de contacto comercial@asesoriafiscalecommerce.es (D-067), pendiente
+Las páginas de privacidad y el aviso legal (español e idiomas) ya muestran `comercial@asesoriafiscalecommerce.es` como contacto y canal de derechos RGPD, en lugar de `info@praetoriaabogados.es`. `PRIVACY_POLICY_VERSION` (`src/content/site.ts`, hoy 2026-12-03) **no se ha subido**: decide el propietario con el letrado si el cambio de dirección exige nueva versión y nuevo aviso a quienes aceptaron la anterior.
+
 ## Aprobados (D-053, 02/12/2026)
 Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisión: 02/06/2027.
 - /blog/numero-iva-intracomunitario/

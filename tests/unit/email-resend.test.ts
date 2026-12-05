@@ -55,7 +55,7 @@ describe("envío por la API de Resend", () => {
       text: "t",
       tags: [{ name: "kind", value: "login_alert" }],
     });
-    // La respuesta por defecto es el buzón ya publicado en la web, no uno nuevo.
+    // La respuesta por defecto es el buzón de contacto único (site.email, D-067).
     expect(DEFAULT_REPLY_TO).toBe(site.email);
     // Ni la clave ni el destinatario aparecen en los registros.
     expect(logs.join()).not.toContain(FAKE_KEY);

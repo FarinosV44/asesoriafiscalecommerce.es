@@ -17,6 +17,22 @@ const slugs = [
   "eu-vat-compliance-calendar",
 ];
 
+/** Pie con la dirección de contacto (36 caracteres): sin scroll horizontal a 320 px (D-067). */
+for (const url of ["/", "/contacto/", "/en/", "/de/"]) {
+  test(`pie sin scroll horizontal a 320 px: ${url}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(url);
+    const mail = page.locator('footer a[href^="mailto:"]');
+    await expect(mail).toBeVisible();
+    const m = await page.evaluate(() => {
+      const a = document.querySelector('footer a[href^="mailto:"]')!.getBoundingClientRect();
+      return { scroll: document.documentElement.scrollWidth, inner: window.innerWidth, right: a.right };
+    });
+    expect(m.scroll).toBeLessThanOrEqual(m.inner);
+    expect(m.right).toBeLessThanOrEqual(m.inner);
+  });
+}
+
 const main = (page: Page) => page.locator("#content");
 
 test("índice /en/tools/: ocho herramientas en inglés con enlaces válidos", async ({ page }) => {

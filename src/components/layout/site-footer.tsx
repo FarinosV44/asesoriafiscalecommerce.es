@@ -7,6 +7,9 @@ import { tools } from "@/content/tools";
 
 const col = (title: string, items: { label: string; href: string }[]) => ({ title, items });
 
+/** Dirección partida en «@» para que pueda saltar de línea en pantallas estrechas. */
+const [emailLocal, emailDomain] = site.email.split("@");
+
 export function SiteFooter() {
   const cols = [
     col("Servicios", pagesOf("servicio").map((p) => ({ label: p.navLabel, href: pathOf(p) }))),
@@ -44,9 +47,11 @@ export function SiteFooter() {
                 </a>
               </li>
               <li>
-                <a href={`mailto:${site.email}`} className="text-cream-50 inline-flex items-center gap-2 font-semibold hover:underline">
-                  <Icon name="mail" className="text-coral-500 size-4.5" />
-                  {site.email}
+                <a href={`mailto:${site.email}`} className="text-cream-50 inline-flex items-center gap-2 font-semibold [overflow-wrap:anywhere] hover:underline">
+                  <Icon name="mail" className="text-coral-500 size-4.5 shrink-0" />
+                  <span>
+                    {emailLocal}@<wbr />{emailDomain}
+                  </span>
                 </a>
               </li>
             </ul>

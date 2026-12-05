@@ -39,4 +39,13 @@ describe("notify (Resend)", () => {
     expect(team.subject).toContain("[URGENTE]");
     expect(client.reply_to).toBe("comercial@asesoriafiscalecommerce.es");
   });
+
+  it("variables vacías o con solo espacios caen en site.email (equipo y respuesta al cliente)", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const r = await notify(lead, { RESEND_API_KEY: "re_test", EMAIL_FROM: "ECC <s@asesoriafiscalecommerce.es>", SEND_CLIENT_CONFIRMATION: "true", EMAIL_TEAM_TO: "", EMAIL_REPLY_TO: "  " });
+    expect(r).toEqual({ team: "enviado", client: "enviado" });
+    const bodies = f.mock.calls.map((c) => JSON.parse(String((c[1] as RequestInit).body)));
+    expect(bodies.find((b) => b.to[0] === "ana@example.com").reply_to).toBe("comercial@asesoriafiscalecommerce.es");
+    expect(bodies.find((b) => b.to[0] !== "ana@example.com").to[0]).toBe("comercial@asesoriafiscalecommerce.es");
+  });
 });

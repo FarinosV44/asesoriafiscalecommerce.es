@@ -9,7 +9,7 @@ Todo el correo de ECC sale por **`src/server/email/resend.ts`** (API HTTP de Res
 Reglas comunes:
 
 - **Sin `RESEND_API_KEY` no se envía nada y nada falla.** Se registra `email_disabled` (solo el tipo de correo).
-- **Sin `EMAIL_FROM` tampoco.** No hay remitente por defecto: nunca se inventa una dirección que no esté verificada en Resend. La respuesta por defecto es `comercial@asesoriafiscalecommerce.es` (`site.email`, el buzón ya publicado en la web).
+- **Sin `EMAIL_FROM` tampoco.** No hay remitente por defecto: nunca se inventa una dirección que no esté verificada en Resend. La respuesta por defecto es `comercial@asesoriafiscalecommerce.es` (`site.email`, D-067: buzón de contacto único que el propietario debe crear en Hostinger antes de publicar).
 - Nunca se registra destinatario, asunto, contenido ni clave. Los registros técnicos (`console.info` JSON) llevan el tipo, el id de Resend o el código HTTP.
 - Los envíos de cuenta usan un intento con plazo de 8 s; el reintento lo decide el registro `email_log` (hasta 3 intentos por evento, con la misma cabecera `Idempotency-Key`).
 

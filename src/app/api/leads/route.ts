@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { site } from "@/content/site";
 import { notify } from "@/lib/leads/notify";
 import { limitIp } from "@/lib/client-ip";
 import { allow } from "@/lib/leads/rate-limit";
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     console.error("lead_store_failed", (e as Error).message);
     return NextResponse.json(
-      { ok: false, error: "No hemos podido registrar la solicitud. Escríbenos a comercial@asesoriafiscalecommerce.es o llama al +34 960 382 362." },
+      { ok: false, error: `No hemos podido registrar la solicitud. Escríbenos a ${site.email} o llama al +34 960 382 362.` },
       { status: 500 },
     );
   }

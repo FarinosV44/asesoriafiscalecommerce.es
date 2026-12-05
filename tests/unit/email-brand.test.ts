@@ -9,7 +9,7 @@ import { DEFAULT_REPLY_TO, sendEmail as sendAccountEmail, senderConfig } from "@
 import { EMAIL_KINDS, sampleEmail } from "@/server/email/templates";
 
 /** Marcas del proyecto de origen (Asesoría Fiscal Digital): no pueden aparecer en nada que reciba un cliente de ECC. */
-const FOREIGN = [/Asesor[ií]a\s+Fiscal\s+Digital/i, /asesoriafiscaldigital/i, /\bAFD\b/, /notificaciones@/i, /comercial@(?!asesoriafiscalecommerce\.es)/i, /VERI\*?FACTU/i];
+const FOREIGN = [/Asesor[ií]a\s+Fiscal\s+Digital/i, /asesoriafiscaldigital/i, /\bAFD\b/, /notificaciones@/i, /comercial@(?!asesoriafiscalecommerce\.es(?![\w-]|\.\w))/i, /VERI\*?FACTU/i];
 
 const root = path.resolve(import.meta.dirname, "../..");
 const rendered = (): { name: string; value: string }[] => {
@@ -68,7 +68,15 @@ describe("marca: ningún correo menciona al proyecto de origen", () => {
     }
   });
 
-  it("remitente y respuesta: ninguno de AFD ni inventado; sin EMAIL_FROM no hay remitente y la respuesta es el buzón ya publicado", () => {
+  it("el filtro de buzón ajeno bloquea imitaciones y el comercial@ de AFD, y deja pasar solo el buzón de ECC", () => {
+    const comercial = FOREIGN.find((re) => re.source.startsWith("comercial@"))!;
+    for (const bad of ["comercial@asesoriafiscalecommerce.es.evil.com", "comercial@asesoriafiscalecommerce.esx", "comercial@asesoriafiscalecommerce.es-evil.com", "comercial@asesoriafiscaldigital.es", "comercial@otro.com"]) {
+      expect(bad, bad).toMatch(comercial);
+    }
+    for (const ok of [site.email, "Escríbenos a comercial@asesoriafiscalecommerce.es.", "comercial@asesoriafiscalecommerce.es, gracias"]) expect(ok, ok).not.toMatch(comercial);
+  });
+
+  it("remitente y respuesta: ninguno de AFD ni inventado; sin EMAIL_FROM no hay remitente y la respuesta es el buzón de contacto único (site.email)", () => {
     expect(senderConfig({})).toEqual({ from: null, replyTo: site.email });
     expect(DEFAULT_REPLY_TO).toBe("comercial@asesoriafiscalecommerce.es");
     for (const re of FOREIGN) expect(DEFAULT_REPLY_TO).not.toMatch(re);

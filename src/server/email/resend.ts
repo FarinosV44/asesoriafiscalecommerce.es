@@ -13,7 +13,7 @@ import { site } from "@/content/site";
  * cabecera Idempotency-Key de hasta 256 caracteres, válida 24 h; respuesta { id }).
  */
 export const RESEND_ENDPOINT = "https://api.resend.com/emails";
-/** Respuesta por defecto: el buzón del despacho ya publicado en la web (src/content/site.ts), no uno nuevo. */
+/** Respuesta por defecto: el buzón de contacto único (site.email, D-067). Debe existir en Hostinger antes de publicar. */
 export const DEFAULT_REPLY_TO: string = site.email;
 export const SEND_TIMEOUT_MS = 8_000;
 
