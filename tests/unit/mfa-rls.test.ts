@@ -19,6 +19,8 @@ const MFA_TABLES = [
   "admin_audit_log", "admin_backup_attempts", "advisory_requests",
   // Cobro (U7, *_billing.sql).
   "plan_config", "user_plan_overrides", "billing_config", "billing_reconciliation_runs", "billing_discrepancies",
+  // Cambios de suscripción de la persona (PLANUI, *_subscription_events.sql).
+  "subscription_events",
   // Dominio del área privada (D1, *_app_domain.sql).
   "entities", "entity_members", "provider_capabilities", "engagements", "country_registrations", "deadline_marks",
   "custom_deadlines", "sales_imports", "oss_sales", "documents", "service_payments", "deadline_alert_prefs",

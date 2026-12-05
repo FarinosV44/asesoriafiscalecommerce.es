@@ -11,15 +11,15 @@ const { AccountCard } = await import("@/components/app/AccountCard");
 const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
 
 describe("AppNav", () => {
-  it("pinta solo las entradas habilitadas, con aria-current en la de la ruta y una única activa", () => {
+  it("pinta las entradas habilitadas (también Plan y facturas), con aria-current en la de la ruta y una única activa", () => {
     nav.path = "/app/ajustes/";
     const html = render(createElement(AppNav, { lang: "en" }));
     expect(html).toContain('aria-label="Private area"');
     expect(html).toContain("Home");
     expect(html).toContain("Settings");
     expect(html).toContain("Security");
-    expect(html).not.toContain("Plan and invoices");
-    expect(html).not.toContain("/app/plan/");
+    expect(html).toContain("Plan and invoices");
+    expect(html).toMatch(/href="\/app\/plan\/?"/);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-current="page"[^>]*href="\/app\/ajustes\/?"/);
     // Los enlaces entre pantallas de /app/ son internos (next/link) y los grupos sin etiqueta no pintan cabecera vacía.
