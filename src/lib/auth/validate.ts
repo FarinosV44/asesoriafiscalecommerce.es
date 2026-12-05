@@ -1,5 +1,5 @@
 /**
- * Validación de los formularios de acceso con los mensajes en el idioma de la plataforma (D-058). Las reglas son las de
+ * Validación de los formularios de acceso con los mensajes en el idioma de la plataforma (D-066). Las reglas son las de
  * `src/lib/form-validation.ts` (la versión en español, que sigue disponible); aquí el mensaje sale del catálogo. Las usan
  * los formularios (navegador) y las acciones del servidor, que no se fían de lo que valida el navegador.
  */

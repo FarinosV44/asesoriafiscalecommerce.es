@@ -6,10 +6,26 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 - Hecho: marco de `/app/` (barra lateral y menú móvil), Inicio, Ajustes (perfil de empresa), Seguridad (enlace por correo para poner una contraseña nueva, 2FA con todos los factores, último acceso, cierre global con aviso si falla), incorporación para quien entra con Google (`/app/bienvenida/`, contrato `onboarding_step = 'done'` con U4) y 404 propio, en inglés y español, con `nav-config.ts` tipado (una línea por pestaña) y la pestaña de plan oculta tras `PLAN_TAB_ENABLED` (U7). Detalle y decisiones técnicas en docs/PLATFORM-PORT.md (U6). Revisión de seguridad y de código corregida (05/12/2026; U4 fusionada con c52d87b). Typecheck, 1184 unitarias y build en verde; E2E `app-shell.spec.ts` 39/39 con un Supabase simulado (axe sin violaciones a 390 y 1280 px; sin desbordes a 320, 375, 768, 1024 y 1280 px) y `auth-platform.spec.ts` 33/33.
 - Pendiente: probar contra Supabase real (sesión, factores, cierre global, enlace de contraseña); U7 pone `PLAN_TAB_ENABLED = true` y crea `/app/plan/`; D4–D9 añaden sus pestañas con una línea en `APP_NAV` y `requireAppUser` en cada página; derechos de datos (U10) en Ajustes; listado de sesiones solo si se decide registrar accesos.
 
-## Plataforma, U4 acceso, registro, Google y recuperación (05/12/2026, rama de la unidad, sin integrar)
+## Correo de contacto único (05/12/2026, rama feat/plataforma, D-067)
+- Hecho: comercial@asesoriafiscalecommerce.es en todo el sitio, la plataforma, los correos y `.env.example`; los enlaces a la web de praetoriaabogados.es no cambian.
+- Pendiente (propietario): crear el buzón en Hostinger, poner `EMAIL_TEAM_TO` y `EMAIL_REPLY_TO` en Hostinger y verificar el dominio en Resend.
+
+## Integración de main 0.12.2–0.12.9 en la plataforma (05/12/2026, rama feat/plataforma)
+- Hecho: la rama de la plataforma incorpora lo publicado en `main` (ajustes SEO, GA4 con consentimiento, artículos nuevos, enlazado interno automático, enlaces a Praetoria, menú móvil, `@id` del despacho). Versión de la rama: 0.13.0-plataforma.0. Las decisiones de la plataforma pasan de D-054…D-058 a D-062…D-066 (tabla en docs/DECISIONS.md y docs/PLATFORM-PORT.md); D-054…D-061 son las de `main`.
+- Pendiente: aplicar la misma tabla a las ramas de unidades abiertas antes de la integración.
+
+## Plataforma, unidad CRON mantenimiento periódico (05/12/2026, integrada en feat/plataforma)
+- Integrada en feat/plataforma (05/12/2026) tras la segunda revisión de seguridad (titular de la concesión, topes de 10 s, errores cerrados); typecheck, unitarias y build en verde tras la fusión.
+- Hecho: `POST /api/cron/housekeeping/` protegida por `CRON_SECRET`, registro tipado de trabajos aislados (`src/server/cron/`), purgas de `email_log` y `advisory_requests`, exención en staging, `.env.example`, `docs/OPERATIONS.md` y pruebas unitarias (autenticación, 405, aislamiento, sin datos personales, proxy).
+- Revisión de seguridad aplicada (F1-F7): concesión `app_private.cron_runs` (migración nueva `20261205130000_cron.sql`, sin aplicar), `ctx.signal` con `.abortSignal()`, `CronJobError.detail` cerrado, `CRON_SECRET` recortado y sin espacios internos, 401 con `WWW-Authenticate`, `cron` en `/api/health`, `docs/OPERATIONS.md` corregido (reintentos, cabecera con `curl -H @archivo`).
+- Pendiente: que el propietario genere `CRON_SECRET` y programe la llamada diaria en Hostinger; aplicar la migración de U2 y probar las purgas contra el Supabase real (no verificado); añadir con una línea cada uno los trabajos de U10 (borrado reanudable) y D10 (avisos de plazos); U7 mantiene `/api/stripe/reconcile/` con `BILLING_CRON_SECRET`.
+
+## Plataforma, U4 acceso, registro, Google y recuperación (05/12/2026, integrada en feat/plataforma)
+- Integrada en feat/plataforma (05/12/2026) tras la re-auditoría de seguridad: typecheck, 1427 unitarias (1 omitida), build y E2E `auth-platform.spec.ts` 33/33 en verde tras la fusión. Pendiente antes de abrir: limitador persistente y endurecido (R1 y R2 de la re-auditoría), correo propio para el reenvío sobre una cuenta pendiente (R3), prueba de la nota de reenvío (R7) y los ajustes de Supabase del propietario (docs/LAUNCH-PLAN.md, apartado 7).
 - Hecho: rutas de acceso, registro con datos de empresa, recuperación, segundo factor, aceptación legal, confirmación y callback, en inglés y español, con raíz de layout propia. Detalle en docs/PLATFORM-PORT.md (U4). Typecheck, 1002 unitarias y build en verde; E2E `auth-platform.spec.ts` 33/33 con un GoTrue simulado.
 - Revisión de U4 corregida (auditoría de seguridad S1 a S4, H1 a H3 y revisión de código C1 a C7; detalle en docs/PLATFORM-PORT.md). Typecheck, 1064 unitarias y build en verde. E2E del navegador no repetido tras los cambios (sin navegador de Playwright instalado en este entorno); el servidor compilado se probó con curl (enlaces acceso↔registro con `?next=`, redirección de /recuperar/nueva/ sin sesión).
-- Pendiente: probar contra Supabase y Google reales (docs/AUTH-GOOGLE.md; en especial la hipótesis de S1 sobre `created_at` y `confirmation_sent_at` de GoTrue); no encender `NEXT_PUBLIC_PLATFORM_OPEN` antes de U6; revisión jurídica de los textos de aceptación; integrar y abrir la plataforma.
+- Re-auditoría de U4 corregida (05/12/2026): enlace de «Reenviar» válido tras la contraseña aleatoria, datos de empresa del pre-registro borrados, tope diario antes de rotar el token, E2E sin puerto fijo y ajustes de Supabase documentados (docs/PLATFORM-PORT.md y docs/AUTH-GOOGLE.md). Pendiente del propietario: activar en el proyecto de ECC «Require current password when updating» y las tres notificaciones de seguridad; decidir un CAPTCHA antes de abrir la plataforma.
+- Pendiente: probar contra Supabase y Google reales (docs/AUTH-GOOGLE.md; en especial la hipótesis de S1 sobre `created_at` y `confirmation_sent_at` de GoTrue); no encender `NEXT_PUBLIC_PLATFORM_OPEN` antes de U6; incorporación de empresa para quien entra con Google (U6); revisión jurídica de los textos de aceptación; integrar y abrir la plataforma.
 
 ## Plataforma, U1 diseño y kit de interfaz (03/12/2026, rama feat/plataforma)
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.
@@ -17,12 +33,16 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 
 ## Plataforma, U9 portadas / y /en/ (04/12/2026, rama feat/plataforma)
 - Hecho: el propietario pidió no cambiar mucho la portada; se descartó el rediseño y se mejoró la anterior: franja de confianza con datos comprobables, adelanto de plataforma y planes (`src/components/home/plans-teaser.tsx`, `src/content/plans.ts` con versión inglesa), formulario «Avísame cuando abra» (`funnel: "notify"`), «Lo que nunca hacemos» (`src/content/commitments.ts`), preguntas frecuentes nuevas y textos corregidos. Lo mismo en /en/ (adelanto y compromisos). Pruebas `tests/unit/plans.test.ts`, `tests/unit/home.test.ts` y E2E de las dos portadas (aviso y enlaces internos).
-- Pendiente: /planes/ y /registro/ (U7 y U4: cambiar `PLANS_PAGE` y `REGISTER_ROUTE_READY`; un test lo exige); encender `NEXT_PUBLIC_PLATFORM_OPEN` cuando abra la Fase 1; revisión jurídica de los textos nuevos (docs/LEGAL-REVIEW.md); las meta descriptions de /fr/, /de/, /it/ y /nl/ pasan de 160 caracteres (no tocadas).
+- Pendiente: /planes/ y /registro/ (U7 y U4: cambiar `PLANS_PAGE` y `REGISTER_ROUTE_READY`; un test lo exige); encender `NEXT_PUBLIC_PLATFORM_OPEN` cuando abra la Fase 1; revisión jurídica de los textos nuevos (docs/LEGAL-REVIEW.md).
+
+## Meta descriptions a 155 caracteres (05/12/2026, rama feat/plataforma)
+- Hecho: las 31 meta descriptions que pasaban de 160 caracteres (portadas /fr/, /de/, /it/ y /nl/ incluidas) quedan en 155 o menos en las seis lenguas; title, H1 y slug sin cambios. `tests/unit/meta-descriptions.test.ts` lo vigila. Comprobado también en el HTML generado por el build: 144 páginas con descripción, ninguna de más de 160.
+- Pendiente: revisión lingüística nativa de las descripciones fr/de/it/nl, junto con el resto de esas páginas.
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
 
-## Plataforma D-054, unidad U5 (correo, sin integrar ni activar)
+## Plataforma D-062, unidad U5 (correo, sin integrar ni activar)
 - `src/server/email/` portado de AFD con la marca de ECC, plantillas de Supabase en `supabase/templates/` y docs/EMAIL.md. Pendiente de integrar: tabla `email_log` y `email_log_claim` (U2), rutas y acciones de acceso (U4) y de seguridad (U6); `EMAIL_FROM` y verificación del dominio en Resend (propietario).
 
 ## Hecho en 0.12.0 (02/12/2026)
@@ -82,7 +102,7 @@ Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026
 
 ## Hecho en 0.4.0 (verificado)
 - Calendario fiscal (.ics), calculadora de IVA UE, widgets embebibles con /herramientas/integrar/, compartir, novedades normativas.
-- IA: llms.txt, llms-full.txt, Markdown por página, MCP de solo lectura, robots con Content-Signal, sameAs.
+- IA: llms.txt, llms-full.txt, Markdown por página, MCP de solo lectura, robots con Content-Signal; relación con el despacho por @id (D-061).
 - Verificado: typecheck, 43 unitarias, build, 11 E2E en verde; robots en producción y en staging comprobados en vivo; capturas revisadas.
 - Pendiente de revisión profesional: tipos de IVA (contrastar con TEDB), fechas de ViDA, calendario.
 

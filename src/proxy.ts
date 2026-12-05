@@ -18,7 +18,7 @@ const challenge = (realm: string) =>
   });
 
 /**
- * Proxy único del sitio (ECC-U3, D-054). La decisión de ruta está en src/lib/security/proxy-decision.ts (función pura,
+ * Proxy único del sitio (ECC-U3, D-062). La decisión de ruta está en src/lib/security/proxy-decision.ts (función pura,
  * probada en tests/unit/proxy.test.ts); aquí solo se ejecuta:
  *  - CSP: las rutas estrictas reciben una política con nonce por petición que SUSTITUYE a la laxa de next.config.ts;
  *    nunca se confía en una CSP o un nonce que traiga el cliente.

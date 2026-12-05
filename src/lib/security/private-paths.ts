@@ -1,5 +1,5 @@
 /**
- * Clasificación de rutas para el proxy, la CSP, robots y la analítica (portado de AFD, D-054; ECC-U3).
+ * Clasificación de rutas para el proxy, la CSP, robots y la analítica (portado de AFD, D-062; ECC-U3).
  * Módulo puro, sin imports: lo usan `src/proxy.ts`, `src/lib/security/csp.ts`, `next.config.ts` (por ruta relativa),
  * robots.txt, el catálogo de agentes y el cargador de analítica del navegador.
  *
@@ -20,10 +20,10 @@ export const PRIVATE_ROBOTS_PREFIXES = ["/app", "/admin", "/acceso", "/registro"
 
 /**
  * Rutas que staging (STAGING_USER / STAGING_PASSWORD) deja pasar sin Basic Auth: las llaman Supabase (enlaces de correo,
- * vuelta de Google), Stripe o la comprobación de despliegue, que no conocen la contraseña de staging. Cada una se
+ * vuelta de Google), Stripe, el planificador de tareas (CRON_SECRET) o la comprobación de despliegue, que no conocen la contraseña de staging. Cada una se
  * protege por sí misma (firma de Stripe, secreto de la tarea, código de un solo uso). Coincidencia exacta.
  */
-export const STAGING_EXEMPT_PATHS = ["/api/health", "/auth/callback", "/auth/confirm", "/api/stripe/webhook", "/api/stripe/reconcile"] as const;
+export const STAGING_EXEMPT_PATHS = ["/api/health", "/auth/callback", "/auth/confirm", "/api/stripe/webhook", "/api/stripe/reconcile", "/api/cron/housekeeping"] as const;
 
 /**
  * Variantes de la ruta que Next podría enrutar: tal cual y decodificada hasta tres veces (`/%2561dmin/`), cada una

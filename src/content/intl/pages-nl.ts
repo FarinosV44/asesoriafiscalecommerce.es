@@ -227,7 +227,7 @@ export const pagesNl: IntlPageInput[] = [
     keyword: "btw-nummer Spanje / btw Spanje",
     metaTitle: "Spaans btw-nummer aanvragen: wanneer het nodig is",
     metaDescription:
-      "Wanneer een Nederlands of Belgisch bedrijf een Spaans btw-nummer (NIF-IVA) nodig heeft en wanneer OSS volstaat. Registratie, aangiften en berichten van de Spaanse fiscus.",
+      "Wanneer heeft een Nederlands of Belgisch bedrijf een Spaans btw-nummer (NIF-IVA) nodig en volstaat OSS? Registratie, aangiften en post van de fiscus.",
     eyebrow: "Spanje · Btw",
     h1: "Een Spaans btw-nummer: wanneer u het echt nodig heeft",
     intro:

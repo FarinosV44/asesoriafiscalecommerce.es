@@ -27,12 +27,12 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 | `LEADS_DIR` | ruta absoluta fuera de la app, p. ej. `/home/<usuario>/ecc-data/leads` | igual |
 | `RESEND_API_KEY` | clave de Resend con permiso solo de envío | igual |
 | `EMAIL_FROM` | `European Commerce Compliance <solicitudes@asesoriafiscalecommerce.es>` | igual |
-| `EMAIL_TEAM_TO` / `EMAIL_REPLY_TO` | `info@praetoriaabogados.es` | igual |
+| `EMAIL_TEAM_TO` / `EMAIL_REPLY_TO` | `comercial@asesoriafiscalecommerce.es` | igual |
 | `SEND_CLIENT_CONFIRMATION` | `false` hasta comprobar el primer envío | `true` |
 | `NEXT_PUBLIC_SISTER_LIVE` | `false` | `false` hasta que asesoriafiscaldigital.es responda; entonces `true` y recompilar (es de compilación). Enciende la derivación a Asesoría Fiscal Digital (D-044) |
 | `TRUSTED_PROXY_HOPS` | `1` (un dígito de 0 a 5): proxies de confianza delante de la app. Se usa la entrada de `X-Forwarded-For` que está a esa distancia desde la derecha; `0` = solo `X-Real-IP`. **Verifica la cadena de Hostinger en staging antes de producción** (ver debajo) | igual, tras verificarlo |
 | `MCP_ALLOWED_ORIGINS` | vacío (solo desarrollo: orígenes de navegador, separados por comas, que pueden llamar a `/api/mcp/` además del propio sitio) | vacío |
-| `NEXT_PUBLIC_GA_ID` | vacío | ID de GA4 cuando se autorice la analítica |
+| `NEXT_PUBLIC_GA_ID` | `off` | vacío: usa G-LGXYJQYT6K (D-055). `off` la desactiva |
 
 5. SSL: activa el certificado gratuito. La web envía HSTS, así que no la sirvas por HTTP.
 
@@ -52,13 +52,16 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 
 ## Resend
 1. Añade el dominio `asesoriafiscalecommerce.es` en Resend y crea en Hostinger los registros DNS que indique: SPF, **DKIM (`resend._domainkey`)** y DMARC. En Mobility, uno de los dominios no tenía el DKIM de Resend y los correos acababan en spam de Microsoft 365.
-2. Prueba también con una dirección de Gmail, no solo con la del despacho.
+2. Prueba también con una dirección de Gmail, no solo con `comercial@asesoriafiscalecommerce.es`.
+3. Correo de contacto (D-067): el propietario debe **crear el buzón `comercial@asesoriafiscalecommerce.es`** en Hostinger (correo del dominio) antes de publicar. En las variables de Hostinger (staging y producción), `EMAIL_TEAM_TO` y `EMAIL_REPLY_TO` hoy valen `info@praetoriaabogados.es`: hay que **sustituirlas por `comercial@asesoriafiscalecommerce.es`**. No las dejes vacías: el envío seguiría funcionando con esa dirección por defecto, pero `/api/health` y el panel mostrarían el correo al equipo como «sin configurar». Dejar el valor antiguo desviaría los avisos y las respuestas al buzón anterior. Resend necesita el dominio `asesoriafiscalecommerce.es` **verificado** (paso 1) para enviar desde `EMAIL_FROM`; el buzón que recibe es aparte y Resend no lo crea. Comprueba que los registros **MX del dominio apuntan al proveedor del buzón** (Hostinger): el MX que pide Resend es solo para los rebotes (subdominio `send`) y no debe sustituir al del correo entrante. Antes de publicar, **envía un mensaje de prueba** a `comercial@asesoriafiscalecommerce.es` desde una cuenta externa (Gmail) y comprueba que llega, y que una solicitud de prueba de `/presupuesto/` también llega a ese buzón.
 
 ## Opción B: VPS de Hostinger
 Node 22, PM2 y Nginx como proxy inverso con TLS (Let's Encrypt). `npm ci && npm run build`, `pm2 start npm --name ecc -- start`, variables en `.env.local` con permisos 600 y `LEADS_DIR=/var/lib/ecc/leads`.
 
 ## Producción
 Mismo proceso con `SITE_ENV=production`, sin `STAGING_USER` y con `NEXT_PUBLIC_SITE_URL=https://asesoriafiscalecommerce.es`. Antes, la revisión jurídica (docs/LEGAL-REVIEW.md): el contenido no aprobado sigue con `noindex` aunque la web sea pública.
+
+Antes de abrir la plataforma (`NEXT_PUBLIC_PLATFORM_OPEN`), ajustes del proyecto de Supabase de ECC en `docs/AUTH-GOOGLE.md` (apartado 2): confirmación de correo, duración del OTP, **«Require current password when updating» activado**, notificaciones de seguridad `password_changed_enabled`, `mfa_factor_enrolled_enabled` y `mfa_factor_unenrolled_enabled`, y ningún hook «Before User Created» lento. Valorar un CAPTCHA en el alta y la recuperación (docs/PLATFORM-PORT.md, U4).
 
 ## Comprobar la visibilidad en buscadores e IA (solo en producción)
 - `https://asesoriafiscalecommerce.es/robots.txt` debe mostrar `Content-Signal: search=yes, ai-input=yes, ai-train=no`. En staging muestra `Disallow: /` a propósito.

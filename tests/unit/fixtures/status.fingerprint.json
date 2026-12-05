@@ -1,0 +1,16 @@
+{
+  "version": "2026.12-s1",
+  "sections": {
+    "constants": "cc801f00738b224e",
+    "classify": "790df8c30aaa0215",
+    "requirements": "238159011bcafbfd",
+    "items": "87d358ed3ab8e411",
+    "answers": "463f7bb863194fd2",
+    "calendarInput": "1c1dff1a8caf7c63",
+    "personalCalendar": "cee5e7f365e618fb",
+    "statuses": "f8e4e728165e1fe8",
+    "threshold": "413e172505338d4e",
+    "texts:en": "172a6c55aeff1e1e",
+    "texts:es": "b42c221c0181a3f6"
+  }
+}

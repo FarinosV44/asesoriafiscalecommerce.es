@@ -27,7 +27,7 @@ import { describeUserAgent } from "./user-agent";
  * next/server), así que nunca retrasan ni rompen la respuesta; cualquier fallo queda en el registro técnico sin datos personales.
  * Ver docs/EMAIL.md.
  *
- * Idioma (D-058): cada función recibe `lang` ("en" | "es"), que el llamante saca de la petición (cookie ecc_lang, platformLang()).
+ * Idioma (D-066): cada función recibe `lang` ("en" | "es"), que el llamante saca de la petición (cookie ecc_lang, platformLang()).
  * Sin idioma, español (así no cambia la salida de quien aún no lo pasa).
  */
 

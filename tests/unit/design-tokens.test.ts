@@ -27,7 +27,7 @@ const ratio = (fg: string, bg: string) => ratioHex(resolve(fg), resolve(bg));
 
 /**
  * El propietario mantiene la paleta original de la marca (coral, crema, tinta cálida): sustituye a la parte de paleta y
- * tipografía de D-056. Los valores se fijan aquí para que un cambio de color no pase desapercibido.
+ * tipografía de D-064. Los valores se fijan aquí para que un cambio de color no pase desapercibido.
  */
 describe("paleta original coral, crema y tinta: valores", () => {
   const expected: Record<string, string> = {

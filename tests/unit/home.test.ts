@@ -17,8 +17,9 @@ describe("portada española", () => {
     const d = /description:\s*"([^"]+)"/.exec(esHome)?.[1] ?? "";
     expect(d.length).toBeGreaterThan(80);
     expect(d.length).toBeLessThanOrEqual(160);
-    for (const k of ["IVA internacional", "OSS", "EPR", "envases", "GPSR", "Amazon", "Praetoria Abogados"]) expect(d).toContain(k);
-    expect(esHome).toContain('title: "Asesoría fiscal y jurídica para ecommerce internacional | ECC"');
+    // Title y meta de la portada según D-054 y D-057 de main (Search Console): «Amazon» en el title, «IVA en la UE» en la meta.
+    for (const k of ["IVA en la UE", "OSS", "EPR", "envases", "GPSR", "Amazon", "Praetoria Abogados"]) expect(d).toContain(k);
+    expect(esHome).toContain('title: "Asesoría fiscal para ecommerce y Amazon: IVA UE, EPR y GPSR | ECC"');
   });
 
   it("conserva todo lo que enlazaba la portada anterior", () => {

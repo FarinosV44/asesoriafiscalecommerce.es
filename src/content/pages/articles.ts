@@ -186,4 +186,82 @@ export const articles = [
     review: pending("UE, España y Alemania"),
     article: { publishedAt: "2026-11-14", category: "marketplaces", readingMinutes: 5 },
   }),
+  art({
+    slug: "envio-danado-perdido-reclamar-transportista",
+    navLabel: "Envíos dañados o perdidos: cómo reclamar a la empresa de transporte",
+    metaTitle: "Envío dañado o perdido: cómo reclama una tienda online",
+    metaDescription:
+      "Qué hacer si un pedido llega roto o no llega: quién responde ante el cliente, plazos para avisar al transportista, límites de indemnización y cómo reclamar.",
+    eyebrow: "Jurídico",
+    h1: "Envíos dañados o perdidos: cómo reclama una tienda online al transportista",
+    intro:
+      "Cuando un pedido llega roto o se pierde, el cliente te reclama a ti, no a la paquetería. Tú le respondes y después recuperas el dinero del transportista. Lo que decide si lo recuperas son los plazos para avisar y el límite de indemnización de la Ley 15/2009.",
+    highlights: [
+      "Ante el consumidor respondes tú hasta que recibe el pedido",
+      "Daños no visibles: aviso por escrito en 7 días hábiles",
+      "Sin valor declarado, la indemnización va por kilo, no por precio",
+      "Hasta 15.000 €, la Junta Arbitral del Transporte es la vía rápida",
+    ],
+    sections: [
+      {
+        h2: "Quién responde ante tu cliente",
+        body: [
+          "Si vendes a consumidores, el riesgo de pérdida o daño es tuyo hasta que el comprador, o la persona que él indique, recibe el pedido. Lo dice el artículo 66 ter de la Ley General para la Defensa de los Consumidores. Que la paquetería la hayas elegido tú lo deja claro: el cliente no tiene que pelearse con nadie más.",
+          "En la práctica, repones o devuelves el dinero y te quedas con la reclamación frente al transportista. Ahí ya hablamos de un contrato entre empresas, regulado por la Ley 15/2009 del contrato de transporte terrestre de mercancías si el envío es nacional por carretera, y por el Convenio CMR si cruza fronteras.",
+        ],
+      },
+      {
+        h2: "Los plazos que no puedes dejar pasar",
+        body: [
+          "El transportista responde de la pérdida y de las averías desde que recoge la mercancía hasta que la entrega (artículo 47 de la Ley 15/2009). Pero la ley presume que llegó bien si nadie se queja a tiempo.",
+          "Si el daño se ve al entregar, la reserva se anota en el albarán o en el terminal del repartidor en ese momento. Si no se ve, hay que comunicarlo por escrito al transportista dentro de los siete días hábiles siguientes a la entrega (artículo 60). Para el retraso, el plazo es de veintiún días. Y la acción para reclamar prescribe al año (artículo 79).",
+        ],
+        bullets: [
+          "Pide al cliente fotos del embalaje y del producto el mismo día",
+          "Manda la reserva por escrito, aunque la paquetería tenga un formulario web",
+          "Guarda el justificante de entrega y el número de envío",
+        ],
+      },
+      {
+        h2: "Cuánto puedes recuperar",
+        body: [
+          "Aquí viene la sorpresa para muchas tiendas. Salvo que hayas declarado el valor o pactado otra cosa, la indemnización por pérdida o avería no puede superar un tercio del IPREM diario por cada kilo de peso bruto (artículo 57 de la Ley 15/2009). En un paquete ligero con un producto caro, eso deja la mayor parte del daño sin cubrir.",
+          "Por eso conviene revisar el contrato con la paquetería antes de que pase nada: si permite declarar valor (artículo 61), qué seguro adicional ofrece y si sus condiciones generales recortan todavía más tu derecho. En envíos internacionales por carretera, el CMR fija su propio límite por kilo.",
+        ],
+      },
+      {
+        h2: "Cómo reclamar si la paquetería no paga",
+        body: [
+          "Primero, una reclamación escrita con los datos del envío, las fotos, el valor de la mercancía y la reserva hecha a tiempo. Si no hay respuesta o la oferta es ridícula, las Juntas Arbitrales del Transporte resuelven los conflictos de hasta 15.000 € (artículo 38 de la Ley de Ordenación de los Transportes Terrestres), sin abogado obligatorio y en un plazo corto.",
+          "Por encima de esa cifra, o cuando el problema se repite con un mismo operador, hay que estudiar el contrato y la vía judicial. Las cláusulas que limitan la responsabilidad no siempre se sostienen, sobre todo si hubo dolo o una infracción equivalente, que además amplía la prescripción a dos años.",
+        ],
+        cta: {
+          text: "Las reclamaciones contra empresas de transporte las lleva el área de transporte y logística de Praetoria Abogados, el despacho que respalda European Commerce Compliance.",
+          label: "Abogados de transporte en Valencia",
+          href: "https://praetoriaabogados.es/logistica-y-transporte-internacional/",
+        },
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      {
+        q: "El cliente dice que el paquete no llegó, pero el seguimiento pone «entregado». ¿Qué hago?",
+        a: "Pide al transportista la prueba de entrega (firma, foto o geolocalización). Si no la tiene, la entrega no está acreditada y la pérdida es reclamable.",
+      },
+      {
+        q: "¿Puedo obligar a mi cliente a reclamar él a la paquetería?",
+        a: "Si es consumidor, no. Hasta que recibe el pedido el riesgo es tuyo y debes resolverle tú.",
+      },
+      {
+        q: "¿Merece la pena ir a la Junta Arbitral por un paquete de 200 €?",
+        a: "Si hay varios envíos con el mismo operador, se pueden reclamar juntos. Por uno solo, depende del tiempo que te cueste preparar el expediente.",
+      },
+    ],
+    sources: [S.lcttm, S.lott, S.trlgdcu],
+    related: ["/servicios/abogados-ecommerce/"],
+    tools: ["auditoria-juridica-tienda-online"],
+    quote: { services: ["legal"] },
+    review: pending("España", "Comprobar artículos 47, 57, 60, 61 y 79 de la Ley 15/2009, artículo 38 de la LOTT y artículo 66 ter del TRLGDCU."),
+    article: { publishedAt: "2026-12-05", category: "juridico", readingMinutes: 5 },
+  }),
 ];

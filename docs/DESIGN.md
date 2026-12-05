@@ -8,7 +8,7 @@ Archivos (`public/brand/`): `ecc-logo.svg`, `ecc-logo-negative.svg`, `ecc-logo-m
 Pendiente de arte final: convertir textos a trazados con Helvetica licenciada; plantillas para redes sociales y papelería.
 
 ## Decisión del propietario: se mantiene el diseño original
-El propietario decidió conservar los colores y el aspecto originales del sitio (coral, crema, tinta cálida; Outfit e Inter; botones en píldora). Esto sustituye a la parte de paleta y tipografía de D-056 (azul tinta, cobre, papel neutro, Newsreader, IBM Plex Sans, botones de radio contenido). De D-056 se conserva el kit de interfaz de la plataforma, que ahora usa los tokens originales. El logotipo no cambia.
+El propietario decidió conservar los colores y el aspecto originales del sitio (coral, crema, tinta cálida; Outfit e Inter; botones en píldora). Esto sustituye a la parte de paleta y tipografía de D-064 (azul tinta, cobre, papel neutro, Newsreader, IBM Plex Sans, botones de radio contenido). De D-064 se conserva el kit de interfaz de la plataforma, que ahora usa los tokens originales. El logotipo no cambia.
 
 ## Interfaz
 Tokens en `src/app/globals.css` (`@theme`), heredados de Mobility. Outfit para titulares, Inter para texto, autoalojadas con `@fontsource-variable/outfit` y `@fontsource-variable/inter` (importadas en los layouts `(es)`, `(intl)` y `global-not-found`). Botón primario coral con texto tinta (contraste AA), secundario tinta. Radios grandes, sombras suaves, animaciones con `prefers-reduced-motion`. `themeColor` de los layouts públicos: crema `#FBF5EC`.
@@ -58,5 +58,5 @@ El panel `/admin` conserva su propia paleta (`admin.css`, familia Sistema Vía: 
 `src/server/email/layout.ts` y `supabase/templates/*` (generadas con `UPDATE_EMAIL_TEMPLATES=1 npx vitest run tests/unit/email-auth-templates.test.ts`) usan tinta #1B1512, coral #F2462E y crema #FBF5EC. El botón lleva texto tinta sobre coral (4,90:1; el blanco sobre coral no llega a 4,5:1), forma de píldora y, al pasar el ratón, blanco sobre coral oscuro (5,29:1). Enlaces y títulos de ficha en coral oscuro #C8341F (5,29:1 sobre blanco, 4,88:1 sobre crema). Modo oscuro con tinta cálida. Contrastes de todos los pares en `tests/unit/email-brand-colors.test.ts`.
 
 ## Aprobaciones del propietario
-- D-054 (propietario, 03/12/2026): plataforma completa por fases; el kit de interfaz de la plataforma viene de ahí.
-- Propietario (04/12/2026): se mantienen los colores y el aspecto originales del sitio; se retira la paleta azul tinta y cobre de D-056 y sus tipografías.
+- D-062 (propietario, 03/12/2026): plataforma completa por fases; el kit de interfaz de la plataforma viene de ahí.
+- Propietario (04/12/2026): se mantienen los colores y el aspecto originales del sitio; se retira la paleta azul tinta y cobre de D-064 y sus tipografías.

@@ -7,6 +7,9 @@ import { tools } from "@/content/tools";
 
 const col = (title: string, items: { label: string; href: string }[]) => ({ title, items });
 
+/** Dirección partida en «@» para que pueda saltar de línea en pantallas estrechas. */
+const [emailLocal, emailDomain] = site.email.split("@");
+
 export function SiteFooter() {
   const cols = [
     col("Servicios", pagesOf("servicio").map((p) => ({ label: p.navLabel, href: pathOf(p) }))),
@@ -30,7 +33,11 @@ export function SiteFooter() {
             </p>
             <p className="text-cream-200/80 mt-3 text-sm">Te atendemos en español, inglés, francés, italiano, alemán y neerlandés.</p>
             <p className="text-cream-200/80 mt-4 text-sm">
-              Respaldo jurídico de {site.legalBacking}. Desarrollo tecnológico de {site.techPartner}.
+              Respaldo jurídico de{" "}
+              <a href={site.legalBackingUrl} className="text-cream-50 underline underline-offset-2 hover:no-underline">
+                {site.legalBacking}, abogados en Valencia
+              </a>
+              . Desarrollo tecnológico de {site.techPartner}.
             </p>
             <ul className="mt-6 grid gap-2">
               <li>
@@ -40,9 +47,11 @@ export function SiteFooter() {
                 </a>
               </li>
               <li>
-                <a href={`mailto:${site.email}`} className="text-cream-50 inline-flex items-center gap-2 font-semibold hover:underline">
-                  <Icon name="mail" className="text-coral-500 size-4.5" />
-                  {site.email}
+                <a href={`mailto:${site.email}`} className="text-cream-50 inline-flex items-center gap-2 font-semibold [overflow-wrap:anywhere] hover:underline">
+                  <Icon name="mail" className="text-coral-500 size-4.5 shrink-0" />
+                  <span>
+                    {emailLocal}@<wbr />{emailDomain}
+                  </span>
                 </a>
               </li>
             </ul>

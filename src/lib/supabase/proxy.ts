@@ -7,7 +7,7 @@ import { sessionMfaState } from "./mfa-session";
 /**
  * Ruta fija (siempre 404 y fuera de /admin) a la que se reescribe toda petición de /admin SIN sesión (cualquier método):
  * la respuesta es idéntica para cualquier ruta /admin/... de un anónimo. La página la crea la unidad U3 junto con el
- * cableado de src/proxy.ts; esta función es solo la librería (portada de AFD, D-054).
+ * cableado de src/proxy.ts; esta función es solo la librería (portada de AFD, D-062).
  */
 export const ADMIN_FIXED_404 = "/nf-404/";
 

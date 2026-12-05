@@ -1,5 +1,5 @@
 /**
- * Política de seguridad de contenido (CSP), portada de AFD (D-054; ECC-U3). Sin imports de Next ni alias `@/`: la usan
+ * Política de seguridad de contenido (CSP), portada de AFD (D-062; ECC-U3). Sin imports de Next ni alias `@/`: la usan
  * `next.config.ts` (por ruta relativa), `src/proxy.ts` y las pruebas.
  *
  * Dos políticas:

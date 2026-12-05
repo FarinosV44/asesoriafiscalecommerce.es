@@ -12,7 +12,7 @@ import { Icon } from "./icon";
 
 /**
  * Textos fijos de los controles («(opcional)», mostrar contraseña, «Un momento…»). Por defecto, español (sitio público); la
- * plataforma (D-058) envuelve sus páginas en `FormLabelsProvider` con el idioma de la persona.
+ * plataforma (D-066) envuelve sus páginas en `FormLabelsProvider` con el idioma de la persona.
  */
 export interface FormLabels {
   optional: string;

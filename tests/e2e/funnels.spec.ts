@@ -262,7 +262,7 @@ test("selector de idioma: equivalente real o portada del idioma, sin redirecció
   expect(res.status()).toBe(200);
 });
 
-// D-054 (doble guarda): /admin pide Basic Auth y, además, sesión de Supabase. Sin sesión, cada sección es la 404 fija
+// D-062 (doble guarda): /admin pide Basic Auth y, además, sesión de Supabase. Sin sesión, cada sección es la 404 fija
 // (tests/e2e/proxy-csp.spec.ts). Las secciones con sesión de personal se prueban con el entorno de Supabase de U8/U11.
 test("panel de superadmin: protegido por Basic Auth y sesión", async ({ request }) => {
   expect((await request.get("/admin/")).status()).toBe(401);
@@ -372,4 +372,15 @@ test("accesibilidad: sin infracciones graves de axe en páginas clave", async ({
     const serious = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(serious.map((v) => `${v.id}: ${v.nodes.length}`), path).toEqual([]);
   }
+});
+
+test("menú móvil: se abre con altura visible y se puede cerrar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Abrir menú" }).click();
+  const box = await page.locator("#mobile-menu").boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThan(400);
+  await expect(page.getByRole("navigation", { name: "Menú móvil" }).getByText("Servicios")).toBeVisible();
+  await page.getByRole("button", { name: "Cerrar menú" }).click();
+  await expect(page.locator("#mobile-menu")).toBeHidden();
 });

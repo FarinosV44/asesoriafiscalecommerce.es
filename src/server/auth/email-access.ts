@@ -13,8 +13,8 @@ import { SIGNUP_META_KEYS } from "./profile-sync";
 
 /**
  * Correos de ACCESO (confirmar el alta y crear una contraseña nueva) con nuestra plantilla y por Resend, sin SMTP ni plantillas
- * en el panel de Supabase. Ver docs/EMAIL.md, apartado «Correos de acceso». Portado de AFD (D-054) con tres cambios:
- * idioma (inglés o español, `deps.lang`, D-058), datos de empresa del alta (en los metadatos del usuario) y rutas de ECC.
+ * en el panel de Supabase. Ver docs/EMAIL.md, apartado «Correos de acceso». Portado de AFD (D-062) con tres cambios:
+ * idioma (inglés o español, `deps.lang`, D-066), datos de empresa del alta (en los metadatos del usuario) y rutas de ECC.
  *
  * Solo en el modo Resend (hay RESEND_API_KEY y SUPABASE_SERVICE_ROLE_KEY): `auth.admin.generateLink` con service role crea el
  * usuario (alta) o el token (recuperación) SIN enviar correo y devuelve `properties.hashed_token`; enviamos nuestro correo con
@@ -36,6 +36,9 @@ export const RECOVERY_NEXT = "/recuperar/nueva/";
 export const ACCESS_DAILY_MAX = 10;
 const PASSWORD_MAX = 200;
 const NEXT_MAX = 500;
+
+/** Claves de empresa a borrar de una cuenta sin confirmar que ya existía (en GoTrue, `null` en user_metadata borra la clave). */
+const EMPTY_COMPANY_DATA = { [SIGNUP_META_KEYS.company]: null, [SIGNUP_META_KEYS.country]: null, [SIGNUP_META_KEYS.vat]: null } as const;
 
 export const SIGNUP_METADATA = { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION } as const;
 
@@ -85,9 +88,11 @@ export function createdByThisCall(user: Pick<AdminLinkUser, "created_at" | "conf
 /**
  * Ámbitos de límite: "ip" (clave = IP o prefijo /48, ventana corta), "ip_hour" (la misma clave, por hora y con tope de una
  * fracción del global: una sola IP no agota el presupuesto de todos), "email" (operación:correo normalizado), "email_strict"
- * (igual, más estricto, cuando no hay IP fiable) y "global" (todos los envíos de acceso).
+ * (igual, más estricto, cuando no hay IP fiable), "email_day" (el tope diario por titular, ACCESS_DAILY_MAX, comprobado ANTES de
+ * llamar a generateLink: esa llamada rota el token de una cuenta existente, así que una dirección con el tope agotado no puede
+ * quedarse sin el enlace que ya tenía) y "global" (todos los envíos de acceso).
  */
-export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "global";
+export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "email_day" | "global";
 
 export interface AccessDeps {
   /** auth.admin con service role: solo en modo Resend; null = sin modo Resend. */
@@ -159,14 +164,18 @@ function limited(deps: AccessDeps, op: "signup" | "recovery", email: string): bo
   const key = `${op}:${limitEmailKey(email)}`;
   if (UNTRUSTED_IPS.has(deps.ip)) {
     (deps.log ?? defaultLog)("auth_access_no_ip", { kind: op });
-    return !deps.allow("email_strict", key);
+    // Diario por correo: el mismo tope que aplica email_log_claim al enviar (que solo conoce al titular DESPUÉS de generateLink).
+    const strict = deps.allow("email_strict", key);
+    const dayStrict = deps.allow("email_day", key);
+    return !strict || !dayStrict;
   }
   // Todas las comprobaciones siempre (cada intento cuenta en cada una).
   const ipKey = ipLimitKey(deps.ip);
   const ip = deps.allow("ip", ipKey);
   const hourly = deps.allow("ip_hour", ipKey);
   const address = deps.allow("email", key);
-  return !ip || !hourly || !address;
+  const day = deps.allow("email_day", key);
+  return !ip || !hourly || !address || !day;
 }
 
 /**
@@ -226,43 +235,53 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
 
   const result = await (async (): Promise<AccessResult> => {
     if (overGlobal(deps, "auth_signup")) return UNAVAILABLE_LATER;
-    let r: Awaited<ReturnType<AdminLinkApi["generateLink"]>>;
-    try {
-      // Correo nuevo: crea el usuario sin confirmar. Ya existente sin confirmar: token nuevo (GoTrue no cambia su contraseña).
-      r = await admin.generateLink({ type: "signup", email, password, options: { data, redirectTo: callbackLink(deps.siteUrl, signupNext) } });
-    } catch {
-      log("auth_access_error", { kind: "auth_signup", reason: "network" });
-      return FAILED;
-    }
-    if (r.error) {
-      // Ya confirmado, o un rechazo que solo ocurre con correos nuevos: la misma respuesta que un alta, sin correo.
-      if (isExisting(r.error) || isNewOnlyValidation(r.error)) {
-        log("auth_access_silent", { kind: "auth_signup", code: String(r.error.code ?? "").slice(0, 40) });
-        return OK;
+    const requestLink = async (
+      pwd: string,
+      next: string,
+    ): Promise<{ ok: true; hash: string; user: AdminLinkUser } | { ok: false; result: AccessResult }> => {
+      let r: Awaited<ReturnType<AdminLinkApi["generateLink"]>>;
+      try {
+        // Correo nuevo: crea el usuario sin confirmar. Ya existente sin confirmar: token nuevo (GoTrue no cambia su contraseña).
+        r = await admin.generateLink({ type: "signup", email, password: pwd, options: { data, redirectTo: callbackLink(deps.siteUrl, next) } });
+      } catch {
+        log("auth_access_error", { kind: "auth_signup", reason: "network" });
+        return { ok: false, result: FAILED };
       }
-      log("auth_access_error", { kind: "auth_signup", code: String(r.error.code ?? "").slice(0, 40), httpStatus: r.error.status });
-      return isRateLimited(r.error) ? TOO_MANY : FAILED;
-    }
-    const hash = r.data?.properties?.hashed_token;
-    const user = r.data?.user;
-    if (!hash || !user?.id) {
-      log("auth_access_error", { kind: "auth_signup", reason: "response" });
-      return FAILED;
-    }
-    // Una invitación pendiente (invited_at) no se toca ni se le manda enlace de alta: su contraseña la fija quien fue invitado.
-    if (user.invited_at) {
-      log("auth_access_error", { kind: "auth_signup", reason: "invited" });
-      return OK;
-    }
-    // Nunca se toca ni se escribe nada en una cuenta confirmada (GoTrue ya responde email_exists; por si acaso).
-    if (user.email_confirmed_at || user.confirmed_at) {
-      log("auth_access_silent", { kind: "auth_signup", code: "confirmed" });
-      return OK;
-    }
+      if (r.error) {
+        // Ya confirmado, o un rechazo que solo ocurre con correos nuevos: la misma respuesta que un alta, sin correo.
+        if (isExisting(r.error) || isNewOnlyValidation(r.error)) {
+          log("auth_access_silent", { kind: "auth_signup", code: String(r.error.code ?? "").slice(0, 40) });
+          return { ok: false, result: OK };
+        }
+        log("auth_access_error", { kind: "auth_signup", code: String(r.error.code ?? "").slice(0, 40), httpStatus: r.error.status });
+        return { ok: false, result: isRateLimited(r.error) ? TOO_MANY : FAILED };
+      }
+      const hash = r.data?.properties?.hashed_token;
+      const user = r.data?.user;
+      if (!hash || !user?.id) {
+        log("auth_access_error", { kind: "auth_signup", reason: "response" });
+        return { ok: false, result: FAILED };
+      }
+      // Una invitación pendiente (invited_at) no se toca ni se le manda enlace de alta: su contraseña la fija quien fue invitado.
+      if (user.invited_at) {
+        log("auth_access_error", { kind: "auth_signup", reason: "invited" });
+        return { ok: false, result: OK };
+      }
+      // Nunca se toca ni se escribe nada en una cuenta confirmada (GoTrue ya responde email_exists; por si acaso).
+      if (user.email_confirmed_at || user.confirmed_at) {
+        log("auth_access_silent", { kind: "auth_signup", code: "confirmed" });
+        return { ok: false, result: OK };
+      }
+      return { ok: true, hash, user };
+    };
+
+    const first = await requestLink(password, signupNext);
+    if (!first.ok) return first.result;
+    let { hash, user } = first;
     let next = signupNext;
     if (createdByThisCall(user)) {
-      // Cuenta nueva: la contraseña ya es la de quien escribe (generateLink). Se añaden los datos de empresa; si falla, no se
-      // pierde el alta: la bienvenida los vuelve a pedir.
+      // Cuenta nueva: la contraseña ya es la de quien escribe (generateLink) y el token sigue vigente (escribir metadatos no lo
+      // toca). Se añaden los datos de empresa; si falla, no se pierde el alta: la bienvenida los vuelve a pedir.
       try {
         const meta = await admin.updateUserById(user.id, { user_metadata: companyData });
         if (meta.error) log("auth_access_error", { kind: "auth_signup", reason: "metadata_update" });
@@ -272,10 +291,17 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
     } else {
       // Pre-registro (S1): el correo ya tenía una cuenta SIN confirmar, quizá creada por otra persona con SU contraseña y SUS
       // datos. Ni la contraseña ni la empresa de quien escribe ahora se aplican (podría ser un tercero que pisa la cuenta de
-      // otro). Se anula la contraseña existente con una aleatoria y el enlace lleva a elegir una nueva: la fija quien controla el buzón.
+      // otro). Se anula la contraseña existente con una aleatoria y se borran los datos de empresa del pre-registro
+      // (`null` borra la clave en GoTrue); el enlace lleva a elegir una contraseña nueva: la fija quien controla el buzón.
+      //
+      // Orden (re-auditoría S1): la actualización de contraseña con auth.admin BORRA todos los tokens de un solo uso del usuario
+      // (GoTrue UpdatePassword: admin.go:267-270, user.go:497-526, one_time_token.go:132-134). Por eso el enlace que se envía se
+      // genera DESPUÉS, con una segunda llamada a generateLink (el usuario ya existe: solo rota el token y mezcla consentimiento e
+      // idioma). El tope diario ya se comprobó antes de la primera llamada (limited): una dirección con el tope agotado no llega aquí.
+      const random = randomBytes(32).toString("base64url");
       let updated: { error: AuthError };
       try {
-        updated = await admin.updateUserById(user.id, { password: randomBytes(32).toString("base64url") });
+        updated = await admin.updateUserById(user.id, { password: random, user_metadata: { ...EMPTY_COMPANY_DATA } });
       } catch {
         updated = { error: { message: "network" } };
       }
@@ -285,6 +311,14 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
         return isNewOnlyValidation(updated.error) ? OK : FAILED;
       }
       next = RECOVERY_NEXT;
+      const second = await requestLink(random, RECOVERY_NEXT);
+      if (!second.ok) return second.result;
+      if (second.user.id !== user.id) {
+        log("auth_access_error", { kind: "auth_signup", reason: "response" });
+        return FAILED;
+      }
+      hash = second.hash;
+      user = second.user;
     }
     const url = confirmLink(deps.siteUrl, hash, "signup", next);
     // Al correo guardado en la cuenta (H1), no al escrito: GoTrue lo normaliza y es el único que sabe que es de la cuenta.

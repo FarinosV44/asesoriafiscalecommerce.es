@@ -265,7 +265,7 @@ const raw: z.input<typeof toolEnSchema>[] = [
     name: "EU cross-border VAT calendar: OSS, IOSS, Form 349 and Intrastat",
     keyword: "oss deadlines calendar",
     metaTitle: "EU e-commerce calendar: OSS, IOSS, Form 349 and Intrastat dates",
-    metaDescription: "Deadlines for Form 369 (OSS and IOSS), Form 349 and Intrastat depending on how you sell to other EU countries. Download them to Google Calendar, Outlook or iPhone.",
+    metaDescription: "Deadlines for Form 369 (OSS and IOSS), Form 349 and Intrastat, based on how you sell across the EU. Add them to Google Calendar, Outlook or iPhone.",
     h1: "Compliance calendar for cross-border e-commerce: OSS, IOSS, Form 349 and Intrastat",
     intro:
       "Tick the cross-border obligations that apply to you and you get every deadline of the year with its form. If your company is outside Spain and has a Spanish VAT number, you can add Forms 303 and 390. Download it to your calendar in one click.",
@@ -314,7 +314,7 @@ export function esToolOf(t: Pick<ToolEn, "esSlug">): Tool {
 
 export const hubEn = {
   metaTitle: "Free EU e-commerce compliance tools for foreign sellers",
-  metaDescription: "Free checkers for sellers selling into Spain and the EU: EPR and packaging, OSS and IOSS, fiscal representative, GPSR, Amazon FBA, CE marking and a compliance calendar.",
+  metaDescription: "Free checkers for selling into Spain and the EU: EPR, packaging, OSS and IOSS, fiscal representative, GPSR, Amazon FBA, CE marking and a deadline calendar.",
   eyebrow: "Free and no sign-up",
   h1: "Free tools to find out what you need to sell in Spain and the EU",
   intro:

@@ -7,15 +7,15 @@ import { EMAIL_KINDS, formatMadridDateTime, greeting, renderLoginAlertEmail, ren
 const BASE = { baseUrl: "https://asesoriafiscalecommerce.es" };
 const AT = new Date("2026-12-03T17:42:00Z");
 
-/** Huellas de la salida en español ANTES de añadir el inglés (commit 58eefc3): el español debe seguir siendo idéntico byte a byte. */
+/** Huellas de la salida en español ANTES de añadir el inglés: el español debe seguir siendo idéntico byte a byte. Base: feat/plataforma 34096b7 (antes de integrar U4; incluye el correo de contacto D-067 y el diseño D-066). La huella original de la rama de U4 era la de 58eefc3. */
 const SPANISH_SHA256: Record<(typeof EMAIL_KINDS)[number], string> = {
-  welcome: "06e51790ffdcf0c7b1265c501b6a5142a34ff9077eace38b3d9633fd8fecae11",
-  login_alert: "2a5d597180366df51e5412d0b7de91c314ea723e297e2005f437405327ff4422",
-  password_changed: "e8c321564daee4eb127154ae25a5591e33c6d5b8eb58ea1a743baa407b7e7d10",
-  mfa_enabled: "e4f981a0ebee4de9daeb3de92f2c3969541e326cb8e86ca32b1042c0f8ca8495",
-  mfa_disabled: "4eb3bf0100c02e6e0968cd70b26030857715b044e19f568c4127c1890891ca00",
-  auth_signup: "6ac6f291c7efb6e68ae175ce3e0028daa9c5fd161ceb7aead22e1f547181a28b",
-  auth_recovery: "6676d10dc7b500e4c125370cabf0290255924c1db04035d63cd6d6caccaa1972",
+  welcome: "ef602ed6046f4e34c02eb06f56fca7da3e6324f8c5b725c16f690e5f4744c704",
+  login_alert: "8c15cbefe524db89e5a5cf5be15d0491a12fb9aead1401b86e80442c4745f916",
+  password_changed: "aa80f562e5e64a8de7e70dd345c1d88d0abe6a5270204b2a7509e71003dfa5bd",
+  mfa_enabled: "33c35e2b5f28d832a9b56f8a5846f56f2ad0677e64c48799ef7b7922904b5466",
+  mfa_disabled: "de8f7a352e4fb10810b37cb317c35534337aa24a0a9b058f07c949f44719cb71",
+  auth_signup: "384389f35c5c562e42b283822483f2667ea9585fdae48ef247499f51746eaff9",
+  auth_recovery: "91f76fecea7fb48d62f68f4a85cf9a88ca0cdefde4e30b45f46d6eb3573567f5",
 };
 const sha = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 

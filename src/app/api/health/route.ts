@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import path from "node:path";
 import { connection } from "next/server";
 import { siteEnv } from "@/content/site";
+import { cronSecretConfigured } from "@/server/cron/auth";
 
 /**
  * Comprobación tras desplegar en Hostinger (portado de Mobility, issue #3). Solo devuelve si cada
@@ -38,6 +39,7 @@ export async function GET() {
       stagingPassword: !!(env.STAGING_USER && env.STAGING_PASSWORD),
       adminList: !!(env.ADMIN_USER && env.ADMIN_PASSWORD),
       analytics: !!env.NEXT_PUBLIC_GA_ID,
+      cron: cronSecretConfigured(env.CRON_SECRET),
       missing,
     },
     { status: leadsWritable ? 200 : 503, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } },

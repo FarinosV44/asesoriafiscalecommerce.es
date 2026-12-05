@@ -1,4 +1,4 @@
-/** Parte pura del idioma de la plataforma (D-058). Sin imports de servidor: la usan el cliente, el servidor y las pruebas. */
+/** Parte pura del idioma de la plataforma (D-066). Sin imports de servidor: la usan el cliente, el servidor y las pruebas. */
 export const PLATFORM_LANGS = ["en", "es"] as const;
 export type PlatformLang = (typeof PLATFORM_LANGS)[number];
 export const DEFAULT_PLATFORM_LANG: PlatformLang = "en";

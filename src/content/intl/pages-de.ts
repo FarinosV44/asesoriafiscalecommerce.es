@@ -109,7 +109,7 @@ export const pagesDe: IntlPageInput[] = [
     keyword: "Verpackungsregistrierung Spanien",
     metaTitle: "Verpackungsregistrierung in Spanien für ausländische Händler",
     metaDescription:
-      "Eintragung im spanischen Herstellerregister (Verpackungen), Systembeteiligung und jährliche Mengenmeldungen für Unternehmen, die aus dem Ausland nach Spanien verkaufen.",
+      "Eintragung im spanischen Herstellerregister (Verpackungen), Systembeteiligung und jährliche Mengenmeldungen für Unternehmen, die nach Spanien verkaufen.",
     eyebrow: "Spanien · Verpackungen",
     h1: "Verpackungsregistrierung in Spanien für Unternehmen aus dem Ausland",
     intro:
@@ -208,7 +208,7 @@ export const pagesDe: IntlPageInput[] = [
     keyword: "Umsatzsteuer-ID Spanien / Umsatzsteuerregistrierung Spanien",
     metaTitle: "Umsatzsteuer-ID in Spanien für ausländische Unternehmen",
     metaDescription:
-      "Wann ein ausländisches Unternehmen eine spanische Umsatzsteuer-ID braucht, was das OSS-Verfahren abdeckt und wie wir Registrierung und Voranmeldungen übernehmen.",
+      "Wann ausländische Unternehmen eine spanische Umsatzsteuer-ID brauchen, was das OSS-Verfahren abdeckt und wie wir Registrierung und Meldungen übernehmen.",
     eyebrow: "Spanien · Umsatzsteuer",
     h1: "Umsatzsteuerregistrierung in Spanien für Unternehmen aus dem Ausland",
     intro:
@@ -308,7 +308,7 @@ export const pagesDe: IntlPageInput[] = [
     keyword: "Fiskalvertreter Spanien",
     metaTitle: "Fiskalvertreter in Spanien für ausländische Unternehmen",
     metaDescription:
-      "Wann das spanische Recht einen Fiskalvertreter für die Umsatzsteuer verlangt, wann er freiwillig ist und wie wir Ihren Fall prüfen, bevor wir die Vertretung übernehmen.",
+      "Wann Spanien einen Fiskalvertreter für die Umsatzsteuer verlangt, wann er freiwillig ist und wie wir Ihren Fall prüfen, bevor wir das Mandat annehmen.",
     eyebrow: "Spanien · Fiskalvertretung",
     h1: "Fiskalvertreter in Spanien: wann Sie ihn brauchen und wie es funktioniert",
     intro:

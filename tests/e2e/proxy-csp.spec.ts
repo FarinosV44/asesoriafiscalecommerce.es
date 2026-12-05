@@ -1,7 +1,7 @@
 import { expect, test, type APIResponse, type Page, type Response } from "@playwright/test";
 
 /**
- * Proxy y CSP de la plataforma (ECC-U3, D-054). Servidor con ADMIN_USER / ADMIN_PASSWORD (como en CI).
+ * Proxy y CSP de la plataforma (ECC-U3, D-062). Servidor con ADMIN_USER / ADMIN_PASSWORD (como en CI).
  * - E2E_STAGING=1: el servidor tiene además STAGING_USER / STAGING_PASSWORD (exenciones de staging).
  * - E2E_NO_ADMIN=1: el servidor NO tiene ADMIN_* (la 404 fija de /admin sin Basic Auth configurada).
  * Las páginas de acceso (/acceso, /registro...) llegan con U4: aquí solo se comprueban las cabeceras que pone el proxy.

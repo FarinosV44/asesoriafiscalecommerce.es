@@ -5,7 +5,7 @@ import { renderEmailHtml, renderEmailText } from "@/server/email/layout";
 const BASE = "https://asesoriafiscalecommerce.es";
 const URL = `${BASE}/auth/confirm/?token_hash=abcdefabcdefabcdef12&type=signup&next=%2Fauth%2Fcontinue%2F`;
 
-describe("correos de acceso en inglés y español (D-058)", () => {
+describe("correos de acceso en inglés y español (D-066)", () => {
   it.each(["confirmation", "recovery"] as const)("%s: mismo contenido útil en los dos idiomas, sin variables sin sustituir", (name) => {
     for (const lang of ["en", "es"] as const) {
       const mail = renderAccessEmail(name, { url: URL, email: "ana@example.com" }, { baseUrl: BASE, lang });
