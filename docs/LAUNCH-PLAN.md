@@ -43,7 +43,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | PLANUI | `/app/plan/` y `/app/suscripcion/` (vuelta de Checkout y portal; nunca escribe); `PLAN_TAB_ENABLED=true`; URL de `checkout.ts` a `/app/suscripcion/`; portar de AFD | INT, GATE | M |
 | LEGAL | `/condiciones/`, `/en/terms/`, `/encargo-tratamiento/`, `/en/dpa/`, privacidad y cookies de la plataforma, `TERMS_VERSION`, enlace en Checkout. Todo pendiente de letrado | INT | M |
 | LEGAL-2 | Aceptación de condiciones y declaración de uso empresarial en el alta y al aceptar una oferta, guardadas con `TERMS_VERSION` (migración `20261206090000_terms`); enlace en Stripe Checkout (`custom_text`); `TermsAcceptance`/`aceptar-condiciones`. Ver 2.7 | INT (U4 y U6), LEGAL | M |
-| D5 | Inicio (estado por país, plazos a 45 días, umbral) y Países y registros; `EstimateNote` | D4 | L |
+| D5 | Inicio (estado por país, plazos a 45 días, umbral) y Países y registros; `EstimateNote`. **Hecha en la rama `d5` (05/12/2026, sin integrar): `/app/`, `/app/paises/`, `/app/paises/[pais]/`, `EstimateNote`; ver docs/PROGRESS.md** | D4 | L |
 | D6 | Calendario, marcas, recordatorios y `.ics` personal | D4 | M |
 | D7 | Contador manual, CSV genérico, plantilla y `/api/app/upload/ventas/` | D4 | M–L |
 | D9 | `/app/servicios/`: encargos, expedientes, catálogo de precio cerrado, pagos, ofertas recibidas | D4 | L |

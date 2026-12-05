@@ -23,9 +23,7 @@ export interface AppCopy {
     vat: string;
     vatNone: string;
     edit: string;
-    nextTitle: string;
-    nextEmptyTitle: string;
-    nextEmptyText: string;
+    securityCardTitle: string;
     securityTitle: string;
     securityText: string;
     securityCta: string;
@@ -117,16 +115,14 @@ const en: AppCopy = {
   home: {
     title: "Home",
     titleNamed: (company) => `Welcome, ${company}`,
-    lead: "This is your private workspace with European Commerce Compliance.",
+    lead: "Where your company stands in each country, what falls due in the next 45 days and how close you are to the EU distance-sales threshold.",
     companyTitle: "Your company",
     company: "Company",
     country: "Country of establishment",
     vat: "VAT number",
     vatNone: "Not provided",
     edit: "Edit company details",
-    nextTitle: "Next steps",
-    nextEmptyTitle: "Your workspace is being built",
-    nextEmptyText: "Country status, deadlines and registrations will appear here as soon as they are available. For now you can keep your company details and your account security up to date.",
+    securityCardTitle: "Account security",
     securityTitle: "Protect your account",
     securityText: "Add a second step when you sign in: a 6-digit code from an authenticator app.",
     securityCta: "Set up two-step verification",
@@ -218,19 +214,17 @@ const es: AppCopy = {
   home: {
     title: "Inicio",
     titleNamed: (company) => `Te damos la bienvenida, ${company}`,
-    lead: "Este es tu espacio privado con European Commerce Compliance.",
+    lead: "Cómo está tu empresa en cada país, qué vence en los próximos 45 días y cuánto te falta para el umbral de ventas a distancia en la UE.",
     companyTitle: "Tu empresa",
     company: "Empresa",
     country: "País de establecimiento",
     vat: "NIF-IVA",
     vatNone: "Sin indicar",
-    edit: "Editar los datos de la empresa",
-    nextTitle: "Siguientes pasos",
-    nextEmptyTitle: "Estamos preparando tu espacio",
-    nextEmptyText: "El estado por país, los plazos y los registros aparecerán aquí en cuanto estén disponibles. Mientras tanto, puedes mantener al día los datos de tu empresa y la seguridad de tu cuenta.",
+    edit: "Editar la empresa",
+    securityCardTitle: "Seguridad de la cuenta",
     securityTitle: "Protege tu cuenta",
     securityText: "Añade un segundo paso al entrar: un código de 6 dígitos de una aplicación de autenticación.",
-    securityCta: "Activar la verificación en dos pasos",
+    securityCta: "Activar verificación",
     securityOnTitle: "La verificación en dos pasos está activada",
     securityOnText: "Al entrar, tu cuenta pide el código de tu aplicación de autenticación.",
   },
