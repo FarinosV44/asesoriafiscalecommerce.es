@@ -12,6 +12,7 @@ import { privacyCopy } from "@/content/intl/privacy";
 import { toolEnForEsSlug, toolEnPath } from "@/content/intl/tools-en";
 import { htmlLang, intlLocales, isIntlLocale, ogLocale, privacySlug, type IntlLocale } from "@/content/intl/types";
 import { ui } from "@/content/intl/ui";
+import { legalPaths } from "@/content/legal/paths";
 import { feesByIntent, formatFee } from "@/content/fees";
 import { site } from "@/content/site";
 import { tools } from "@/content/tools";
@@ -66,6 +67,22 @@ function Privacy({ locale }: { locale: IntlLocale }) {
             ))}
           </section>
         ))}
+        {locale === "en" ? (
+          <section>
+            <h2 className="font-display text-xl font-semibold">Platform, terms and data processing</h2>
+            <p className="text-ink-700 mt-3 leading-relaxed">
+              If you use the platform, the{" "}
+              <Link href={legalPaths.terms.en} className="text-coral-700 underline">
+                terms of use and contracting
+              </Link>{" "}
+              apply. Personal data about third parties that you upload (imported sales, documents) is processed on behalf of your business under the{" "}
+              <Link href={legalPaths.dpa.en} className="text-coral-700 underline">
+                data processing agreement
+              </Link>
+              , which includes the list of sub-processors.
+            </p>
+          </section>
+        ) : null}
       </div>
     </article>
   );

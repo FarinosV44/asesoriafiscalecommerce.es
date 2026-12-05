@@ -106,6 +106,45 @@ Textos nuevos de `src/app/(es)/page.tsx`, `src/content/commitments.ts` (español
 ## Correo de contacto comercial@asesoriafiscalecommerce.es (D-067), pendiente
 Las páginas de privacidad y el aviso legal (español e idiomas) ya muestran `comercial@asesoriafiscalecommerce.es` como contacto y canal de derechos RGPD, en lugar de `info@praetoriaabogados.es`. `PRIVACY_POLICY_VERSION` (`src/content/site.ts`, hoy 2026-12-03) **no se ha subido**: decide el propietario con el letrado si el cambio de dirección exige nueva versión y nuevo aviso a quienes aceptaron la anterior.
 
+## Condiciones de uso y contratación de la plataforma (unidad LEGAL, 05/12/2026), pendiente
+Páginas `/condiciones/` y `/en/terms/` (`src/content/legal/terms.ts`), versión `TERMS_VERSION` 2026-12-05. Ninguna cláusula está revisada: `LEGAL_DOCS_REVIEW_STATUS` es `pending` y cada cláusula marcada lo muestra al lector. Pasar a `approved` solo con revisor real. Entre corchetes del texto van los plazos que el letrado o el propietario deben fijar.
+- Prestador: dato de inscripción registral pendiente (la línea no sale hasta tenerlo); si el prestador del software y el del servicio profesional deben identificarse por separado.
+- Destinatarios: excluir expresamente a los consumidores o añadir el desistimiento de 14 días del TRLGDCU. Hoy se parte de que todo cliente es empresa o profesional.
+- Cuenta: valor probatorio de la aceptación electrónica y suspensión sin preaviso.
+- Planes: IVA de los honorarios y de Control (D-065, Stripe Tax con país y NIF-IVA); consulta fiscal sobre inversión del sujeto pasivo y facturación electrónica antes del cobro real. El importe de Control sale de `CONTROL_PRICE`.
+- Suscripción de Control: preaviso de cambio de precio (30 días propuestos), consecuencias del impago, renovación automática con clientes empresa.
+- Cancelación de Control (portal de Stripe, efecto al final del periodo pagado): efectos sobre datos y funciones; depende del periodo de gracia, pregunta abierta del propietario.
+- Reembolsos: marcador de posición. No hay política definida; la redacta el letrado.
+- Ofertas personalizadas: formación del contrato por aceptación en línea, validez y caducidad, contenido inalterable tras enviarse, enlace que se invalida al reenviar.
+- Pagar no inicia el encargo (D-045): redacción de la reserva de aceptación, devolución íntegra si no se acepta, encaje con el Estatuto General de la Abogacía y plazo para aceptar o rechazar.
+- Cuotas recurrentes por oferta: baja solo a través de ECC (respuesta del propietario del 05/12/2026), preaviso y efecto; validez de reservar la baja a ECC frente a clientes que contratan en línea.
+- Servicios profesionales: prelación entre condiciones, oferta y hoja de encargo; ningún mandato sin póliza de PRAETORIA SL.
+- Alcance del software: exclusión de asesoramiento y de las estimaciones (cada módulo de estimación tiene además su entrada).
+- Uso aceptable: consecuencias del incumplimiento y alcance de la prohibición de extraer datos.
+- Datos y privacidad: que el encargo de tratamiento se acepte junto con las condiciones y quede incorporado.
+- Disponibilidad: si se promete un nivel (hoy ninguno) y la compensación por funciones retiradas.
+- Responsabilidad: marcador de posición. Límite y exclusiones los redacta el letrado según el Derecho español y el seguro.
+- Duración y fin: preaviso, plazo de exportación y de conservación tras la baja (periodo de gracia y plazos de conservación siguen abiertos).
+- Cambios: preaviso para modificar condiciones con clientes empresa y efecto de no aceptar la nueva versión.
+- Ley aplicable: tribunales competentes y versión que prevalece (el inglés es el primer idioma de la plataforma, D-066; el texto dice que prevalece la española).
+
+## Contrato de encargo de tratamiento (unidad LEGAL, 05/12/2026), pendiente
+Páginas `/encargo-tratamiento/` y `/en/dpa/` (`src/content/legal/dpa.ts`), misma versión `TERMS_VERSION`. Pendiente entero de revisión.
+- Ámbito: si cubre solo la plataforma o también los encargos profesionales, donde el abogado puede ser responsable por el secreto profesional.
+- Datos y personas: categorías de datos contra el diseño final de las importaciones de Amazon y Shopify (los informes reales no se han revisado; no consta qué columnas traen ni si se conserva el archivo original o solo los agregados).
+- Obligaciones del art. 28.3: plazo de notificación de violaciones (48 horas propuestas), régimen y coste de las auditorías, no responder a derechos por cuenta propia.
+- Subencargados (Supabase, Stripe, Resend, Google, Hostinger): región, entidad contratante y garantías de transferencia de cada uno figuran «a verificar». Lo confirma el propietario con cada proveedor y acepta su acuerdo de tratamiento antes de abrir. Datos del repositorio: Supabase en la UE previsto (no creado), Resend con región UE prevista en docs/EMAIL.md, mientras la política de privacidad dice que puede tratar en Estados Unidos con garantías del art. 46; Stripe trata también como responsable propio.
+- Preaviso de nuevos subencargados (30 días propuestos) y derecho de oposición.
+- Transferencias internacionales: garantía concreta de Resend, Stripe y Google.
+- Medidas de seguridad: resumen del diseño (aislamiento por empresa con RLS, almacenamiento privado, segundo factor disponible, administración registrada, cifrado en tránsito). No auditado contra el entorno real; comprobar cada medida el día de abrir.
+- Responsabilidad: marcador de posición, coordinado con las condiciones y el seguro.
+- Fin del encargo: plazos de devolución, supresión (30 días propuestos) y periodo de gracia, preguntas abiertas del propietario.
+- Aceptación conjunta con las condiciones (art. 28.3, contrato por escrito en formato electrónico) y prelación.
+- Ley aplicable y versión que prevalece.
+
+## Enlaces nuevos en la privacidad (05/12/2026), pendiente
+La política de privacidad española y el aviso inglés enlazan ahora a las condiciones y al encargo de tratamiento (sección «Plataforma, condiciones y encargo de tratamiento»). `PRIVACY_POLICY_VERSION` no se ha subido: decide el propietario con el letrado si el añadido lo exige.
+
 ## Aprobados (D-053, 02/12/2026)
 Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisión: 02/06/2027.
 - /blog/numero-iva-intracomunitario/

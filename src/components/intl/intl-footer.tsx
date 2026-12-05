@@ -3,6 +3,7 @@ import { Logo } from "@/components/brand/logo";
 import { Icon } from "@/components/ui/icon";
 import { intlPagesOf, intlPath } from "@/content/intl";
 import { intlLocales, privacySlug, type IntlLocale } from "@/content/intl/types";
+import { legalPaths } from "@/content/legal/paths";
 import { ui } from "@/content/intl/ui";
 import { site } from "@/content/site";
 
@@ -85,6 +86,21 @@ export function IntlFooter({ locale }: { locale: IntlLocale }) {
                 {t.legalNotice}
               </a>
             </li>
+            {/* Condiciones y encargo de tratamiento: solo existen en inglés y en español. */}
+            {locale === "en" ? (
+              <>
+                <li>
+                  <a href={legalPaths.terms.en} className="hover:underline">
+                    Terms of use
+                  </a>
+                </li>
+                <li>
+                  <a href={legalPaths.dpa.en} className="hover:underline">
+                    Data processing agreement
+                  </a>
+                </li>
+              </>
+            ) : null}
           </ul>
         </div>
       </div>

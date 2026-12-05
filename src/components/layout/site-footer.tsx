@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { Icon } from "@/components/ui/icon";
+import { legalPaths } from "@/content/legal/paths";
 import { pagesOf, pathOf } from "@/content/registry";
 import { site } from "@/content/site";
 import { tools } from "@/content/tools";
@@ -79,6 +80,8 @@ export function SiteFooter() {
             <li><Link href="/aviso-legal/" className="hover:underline">Aviso legal</Link></li>
             <li><Link href="/privacidad/" className="hover:underline">Privacidad</Link></li>
             <li><Link href="/cookies/" className="hover:underline">Cookies</Link></li>
+            <li><Link href={legalPaths.terms.es} className="hover:underline">Condiciones</Link></li>
+            <li><Link href={legalPaths.dpa.es} className="hover:underline">Encargo de tratamiento</Link></li>
             <li><Link href="/tarifas/" className="hover:underline">Tarifas</Link></li>
             <li><Link href="/quienes-somos/" className="hover:underline">Quiénes somos</Link></li>
             <li><Link href="/contacto/" className="hover:underline">Contacto</Link></li>

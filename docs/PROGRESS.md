@@ -2,6 +2,11 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, unidad LEGAL condiciones y encargo de tratamiento (05/12/2026)
+- Hecho: `/condiciones/`, `/en/terms/`, `/encargo-tratamiento/` y `/en/dpa/` con `TERMS_VERSION` 2026-12-05, enlazadas desde los pies y la privacidad, en el sitemap con hreflang. Typecheck, unitarias, build y E2E de desbordes (320, 768 y 1280 px) en verde. Todo pendiente de letrado: entradas nuevas en docs/LEGAL-REVIEW.md.
+- Pendiente (otras ramas): enlazar las condiciones desde `TermsAcceptance.tsx` y la página `aceptar-condiciones`, desde el `custom_text` de Stripe Checkout y desde la página pública de la oferta; la migración `terms` debe usar exactamente `TERMS_VERSION`. El precio de Control del texto sale de `CONTROL_PRICE` (hoy 19/190 en esta rama; pasa a 29/290 con la ronda de U7, D-070).
+- Pendiente (propietario y letrado): región, entidad contratante y acuerdo de tratamiento de cada subencargado; plazos entre corchetes; reembolsos y responsabilidad; dato registral; si el añadido a la privacidad exige subir `PRIVACY_POLICY_VERSION`.
+
 ## Correo de contacto único (05/12/2026, rama feat/plataforma, D-067)
 - Hecho: comercial@asesoriafiscalecommerce.es en todo el sitio, la plataforma, los correos y `.env.example`; los enlaces a la web de praetoriaabogados.es no cambian.
 - Pendiente (propietario): crear el buzón en Hostinger, poner `EMAIL_TEAM_TO` y `EMAIL_REPLY_TO` en Hostinger y verificar el dominio en Resend.
