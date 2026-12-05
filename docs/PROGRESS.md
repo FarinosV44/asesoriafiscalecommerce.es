@@ -2,6 +2,10 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Correo de contacto único (05/12/2026, rama feat/plataforma, D-067)
+- Hecho: comercial@asesoriafiscalecommerce.es en todo el sitio, la plataforma, los correos y `.env.example`; los enlaces a la web de praetoriaabogados.es no cambian.
+- Pendiente (propietario): crear el buzón en Hostinger, poner `EMAIL_TEAM_TO` y `EMAIL_REPLY_TO` en Hostinger y verificar el dominio en Resend.
+
 ## Integración de main 0.12.2–0.12.9 en la plataforma (05/12/2026, rama feat/plataforma)
 - Hecho: la rama de la plataforma incorpora lo publicado en `main` (ajustes SEO, GA4 con consentimiento, artículos nuevos, enlazado interno automático, enlaces a Praetoria, menú móvil, `@id` del despacho). Versión de la rama: 0.13.0-plataforma.0. Las decisiones de la plataforma pasan de D-054…D-058 a D-062…D-066 (tabla en docs/DECISIONS.md y docs/PLATFORM-PORT.md); D-054…D-061 son las de `main`.
 - Pendiente: aplicar la misma tabla a las ramas de unidades abiertas antes de la integración.

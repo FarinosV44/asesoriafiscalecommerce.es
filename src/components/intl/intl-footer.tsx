@@ -6,6 +6,9 @@ import { intlLocales, privacySlug, type IntlLocale } from "@/content/intl/types"
 import { ui } from "@/content/intl/ui";
 import { site } from "@/content/site";
 
+/** Dirección partida en «@» para que pueda saltar de línea en pantallas estrechas. */
+const [emailLocal, emailDomain] = site.email.split("@");
+
 export function IntlFooter({ locale }: { locale: IntlLocale }) {
   const t = ui[locale];
   const pages = intlPagesOf(locale);
@@ -26,9 +29,11 @@ export function IntlFooter({ locale }: { locale: IntlLocale }) {
                 </a>
               </li>
               <li>
-                <a href={`mailto:${site.email}`} className="text-cream-50 inline-flex items-center gap-2 font-semibold hover:underline">
-                  <Icon name="mail" className="text-coral-500 size-4.5" />
-                  {site.email}
+                <a href={`mailto:${site.email}`} className="text-cream-50 inline-flex items-center gap-2 font-semibold [overflow-wrap:anywhere] hover:underline">
+                  <Icon name="mail" className="text-coral-500 size-4.5 shrink-0" />
+                  <span>
+                    {emailLocal}@<wbr />{emailDomain}
+                  </span>
                 </a>
               </li>
             </ul>

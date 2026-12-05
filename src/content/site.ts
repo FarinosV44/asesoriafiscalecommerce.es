@@ -13,7 +13,7 @@ export const site = {
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://asesoriafiscalecommerce.es").replace(/\/$/, ""),
   phone: "+34 960 382 362",
   phoneHref: "tel:+34960382362",
-  email: "info@praetoriaabogados.es",
+  email: "comercial@asesoriafiscalecommerce.es",
   legalBacking: "Praetoria Abogados",
   /** Web del despacho que presta los servicios jurídicos (enlace en pie y «Quiénes somos»). */
   legalBackingUrl: "https://praetoriaabogados.es/",
