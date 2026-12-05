@@ -7,7 +7,7 @@ import { platformLang } from "@/lib/platform-i18n";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { createServiceClient } from "@/lib/supabase/server";
 import { runAfterResponse } from "@/server/email/account-emails";
-import { deliverAccountEmail, failOpenStore, supabaseEmailLogStore } from "@/server/email/deliver";
+import { deliverAccountEmail, failOpenStore, releaseReservedEmail, reserveAccountEmail, sendReservedEmail, supabaseEmailLogStore, type DeliverDeps } from "@/server/email/deliver";
 import { isEmailConfigured, sendEmail } from "@/server/email/resend";
 import type { AccessDeps, AdminLinkApi } from "./email-access";
 import { allowAccess } from "./limiters";
@@ -24,6 +24,9 @@ export function accessEmailMode(): AccessEmailMode {
 export async function liveAccessDeps(): Promise<AccessDeps> {
   const h = await headers();
   const service = accessEmailMode() === "app" ? createServiceClient() : null;
+  // Si email_log no responde, el correo sale igual (failOpenStore): lo acota el tope global, que se comprueba antes.
+  const deliverDeps = (): DeliverDeps | null =>
+    service ? { isConfigured: () => isEmailConfigured(), store: failOpenStore(supabaseEmailLogStore(service), randomUUID), send: (msg) => sendEmail(msg) } : null;
   return {
     admin: service ? (service.auth.admin as unknown as AdminLinkApi) : null,
     queueEmail: (req) => {
@@ -35,6 +38,19 @@ export async function liveAccessDeps(): Promise<AccessDeps> {
           req,
         ),
       );
+    },
+    reserveEmail: async (req) => {
+      const d = deliverDeps();
+      if (!d) return { ok: false, reason: "unavailable" };
+      const r = await reserveAccountEmail(d, req);
+      if (!r.ok) return { ok: false, reason: r.outcome === "suppressed" || r.outcome === "duplicate" ? "limit" : "unavailable" };
+      return {
+        ok: true,
+        reservation: {
+          send: (render) => runAfterResponse(() => sendReservedEmail(d, { to: req.to, kind: req.kind, render }, r.claim)),
+          release: () => void releaseReservedEmail(d, r.claim),
+        },
+      };
     },
     allow: (scope, key) => allowAccess(scope, key),
     // Sin IP identificable (red interna, cadena de proxies distinta): el límite pasa a ser por correo y más estricto.

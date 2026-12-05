@@ -14,11 +14,12 @@ export interface SessionMfaState {
 
 /**
  * Usuario de la sesión (getUser, validado por Auth) más el aal/amr del JWT verificado con getClaims.
- * Null sin sesión. Lo usan el proxy, el layout, las acciones, las API privadas y la guarda de /admin.
+ * Null sin sesión, y también para una sesión anónima (`is_anonymous`: Supabase puede crearlas con `signInAnonymously`; no tienen correo
+ * ni cuenta y no deben pasar por la guarda del área privada). Lo usan el proxy, el layout, las acciones, las API privadas y la guarda de /admin.
  */
 export async function sessionMfaState(supabase: SupabaseClient): Promise<SessionMfaState | null> {
   const { data } = await supabase.auth.getUser();
-  if (!data.user) return null;
+  if (!data.user || data.user.is_anonymous) return null;
   const { data: c } = await supabase.auth.getClaims();
   // Si no se pueden verificar las claims, el aal queda en null: con factor verificado, bloqueado (falla cerrado).
   const aal = (c?.claims?.aal as string | undefined) ?? null;
