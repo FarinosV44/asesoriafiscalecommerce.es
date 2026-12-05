@@ -1,6 +1,7 @@
 # Changelog
 
 ## Sin publicar — plataforma (D-054)
+- Mantenimiento periódico (unidad CRON): `POST /api/cron/housekeeping/` con `Authorization: Bearer <CRON_SECRET>` (24 caracteres o más; sin secreto, 401; `GET`, 405) ejecuta, aislados y en orden, los trabajos de `src/server/cron/registry.ts`. Hoy: purga de `email_log` y de `advisory_requests` (más de 12 meses) con la clave de servicio de Supabase. Respuesta con estado y contadores por trabajo, sin datos personales; `noindex` y `no-store`. Exenta de la contraseña de staging. Programación y comprobación en `docs/OPERATIONS.md` (nuevo). La conciliación de Stripe conserva su ruta y su secreto.
 - Diseño (D-058): se mantienen los colores y el aspecto del sitio (coral, crema y tinta; Outfit e Inter; botones en píldora). La paleta azul tinta y cobre de D-056 se probó y se retiró antes de publicarse. El panel /admin conserva su aspecto.
 - Kit de interfaz de la plataforma (`src/components/app/ui/*`, `src/components/ui/form.tsx`) con pruebas de contraste de la paleta (`tests/unit/design-tokens.test.ts`).
 - Correo de la plataforma (U5): `src/server/email/` con plantilla base de ECC con los colores de marca, correos de cuenta (bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada), plantillas de Supabase Auth en `supabase/templates/` y envío con registro idempotente (`email_log_claim`). Un solo emisor: `src/lib/email/send.ts` delega en `src/server/email/resend.ts` sin cambiar su contrato. Sin `EMAIL_FROM` no hay remitente por defecto. Ver docs/EMAIL.md.

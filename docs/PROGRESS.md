@@ -2,6 +2,10 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, unidad CRON mantenimiento periódico (05/12/2026, rama de la unidad sobre feat/plataforma)
+- Hecho: `POST /api/cron/housekeeping/` protegida por `CRON_SECRET`, registro tipado de trabajos aislados (`src/server/cron/`), purgas de `email_log` y `advisory_requests`, exención en staging, `.env.example`, `docs/OPERATIONS.md` y pruebas unitarias (autenticación, 405, aislamiento, sin datos personales, proxy).
+- Pendiente: que el propietario genere `CRON_SECRET` y programe la llamada diaria en Hostinger; aplicar la migración de U2 y probar las purgas contra el Supabase real (no verificado); añadir con una línea cada uno los trabajos de U10 (borrado reanudable) y D10 (avisos de plazos); U7 mantiene `/api/stripe/reconcile/` con `BILLING_CRON_SECRET`.
+
 ## Plataforma, U1 diseño y kit de interfaz (03/12/2026, rama feat/plataforma)
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.
 - Pendiente: parámetro opcional de recorte en `Logo` si el propietario quiere eliminar el matiz del recorte en el pie; el resto de unidades de docs/PLATFORM-PORT.md.
