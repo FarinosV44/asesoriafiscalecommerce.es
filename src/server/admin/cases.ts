@@ -120,9 +120,10 @@ export async function setCaseStatus(admin: AdminContext, id: string, status: str
 }
 
 /** `assignee` null desasigna. */
-export async function assignCase(admin: AdminContext, id: string, assignee: string | null): Promise<Outcome> {
-  const { error } = await admin.db.rpc("admin_assign_case", { p_case: id, p_admin: admin.user.id, p_admin_email: admin.user.email, p_assignee: assignee });
-  return error ? { ok: false, reason: reasonOf(error.message) } : { ok: true };
+export async function assignCase(admin: AdminContext, id: string, assignee: string | null): Promise<Outcome<{ changed: boolean }>> {
+  const { data, error } = await admin.db.rpc("admin_assign_case", { p_case: id, p_admin: admin.user.id, p_admin_email: admin.user.email, p_assignee: assignee });
+  if (error) return { ok: false, reason: reasonOf(error.message) };
+  return { ok: true, changed: data === true };
 }
 
 export async function markMessageEmailed(admin: AdminContext, messageId: string): Promise<boolean> {

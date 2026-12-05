@@ -1,0 +1,34 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { totpFresh } from "@/lib/mfa-gate";
+import type { SessionMfaState } from "@/lib/supabase/mfa-session";
+import { ADMIN_STRONG_AUTH_MAX_AGE_S, mfaRequired, parseAdminEmails, type AdminAccessFacts } from "./access";
+
+/**
+ * Hechos de acceso al backoffice a partir de la sesión de Supabase (sin Next y sin `server-only`, para que los use tanto la
+ * guarda de /admin, guard.ts, como el proxy, src/lib/supabase/proxy.ts: los dos deciden con los MISMOS hechos y la misma
+ * función pura decideAdminAccess, así que no pueden discrepar).
+ *
+ * Lee solo con el cliente de SESIÓN del propio usuario: su fila de staff por RLS (staff_self). Nunca toca service_role.
+ */
+export async function loadAdminFacts(
+  session: SupabaseClient,
+  state: SessionMfaState | null,
+  env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): Promise<AdminAccessFacts> {
+  const allowEmails = parseAdminEmails(env.ADMIN_EMAILS);
+  const requireMfa = mfaRequired(env);
+  if (!state) return { user: null, staff: null, aal: null, totpFresh: false, verifiedTotpFactorIds: [], allowEmails, requireMfa };
+
+  // RLS (staff_self): un usuario solo ve su propia fila (y staff no lleva la política restrictiva de MFA).
+  const { data: staff } = await session.from("staff").select("role, active, totp_factor_id").eq("user_id", state.user.id).maybeSingle();
+  return {
+    user: { id: state.user.id, email: state.user.email ?? null, emailConfirmed: Boolean(state.user.email_confirmed_at) },
+    staff: staff ? { role: String(staff.role), active: staff.active === true, totpFactorId: typeof staff.totp_factor_id === "string" && staff.totp_factor_id ? staff.totp_factor_id : null } : null,
+    aal: state.aal,
+    totpFresh: totpFresh(state.amr, nowSec, ADMIN_STRONG_AUTH_MAX_AGE_S),
+    verifiedTotpFactorIds: (state.user.factors ?? []).filter((f) => f.factor_type === "totp" && f.status === "verified").map((f) => f.id),
+    allowEmails,
+    requireMfa,
+  };
+}

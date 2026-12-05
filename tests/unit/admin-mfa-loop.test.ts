@@ -5,7 +5,7 @@
  * Se encadenan los dos saltos con las dos piezas reales (guarda y página).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { harness, type Harness } from "./helpers/admin-session";
+import { BOUND_FACTOR, harness, type Harness } from "./helpers/admin-session";
 
 vi.mock("server-only", () => ({}));
 let h: Harness;
@@ -17,7 +17,7 @@ vi.mock("next/headers", () => ({
 vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), connection: async () => {} }));
 
 const HOUR = 3600;
-const staff = { role: "admin", active: true, created_at: new Date(Date.now() - 7 * 24 * HOUR * 1000).toISOString() };
+const staff = { role: "admin", active: true, totp_factor_id: BOUND_FACTOR };
 
 const outcome = async (p: Promise<unknown>): Promise<{ kind: "ok"; value: unknown } | { kind: "throw"; digest: string }> => {
   try {

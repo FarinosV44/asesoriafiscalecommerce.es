@@ -151,6 +151,12 @@ describe("el administrador sí llega a la base (el arnés no rechaza todo)", () 
     expect(h.db.calls).toEqual([{ rpc: "admin_reply_case", args: { p_case: ID, p_admin: "00000000-0000-4000-8000-0000000000aa", p_body: "Gracias", p_status: "in_progress", p_admin_email: "admin@example.test" } }]);
   });
 
+  it("asignar a quien ya lo tiene (la función devuelve false) redirige a «sin cambio», no a «asignado»", async () => {
+    h.db.on("admin_assign_case", () => false);
+    expect(await digestOf(caseActions.assignCaseAction(form({ case_id: ID, assignee: MSG })))).toContain("r=sin-cambio");
+    expect(await digestOf(caseActions.assignCaseAction(form({ case_id: ID, assignee: "" })))).toContain("r=sin-cambio");
+  });
+
   it("cambiar estado, asignar y marcar el correo llaman a sus funciones; un id inválido no llega a la base", async () => {
     h.db.on("admin_set_case_status", () => true).on("admin_assign_case", () => true).on("admin_mark_message_emailed", () => true);
     expect(await digestOf(caseActions.setCaseStatusAction(form({ case_id: ID, status: "accepted" })))).toContain("r=estado-ok");

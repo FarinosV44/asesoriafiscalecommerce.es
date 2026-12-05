@@ -2,9 +2,11 @@
  * Cobertura de la guarda de /admin (U8, auditoría F1 de U3): TODO punto de entrada del panel llama a requireAdmin().
  *  - Estática: recorre src/app/admin (todas las extensiones de código) y comprueba que cada página, route handler, acción de
  *    servidor y layout lo hace; que en cada acción lo primero es la comprobación de origen y lo segundo requireAdmin(); que
- *    ninguna acción es «use server» en línea; que una ruta solo exporta verbos HTTP asíncronos (nada de `export const POST =`
- *    ni reexportaciones); y que en todo src ningún módulo «use server» ajeno al panel llega a @/server/admin ni al cliente de
- *    servicio. Así una página, acción o handler NUEVO sin guarda rompe esta prueba.
+ *    ninguna acción es «use server» en línea; y que una ruta solo exporta verbos HTTP asíncronos (nada de
+ *    `export const POST =` ni reexportaciones). Así una página, acción o handler NUEVO sin guarda rompe esta prueba.
+ *  - En todo src (no solo en src/app/admin): tests/unit/admin-surface.test.ts (rutas servidas en /admin fuera de (panel),
+ *    lista cerrada de importadores del cliente de servicio, de @/server/admin/*, del almacén de solicitudes y de los módulos
+ *    «use server», y exportaciones de las páginas del panel).
  *  - Dinámica: cada página del panel, con una sesión que no es de administrador con segundo factor, falla con la 404 o con la
  *    redirección al desafío y no toca el cliente de servicio. (Acciones y handlers: admin-guard.test.ts, que deriva sus puntos
  *    de entrada de las exportaciones reales.)
@@ -99,22 +101,6 @@ describe("estructura de /admin", () => {
   it("ninguna acción es «use server» en línea (dentro de una página, un componente o una función): solo directiva de módulo", () => {
     const inline = code.filter((f) => USE_SERVER.test(read(f)) && !MODULE_DIRECTIVE.test(read(f)));
     expect(inline, "una acción en línea no pasa por el recorrido de acciones: muévela a un actions.ts de (panel)").toEqual([]);
-  });
-});
-
-describe("«use server» en todo src: solo (panel) del admin importa @/server/admin o el cliente de servicio", () => {
-  const all = walk(SRC).filter((f) => CODE.test(f));
-  const servers = all.filter((f) => USE_SERVER.test(readFileSync(f, "utf8")));
-  const rel = (f: string) => path.relative(SRC, f).replace(/\\/g, "/");
-  const PRIVILEGED = /@\/server\/admin|\/server\/admin\/|createServiceClient|service-db/;
-
-  it("control positivo: encuentra las acciones del panel y las de la plataforma", () => {
-    expect(servers.map(rel)).toEqual(expect.arrayContaining(["app/admin/(panel)/actions.ts", "app/(plataforma)/actions.ts"]));
-  });
-
-  it("ningún módulo «use server» fuera de app/admin/(panel) llega a código de administración ni al cliente de servicio", () => {
-    const offenders = servers.filter((f) => PRIVILEGED.test(readFileSync(f, "utf8")) && !rel(f).startsWith("app/admin/(panel)/")).map(rel);
-    expect(offenders, "una acción pública con privilegios de administrador se invoca por POST sin pasar por la guarda del panel").toEqual([]);
   });
 });
 

@@ -45,6 +45,10 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 3. Un valor que no sea un dígito de 0 a 5 se ignora con un aviso al arrancar y vale `1`.
 4. **Prueba desde dos IP públicas distintas** (por ejemplo, la red de casa y los datos del móvil): agota el límite desde la primera (6 envíos seguidos del formulario) y comprueba que la segunda puede enviar. Si la segunda también recibe el error de demasiados envíos, todos comparten contador porque delante hay un proxy o CDN con IP pública: sube `TRUSTED_PROXY_HOPS` (p. ej. `2`) y repite. El aviso `rate_limit_skipped` no salta en este caso, porque la IP del proxy es pública.
 
+## Verificar `X-Forwarded-Host` (acciones de servidor)
+
+Las acciones de servidor, y la comprobación de origen del panel (`src/server/admin/request-guard.ts`), comparan la cabecera `Origin` con el primer valor de `X-Forwarded-Host` y, solo si falta, con `Host` (la regla de Next). **No está verificado qué cabeceras pone Hostinger delante de la app.** En staging, antes de producción, haz una acción de servidor real (por ejemplo, cerrar sesión o aceptar condiciones, y con un administrador de prueba una acción de `/admin/`) desde el dominio público. Si falla con 404 o con «Invalid Server Actions request», el proxy no reenvía el dominio público en `X-Forwarded-Host` (o lo cambia): corrígelo en el proxy (la comprobación del panel no consulta `allowedOrigins`). No se debe desactivar la comprobación.
+
 ## Comprobar el despliegue
 1. Abre `https://<dominio>/api/health/`. No pide contraseña y solo devuelve booleanos. Debe dar `"ok": true` y `"missing": []`. Si algo falta, `missing` dice el **nombre** de la variable.
 2. Abre la web (con la contraseña de staging) y envía una solicitud de prueba desde `/presupuesto/`.

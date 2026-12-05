@@ -60,7 +60,8 @@ export async function assignCaseAction(form: FormData): Promise<void> {
   const res = await assignCase(admin, id, raw === "" ? null : raw.toLowerCase());
   if (!res.ok) back(id, res.reason);
   revalidatePath("/admin/expedientes/", "layout");
-  back(id, raw === "" ? "desasignado" : "asignado");
+  // La función devuelve false si ya estaba así (misma persona o sin asignar): no se cambia nada ni se audita.
+  back(id, !res.changed ? "sin-cambio" : raw === "" ? "desasignado" : "asignado");
 }
 
 export async function markEmailedAction(form: FormData): Promise<void> {

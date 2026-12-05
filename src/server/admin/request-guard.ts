@@ -10,15 +10,14 @@ const firstValue = (v: string | null | undefined): string | null => {
 
 /**
  * Origen de la petición = el propio sitio (comprobación explícita añadida a la protección CSRF de las server actions).
- * Como Next, se toma el PRIMER valor de X-Forwarded-Host; se acepta el origen que coincida con él o con Host (detrás de un
- * proxy que reescribe Host, el navegador manda Origin con el dominio público, que viene en X-Forwarded-Host).
+ * Regla EXACTA de Next: el host esperado es el primer valor de X-Forwarded-Host y, solo si falta, el de Host; el Origin ha
+ * de coincidir con él. No se aceptan los dos a la vez: un proxy que añada un X-Forwarded-Host distinto no abre el origen.
  */
 export function sameOriginRequest(origin: string | null, host: string | null, forwardedHost?: string | null): boolean {
-  if (!origin) return false;
-  const allowed = [firstValue(forwardedHost), firstValue(host)].filter((v): v is string => v !== null).map((v) => v.toLowerCase());
-  if (allowed.length === 0) return false;
+  const expected = (firstValue(forwardedHost) ?? firstValue(host))?.toLowerCase();
+  if (!origin || !expected) return false;
   try {
-    return allowed.includes(new URL(origin).host.toLowerCase());
+    return new URL(origin).host.toLowerCase() === expected;
   } catch {
     return false;
   }

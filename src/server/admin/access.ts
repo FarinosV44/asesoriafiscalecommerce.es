@@ -6,8 +6,9 @@
  *  1. tiene sesión y su correo está confirmado;
  *  2. tiene una fila ACTIVA en public.staff con role = 'admin' (el cliente no puede escribirla: solo service_role);
  *  3. si ADMIN_EMAILS está definida, su correo figura en esa lista (requisito adicional, nunca sustitutivo);
- *  4. (con MFA exigido) tenía ya un factor TOTP verificado ANTES de que se le concediera el rol y TODOS sus factores
- *     verificados son anteriores a él: uno inscrito después podría haberlo puesto un atacante con la contraseña;
+ *  4. (con MFA exigido) su fila de staff lleva el factor TOTP vinculado al concederse el rol (staff.totp_factor_id) y el
+ *     conjunto de sus factores TOTP verificados es EXACTAMENTE ese factor: uno de más, o uno distinto, podría haberlo
+ *     puesto un atacante con la contraseña (o con una sesión robada) y con él pasaría el segundo factor;
  *  5. (con MFA exigido) segundo factor reciente: sesión aal2 con un TOTP superado hace ≤ 12 h.
  * El personal con otro rol (professional, support) no entra en /admin: trabaja solo sobre sus expedientes asignados,
  * por RLS, desde el área privada.
@@ -19,13 +20,13 @@ export const ADMIN_STRONG_AUTH_MAX_AGE_S = 12 * 60 * 60;
 
 export interface AdminAccessFacts {
   user: { id: string; email: string | null; emailConfirmed: boolean } | null;
-  staff: { role: string; active: boolean; createdAt: string | null } | null;
+  staff: { role: string; active: boolean; /** staff.totp_factor_id: el factor vinculado al conceder el rol. */ totpFactorId: string | null } | null;
   /** Nivel de aseguramiento del JWT verificado (getClaims): "aal1" | "aal2". */
   aal: string | null;
   /** ¿El último TOTP de esta sesión tiene ≤ 12 h? (amr del JWT verificado). */
   totpFresh: boolean;
-  /** Fechas de alta de los factores TOTP VERIFICADOS del usuario. */
-  verifiedFactorDates: string[];
+  /** Identificadores de los factores TOTP VERIFICADOS del usuario. */
+  verifiedTotpFactorIds: string[];
   allowEmails: string[] | null;
   requireMfa: boolean;
 }
@@ -33,17 +34,13 @@ export interface AdminAccessFacts {
 export type AdminDecision = { ok: true } | { ok: false; reason: AdminDenyReason };
 
 /**
- * ¿TODOS los factores verificados son anteriores (o simultáneos) al rol de staff, y hay al menos uno? Un factor posterior
- * pudo inscribirlo quien tenga la contraseña de una cuenta ya admin, y con él pasaría el segundo factor: basta uno
- * posterior (o con fecha ilegible) para denegar. Quien lo inscribió de buena fe lo elimina o se le recrea el rol.
+ * ¿El conjunto de factores TOTP verificados es exactamente el factor vinculado a la fila de staff? Sin vínculo (alta antigua
+ * o sin el procedimiento), sin factor, con otro distinto o con alguno de más: no. Quien inscribió uno de buena fe lo
+ * elimina; nunca se recrea el rol para aprobar un factor que no se sabe de quién es (docs/PLATFORM-PORT.md, U8).
  */
-export function factorPredatesRole(verifiedFactorDates: readonly string[], staffCreatedAt: string | null): boolean {
-  const role = staffCreatedAt ? Date.parse(staffCreatedAt) : NaN;
-  if (Number.isNaN(role) || verifiedFactorDates.length === 0) return false;
-  return verifiedFactorDates.every((d) => {
-    const t = Date.parse(d);
-    return !Number.isNaN(t) && t <= role;
-  });
+export function factorBoundExclusively(verifiedTotpFactorIds: readonly string[], boundFactorId: string | null): boolean {
+  if (!boundFactorId) return false;
+  return verifiedTotpFactorIds.length === 1 && verifiedTotpFactorIds[0] === boundFactorId;
 }
 
 export function decideAdminAccess(f: AdminAccessFacts): AdminDecision {
@@ -57,7 +54,7 @@ export function decideAdminAccess(f: AdminAccessFacts): AdminDecision {
     if (!email || !f.allowEmails.includes(email)) return { ok: false, reason: "not-allowlisted" };
   }
   if (f.requireMfa) {
-    if (!factorPredatesRole(f.verifiedFactorDates, f.staff.createdAt)) return { ok: false, reason: "mfa-bootstrap" };
+    if (!factorBoundExclusively(f.verifiedTotpFactorIds, f.staff.totpFactorId)) return { ok: false, reason: "mfa-bootstrap" };
     if (!(f.aal === "aal2" && f.totpFresh)) return { ok: false, reason: "mfa-required" };
   }
   return { ok: true };

@@ -19,6 +19,12 @@
 -- NO aplicada en ningún proyecto. Reversión: supabase/rollback/20261205120000_admin.down.sql.
 -- =====================================================================
 
+-- Factor TOTP vinculado a la fila de staff al conceder el rol (U8, endurecimiento de la guarda de /admin): la guarda exige que
+-- el conjunto de factores TOTP verificados de la persona sea EXACTAMENTE este. Null = sin vincular: la guarda deniega.
+-- Si el factor se elimina queda a null (on delete set null) y el acceso se deniega hasta volver a vincularlo con el
+-- procedimiento de docs/PLATFORM-PORT.md. Lo lee la propia persona por la política staff_self; lo escribe solo service_role.
+alter table public.staff add column if not exists totp_factor_id uuid references auth.mfa_factors (id) on delete set null;
+
 -- Solo personal activo con rol admin puede escribir desde el backoffice (defensa en profundidad: además de requireAdmin()).
 create or replace function app_private.assert_active_admin(p_admin uuid) returns void
 language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -236,6 +242,10 @@ begin
   end if;
   if v_current in ('closed', 'cancelled') then
     raise exception 'expediente cerrado';
+  end if;
+  -- Misma persona (o sigue sin asignar): ni cambio ni fila de auditoría, como en admin_set_case_status.
+  if v_prev is not distinct from p_assignee then
+    return false;
   end if;
   update public.cases set assigned_to = p_assignee where id = p_case;
   insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)

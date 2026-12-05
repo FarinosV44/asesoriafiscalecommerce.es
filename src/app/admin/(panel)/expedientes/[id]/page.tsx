@@ -24,7 +24,7 @@ const MESSAGES = {
   vacio: { tone: "error", text: "Escribe una respuesta." },
   estado: { tone: "error", text: "Estado no válido." },
   personal: { tone: "error", text: "Selecciona a una persona del personal." },
-  "sin-cambio": { tone: "ok", text: "El expediente ya estaba en ese estado: no se ha cambiado nada." },
+  "sin-cambio": { tone: "ok", text: "Sin cambios: el expediente ya estaba así (mismo estado o misma asignación)." },
   cerrado: { tone: "error", text: "El expediente está cerrado o cancelado: ya no admite cambios." },
   "no-existe": { tone: "error", text: "El expediente ya no existe." },
   "personal-invalido": { tone: "error", text: "Esa persona no puede recibir expedientes: solo personal profesional o de soporte activo." },

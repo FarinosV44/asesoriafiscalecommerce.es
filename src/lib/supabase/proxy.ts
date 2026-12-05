@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { decideAdminAccess } from "@/server/admin/access";
+import { loadAdminFacts } from "@/server/admin/facts";
 import { supabaseConfig } from "./config";
 import { sessionMfaState } from "./mfa-session";
 
@@ -15,8 +17,13 @@ export const ADMIN_FIXED_404 = "/nf-404/";
  * usuario tiene un factor TOTP verificado y su sesión no es aal2 (aal del JWT verificado con getClaims), a /acceso/mfa/.
  * Los permisos, la guarda de /admin y el aislamiento se comprueban SIEMPRE también en servidor y en RLS, no solo aquí.
  *
- * /admin (`redirectAnonymous: false`) no redirige nunca (delataría la ruta): sin sesión reescribe a una 404 fija y con
- * sesión deja pasar a la guarda (requireAdmin), que decide.
+ * /admin (`redirectAnonymous: false`) no redirige nunca (delataría la ruta): sin sesión reescribe a una 404 fija; con
+ * sesión lee la fila de staff PROPIA con la sesión del usuario (RLS) y aplica la misma decisión pura que la guarda
+ * (decideAdminAccess, con los mismos hechos: loadAdminFacts). Quien no es un administrador verificado recibe la MISMA 404
+ * fija que el anónimo: si la 404 saliera del servidor de páginas llevaría lo propio del panel (CSS, tipografías, árbol RSC
+ * con el segmento admin/(panel)) y delataría qué rutas existen. Solo a un administrador verificado al que le falta el
+ * segundo factor (mfa-required) se le deja pasar: la guarda (requireAdmin) lo redirige al desafío. La guarda sigue
+ * llamándose en cada página, acción y handler (esto es solo la primera barrera y la igualdad de las respuestas).
  */
 export async function privateAreaProxy(request: NextRequest, opts: { redirectAnonymous?: boolean } = {}): Promise<NextResponse> {
   const redirectAnonymous = opts.redirectAnonymous ?? true;
@@ -59,6 +66,15 @@ export async function privateAreaProxy(request: NextRequest, opts: { redirectAno
     const redirect = redirectTo("/acceso/mfa/", `?next=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`);
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
     return redirect;
+  }
+  if (!redirectAnonymous) {
+    const decision = decideAdminAccess(await loadAdminFacts(supabase, state));
+    if (!decision.ok && decision.reason !== "mfa-required") {
+      // Las cookies refrescadas por getUser se conservan (un refresh token rotado que no llegara al navegador cerraría la sesión).
+      const notFound = fixed404();
+      response.cookies.getAll().forEach((c) => notFound.cookies.set(c));
+      return notFound;
+    }
   }
   return privateHeaders(response);
 }

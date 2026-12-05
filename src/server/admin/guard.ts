@@ -3,10 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { mfaChallengeUrl, totpFresh } from "@/lib/mfa-gate";
+import { mfaChallengeUrl } from "@/lib/mfa-gate";
 import { sessionMfaState } from "@/lib/supabase/mfa-session";
 import { createServiceClient, createSessionClient } from "@/lib/supabase/server";
-import { ADMIN_STRONG_AUTH_MAX_AGE_S, decideAdminAccess, mfaRequired, parseAdminEmails, type AdminAccessFacts, type AdminDenyReason } from "./access";
+import { decideAdminAccess, type AdminAccessFacts, type AdminDenyReason } from "./access";
+import { loadAdminFacts } from "./facts";
 
 /**
  * Puerta del backoffice (D-054). Toda página, layout, acción de servidor y route handler de /admin la llama en el
@@ -36,23 +37,8 @@ const gather = cache(async function gather(): Promise<Gathered | null> {
   const session = await createSessionClient();
   if (!session) return null;
   const state = await sessionMfaState(session);
-  const nowSec = Math.floor(Date.now() / 1000);
-  const allowEmails = parseAdminEmails(process.env.ADMIN_EMAILS);
-  const requireMfa = mfaRequired(process.env);
-  if (!state) return { user: null, facts: { user: null, staff: null, aal: null, totpFresh: false, verifiedFactorDates: [], allowEmails, requireMfa } };
-
-  // RLS (staff_self): un usuario solo ve su propia fila (y staff no lleva la política restrictiva de MFA).
-  const { data: staff } = await session.from("staff").select("role, active, created_at").eq("user_id", state.user.id).maybeSingle();
-  const facts: AdminAccessFacts = {
-    user: { id: state.user.id, email: state.user.email ?? null, emailConfirmed: Boolean(state.user.email_confirmed_at) },
-    staff: staff ? { role: String(staff.role), active: staff.active === true, createdAt: typeof staff.created_at === "string" ? staff.created_at : null } : null,
-    aal: state.aal,
-    totpFresh: totpFresh(state.amr, nowSec, ADMIN_STRONG_AUTH_MAX_AGE_S),
-    verifiedFactorDates: (state.user.factors ?? []).filter((f) => f.factor_type === "totp" && f.status === "verified").map((f) => f.created_at),
-    allowEmails,
-    requireMfa,
-  };
-  return { user: { id: state.user.id, email: state.user.email ?? null }, facts };
+  const facts = await loadAdminFacts(session, state);
+  return { user: state ? { id: state.user.id, email: state.user.email ?? null } : null, facts };
 });
 
 /** Resultado de la comprobación, sin efectos: o el contexto de admin o el motivo de la denegación. */

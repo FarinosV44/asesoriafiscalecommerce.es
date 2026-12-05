@@ -33,6 +33,13 @@ describe("sameOriginRequest", () => {
     expect(sameOriginRequest("https://evil.example", "ecc.test, evil.example")).toBe(false);
   });
 
+  it("X-Forwarded-Host manda sobre Host (regla exacta de Next)", () => {
+    expect(sameOriginRequest("https://ecc.test", "ecc.test", "otro.example")).toBe(false);
+    expect(sameOriginRequest("https://otro.example", "ecc.test", "otro.example")).toBe(true);
+    // Vacío o solo espacios: no cuenta como cabecera y se cae a Host.
+    expect(sameOriginRequest("https://ecc.test", "ecc.test", " ")).toBe(true);
+  });
+
   it("sin Origin, sin host o con un Origin ilegible, no", () => {
     expect(sameOriginRequest(null, "ecc.test")).toBe(false);
     expect(sameOriginRequest("https://ecc.test", null, null)).toBe(false);
@@ -60,8 +67,9 @@ describe("assertSameOrigin", () => {
     expect(await digest()).toBe("ok");
     hdrs = { origin: "https://ecc.test", host: "internal:3000", "x-forwarded-host": "ecc.test, proxy.internal" };
     expect(await digest()).toBe("ok");
+    // Como Next: si hay X-Forwarded-Host, manda él y Host no se mira (un proxy que lo añade con otro valor no abre el origen).
     hdrs = { origin: "https://ecc.test", host: "ecc.test", "x-forwarded-host": "otro.example" };
-    expect(await digest()).toBe("ok");
+    expect((await digest()).startsWith("NEXT_HTTP_ERROR_FALLBACK;404")).toBe(true);
     hdrs = { origin: "https://evil.example", host: "ecc.test", "x-forwarded-host": "ecc.test, evil.example" };
     expect((await digest()).startsWith("NEXT_HTTP_ERROR_FALLBACK;404")).toBe(true);
     hdrs = { host: "ecc.test" };

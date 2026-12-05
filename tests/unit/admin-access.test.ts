@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_STRONG_AUTH_MAX_AGE_S, decideAdminAccess, factorPredatesRole, mfaRequired, parseAdminEmails, type AdminAccessFacts } from "@/server/admin/access";
+import { ADMIN_STRONG_AUTH_MAX_AGE_S, decideAdminAccess, factorBoundExclusively, mfaRequired, parseAdminEmails, type AdminAccessFacts } from "@/server/admin/access";
 
 const ok: AdminAccessFacts = {
   user: { id: "u", email: "admin@example.test", emailConfirmed: true },
-  staff: { role: "admin", active: true, createdAt: "2026-12-01T00:00:00Z" },
+  staff: { role: "admin", active: true, totpFactorId: "f1" },
   aal: "aal2",
   totpFresh: true,
-  verifiedFactorDates: ["2026-11-01T00:00:00Z"],
+  verifiedTotpFactorIds: ["f1"],
   allowEmails: null,
   requireMfa: true,
 };
 const decide = (over: Partial<AdminAccessFacts>) => decideAdminAccess({ ...ok, ...over });
 
 describe("decideAdminAccess (guarda de /admin)", () => {
-  it("admite solo al administrador activo con factor anterior al rol y TOTP reciente en una sesión aal2", () => {
+  it("admite solo al administrador activo cuyo único factor TOTP verificado es el vinculado a su fila, con TOTP reciente en una sesión aal2", () => {
     expect(decide({})).toEqual({ ok: true });
   });
 
@@ -39,18 +39,28 @@ describe("decideAdminAccess (guarda de /admin)", () => {
     expect(decide({ allowEmails: ["admin@example.test"], user: { ...ok.user!, email: null } })).toEqual({ ok: false, reason: "not-allowlisted" });
   });
 
-  it("con MFA exigido: aal1, TOTP caducado o sin factor previo al rol deniegan", () => {
+  it("con MFA exigido: aal1 o TOTP caducado deniegan con mfa-required", () => {
     expect(decide({ aal: "aal1" })).toEqual({ ok: false, reason: "mfa-required" });
     expect(decide({ aal: null })).toEqual({ ok: false, reason: "mfa-required" });
     expect(decide({ totpFresh: false })).toEqual({ ok: false, reason: "mfa-required" });
-    expect(decide({ verifiedFactorDates: [] })).toEqual({ ok: false, reason: "mfa-bootstrap" });
-    // Factor inscrito DESPUÉS de concederse el rol (p. ej. por quien tiene la contraseña).
-    expect(decide({ verifiedFactorDates: ["2026-12-02T00:00:00Z"] })).toEqual({ ok: false, reason: "mfa-bootstrap" });
-    expect(decide({ staff: { ...ok.staff!, createdAt: null } })).toEqual({ ok: false, reason: "mfa-bootstrap" });
+  });
+
+  it("con MFA exigido: sin factor, factor ajeno al vinculado, factor de más o fila sin vincular deniegan con mfa-bootstrap", () => {
+    expect(decide({ verifiedTotpFactorIds: [] })).toEqual({ ok: false, reason: "mfa-bootstrap" });
+    // Otro factor en lugar del vinculado (el vinculado se eliminó y se inscribió uno nuevo).
+    expect(decide({ verifiedTotpFactorIds: ["f2"] })).toEqual({ ok: false, reason: "mfa-bootstrap" });
+    // Factor EXTRA inscrito después (p. ej. por quien tiene la contraseña): el vinculado sigue, pero ya no es el único.
+    expect(decide({ verifiedTotpFactorIds: ["f1", "f2"] })).toEqual({ ok: false, reason: "mfa-bootstrap" });
+    expect(decide({ verifiedTotpFactorIds: ["f2", "f1"] })).toEqual({ ok: false, reason: "mfa-bootstrap" });
+    expect(decide({ verifiedTotpFactorIds: ["f1", "f1"] })).toEqual({ ok: false, reason: "mfa-bootstrap" });
+    // Fila de staff sin factor vinculado (alta antigua o sin el procedimiento): nunca entra.
+    expect(decide({ staff: { ...ok.staff!, totpFactorId: null } })).toEqual({ ok: false, reason: "mfa-bootstrap" });
+    expect(decide({ staff: { ...ok.staff!, totpFactorId: "" } })).toEqual({ ok: false, reason: "mfa-bootstrap" });
+    expect(decide({ staff: { ...ok.staff!, totpFactorId: null }, verifiedTotpFactorIds: [] })).toEqual({ ok: false, reason: "mfa-bootstrap" });
   });
 
   it("sin MFA exigido (solo desarrollo local) entra con aal1", () => {
-    expect(decide({ requireMfa: false, aal: "aal1", totpFresh: false, verifiedFactorDates: [] })).toEqual({ ok: true });
+    expect(decide({ requireMfa: false, aal: "aal1", totpFresh: false, verifiedTotpFactorIds: [], staff: { ...ok.staff!, totpFactorId: null } })).toEqual({ ok: true });
   });
 
   it("el segundo factor vale 12 horas", () => {
@@ -58,19 +68,14 @@ describe("decideAdminAccess (guarda de /admin)", () => {
   });
 });
 
-describe("factorPredatesRole", () => {
-  it("compara fechas válidas e ignora las inválidas", () => {
-    expect(factorPredatesRole(["2026-11-01T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(true);
-    expect(factorPredatesRole(["2026-12-01T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(true);
-    expect(factorPredatesRole(["2026-12-02T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(false);
-    expect(factorPredatesRole(["no-fecha"], "2026-12-01T00:00:00Z")).toBe(false);
-    expect(factorPredatesRole(["2026-11-01T00:00:00Z"], "no-fecha")).toBe(false);
-    expect(factorPredatesRole([], "2026-12-01T00:00:00Z")).toBe(false);
-    // TODOS los factores verificados deben ser anteriores al rol: uno posterior pudo ponerlo quien tenga la contraseña.
-    expect(factorPredatesRole(["2026-11-01T00:00:00Z", "2026-12-02T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(false);
-    expect(factorPredatesRole(["2026-12-02T00:00:00Z", "2026-11-01T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(false);
-    expect(factorPredatesRole(["2026-11-01T00:00:00Z", "no-fecha"], "2026-12-01T00:00:00Z")).toBe(false);
-    expect(factorPredatesRole(["2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(true);
+describe("factorBoundExclusively", () => {
+  it("solo si el conjunto de factores verificados es exactamente el vinculado", () => {
+    expect(factorBoundExclusively(["f1"], "f1")).toBe(true);
+    expect(factorBoundExclusively([], "f1")).toBe(false);
+    expect(factorBoundExclusively(["f2"], "f1")).toBe(false);
+    expect(factorBoundExclusively(["f1", "f2"], "f1")).toBe(false);
+    expect(factorBoundExclusively(["f1"], null)).toBe(false);
+    expect(factorBoundExclusively([], null)).toBe(false);
   });
 });
 

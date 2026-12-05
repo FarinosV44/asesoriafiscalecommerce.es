@@ -252,6 +252,20 @@ describe("admin_assign_case y admin_list_staff", () => {
     await one(`select public.admin_assign_case($1, $2, null, $3)`, [c1, ADMIN, PRO]);
   });
 
+  it("reasignar a la misma persona (o desasignar lo que no tiene asignado) devuelve false y no deja fila de auditoría", async () => {
+    const before = await auditCount();
+    expect(await one(`select public.admin_assign_case($1, $2, null, $3) as r`, [c1, ADMIN, PRO])).toEqual({ r: false });
+    expect(await auditCount()).toBe(before);
+    expect((await t.one<{ assigned_to: string }>(`select assigned_to from public.cases where id = $1`, [c1])).assigned_to).toBe(PRO);
+    // c3 está sin asignar: desasignar tampoco cambia nada.
+    expect(await one(`select public.admin_assign_case($1, $2, null, null) as r`, [c3, ADMIN])).toEqual({ r: false });
+    expect(await auditCount()).toBe(before);
+    // Un cambio real sí se audita.
+    expect(await one(`select public.admin_assign_case($1, $2, null, $3) as r`, [c1, ADMIN, SUPPORT])).toEqual({ r: true });
+    expect(await auditCount()).toBe(before + 1);
+    await one(`select public.admin_assign_case($1, $2, null, $3)`, [c1, ADMIN, PRO]);
+  });
+
   it("un administrador no puede ser asignatario (solo professional y support)", async () => {
     await expect(t.asService(`select public.admin_assign_case($1, $2, null, $3)`, [c1, ADMIN, ADMIN])).rejects.toThrow(/personal no válido/);
     expect((await t.one<{ assigned_to: string | null }>(`select assigned_to from public.cases where id = $1`, [c1])).assigned_to).toBe(PRO);
@@ -316,5 +330,40 @@ describe("migración y reversión", () => {
     const sql = readSql(path.join(import.meta.dirname, "../../supabase/migrations/20261205120000_admin.sql"));
     await fresh.db.exec(sql);
     expect(await count()).toBe(withAdmin);
+  }, 60_000);
+});
+
+describe("staff.totp_factor_id (factor TOTP vinculado al conceder el rol)", () => {
+  const col = (c: TestDb) => c.db.query<{ data_type: string; is_nullable: string }>(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'staff' and column_name = 'totp_factor_id'`).then((r) => r.rows[0]);
+
+  it("existe, admite null y se deja a null si el factor se elimina (la guarda deniega: hay que volver a vincularlo)", async () => {
+    expect(await col(t)).toEqual({ data_type: "uuid", is_nullable: "YES" });
+    const U = "99999999-9999-4999-8999-999999999999";
+    await t.db.query(`insert into auth.users (id, email) values ($1, 'factor@example.test')`, [U]);
+    const f = (await t.db.query<{ id: string }>(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified') returning id`, [U])).rows[0].id;
+    await t.db.query(`insert into public.staff (user_id, role, display_name, totp_factor_id) values ($1, 'admin', 'Con factor', $2)`, [U, f]);
+    expect((await t.one<{ totp_factor_id: string }>(`select totp_factor_id from public.staff where user_id = $1`, [U])).totp_factor_id).toBe(f);
+    await t.db.query(`delete from auth.mfa_factors where id = $1`, [f]);
+    expect((await t.one<{ totp_factor_id: string | null }>(`select totp_factor_id from public.staff where user_id = $1`, [U])).totp_factor_id).toBeNull();
+    // Un identificador que no es un factor no se puede vincular.
+    await expect(t.db.query(`update public.staff set totp_factor_id = gen_random_uuid() where user_id = $1`, [U])).rejects.toThrow(/foreign key|violates/i);
+  });
+
+  it("el propio usuario lee su vínculo por staff_self; otro usuario no ve la fila", async () => {
+    const U = "99999999-9999-4999-8999-999999999998";
+    await t.db.query(`insert into auth.users (id, email) values ($1, 'factor2@example.test')`, [U]);
+    const f = (await t.db.query<{ id: string }>(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified') returning id`, [U])).rows[0].id;
+    await t.db.query(`insert into public.staff (user_id, role, display_name, totp_factor_id) values ($1, 'admin', 'Otro', $2)`, [U, f]);
+    expect((await t.as(U, "aal2", `select totp_factor_id from public.staff where user_id = $1`, [U])).map((r) => (r as { totp_factor_id: string }).totp_factor_id)).toEqual([f]);
+    expect(await t.as(A, "aal2", `select totp_factor_id from public.staff where user_id = $1`, [U])).toEqual([]);
+  });
+
+  it("la reversión quita la columna y volver a aplicar la restituye", async () => {
+    const fresh = await createTestDb();
+    expect(await col(fresh)).toBeDefined();
+    await fresh.db.exec(readSql(path.join(rollbackDir, "20261205120000_admin.down.sql")));
+    expect(await col(fresh)).toBeUndefined();
+    await fresh.db.exec(readSql(path.join(import.meta.dirname, "../../supabase/migrations/20261205120000_admin.sql")));
+    expect(await col(fresh)).toEqual({ data_type: "uuid", is_nullable: "YES" });
   }, 60_000);
 });
