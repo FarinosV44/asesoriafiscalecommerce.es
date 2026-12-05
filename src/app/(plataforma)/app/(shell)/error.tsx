@@ -1,23 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { appCopy } from "@/content/platform/app-copy";
 import type { PlatformLang } from "@/lib/platform-lang";
 
+const subscribe = () => () => {};
+const clientLang = (): PlatformLang => (document.documentElement.lang === "es" ? "es" : "en");
+const serverLang = (): PlatformLang => "en";
+
 /**
  * Error de una pestaña: aviso con «Reintentar», dentro del marco (el menú sigue disponible). El idioma se lee de `<html lang>`,
- * que la raíz de la plataforma fija según la persona; sin el detalle del error (nada interno llega a la pantalla).
+ * que la raíz de la plataforma fija según la persona. `useSyncExternalStore` lo lee en el primer pintado del cliente (sin efecto,
+ * así que quien está en español no ve antes el texto en inglés); `retry` (Next 16.3+) vuelve a pedir el contenido al servidor,
+ * a diferencia de `reset`, que solo repinta lo que ya falló. Sin el detalle del error: nada interno llega a la pantalla.
  */
-export default function AppError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  const [lang, setLang] = useState<PlatformLang>("en");
-  useEffect(() => setLang(document.documentElement.lang === "es" ? "es" : "en"), []);
+export default function AppError({ retry }: { error: Error & { digest?: string }; retry: () => void }) {
+  const lang = useSyncExternalStore(subscribe, clientLang, serverLang);
   const c = appCopy(lang).error;
   return (
     <div role="alert" className="mx-auto max-w-xl px-4 py-16 text-center">
       <h1 className="font-display text-3xl font-semibold">{c.title}</h1>
       <p className="text-ink-700 mt-3">{c.text}</p>
-      <button type="button" onClick={reset} className={buttonClasses({ size: "lg", className: "mt-8" })}>
+      <button type="button" onClick={() => retry()} className={buttonClasses({ size: "lg", className: "mt-8" })}>
         {c.retry}
       </button>
     </div>

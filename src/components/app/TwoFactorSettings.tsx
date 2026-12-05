@@ -16,6 +16,12 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
 
 type View = { kind: "loading" } | { kind: "unavailable" } | { kind: "status"; status: MfaStatus; notice?: string } | { kind: "enrolling"; enrollment: Enrollment };
 
+/** Fecha de alta del factor para la lista (zona del navegador; solo se pinta tras cargar en el cliente). Null si falta. */
+function addedOn(iso: string | null | undefined, lang: PlatformLang): string | null {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { dateStyle: "medium" }).format(d) : null;
+}
+
 /** Error ya traducido que devuelve la acción del servidor. */
 class DisableError extends Error {}
 
@@ -44,6 +50,14 @@ export function TwoFactorSettings({ lang }: { lang: PlatformLang }) {
       .then((status) => setView({ kind: "status", status }))
       .catch(() => setView({ kind: "unavailable" }));
   }, []);
+
+  /** Tras un error al desactivar puede haberse retirado ya algún factor: se vuelve a leer la lista de Auth. */
+  async function refreshStatus() {
+    const supabase = createBrowserSupabase();
+    if (!supabase) return;
+    const status = await loadMfaStatus(supabase.auth.mfa).catch(() => null);
+    if (status) setView({ kind: "status", status });
+  }
 
   // Al pasar a la inscripción, el foco va al campo del código: es lo siguiente tras escanear.
   const enrolling = view.kind === "enrolling";
@@ -87,15 +101,17 @@ export function TwoFactorSettings({ lang }: { lang: PlatformLang }) {
       }
     } catch (x) {
       setBusy(false);
-      setFailed(x instanceof DisableError ? x.message : translateMfaError(x instanceof Error ? x.message : "", copy.errors));
+      const own = x instanceof DisableError;
+      setFailed(own ? x.message : translateMfaError(x instanceof Error ? x.message : "", copy.errors));
       setCode("");
+      if (mode === "disable" && own) void refreshStatus();
       return codeEl.current?.focus();
     }
     // Aviso por correo de la activación: el servidor la comprueba con Auth; si falla, no afecta a la pantalla.
     if (mode === "confirm") void notifyMfaEnabled().catch(() => {});
     setBusy(false);
     reset();
-    setView({ kind: "status", status: mode === "confirm" ? { kind: "on", factorId } : { kind: "off" }, notice: mode === "confirm" ? app.mfaEnabledNotice : app.mfaDisabledNotice });
+    setView({ kind: "status", status: mode === "confirm" ? { kind: "on", factorId, factors: [{ id: factorId, factor_type: "totp", status: "verified", created_at: new Date().toISOString() }] } : { kind: "off" }, notice: mode === "confirm" ? app.mfaEnabledNotice : app.mfaDisabledNotice });
     router.refresh();
     setTimeout(() => headingEl.current?.focus(), 0);
   }
@@ -182,6 +198,19 @@ export function TwoFactorSettings({ lang }: { lang: PlatformLang }) {
           <p>
             {app.mfaStatus} <strong data-testid="mfa-state">{app.mfaOn}</strong>. {app.mfaOnLead}
           </p>
+          <div>
+            <p className="text-ink-700 text-sm font-semibold" id="mfa-factors-title">
+              {app.mfaFactorsTitle}
+            </p>
+            <ul aria-labelledby="mfa-factors-title" className="mt-2 space-y-1" data-testid="mfa-factors">
+              {status.factors.map((f) => (
+                <li key={f.id} className="wrap-anywhere">
+                  {app.mfaFactorName}
+                  {addedOn(f.created_at, lang) && <span className="text-ink-700"> ({app.mfaFactorAdded(addedOn(f.created_at, lang)!)})</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
           <TextField label={app.mfaDisableLabel} value={code} onChange={setCode} error={codeError} inputMode="numeric" autoComplete="one-time-code" maxLength={7} hint={app.mfaDisableHint} inputRef={(x) => void (codeEl.current = x)} />
           {failed && <FormAlert>{failed}</FormAlert>}
           <button type="submit" className={buttonClasses({ variant: "ghost", size: "lg" })} disabled={busy} aria-busy={busy}>

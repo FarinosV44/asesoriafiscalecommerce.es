@@ -2,6 +2,7 @@ import { signOut } from "@/app/(plataforma)/actions";
 import { LanguageSwitcher } from "@/components/auth/LanguageSwitcher";
 import { authCopy } from "@/content/platform/auth-copy";
 import type { PlatformLang } from "@/lib/platform-lang";
+import { accountInitial } from "./initial";
 import { AppIcon } from "./ui/icons";
 
 /**
@@ -9,7 +10,7 @@ import { AppIcon } from "./ui/icons";
  * sin JavaScript). Se pinta en la barra lateral y en el panel del menú móvil.
  */
 export function AccountCard({ lang, email, company }: { lang: PlatformLang; email: string; company: string | null }) {
-  const initial = (company || email || "?").trim().charAt(0).toUpperCase();
+  const initial = accountInitial(company, email);
   const c = authCopy(lang);
   return (
     <div data-testid="account-card" className="bg-cream-100 border-sand-300 space-y-3 rounded-xl border p-3">

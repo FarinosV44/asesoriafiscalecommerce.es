@@ -22,3 +22,6 @@ export function formatInstant(iso: string | undefined | null, lang: PlatformLang
   if (Number.isNaN(d.getTime())) return null;
   return new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC", timeZoneName: "short" }).format(d);
 }
+
+/** Consulta con la que `signOutEverywhere` vuelve a /app/seguridad/ cuando Auth no ha podido cerrar las sesiones. */
+export const SIGN_OUT_FAILED_QUERY = "signout=failed";

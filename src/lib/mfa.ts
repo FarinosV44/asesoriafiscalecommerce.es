@@ -1,6 +1,6 @@
 /**
  * Verificación en dos pasos (TOTP) con Supabase Auth. Lógica sin React ni Next: recibe la parte `auth.mfa` del
- * cliente de Supabase, así que se prueba con un doble. La usan /acceso/mfa/, /app/ajustes/seguridad/ y el login.
+ * cliente de Supabase, así que se prueba con un doble. La usan /acceso/mfa/, /app/seguridad/ y el login.
  */
 
 /** Lo mínimo que usamos de `supabase.auth.mfa` (el cliente real lo cumple de forma estructural). */
@@ -52,15 +52,17 @@ export function translateMfaError(msg: string): string {
   return "No se ha podido completar. Inténtalo de nuevo.";
 }
 
-export const verifiedTotp = (all: MfaFactor[]) => all.find((f) => f.factor_type === "totp" && f.status === "verified") ?? null;
+export const verifiedTotps = (all: MfaFactor[]) => all.filter((f) => f.factor_type === "totp" && f.status === "verified");
+export const verifiedTotp = (all: MfaFactor[]) => verifiedTotps(all)[0] ?? null;
 
-export type MfaStatus = { kind: "off" } | { kind: "on"; factorId: string };
+/** `factorId` es el primero (el del desafío al entrar); `factors` son todos los TOTP verificados, para listarlos en Seguridad. */
+export type MfaStatus = { kind: "off" } | { kind: "on"; factorId: string; factors: MfaFactor[] };
 
 export async function loadMfaStatus(mfa: MfaApi): Promise<MfaStatus> {
   const { data, error } = await mfa.listFactors();
   if (error || !data) throw new Error(error?.message ?? "listFactors");
-  const f = verifiedTotp(data.all);
-  return f ? { kind: "on", factorId: f.id } : { kind: "off" };
+  const factors = verifiedTotps(data.all);
+  return factors.length > 0 ? { kind: "on", factorId: factors[0]!.id, factors } : { kind: "off" };
 }
 
 export interface Enrollment {
@@ -95,6 +97,12 @@ export async function startEnrollment(mfa: MfaApi): Promise<Enrollment> {
 /** Confirma la inscripción (o supera el desafío) con el código. Lanza con el mensaje de Supabase si falla. */
 export async function verifyCode(mfa: MfaApi, factorId: string, code: string): Promise<void> {
   const { error } = await mfa.challengeAndVerify({ factorId, code: normalizeTotp(code) });
+  if (error) throw new Error(error.message);
+}
+
+/** Retira un factor verificado ya en aal2 (tras `disableTotp` del primero, o con la sesión ya aal2). */
+export async function unenrollFactor(mfa: MfaApi, factorId: string): Promise<void> {
+  const { error } = await mfa.unenroll({ factorId });
   if (error) throw new Error(error.message);
 }
 

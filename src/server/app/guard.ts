@@ -53,3 +53,15 @@ export async function verifiedSession(): Promise<{ supabase: SupabaseClient; use
   const state = await sessionMfaState(supabase);
   return state && !state.blocked ? { supabase, user: state.user } : null;
 }
+
+/**
+ * `verifiedSession` y, además, las condiciones aceptadas, como exigen las páginas de /app/ (`requirePrivacyAccepted`): una acción de
+ * servidor se puede invocar sin pasar por la página, así que no puede dar por buena una sesión que la página habría desviado a
+ * /aceptar-condiciones/. Sin perfil se admite (igual que en la página: la incorporación lo resuelve). Null si no se cumple.
+ */
+export async function verifiedAcceptedSession(): Promise<{ supabase: SupabaseClient; user: User } | null> {
+  const s = await verifiedSession();
+  if (!s) return null;
+  const { data } = await s.supabase.from("profiles").select("privacy_accepted_at").eq("id", s.user.id).maybeSingle();
+  return data && !data.privacy_accepted_at ? null : s;
+}

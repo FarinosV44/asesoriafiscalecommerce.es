@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const lang = await platformLang();
   const { user, amr, sessionId, profile } = await requireAppSession("/app/");
   // Bienvenida (cuenta nueva) y aviso de inicio de sesión (sesión nueva), tras responder y sin IP: docs/EMAIL.md.
-  queueSessionEmails({ user, sessionId, amr, userAgent: (await headers()).get("user-agent") });
+  queueSessionEmails({ lang, user, sessionId, amr, userAgent: (await headers()).get("user-agent") });
   const home = lang === "en" ? "/en/" : "/";
   const shell = appCopy(lang).shell;
   const account = <AccountCard lang={lang} email={user.email ?? ""} company={profile?.company_name ?? null} />;

@@ -14,7 +14,7 @@ function shape(v: unknown, path = ""): string[] {
   return [`${path}:tipo`];
 }
 
-describe("catálogo del área privada (D-058)", () => {
+describe("catálogo del área privada (D-066)", () => {
   it("inglés y español tienen exactamente la misma forma y ninguna cadena vacía", () => {
     const en = shape(appCopy("en"));
     const es = shape(appCopy("es"));

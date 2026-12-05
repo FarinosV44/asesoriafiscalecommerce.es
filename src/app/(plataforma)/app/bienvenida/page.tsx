@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/(plataforma)/actions";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { SignedInAs } from "@/components/auth/SignedInAs";
 import { CompanyProfileForm } from "@/components/app/CompanyProfileForm";
 import { appCopy } from "@/content/platform/app-copy";
 import { platformLang } from "@/lib/platform-i18n";
@@ -43,12 +44,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   const viaGoogle = Array.isArray(user.app_metadata?.providers) && user.app_metadata.providers.includes("google");
   return (
     <AuthShell lang={lang} title={c.title} lead={c.lead} testId="onboarding">
+      <SignedInAs lang={lang} email={user.email} />
       <div className="space-y-6">
         {viaGoogle && <p className="text-ink-700 text-sm">{c.googleNote}</p>}
         <CompanyProfileForm lang={lang} mode="onboarding" next={next} initial={{ fullName: profile?.full_name ?? null, companyName: profile?.company_name ?? null, country: profile?.country_of_establishment ?? null, vatNumber: profile?.vat_number ?? null }} />
       </div>
-      <form action={signOut} className="border-sand-300 mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-5 text-sm">
-        <span className="text-ink-700">{c.signedInAs(user.email ?? "")}</span>
+      <form action={signOut} className="border-sand-300 mt-6 border-t pt-5 text-sm">
         <button type="submit" className="text-coral-600 hover:text-coral-700 min-h-11 font-semibold underline underline-offset-2">
           {c.signOut}
         </button>

@@ -1,7 +1,7 @@
 import type { PlatformLang } from "@/lib/platform-lang";
 
 /**
- * Textos del área privada /app/ (D-058): inglés (primer idioma) y español de España. Solo datos, sin imports de servidor, para
+ * Textos del área privada /app/ (D-066): inglés (primer idioma) y español de España. Solo datos, sin imports de servidor, para
  * que los componentes de cliente puedan importarlo. Los textos de validación y los errores de acceso viven en `auth-copy.ts` y
  * se reutilizan tal cual (empresa, país, NIF-IVA, código TOTP, contraseña). Las etiquetas del menú están en `nav-config.ts`.
  */
@@ -11,7 +11,6 @@ export interface AppCopy {
     openMenu: string;
     closeMenu: string;
     menu: string;
-    accountLabel: string;
     homeLink: string;
   };
   home: {
@@ -47,7 +46,6 @@ export interface AppCopy {
     lead: string;
     submit: string;
     googleNote: string;
-    signedInAs: (email: string) => string;
     signOut: string;
   };
   settings: {
@@ -66,9 +64,10 @@ export interface AppCopy {
     lead: string;
     passwordTitle: string;
     passwordLead: string;
-    passwordLabel: string;
     passwordSubmit: string;
-    passwordDone: string;
+    passwordLinkSending: string;
+    passwordLinkAgain: string;
+    passwordLinkSent: (email: string) => string;
     mfaTitle: string;
     mfaOffLead: string;
     mfaOnLead: string;
@@ -82,6 +81,9 @@ export interface AppCopy {
     mfaManual: string;
     mfaManualHint: string;
     mfaConfirm: string;
+    mfaFactorsTitle: string;
+    mfaFactorName: string;
+    mfaFactorAdded: (date: string) => string;
     mfaDisableLabel: string;
     mfaDisableHint: string;
     mfaDisable: string;
@@ -98,10 +100,10 @@ export interface AppCopy {
     signOutAllTitle: string;
     signOutAllText: string;
     signOutAll: string;
+    signOutAllFailed: string;
   };
   notFound: { title: string; text: string; link: string };
   error: { title: string; text: string; retry: string };
-  loading: string;
 }
 
 const en: AppCopy = {
@@ -110,7 +112,6 @@ const en: AppCopy = {
     openMenu: "Open menu",
     closeMenu: "Close",
     menu: "Menu",
-    accountLabel: "Your account",
     homeLink: "European Commerce Compliance home",
   },
   home: {
@@ -146,7 +147,6 @@ const en: AppCopy = {
     lead: "We need these details to set up your workspace. You can change them later in Settings.",
     submit: "Save and continue",
     googleNote: "You signed in with Google, which does not share company details with us.",
-    signedInAs: (email) => `Signed in as ${email}.`,
     signOut: "Sign out",
   },
   settings: {
@@ -164,10 +164,11 @@ const en: AppCopy = {
     title: "Security",
     lead: "Your password, two-step verification and sign-in activity.",
     passwordTitle: "Password",
-    passwordLead: "Choose a password you do not use anywhere else. We email you when it changes.",
-    passwordLabel: "New password",
-    passwordSubmit: "Change password",
-    passwordDone: "Password changed.",
+    passwordLead: "We email you a link to set a new password. If you sign in with Google, this is also how you add a password. When you use the link, we sign you out of your other devices.",
+    passwordSubmit: "Email me a link to set a new password",
+    passwordLinkSending: "Sending…",
+    passwordLinkAgain: "Send the link again",
+    passwordLinkSent: (email) => `We have sent a link to ${email}. It works for a short time. If it does not arrive, check your spam folder.`,
     mfaTitle: "Two-step verification",
     mfaOffLead: "Add a second check when you sign in: besides your password, a 6-digit code from an app on your phone. It protects your account even if someone learns your password.",
     mfaOnLead: "When you sign in we ask for the code from your authenticator app.",
@@ -181,12 +182,15 @@ const en: AppCopy = {
     mfaManual: "Cannot scan it? Type the key by hand",
     mfaManualHint: "Key type: time-based. Treat it like a password and do not share it.",
     mfaConfirm: "Turn on",
+    mfaFactorsTitle: "Authenticator apps",
+    mfaFactorName: "Authenticator app",
+    mfaFactorAdded: (date) => `added ${date}`,
     mfaDisableLabel: "6-digit code to turn it off",
-    mfaDisableHint: "For your safety, turning it off needs a current code.",
+    mfaDisableHint: "For your safety, turning it off needs a current code. One code is enough: it turns off every authenticator app listed above.",
     mfaDisable: "Turn off two-step verification",
     mfaEnabledNotice: "Two-step verification is on.",
     mfaDisabledNotice: "Two-step verification is off.",
-    mfaUnavailable: "We could not load the security settings in this environment.",
+    mfaUnavailable: "We could not load your two-step verification settings. Reload the page or try again later.",
     mfaLoading: "Loading…",
     accessTitle: "Sign-in activity",
     accessLead: "What we know about how you sign in.",
@@ -197,10 +201,10 @@ const en: AppCopy = {
     signOutAllTitle: "Sign out everywhere",
     signOutAllText: "Ends your session on every device, this one included. Use it if you lost a device or think someone else had access.",
     signOutAll: "Sign out of all devices",
+    signOutAllFailed: "We could not sign you out of all devices, so your sessions are still open. Please try again.",
   },
   notFound: { title: "Page not found", text: "That page does not exist in your private area.", link: "Go to home" },
   error: { title: "Something went wrong", text: "We could not load this page. Try again in a moment.", retry: "Try again" },
-  loading: "Loading…",
 };
 
 const es: AppCopy = {
@@ -209,12 +213,11 @@ const es: AppCopy = {
     openMenu: "Abrir menú",
     closeMenu: "Cerrar",
     menu: "Menú",
-    accountLabel: "Tu cuenta",
     homeLink: "Inicio de European Commerce Compliance",
   },
   home: {
     title: "Inicio",
-    titleNamed: (company) => `Bienvenido, ${company}`,
+    titleNamed: (company) => `Te damos la bienvenida, ${company}`,
     lead: "Este es tu espacio privado con European Commerce Compliance.",
     companyTitle: "Tu empresa",
     company: "Empresa",
@@ -241,11 +244,10 @@ const es: AppCopy = {
     vatDeclared: "Lo declaras tú. Por ahora no lo comprobamos en VIES.",
   },
   onboarding: {
-    title: "Cuéntanos sobre tu empresa",
+    title: "Háblanos de tu empresa",
     lead: "Necesitamos estos datos para preparar tu espacio. Podrás cambiarlos después en Ajustes.",
     submit: "Guardar y continuar",
     googleNote: "Has entrado con Google, que no nos comparte datos de empresa.",
-    signedInAs: (email) => `Has entrado como ${email}.`,
     signOut: "Cerrar sesión",
   },
   settings: {
@@ -263,10 +265,11 @@ const es: AppCopy = {
     title: "Seguridad",
     lead: "Tu contraseña, la verificación en dos pasos y la actividad de acceso.",
     passwordTitle: "Contraseña",
-    passwordLead: "Elige una contraseña que no uses en ningún otro sitio. Te avisamos por correo cuando cambie.",
-    passwordLabel: "Contraseña nueva",
-    passwordSubmit: "Cambiar contraseña",
-    passwordDone: "Contraseña cambiada.",
+    passwordLead: "Te enviamos por correo un enlace para poner una contraseña nueva. Si entras con Google, así también añades una contraseña. Al usar el enlace cerramos tu sesión en tus otros dispositivos.",
+    passwordSubmit: "Enviarme un enlace para poner una contraseña nueva",
+    passwordLinkSending: "Enviando…",
+    passwordLinkAgain: "Enviar el enlace otra vez",
+    passwordLinkSent: (email) => `Hemos enviado un enlace a ${email}. Funciona durante poco tiempo. Si no llega, mira en la carpeta de spam.`,
     mfaTitle: "Verificación en dos pasos",
     mfaOffLead: "Añade una segunda comprobación al entrar: además de tu contraseña, un código de 6 dígitos de una aplicación del móvil. Protege tu cuenta aunque alguien conozca tu contraseña.",
     mfaOnLead: "Al entrar te pedimos el código de tu aplicación de autenticación.",
@@ -280,12 +283,15 @@ const es: AppCopy = {
     mfaManual: "¿No puedes escanearlo? Escribe la clave a mano",
     mfaManualHint: "Tipo de clave: basada en tiempo. Trátala como una contraseña y no la compartas.",
     mfaConfirm: "Activar",
+    mfaFactorsTitle: "Aplicaciones de autenticación",
+    mfaFactorName: "Aplicación de autenticación",
+    mfaFactorAdded: (date) => `añadida el ${date}`,
     mfaDisableLabel: "Código de 6 dígitos para desactivarla",
-    mfaDisableHint: "Por seguridad, para desactivarla hace falta un código vigente.",
+    mfaDisableHint: "Por seguridad, para desactivarla hace falta un código vigente. Basta uno: desactiva todas las aplicaciones de la lista.",
     mfaDisable: "Desactivar la verificación en dos pasos",
     mfaEnabledNotice: "Verificación en dos pasos activada.",
     mfaDisabledNotice: "Verificación en dos pasos desactivada.",
-    mfaUnavailable: "No se ha podido cargar la configuración de seguridad en este entorno.",
+    mfaUnavailable: "No hemos podido cargar los ajustes de la verificación en dos pasos. Recarga la página o inténtalo más tarde.",
     mfaLoading: "Cargando…",
     accessTitle: "Actividad de acceso",
     accessLead: "Lo que sabemos de cómo entras en tu cuenta.",
@@ -296,10 +302,10 @@ const es: AppCopy = {
     signOutAllTitle: "Cerrar sesión en todas partes",
     signOutAllText: "Cierra tu sesión en todos los dispositivos, también en este. Úsalo si has perdido un dispositivo o crees que otra persona ha tenido acceso.",
     signOutAll: "Cerrar sesión en todos los dispositivos",
+    signOutAllFailed: "No hemos podido cerrar la sesión en todos los dispositivos, así que tus sesiones siguen abiertas. Inténtalo de nuevo.",
   },
   notFound: { title: "Página no encontrada", text: "Esa página no existe en tu área privada.", link: "Ir a Inicio" },
   error: { title: "Algo ha fallado", text: "No hemos podido cargar esta página. Inténtalo de nuevo en un momento.", retry: "Reintentar" },
-  loading: "Cargando…",
 };
 
 const CATALOGUE: Record<PlatformLang, AppCopy> = { en, es };

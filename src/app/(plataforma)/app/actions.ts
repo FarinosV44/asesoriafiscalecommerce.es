@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { platformLang } from "@/lib/platform-i18n";
 import { createSessionClient } from "@/lib/supabase/server";
 import { allowProfileUpdate } from "@/server/auth/limiters";
-import { verifiedSession } from "@/server/app/guard";
+import { verifiedAcceptedSession } from "@/server/app/guard";
+import { SIGN_OUT_FAILED_QUERY } from "@/server/app/security-view";
 import { saveCompanyProfileCore, type SaveProfileResult } from "@/server/app/profile";
 
 /**
@@ -15,13 +16,13 @@ import { saveCompanyProfileCore, type SaveProfileResult } from "@/server/app/pro
  */
 export async function saveCompanyProfile(input: { fullName?: string; companyName: string; country: string; vatNumber: string }): Promise<SaveProfileResult> {
   const lang = await platformLang();
-  const s = await verifiedSession();
+  const s = await verifiedAcceptedSession();
   const result = await saveCompanyProfileCore(
     {
       lang,
       signedIn: Boolean(s),
       allow: () => (s ? allowProfileUpdate(s.user.id) : true),
-      update: async (patch) => (await s!.supabase.from("profiles").update(patch).eq("id", s!.user.id)),
+      update: async (patch) => (await s!.supabase.from("profiles").update(patch).eq("id", s!.user.id).select("id")),
     },
     input,
   );
@@ -31,10 +32,12 @@ export async function saveCompanyProfile(input: { fullName?: string; companyName
 
 /**
  * «Cerrar sesión en todos los dispositivos»: `scope: "global"` revoca todas las sesiones del titular en Supabase Auth (las
- * demás dejan de renovarse; su JWT sigue siendo válido hasta que caduque, como máximo una hora por defecto). Vuelve a /acceso/.
+ * demás dejan de renovarse; su JWT sigue siendo válido hasta que caduque, como máximo una hora por defecto). Vuelve a /acceso/; si Auth devuelve un error, vuelve a /app/seguridad/ con un aviso (las sesiones siguen abiertas).
  */
 export async function signOutEverywhere(): Promise<void> {
   const supabase = await createSessionClient();
-  await supabase?.auth.signOut({ scope: "global" });
+  // Si Auth falla (5xx, red), supabase-js devuelve { error } y NO revoca nada: volver a /acceso/ haría creer que todo se cerró.
+  const res = await supabase?.auth.signOut({ scope: "global" });
+  if (res?.error) redirect(`/app/seguridad/?${SIGN_OUT_FAILED_QUERY}`);
   redirect("/acceso/");
 }

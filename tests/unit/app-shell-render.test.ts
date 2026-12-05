@@ -41,7 +41,7 @@ describe("MobileMenu (cerrado)", () => {
     nav.path = "/app/seguridad/";
     const html = render(createElement(MobileMenu, { lang: "en", children: createElement("p", null, "contenido") }));
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('aria-label="Open menu"');
+    expect(html).toContain('aria-label="Open menu: Security"');
     expect(html).toContain("Security");
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain("contenido");

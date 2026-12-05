@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 /**
- * Área privada /app/ (ECC-U6, D-054, D-058): marco, Inicio, Ajustes, Seguridad, incorporación y 404. Con sesión: no hay Supabase
+ * Área privada /app/ (ECC-U6, D-062, D-066): marco, Inicio, Ajustes, Seguridad, incorporación y 404. Con sesión: no hay Supabase
  * real, así que el spec levanta un Supabase simulado en el puerto 54399 (el mismo que el de auth-platform.spec.ts) con lo mínimo
  * de GoTrue (`/auth/v1/user`, `/logout`, `/factors…`) y de PostgREST (`/rest/v1/profiles`). Lo usan el servidor de Next (que valida
  * la sesión en el proxy, el layout y las acciones) y el navegador (cliente de MFA). La sesión es una cookie `sb-127-auth-token` con
@@ -27,6 +27,8 @@ interface Mock {
   aal: "aal1" | "aal2";
   patches: Array<Record<string, unknown>>;
   passwordPuts: Array<Record<string, unknown>>;
+  recovers: Array<Record<string, unknown>>;
+  failLogout: boolean;
   logouts: string[];
   factorCalls: string[];
   userRequests: number;
@@ -68,7 +70,7 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], logouts: [], factorCalls: [], userRequests: 0 };
+const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0 };
 
 function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2" } = {}) {
   mock.user = over.user ?? baseUser();
@@ -76,6 +78,8 @@ function reset(over: { user?: Record<string, unknown>; profile?: Record<string, 
   mock.aal = over.aal ?? "aal1";
   mock.patches = [];
   mock.passwordPuts = [];
+  mock.recovers = [];
+  mock.failLogout = false;
   mock.logouts = [];
   mock.factorCalls = [];
   mock.userRequests = 0;
@@ -107,9 +111,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     mock.passwordPuts.push(await body(req));
     return send(res, 200, mock.user);
   }
+  if (p === "/auth/v1/recover" && req.method === "POST") {
+    mock.recovers.push(await body(req));
+    return send(res, 200, {});
+  }
   if (p === "/auth/v1/logout") {
     mock.logouts.push(url.searchParams.get("scope") ?? "");
-    return send(res, 204);
+    return mock.failLogout ? send(res, 500, { code: 500, msg: "upstream" }) : send(res, 204);
   }
   if (p === "/auth/v1/factors" && req.method === "POST") {
     mock.factorCalls.push("enroll");
@@ -124,13 +132,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const b = await body(req);
     if (b.code !== "123456") return send(res, 400, { code: 400, error_code: "mfa_verification_failed", msg: "Invalid TOTP code entered" });
     mock.factorCalls.push("verify");
-    mock.user = { ...mock.user, factors: [{ id: FACTOR_ID, factor_type: "totp", status: "verified", friendly_name: "x", created_at: "2026-12-05T10:00:00Z", updated_at: "2026-12-05T10:00:00Z" }] };
+    const already = (mock.user.factors as Array<{ status: string }>).some((x) => x.status === "verified");
+    if (!already) mock.user = { ...mock.user, factors: [{ id: FACTOR_ID, factor_type: "totp", status: "verified", friendly_name: "x", created_at: "2026-12-05T10:00:00Z", updated_at: "2026-12-05T10:00:00Z" }] };
     mock.aal = "aal2";
     return send(res, 200, { access_token: jwt("aal2"), token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "refresco", user: mock.user });
   }
   if (f && req.method === "DELETE") {
     mock.factorCalls.push("unenroll");
-    mock.user = { ...mock.user, factors: [] };
+    mock.user = { ...mock.user, factors: (mock.user.factors as Array<{ id: string }>).filter((x) => x.id !== f[1]) };
     return send(res, 200, { id: f[1] });
   }
   if (p === "/rest/v1/profiles" && req.method === "GET") return send(res, 200, mock.profile ? [mock.profile] : []);
@@ -138,6 +147,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const patch = await body(req);
     mock.patches.push(patch);
     if (mock.profile) mock.profile = { ...mock.profile, ...patch };
+    // Con .select() (guardado de Ajustes) PostgREST devuelve la fila actualizada; sin ella, 204.
+    if (/return=representation/.test(String(req.headers.prefer ?? ""))) return send(res, 200, mock.profile ? [mock.profile] : []);
     return send(res, 204);
   }
   return send(res, 404, { msg: `sin simular: ${req.method} ${p}` });
@@ -286,10 +297,16 @@ test.describe("marco del área privada", () => {
     await gotoReady(page, "/app/");
     const button = page.getByTestId("mobile-menu-button");
     await expect(button).toHaveAttribute("aria-expanded", "false");
+    // WCAG 2.5.3: el nombre accesible contiene el texto visible del botón (la sección actual).
+    await expect(button).toHaveAccessibleName("Open menu: Home");
+    await expect(button).toContainText("Home");
     await button.click();
     const dialog = page.getByRole("dialog", { name: "Menu" });
+    await expect(button).toHaveAccessibleName("Close");
+    // Ningún id repetido con el menú abierto (el menú se pinta en la barra lateral y en el panel).
+    expect(await page.evaluate(() => { const ids = [...document.querySelectorAll("[id]")].map((e) => e.id); return ids.filter((x, i) => ids.indexOf(x) !== i); })).toEqual([]);
     await expect(dialog).toBeVisible();
-    // Con altura real (no «sin altura bajo backdrop-blur», D-059).
+    // Con altura real (no «sin altura bajo backdrop-blur», D-060).
     expect((await dialog.boundingBox())!.height).toBeGreaterThan(300);
     await expect(dialog.getByRole("link", { name: "Settings" })).toBeVisible();
     await expect(dialog.getByTestId("account-card")).toBeVisible();
@@ -300,6 +317,8 @@ test.describe("marco del área privada", () => {
     await dialog.getByRole("link", { name: "Security" }).click();
     await expect(page.locator("h1")).toHaveText("Security");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    // El foco no se pierde en el <body> al desaparecer el enlace pulsado: pasa al contenido.
+    await expect(page.locator("#contenido")).toBeFocused();
   });
 
   for (const width of [390, 1280]) {
@@ -383,7 +402,7 @@ test.describe("incorporación", () => {
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await gotoReady(page, "/app/bienvenida/");
-      await expect(page.locator("h1")).toHaveText("Cuéntanos sobre tu empresa");
+      await expect(page.locator("h1")).toHaveText("Háblanos de tu empresa");
       await page.getByRole("button", { name: "Guardar y continuar" }).click();
       await expect(errorsOf(page).first()).toBeVisible();
       const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -444,20 +463,27 @@ test.describe("Seguridad", () => {
     await expect(page.getByTestId("sign-in-methods")).toHaveText("Email and password, Google");
   });
 
-  test("cambio de contraseña: valida, envía la contraseña nueva a Supabase y avisa; la política se aplica", async ({ page, context }) => {
+  test("contraseña: no hay campo ni cambio desde la sesión abierta; «enviarme un enlace» manda la recuperación solo al correo de la cuenta", async ({ page, context }) => {
     await setup(context);
     await gotoReady(page, "/app/seguridad/");
-    const form = page.getByTestId("change-password");
-    await form.getByLabel("New password", { exact: true }).fill("corta");
-    await form.getByRole("button", { name: "Change password" }).click();
-    await expect(page.getByText(/at least 10 characters \(it has 5\)/)).toBeVisible();
+    const form = page.getByTestId("password-link");
+    await expect(form.locator("input")).toHaveCount(0);
+    await form.getByRole("button", { name: "Email me a link to set a new password" }).click();
+    await expect(page.getByTestId("password-link-sent")).toContainText("ana@acme.example");
+    expect(mock.recovers).toHaveLength(1);
+    expect(mock.recovers[0]).toMatchObject({ email: "ana@acme.example" });
+    // Nunca se cambia la contraseña con la sesión abierta (sin la actual): ningún PUT a /auth/v1/user con contraseña.
     expect(mock.passwordPuts).toEqual([]);
-    await form.getByLabel("New password", { exact: true }).fill("una frase larga y segura");
-    await form.getByRole("button", { name: "Change password" }).click();
-    await expect(page.getByTestId("password-changed")).toHaveText("Password changed.");
-    expect(mock.passwordPuts).toHaveLength(1);
-    expect(mock.passwordPuts[0]).toMatchObject({ password: "una frase larga y segura" });
-    await expect(form.getByLabel("New password", { exact: true })).toHaveValue("");
+    await expect(form.getByRole("button", { name: "Send the link again" })).toBeVisible();
+  });
+
+  test("contraseña en español: textos naturales y el aviso lleva el correo de la cuenta", async ({ page, context }) => {
+    await setup(context, {}, "es");
+    await gotoReady(page, "/app/seguridad/");
+    const form = page.getByTestId("password-link");
+    await form.getByRole("button", { name: "Enviarme un enlace para poner una contraseña nueva" }).click();
+    await expect(page.getByTestId("password-link-sent")).toContainText("Hemos enviado un enlace a ana@acme.example");
+    expect(mock.recovers).toHaveLength(1);
   });
 
   test("activar la verificación en dos pasos: QR y clave, código incorrecto con aviso, código correcto activa y lo refleja", async ({ page, context }) => {
@@ -512,6 +538,33 @@ test.describe("Seguridad", () => {
     expect(mock.logouts).toEqual(["global"]);
   });
 
+  test("cerrar sesión en todos los dispositivos: si Auth falla, no finge que se cerró (vuelve a Seguridad con un aviso y la sesión sigue)", async ({ page, context }) => {
+    await setup(context);
+    mock.failLogout = true;
+    await gotoReady(page, "/app/seguridad/");
+    await page.getByTestId("sign-out-everywhere").click();
+    await expect(page.getByTestId("sign-out-failed")).toContainText("could not sign you out of all devices");
+    expect(new URL(page.url()).pathname).toBe("/app/seguridad/");
+    expect(mock.logouts).toEqual(["global"]);
+    // La sesión sigue abierta: la página se sirve sin pasar por /acceso/.
+    await gotoReady(page, "/app/seguridad/?signout=failed");
+    await expect(page.getByTestId("sign-out-failed")).toBeVisible();
+  });
+
+  test("varios factores verificados: se listan todos y «desactivar» los retira todos con un solo código", async ({ page, context }) => {
+    const SECOND_ID = "33333333-2222-4333-8444-555555555555";
+    const f = (id: string, created: string) => ({ id, factor_type: "totp", status: "verified", friendly_name: "x", created_at: created, updated_at: created });
+    await setup(context, { user: baseUser({ factors: [f(FACTOR_ID, "2026-12-01T00:00:00Z"), f(SECOND_ID, "2026-12-03T00:00:00Z")] }), aal: "aal2" });
+    await gotoReady(page, "/app/seguridad/");
+    await expect(page.getByTestId("mfa-factors").getByRole("listitem")).toHaveCount(2);
+    await page.getByLabel("6-digit code to turn it off").fill("123456");
+    await page.getByRole("button", { name: "Turn off two-step verification" }).click();
+    await expect(page.getByTestId("mfa-notice")).toHaveText("Two-step verification is off.");
+    expect(mock.factorCalls.filter((c) => c === "unenroll")).toHaveLength(2);
+    expect(mock.user.factors).toEqual([]);
+    await expect(page.getByTestId("mfa-state")).toHaveText("off");
+  });
+
   test("con el segundo factor pendiente (aal1 y factor verificado), el proxy lleva al desafío en cada pestaña", async ({ request, context }) => {
     const factor = { id: FACTOR_ID, factor_type: "totp", status: "verified", friendly_name: "x", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" };
     await setup(context, { user: baseUser({ factors: [factor] }), aal: "aal1" });
@@ -521,6 +574,73 @@ test.describe("Seguridad", () => {
       expect(res.status(), path).toBe(307);
       expect(new URL(res.headers().location!, ORIGIN).pathname).toBe("/acceso/mfa/");
     }
+  });
+});
+
+// ── Sin desbordes (requisito del propietario, 05/12/2026) ──────────────────────────────────────────────────────────────────────
+const WIDTHS = [320, 375, 768, 1024, 1280];
+const overflowOf = (page: Page) =>
+  page.evaluate(() => {
+    const vw = window.innerWidth;
+    const offenders = [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        if (r.width === 0 || r.height === 0 || cs.visibility === "hidden" || cs.display === "none") return false;
+        if (el.closest(".sr-only, [aria-hidden='true'] svg, svg")) return false;
+        return r.right > vw + 1 || r.left < -1;
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} [${Math.round(el.getBoundingClientRect().left)}..${Math.round(el.getBoundingClientRect().right)}]`);
+    return { scrollWidth: document.documentElement.scrollWidth, vw, offenders: offenders.slice(0, 8) };
+  });
+
+test.describe("sin desbordes horizontales", () => {
+  for (const lang of ["en", "es"] as const) {
+    for (const width of WIDTHS) {
+      test(`${lang} a ${width} px: Inicio, Ajustes, Seguridad, incorporación y menú móvil caben en el ancho (scrollWidth ≤ ancho)`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 800 });
+        for (const path of ["/app/", "/app/ajustes/", "/app/seguridad/", "/app/no-existe/"]) {
+          await setup(context, {}, lang);
+          await gotoReady(page, path);
+          const o = await overflowOf(page);
+          expect(o.offenders, `${path} @${width}`).toEqual([]);
+          expect(o.scrollWidth, `${path} @${width}`).toBeLessThanOrEqual(o.vw);
+        }
+        await setup(context, { profile: completeProfile({ company_name: null, country_of_establishment: null, onboarding_step: "start" }) }, lang);
+        await gotoReady(page, "/app/bienvenida/");
+        const o = await overflowOf(page);
+        expect(o.offenders, `bienvenida @${width}`).toEqual([]);
+        expect(o.scrollWidth, `bienvenida @${width}`).toBeLessThanOrEqual(o.vw);
+        if (width < 1024) {
+          await setup(context, {}, lang);
+          await gotoReady(page, "/app/seguridad/");
+          await page.getByTestId("mobile-menu-button").click();
+          await expect(page.getByTestId("mobile-menu")).toBeVisible();
+          const m = await overflowOf(page);
+          expect(m.offenders, `menú @${width}`).toEqual([]);
+          expect(m.scrollWidth, `menú @${width}`).toBeLessThanOrEqual(m.vw);
+        }
+      });
+    }
+  }
+
+  test("empresa y correo largos no se salen de su caja en la tarjeta de cuenta ni en Ajustes (320 px)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await setup(context, { user: baseUser({ email: "una.direccion.muy.larga.de.correo.de.prueba@subdominio.de-una-empresa-con-nombre-largo.example" }), profile: completeProfile({ company_name: "Empresa Internacional de Comercio Electrónico y Servicios Transfronterizos Sociedad Limitada Unipersonal" }) });
+    for (const path of ["/app/", "/app/ajustes/", "/app/seguridad/"]) {
+      await gotoReady(page, path);
+      const o = await overflowOf(page);
+      expect(o.offenders, path).toEqual([]);
+      expect(o.scrollWidth, path).toBeLessThanOrEqual(o.vw);
+    }
+  });
+
+  test("las tarjetas de una misma fila de Ajustes tienen la misma altura (1280 px)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context);
+    await gotoReady(page, "/app/ajustes/");
+    const heights = await Promise.all(["#cuenta", "#idioma"].map(async (sel) => (await page.locator(sel).boundingBox())!.height));
+    expect(Math.abs(heights[0]! - heights[1]!)).toBeLessThanOrEqual(1);
   });
 });
 

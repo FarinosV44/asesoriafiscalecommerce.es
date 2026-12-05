@@ -39,16 +39,18 @@ export function AppNav({ lang }: { lang: PlatformLang }) {
   const pathname = usePathname() ?? "/app/";
   const copy = appCopy(lang).shell;
   const groups = navByGroup();
+  // AppNav se pinta dos veces (barra lateral y panel móvil): los ids de los títulos de grupo no pueden repetirse.
+  const uid = useId();
   return (
     <nav aria-label={copy.mainNav} className="space-y-5">
       {groups.map(({ group, items }, i) => (
         <div key={group.id} className={i > 0 ? "border-sand-300 border-t pt-5" : undefined}>
           {group.label && (
-            <p className="text-ink-700 mb-2 px-3 text-xs font-semibold tracking-[0.12em] uppercase" id={`nav-group-${group.id}`}>
+            <p className="text-ink-700 mb-2 px-3 text-xs font-semibold tracking-[0.12em] uppercase" id={`${uid}-group-${group.id}`}>
               {group.label[lang]}
             </p>
           )}
-          <NavList items={items} pathname={pathname} lang={lang} labelledBy={group.label ? `nav-group-${group.id}` : undefined} />
+          <NavList items={items} pathname={pathname} lang={lang} labelledBy={group.label ? `${uid}-group-${group.id}` : undefined} />
         </div>
       ))}
     </nav>
@@ -61,7 +63,7 @@ const FOCUSABLE = "a[href], button:not([disabled]), input, select, textarea, [ta
  * Menú móvil: botón con la sección actual que abre un panel a pantalla completa. Esc lo cierra y devuelve el foco al botón; el
  * foco con Tab no sale del panel. El contenido (menú, cuenta, idioma) llega como `children`. El panel es `fixed` y ningún
  * ancestro tiene filtro, transformación ni `backdrop-filter` (con alguno, `fixed` se mediría contra él y el panel se abriría sin
- * altura, D-059).
+ * altura, D-060).
  */
 export function MobileMenu({ lang, children }: { lang: PlatformLang; children: ReactNode }) {
   const pathname = usePathname() ?? "/app/";
@@ -69,9 +71,17 @@ export function MobileMenu({ lang, children }: { lang: PlatformLang; children: R
   // El menú queda abierto solo en la ruta donde se abrió: al navegar (el layout no se vuelve a montar) se cierra solo.
   const [openAt, setOpenAt] = useState<string | null>(null);
   const open = openAt === pathname;
+  // Se navega desde el panel: al cerrarse, el foco no puede quedarse en un enlace que desaparece (iría al <body>).
+  const focusMain = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+
+  useEffect(() => {
+    if (open || !focusMain.current) return;
+    focusMain.current = false;
+    document.getElementById("contenido")?.focus({ preventScroll: true });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,13 +121,15 @@ export function MobileMenu({ lang, children }: { lang: PlatformLang; children: R
     };
   }, [open, panelId]);
 
+  // WCAG 2.5.3: el nombre accesible contiene el texto visible (la sección actual, o «Cerrar»).
+  const label = currentNavLabel(pathname, lang, copy.menu);
   const toggle = "border-sand-500 bg-cream-50 text-ink-900 hover:bg-cream-200 inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 font-semibold";
   return (
     <div className="min-w-0 lg:hidden">
-      <button ref={button} type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={open ? copy.closeMenu : copy.openMenu} onClick={() => setOpenAt(open ? null : pathname)} className={toggle} data-testid="mobile-menu-button">
+      <button ref={button} type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={open ? copy.closeMenu : `${copy.openMenu}: ${label}`} onClick={() => setOpenAt(open ? null : pathname)} className={toggle} data-testid="mobile-menu-button">
         <AppIcon name={open ? "close" : "menu"} className="size-5" />
-        <span aria-hidden className="max-w-[10rem] truncate max-sm:hidden">
-          {open ? copy.closeMenu : currentNavLabel(pathname, lang, copy.menu)}
+        <span className="max-w-[10rem] truncate max-sm:hidden">
+          {open ? copy.closeMenu : label}
         </span>
       </button>
       {open && (
@@ -139,7 +151,16 @@ export function MobileMenu({ lang, children }: { lang: PlatformLang; children: R
               <span>{copy.closeMenu}</span>
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-8">{children}</div>
+          <div
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-8"
+            onClick={(e) => {
+              if (!(e.target instanceof Element) || !e.target.closest("a[href]")) return;
+              focusMain.current = true;
+              setOpenAt(null);
+            }}
+          >
+            {children}
+          </div>
         </div>
       )}
     </div>

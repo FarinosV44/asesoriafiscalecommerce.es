@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { APP_NAV, APP_NAV_GROUPS, PLAN_TAB_ENABLED, currentNavLabel, isNavActive, navByGroup, visibleNav, type AppNavItem } from "@/components/app/nav-config";
+import { APP_NAV, APP_NAV_GROUPS, NO_NAV_CONTEXT, PLAN_TAB_ENABLED, currentNavLabel, isNavActive, navByGroup, visibleNav, type AppNavItem } from "@/components/app/nav-config";
+import { accountInitial } from "@/components/app/initial";
 import { PLATFORM_LANGS } from "@/lib/platform-lang";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -168,5 +169,43 @@ describe("guardas de las páginas de /app/", () => {
     const layout = readFileSync(path.join(APP_DIR, "(shell)/layout.tsx"), "utf8");
     expect(layout).toContain("requireAppSession");
     expect(layout).not.toContain("requireAppUser");
+  });
+});
+
+describe("nav-config: requiresScope y visibleNav(nav, ctx) (docs/APP-DESIGN.md §1.1)", () => {
+  const item = (id: string, over: Partial<AppNavItem> = {}): AppNavItem => ({ id, href: `/app/${id}/`, label: { en: id, es: id }, icon: "globe", group: "gestion", ...over });
+  const nav = [item("libre"), item("decl", { requiresScope: ["declaraciones"] }), item("buzon", { requiresScope: "any" }), item("varios", { requiresScope: ["a", "b"] })];
+  const ids = (scopes: string[]) => visibleNav(nav, { scopes }).map((n) => n.id);
+  it("sin alcances solo se ve lo que no pide ninguno", () => {
+    expect(ids([])).toEqual(["libre"]);
+    expect(visibleNav(nav).map((n) => n.id)).toEqual(["libre"]);
+  });
+  it("un alcance concreto muestra las entradas que lo piden; \"any\" basta con cualquiera", () => {
+    expect(ids(["declaraciones"])).toEqual(["libre", "decl", "buzon"]);
+    expect(ids(["b"])).toEqual(["libre", "buzon", "varios"]);
+    expect(ids(["otro"])).toEqual(["libre", "buzon"]);
+  });
+  it("sigue ocultando las entradas deshabilitadas y navByGroup respeta el contexto", () => {
+    expect(visibleNav([item("x", { enabled: false })], { scopes: ["a"] })).toEqual([]);
+    expect(navByGroup(nav, { scopes: [] }).flatMap((g) => g.items.map((n) => n.id))).toEqual(["libre"]);
+    expect(navByGroup(nav, { scopes: ["declaraciones"] }).flatMap((g) => g.items.map((n) => n.id))).toContain("decl");
+  });
+  it("la Fase 1 no usa requiresScope: con el contexto vacío se ve todo lo habilitado", () => {
+    expect(APP_NAV.some((n) => n.requiresScope !== undefined)).toBe(false);
+    expect(visibleNav(APP_NAV, NO_NAV_CONTEXT)).toEqual(visibleNav());
+  });
+});
+
+describe("accountInitial (avatar de la cuenta)", () => {
+  it("primer grafema en mayúscula, sin partir emojis ni letras fuera del plano básico", () => {
+    expect(accountInitial("acme co.", "a@b.es")).toBe("A");
+    expect(accountInitial("  élan", null)).toBe("É");
+    expect(accountInitial("🚀 Cohete SL", null)).toBe("🚀");
+    expect(accountInitial("\u{1D49C}cme", null)).toBe("\u{1D49C}");
+    expect(accountInitial("👩‍💻 Dev", null)).toBe("👩‍💻");
+  });
+  it("sin empresa usa el correo; sin nada, «?»", () => {
+    expect(accountInitial(null, "ana@acme.example")).toBe("A");
+    expect(accountInitial("  ", "")).toBe("?");
   });
 });

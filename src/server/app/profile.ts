@@ -1,6 +1,9 @@
 import { authCopy } from "@/content/platform/auth-copy";
 import { parseCompany } from "@/lib/auth/company";
+import { ONBOARDING_DONE, ONBOARDING_PATH } from "@/lib/auth/onboarding";
 import type { PlatformLang } from "@/lib/platform-lang";
+
+export { ONBOARDING_DONE, ONBOARDING_PATH };
 
 /**
  * Perfil de empresa del área privada (`profiles`: full_name, company_name, country_of_establishment, vat_number; migración de
@@ -16,12 +19,7 @@ export interface ProfileRow {
 }
 
 export const PROFILE_COLUMNS = "full_name,company_name,country_of_establishment,vat_number,onboarding_step";
-/** Valor de `profiles.onboarding_step` con la incorporación terminada: el que espera `landAfterSession` (src/lib/auth/callback.ts). */
-export const ONBOARDING_DONE = "done";
 export const FULL_NAME_MAX = 120;
-
-/** Destino de la incorporación (fuera del marco del área privada, para no entrar en bucle con su guarda). */
-export const ONBOARDING_PATH = "/app/bienvenida/";
 
 /** El perfil está completo cuando hay empresa y país (el NIF-IVA y el nombre son opcionales). */
 export function isProfileComplete(profile: Pick<ProfileRow, "company_name" | "country_of_establishment"> | null | undefined): boolean {
@@ -51,8 +49,8 @@ export interface SaveProfileDeps {
   signedIn: boolean;
   /** Límite por titular: true si se permite. */
   allow(): boolean;
-  /** Escribe las columnas en la fila del titular. */
-  update(patch: Record<string, string | null>): Promise<{ error: unknown | null }>;
+  /** Escribe las columnas en la fila del titular y devuelve la fila actualizada (`.select()`): sin fila no hay éxito (RLS la oculta o no existe). */
+  update(patch: Record<string, string | null>): Promise<{ error: unknown | null; data?: unknown[] | null }>;
 }
 
 /**
@@ -69,8 +67,9 @@ export async function saveCompanyProfileCore(deps: SaveProfileDeps, raw: unknown
   const nameRaw = input.fullName == null ? "" : input.fullName;
   if (typeof nameRaw !== "string" || nameRaw.trim().length > FULL_NAME_MAX) return { ok: false, field: "name", message: copy.server.failed };
   let error: unknown;
+  let rows: unknown[] | null | undefined;
   try {
-    ({ error } = await deps.update({
+    ({ error, data: rows } = await deps.update({
       company_name: parsed.value.companyName,
       country_of_establishment: parsed.value.country,
       vat_number: parsed.value.vatNumber,
@@ -80,7 +79,8 @@ export async function saveCompanyProfileCore(deps: SaveProfileDeps, raw: unknown
   } catch {
     error = true;
   }
-  return error ? { ok: false, message: copy.server.failed } : { ok: true };
+  // Una actualización que no toca ninguna fila (sin perfil, o RLS que la oculta) no es un guardado.
+  return error || !Array.isArray(rows) || rows.length === 0 ? { ok: false, message: copy.server.failed } : { ok: true };
 }
 
 export interface ProfileWriteClient {

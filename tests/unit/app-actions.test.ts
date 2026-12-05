@@ -10,13 +10,23 @@ const h = vi.hoisted(() => ({
   lang: "en" as "en" | "es",
   updates: [] as Array<{ patch: unknown; id: string }>,
   updateError: null as unknown,
+  updateRows: [{ id: "u1" }] as unknown[],
   allowProfile: true,
   allowSecurity: true,
   mfaCalls: [] as Array<{ op: string; arg: unknown }>,
   mfaError: null as null | string,
+  unenrollError: null as null | string,
   mailed: [] as string[],
   revalidated: [] as unknown[],
   signOutArgs: [] as unknown[],
+  signOutError: null as unknown,
+  mailedLang: [] as string[],
+  mode: "app" as "app" | "supabase",
+  resetCalls: [] as unknown[],
+  coreCalls: [] as unknown[],
+  coreResult: { ok: true } as { ok: boolean; message?: string },
+  recoverCalls: [] as unknown[],
+  recoverError: null as unknown,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -27,14 +37,29 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: (...a: unknown[]) => void h.revalidated.push(a) }));
 vi.mock("@/lib/platform-i18n", () => ({ platformLang: async () => h.lang }));
 vi.mock("@/lib/supabase/server", () => ({
-  createSessionClient: async () => ({ auth: { signOut: async (a: unknown) => void h.signOutArgs.push(a) } }),
+  createSessionClient: async () => ({
+    auth: {
+      signOut: async (a: unknown) => {
+        h.signOutArgs.push(a);
+        return { error: h.signOutError };
+      },
+    },
+  }),
 }));
-vi.mock("@/server/app/guard", () => ({ verifiedSession: async () => h.session }));
+vi.mock("@/server/app/guard", () => ({ verifiedAcceptedSession: async () => h.session }));
+vi.mock("@/server/auth/access-live", () => ({ accessEmailMode: () => h.mode, liveAccessDeps: async () => ({ marker: "live-deps" }) }));
+vi.mock("@/server/auth/email-access", async (orig) => ({
+  ...(await orig<typeof import("@/server/auth/email-access")>()),
+  requestPasswordResetCore: async (deps: unknown, raw: unknown) => {
+    h.coreCalls.push({ deps, raw });
+    return h.coreResult;
+  },
+}));
 vi.mock("@/server/auth/limiters", () => ({ allowProfileUpdate: () => h.allowProfile, allowAccountSecurity: () => h.allowSecurity }));
-vi.mock("@/server/email/account-emails", () => ({ queueMfaDisabledEmail: (_u: unknown, id: string) => void h.mailed.push(id) }));
+vi.mock("@/server/email/account-emails", () => ({ queueMfaDisabledEmail: (_u: unknown, id: string, lang: string) => void (h.mailed.push(id), h.mailedLang.push(lang)) }));
 
 const { saveCompanyProfile, signOutEverywhere } = await import("@/app/(plataforma)/app/actions");
-const { disableTwoFactor } = await import("@/app/(plataforma)/app/(shell)/seguridad/actions");
+const { disableTwoFactor, emailPasswordLink } = await import("@/app/(plataforma)/app/(shell)/seguridad/actions");
 
 const FACTOR = "11111111-2222-4333-8444-555555555555";
 const OTHER = "99999999-2222-4333-8444-555555555555";
@@ -47,27 +72,35 @@ function session(factors: unknown[] = []) {
     },
     unenroll: async (p: unknown) => {
       h.mfaCalls.push({ op: "unenroll", arg: p });
-      return { error: null };
+      return { error: h.unenrollError && (p as { factorId: string }).factorId === h.unenrollError ? { message: "boom" } : null };
     },
   };
   return {
     supabase: {
-      auth: { mfa },
+      auth: {
+        mfa,
+        resetPasswordForEmail: async (email: string, o: unknown) => {
+          h.recoverCalls.push({ email, o });
+          return { error: h.recoverError };
+        },
+      },
       from: () => ({
         update: (patch: unknown) => ({
-          eq: async (_c: string, id: string) => {
-            h.updates.push({ patch, id });
-            return { error: h.updateError };
-          },
+          eq: (_c: string, id: string) => ({
+            select: async () => {
+              h.updates.push({ patch, id });
+              return { error: h.updateError, data: h.updateRows };
+            },
+          }),
         }),
       }),
     },
-    user: { id: "u1", factors },
+    user: { id: "u1", email: "ana@acme.example", factors },
   };
 }
 
 beforeEach(() => {
-  Object.assign(h, { session: session(), lang: "en", updates: [], updateError: null, allowProfile: true, allowSecurity: true, mfaCalls: [], mfaError: null, mailed: [], revalidated: [], signOutArgs: [] });
+  Object.assign(h, { session: session(), lang: "en", updates: [], updateError: null, updateRows: [{ id: "u1" }], allowProfile: true, allowSecurity: true, mfaCalls: [], mfaError: null, unenrollError: null, mailed: [], revalidated: [], signOutArgs: [], signOutError: null, mailedLang: [], mode: "app", coreCalls: [], coreResult: { ok: true }, recoverCalls: [], recoverError: null });
 });
 
 const input = { companyName: "Acme", country: "KR", vatNumber: "KR1234567890", fullName: "" };
@@ -95,6 +128,11 @@ describe("saveCompanyProfile (acción)", () => {
     expect(await saveCompanyProfile(input)).toEqual({ ok: false, message: "We could not complete that. Please try again." });
     expect(h.revalidated).toEqual([]);
   });
+  it("un guardado que no toca ninguna fila (p. ej. una sesión anónima o sin perfil) es un fallo", async () => {
+    h.updateRows = [];
+    expect(await saveCompanyProfile(input)).toEqual({ ok: false, message: "We could not complete that. Please try again." });
+    expect(h.revalidated).toEqual([]);
+  });
   it("los mensajes siguen el idioma de la persona", async () => {
     h.lang = "es";
     expect(await saveCompanyProfile({ ...input, companyName: "" })).toMatchObject({ ok: false, field: "company", message: "Escribe el nombre de tu empresa." });
@@ -106,9 +144,37 @@ describe("signOutEverywhere", () => {
     await expect(signOutEverywhere()).rejects.toMatchObject({ to: "/acceso/" });
     expect(h.signOutArgs).toEqual([{ scope: "global" }]);
   });
+  it("si Auth devuelve un error no finge que se cerró todo: vuelve a /app/seguridad/ con el aviso", async () => {
+    h.signOutError = { name: "AuthRetryableFetchError", status: 503, message: "upstream" };
+    await expect(signOutEverywhere()).rejects.toMatchObject({ to: "/app/seguridad/?signout=failed" });
+    expect(h.signOutArgs).toEqual([{ scope: "global" }]);
+  });
 });
 
 describe("disableTwoFactor (acción)", () => {
+  const SECOND = "77777777-2222-4333-8444-555555555555";
+  it("«desactivar» retira TODOS los TOTP verificados con un solo código y avisa una vez, en el idioma de la persona", async () => {
+    h.lang = "es";
+    h.session = session([{ id: FACTOR, factor_type: "totp", status: "verified" }, { id: SECOND, factor_type: "totp", status: "verified" }, { id: OTHER, factor_type: "totp", status: "unverified" }]);
+    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: true });
+    expect(h.mfaCalls.map((c) => c.op)).toEqual(["verify", "unenroll", "unenroll"]);
+    expect(h.mfaCalls.map((c) => (c.arg as { factorId: string }).factorId)).toEqual([FACTOR, FACTOR, SECOND]);
+    expect(h.mailed).toEqual([FACTOR]);
+    expect(h.mailedLang).toEqual(["es"]);
+  });
+  it("si falla el retiro de otro factor, avisa del primero ya retirado y devuelve un error en el idioma de la persona", async () => {
+    h.lang = "es";
+    h.unenrollError = SECOND;
+    h.session = session([{ id: FACTOR, factor_type: "totp", status: "verified" }, { id: SECOND, factor_type: "totp", status: "verified" }]);
+    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: false, message: "No se ha podido completar. Inténtalo de nuevo." });
+    expect(h.mailed).toEqual([FACTOR]);
+  });
+  it("un factor que no es del titular se rechaza con el mensaje del idioma (no el fijo en español)", async () => {
+    h.session = session([]);
+    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: false, message: "We could not complete that. Please try again." });
+    h.lang = "es";
+    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: false, message: "No se ha podido completar. Inténtalo de nuevo." });
+  });
   const verified = (id = FACTOR) => [{ id, factor_type: "totp", status: "verified" }];
 
   it("con un código válido comprueba el código, retira el factor y avisa por correo", async () => {
@@ -152,5 +218,48 @@ describe("disableTwoFactor (acción)", () => {
     h.allowSecurity = false;
     expect(await disableTwoFactor(FACTOR, "123456")).toMatchObject({ ok: false, message: expect.stringContaining("Too many") });
     expect(h.mfaCalls).toEqual([]);
+  });
+});
+
+describe("emailPasswordLink (acción: enlace para poner una contraseña nueva)", () => {
+  it("manda el enlace de recuperación SOLO al correo de la cuenta según Auth, con los datos de acceso reales", async () => {
+    expect(await emailPasswordLink()).toEqual({ ok: true });
+    expect(h.coreCalls).toEqual([{ deps: { marker: "live-deps" }, raw: { email: "ana@acme.example" } }]);
+    expect(h.recoverCalls).toEqual([]);
+  });
+  it("la acción no acepta ningún argumento del navegador (ni correo ni contraseña)", () => {
+    expect(emailPasswordLink.length).toBe(0);
+  });
+  it("sin sesión verificada (o con las condiciones sin aceptar) no envía nada", async () => {
+    h.session = null;
+    expect(await emailPasswordLink()).toEqual({ ok: false, message: "We could not complete that. Sign in again and retry." });
+    expect(h.coreCalls).toEqual([]);
+  });
+  it("una sesión sin correo (p. ej. anónima) no envía nada", async () => {
+    h.session = { ...session(), user: { id: "u1", factors: [] } };
+    expect((await emailPasswordLink()).ok).toBe(false);
+    expect(h.coreCalls).toEqual([]);
+  });
+  it("el límite por titular corta antes de enviar, con el mensaje del idioma", async () => {
+    h.allowSecurity = false;
+    expect(await emailPasswordLink()).toEqual({ ok: false, message: "Too many attempts. Please wait a few minutes." });
+    h.lang = "es";
+    expect(await emailPasswordLink()).toEqual({ ok: false, message: expect.stringContaining("Demasiados intentos") });
+    expect(h.coreCalls).toEqual([]);
+  });
+  it("el fallo del envío (tope global, sin servicio) llega a la persona sin cambios", async () => {
+    h.coreResult = { ok: false, message: "This is not available right now. Please try again later." };
+    expect(await emailPasswordLink()).toEqual({ ok: false, message: "This is not available right now. Please try again later." });
+  });
+  it("sin Resend ni service role, Supabase envía el correo con el cliente de sesión y el mismo destino", async () => {
+    h.mode = "supabase";
+    expect(await emailPasswordLink()).toEqual({ ok: true });
+    expect(h.coreCalls).toEqual([]);
+    expect(h.recoverCalls).toHaveLength(1);
+    const call = h.recoverCalls[0] as { email: string; o: { redirectTo: string } };
+    expect(call.email).toBe("ana@acme.example");
+    expect(call.o.redirectTo).toMatch(/\/auth\/callback\/\?next=%2Frecuperar%2Fnueva%2F$/);
+    h.recoverError = { message: "x" };
+    expect(await emailPasswordLink()).toEqual({ ok: false, message: "We could not complete that. Please try again." });
   });
 });

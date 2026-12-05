@@ -46,7 +46,7 @@ vi.mock("@/server/app/profile", async (orig) => {
   };
 });
 
-const { requireAppSession, requireAppUser, verifiedSession } = await import("@/server/app/guard");
+const { requireAppSession, requireAppUser, verifiedAcceptedSession, verifiedSession } = await import("@/server/app/guard");
 
 const complete = { full_name: null, company_name: "Acme", country_of_establishment: "KR", vat_number: null, onboarding_step: "done" };
 const incomplete = { full_name: null, company_name: null, country_of_establishment: null, vat_number: null, onboarding_step: "start" };
@@ -132,5 +132,25 @@ describe("verifiedSession", () => {
   it("con sesión → cliente y usuario", async () => {
     const s = await verifiedSession();
     expect(s?.user.id).toBe("u1");
+  });
+});
+
+describe("verifiedAcceptedSession (acciones de servidor)", () => {
+  const withProfile = (row: Record<string, unknown> | null) => {
+    state.session = { supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row }) }) }) }) }, user: { id: "u1" }, amr: [], sessionId: "s1" };
+  };
+  it("condiciones aceptadas (o sin fila de perfil, como en la página) → la sesión", async () => {
+    withProfile({ privacy_accepted_at: "2026-12-01T00:00:00Z" });
+    expect((await verifiedAcceptedSession())?.user.id).toBe("u1");
+    withProfile(null);
+    expect((await verifiedAcceptedSession())?.user.id).toBe("u1");
+  });
+  it("con las condiciones sin aceptar → null, sin redirigir (la página habría ido a /aceptar-condiciones/)", async () => {
+    withProfile({ privacy_accepted_at: null });
+    expect(await verifiedAcceptedSession()).toBeNull();
+  });
+  it("sin sesión verificada → null", async () => {
+    state.session = null;
+    expect(await verifiedAcceptedSession()).toBeNull();
   });
 });

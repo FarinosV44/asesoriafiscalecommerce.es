@@ -1,7 +1,7 @@
 import type { PlatformLang } from "@/lib/platform-lang";
 import type { AppIconName } from "./ui/icons";
 
-/** Texto en los dos idiomas de la plataforma (D-058). */
+/** Texto en los dos idiomas de la plataforma (D-066). */
 export type Localized = Record<PlatformLang, string>;
 
 /** Grupos del menú (docs/APP-DESIGN.md §1.1). El orden de este array es el orden en pantalla; un grupo sin entradas no se pinta. */
@@ -14,6 +14,19 @@ export const APP_NAV_GROUPS: readonly { id: AppNavGroup; label: Localized | null
   { id: "cuenta", label: { en: "Account", es: "Cuenta" } },
 ];
 
+/**
+ * Alcance de un encargo con ECC (docs/APP-DESIGN.md §1.1). La Fase 1 no tiene encargos ni alcances: es una cadena abierta hasta que D8
+ * los defina y la estreche. Ninguna entrada de la Fase 1 usa `requiresScope`.
+ */
+export type EngagementScope = string;
+
+/** Contexto de la persona para decidir qué entradas ve. En la Fase 1 siempre `{ scopes: [] }`. */
+export interface NavContext {
+  scopes: readonly EngagementScope[];
+}
+
+export const NO_NAV_CONTEXT: NavContext = { scopes: [] };
+
 export interface AppNavItem {
   /** Identificador estable de la pestaña (pruebas, analítica futura). */
   id: string;
@@ -25,6 +38,8 @@ export interface AppNavItem {
   group: AppNavGroup;
   /** `false` oculta la entrada del menú aunque la ruta exista (pestaña aún no lista). Por defecto, visible. */
   enabled?: boolean;
+  /** Solo visible si la entidad activa tiene un encargo activo con alguno de estos alcances (`"any"`: con cualquiera). Sin campo, siempre visible. */
+  requiresScope?: readonly EngagementScope[] | "any";
 }
 
 /**
@@ -46,14 +61,22 @@ export const APP_NAV: readonly AppNavItem[] = [
   { id: "seguridad", href: "/app/seguridad/", label: { en: "Security", es: "Seguridad" }, icon: "shield", group: "cuenta" },
 ];
 
-/** Entradas que se muestran: las habilitadas, en el orden del array. */
-export function visibleNav(nav: readonly AppNavItem[] = APP_NAV): AppNavItem[] {
-  return nav.filter((n) => n.enabled !== false);
+/** ¿Cumple la entrada su `requiresScope` con el contexto dado? */
+function scopeAllows(item: AppNavItem, ctx: NavContext): boolean {
+  const need = item.requiresScope;
+  if (need === undefined) return true;
+  if (need === "any") return ctx.scopes.length > 0;
+  return need.some((scope) => ctx.scopes.includes(scope));
+}
+
+/** Entradas que se muestran: las habilitadas y cuyo alcance requerido tiene la persona, en el orden del array. */
+export function visibleNav(nav: readonly AppNavItem[] = APP_NAV, ctx: NavContext = NO_NAV_CONTEXT): AppNavItem[] {
+  return nav.filter((n) => n.enabled !== false && scopeAllows(n, ctx));
 }
 
 /** Entradas visibles por grupo, en el orden de `APP_NAV_GROUPS`, sin los grupos vacíos. */
-export function navByGroup(nav: readonly AppNavItem[] = APP_NAV): Array<{ group: (typeof APP_NAV_GROUPS)[number]; items: AppNavItem[] }> {
-  const items = visibleNav(nav);
+export function navByGroup(nav: readonly AppNavItem[] = APP_NAV, ctx: NavContext = NO_NAV_CONTEXT): Array<{ group: (typeof APP_NAV_GROUPS)[number]; items: AppNavItem[] }> {
+  const items = visibleNav(nav, ctx);
   return APP_NAV_GROUPS.map((group) => ({ group, items: items.filter((n) => n.group === group.id) })).filter((g) => g.items.length > 0);
 }
 

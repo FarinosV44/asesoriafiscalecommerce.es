@@ -64,7 +64,7 @@ describe("markOnboardingDone", () => {
 });
 
 function deps(over: Partial<SaveProfileDeps> = {}) {
-  const update = vi.fn(async (_p: Record<string, string | null>) => ({ error: null as unknown }));
+  const update = vi.fn(async (_p: Record<string, string | null>) => ({ error: null as unknown, data: [{ id: "u1" }] as unknown[] | null }));
   const d: SaveProfileDeps = { lang: "en", signedIn: true, allow: () => true, update, ...over };
   return { d, update };
 }
@@ -113,6 +113,12 @@ describe("saveCompanyProfileCore", () => {
     expect(await saveCompanyProfileCore(d, { ...good, fullName: "n".repeat(121) })).toMatchObject({ ok: false, field: "name" });
     expect(await saveCompanyProfileCore(d, { ...good, fullName: 12 })).toMatchObject({ ok: false, field: "name" });
     expect(update).not.toHaveBeenCalled();
+  });
+  it("una actualización que no toca ninguna fila (sin perfil, o RLS que la oculta) no es un guardado", async () => {
+    const expected = { ok: false, message: "We could not complete that. Please try again." };
+    expect(await saveCompanyProfileCore(deps({ update: async () => ({ error: null, data: [] }) }).d, good)).toEqual(expected);
+    expect(await saveCompanyProfileCore(deps({ update: async () => ({ error: null, data: null }) }).d, good)).toEqual(expected);
+    expect(await saveCompanyProfileCore(deps({ update: async () => ({ error: null }) }).d, good)).toEqual(expected);
   });
   it("un error de la base o una excepción dan un mensaje genérico, sin filtrar el original", async () => {
     const e1 = await saveCompanyProfileCore(deps({ update: async () => ({ error: { message: "new row violates row-level security policy" } }) }).d, good);
