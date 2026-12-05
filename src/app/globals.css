@@ -1,4 +1,11 @@
-@import "tailwindcss";
+/*
+ * Tailwind 4 detecta las fuentes recorriendo TODA la raíz del proyecto y registra cada carpeta de la raíz como dependencia
+ * de contexto de webpack (se recorren y se hashean enteras en cada build). Con .claude/worktrees (worktrees de agentes que
+ * se crean y se borran en paralelo) o data/ y test-results/, un archivo que desaparece a mitad del hash tumba el build con
+ * «Cannot read properties of null/undefined (reading 'length') at WasmHash». Se acota el escaneo a src/ (docs/LESSONS-LEARNED.md, 05/12).
+ */
+@import "tailwindcss" source(none);
+@source "../";
 
 /*
  * Design tokens — European Commerce Compliance.
