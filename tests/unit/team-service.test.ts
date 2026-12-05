@@ -83,6 +83,18 @@ const company = async (): Promise<Company> => {
   );
   return c;
 };
+/** Deja pasar el enfriamiento de reenvío (60 s) de las pendientes de la empresa sin tocar el reloj de la base (el disparador impide editar fechas: se apaga un instante). */
+const cool = async (entity: string) => {
+  await t.db.exec(`alter table public.entity_invitations disable trigger entity_invitations_guard`);
+  await t.db.query(`update public.entity_invitations set last_sent_at = now() - interval '1 hour' where entity_id = $1 and status = 'pending'`, [entity]);
+  await t.db.exec(`alter table public.entity_invitations enable trigger entity_invitations_guard`);
+};
+/** Caduca de verdad las pendientes de la empresa (como si hubieran pasado 8 días). */
+const backdate = async (entity: string) => {
+  await t.db.exec(`alter table public.entity_invitations disable trigger entity_invitations_guard`);
+  await t.db.query(`update public.entity_invitations set created_at = now() - interval '15 days', expires_at = now() - interval '8 days', last_sent_at = now() - interval '15 days' where entity_id = $1 and status = 'pending'`, [entity]);
+  await t.db.exec(`alter table public.entity_invitations enable trigger entity_invitations_guard`);
+};
 const code = async (p: Promise<unknown>) => {
   try {
     await p;
@@ -103,7 +115,7 @@ describe("enlaces y correo (funciones puras)", () => {
   it("la ruta lleva el token en el camino, con barra final, y se puede volver a leer; nada más", () => {
     const { token } = generateLinkToken();
     expect(invitationPath(token)).toBe(`/invitacion/${token}/`);
-    expect(invitationUrl(token, "https://example.test/")).toBe(`https://example.test/invitacion/${token}/`);
+    expect(invitationUrl(token)).toBe(`https://asesoriafiscalecommerce.es/invitacion/${token}/`);
     expect(tokenFromInvitationPath(`/invitacion/${token}/`)).toBe(token);
     expect(tokenFromInvitationPath(`/invitacion/${token}`)).toBe(token);
     for (const bad of [`/invitacion/${token}/extra/`, `/invitacion/${token.slice(1)}/`, `/oferta/${token}/`, "/invitacion//", `/invitacion/${token}?x=1`, null, 5]) {
@@ -154,9 +166,9 @@ describe("invitar", () => {
   it("devuelve el enlace en claro una vez, guarda solo el sha256 y normaliza el correo", async () => {
     const c = await company();
     const tok = generateLinkToken();
-    const r = await inviteMember(deps(c.owner, { newToken: () => tok }), { entityId: c.entity, email: "  Nueva.Persona@Example.TEST ", role: "viewer" }, { origin: "https://app.example.test" });
+    const r = await inviteMember(deps(c.owner, { newToken: () => tok }), { entityId: c.entity, email: "  Nueva.Persona@Example.TEST ", role: "viewer" });
     expect(r).toMatchObject({ entityId: c.entity, role: "viewer", sendCount: 1, resend: false, email: "nueva.persona@example.test", token: tok.token });
-    expect(r.url).toBe(`https://app.example.test/invitacion/${tok.token}/`);
+    expect(r.url).toBe(`https://asesoriafiscalecommerce.es/invitacion/${tok.token}/`);
     expect(new Date(r.expiresAt).getTime() - Date.now()).toBeGreaterThan(6.9 * 86_400_000);
     const row = await t.one<Record<string, unknown>>(`select * from public.entity_invitations where id = $1`, [r.invitationId]);
     expect(row.token_hash).toBe(hashLinkToken(tok.token));
@@ -168,6 +180,7 @@ describe("invitar", () => {
     const c = await company();
     const email = emailOf(newId());
     const first = await inviteMember(deps(c.owner), { entityId: c.entity, email, role: "member" });
+    await cool(c.entity);
     const second = await inviteMember(deps(c.admin), { entityId: c.entity, email: email.toUpperCase(), role: "member" });
     expect(second).toMatchObject({ invitationId: first.invitationId, resend: true, sendCount: 2 });
     expect(second.token).not.toBe(first.token);
@@ -195,8 +208,47 @@ describe("invitar", () => {
     expect(await code(inviteMember(deps(c.admin), ok({ role: "admin" })))).toBe("forbidden");
     expect(await code(inviteMember(deps(c.owner), ok({ email: emailOf(c.member) })))).toBe("already_member");
     const email = emailOf(newId());
-    for (let n = 0; n < 10; n++) await inviteMember(deps(c.owner), ok({ email }));
+    for (let n = 0; n < 10; n++) {
+      await cool(c.entity);
+      await t.db.query(`delete from app_private.team_invite_sends`);
+      await inviteMember(deps(c.owner), ok({ email }));
+    }
+    await cool(c.entity);
+    await t.db.query(`delete from app_private.team_invite_sends`);
     expect(await code(inviteMember(deps(c.owner), ok({ email })))).toBe("limit_reached");
+  });
+
+  it("L3: reenviar sin esperar da «resend_cooldown»; el tope de 3 correos por dirección al día, el mismo «limit_reached» genérico (no delata a otra empresa)", async () => {
+    const c = await company();
+    const other = await company();
+    const email = emailOf(newId());
+    await inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" });
+    expect(await code(inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" }))).toBe("resend_cooldown");
+    await inviteMember(deps(other.owner), { entityId: other.entity, email, role: "viewer" });
+    await cool(c.entity);
+    await inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" }); // tercer correo a esa dirección
+    const third = await company();
+    const err = await inviteMember(deps(third.owner), { entityId: third.entity, email, role: "viewer" }).catch((e: TeamError) => e);
+    expect(err).toBeInstanceOf(TeamError);
+    expect((err as TeamError).code).toBe("limit_reached");
+    expect(JSON.stringify(err)).not.toMatch(/address|dirección/i);
+  });
+
+  it("L5: solo direcciones ASCII; las demás se rechazan en la frontera sin llamar a la base", async () => {
+    const rpc = vi.fn();
+    const ok = { entityId: newId(), role: "viewer" as const };
+    for (const email of ["añadir@acme.test", "ana@ácme.test", "ａｎａ@acme.test", "ana@acme.t\u0435st", "ana@acme.test\u200b", "ana\u202e@acme.test"]) {
+      expect(await code(inviteMember({ db: { rpc } }, { ...ok, email })), email).toBe("invalid");
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("L4: devuelve el nombre de la empresa y el de quien invita tal como están en la base", async () => {
+    const c = await company();
+    await t.db.query(`update public.profiles set full_name = 'Ana Weber' where id = $1`, [c.admin]);
+    const r = await inviteMember(deps(c.admin), { entityId: c.entity, email: emailOf(newId()), role: "viewer" });
+    expect(r).toMatchObject({ companyName: "Acme GmbH", inviterName: "Ana Weber" });
+    expect(await inviteMember({ db: { rpc: async () => ({ data: { id: newId(), role: "viewer", expires_at: "x", send_count: 1, resend: false }, error: null }) } }, { entityId: c.entity, email: "a@b.test", role: "viewer" }).catch((e: TeamError) => e.code)).toBe("unavailable");
   });
 
   it("si el cliente de la base falla de red o lanza, el error es «unavailable» y no filtra el original", async () => {
@@ -229,9 +281,10 @@ describe("listar, revocar, cambiar rol, quitar y salir", () => {
     expect(mgr.members.every((m) => m.email)).toBe(true);
     expect(mgr.members.find((m) => m.isMe)!.userId).toBe(c.owner);
     expect(mgr.invitations).toHaveLength(1);
-    expect(mgr.invitations[0]).toMatchObject({ id: inv.invitationId, role: "viewer", status: "pending", sendCount: 1 });
+    expect(mgr.invitations[0]).toMatchObject({ id: inv.invitationId, role: "viewer", status: "pending", sendCount: 1, invitedBy: c.admin });
+    expect(mgr.invitations[0]!.emailHint).toMatch(/^[0-9a-f]•{3}@example\.test$/);
     expect(mgr.seats).toEqual({ used: 5, limit: null });
-    expect(mgr.events[0]).toMatchObject({ action: "invite", actorId: c.admin });
+    expect(mgr.events[0]).toMatchObject({ action: "invite", actorId: c.admin, invitationId: inv.invitationId });
     const low = await listTeam(deps(c.viewer), c.entity);
     expect(low.myRole).toBe("viewer");
     expect(low.members.every((m) => m.email === null)).toBe(true);
@@ -327,11 +380,13 @@ describe("búsqueda previa al inicio de sesión y barrido (service_role, reloj i
 
   it("expireDueInvitations caduca con el reloj inyectado y devuelve cuántas; el cliente de la sesión no puede", async () => {
     const c = await company();
-    await expireDueInvitations({ db: service, now: () => new Date(Date.now() + 8 * 86_400_000) }); // vacía lo que dejaron otras pruebas
     await inviteMember(deps(c.owner), { entityId: c.entity, email: emailOf(newId()), role: "viewer" });
     await inviteMember(deps(c.owner), { entityId: c.entity, email: emailOf(newId()), role: "viewer" });
-    expect(await expireDueInvitations({ db: service, now: () => new Date(Date.now() + 8 * 86_400_000) })).toBe(2);
+    // L2: un reloj inyectado en el futuro no adelanta nada (el de la base manda si va por detrás).
     expect(await expireDueInvitations({ db: service, now: () => new Date(Date.now() + 8 * 86_400_000) })).toBe(0);
+    await backdate(c.entity);
+    expect(await expireDueInvitations({ db: service, now: () => new Date() })).toBe(2);
+    expect(await expireDueInvitations({ db: service })).toBe(0);
     expect(await code(expireDueInvitations(deps(c.owner)))).toBe("forbidden");
     expect(await code(expireDueInvitations({ db: { rpc: async () => ({ data: "x", error: null }) } }))).toBe("unavailable");
   });

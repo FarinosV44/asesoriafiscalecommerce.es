@@ -14,11 +14,12 @@ export const inviteDedupeKey = (invitationId: string, sendCount: number) => `ent
 export interface InviteEmailContext {
   /** Quien invita (el titular del registro de envíos). */
   inviterId: string;
-  inviterName?: string | null;
-  /** Nombre legal de la empresa, tal como lo ve quien invita. */
-  companyName: string;
+  /**
+   * Idioma de quien invita. El nombre de la empresa y el de quien invita NO se aceptan aquí: salen de la base (team_invite los
+   * devuelve), para que el texto de un correo con nuestra marca no lo decida quien llama. Tampoco hay origen: el enlace y el logotipo
+   * son siempre los de `site.url`.
+   */
   lang?: EmailLang;
-  origin?: string;
 }
 
 /**
@@ -34,8 +35,8 @@ export function sendInvitationEmail(deps: DeliverDeps, invited: Invited, ctx: In
     to: invited.email,
     render: () =>
       renderEntityInviteEmail(
-        { companyName: ctx.companyName, role: invited.role, inviterName: ctx.inviterName, expiresAt: new Date(invited.expiresAt), url: invited.url },
-        { lang: ctx.lang, baseUrl: ctx.origin },
+        { companyName: invited.companyName, role: invited.role, inviterName: invited.inviterName, expiresAt: new Date(invited.expiresAt), url: invited.url },
+        { lang: ctx.lang },
       ),
   });
 }
@@ -46,7 +47,11 @@ export interface InviteResult {
   expiresAt: string;
   /** true si se reinvitó (había una pendiente para ese correo: el enlace anterior ya no vale). */
   resend: boolean;
-  /** Resultado del envío: «sent», «disabled» (sin Resend), «duplicate», «suppressed» (tope diario) o «failed». */
+  /**
+   * Resultado del envío: «sent», «disabled» (sin Resend), «skipped» (no se intentó: la dirección no es válida para enviar),
+   * «duplicate», «suppressed» (tope diario) o «failed». Ver DeliverOutcome. La pantalla debe tratar todo lo que no sea «sent» como
+   * «la invitación existe pero el correo puede no haber salido» y ofrecer reenviar.
+   */
   delivery: DeliverOutcome;
 }
 
@@ -60,7 +65,7 @@ export async function inviteAndNotify(
   input: InviteInput,
   ctx: InviteEmailContext,
 ): Promise<InviteResult> {
-  const invited = await inviteMember(team, input, { origin: ctx.origin });
+  const invited = await inviteMember(team, input);
   const delivery = await sendInvitationEmail(email, invited, ctx);
   return { invitationId: invited.invitationId, role: invited.role, expiresAt: invited.expiresAt, resend: invited.resend, delivery };
 }

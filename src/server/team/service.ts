@@ -70,8 +70,12 @@ export interface Invited {
   sendCount: number;
   /** true si ya había una pendiente para ese correo: se ha rotado el enlace y el anterior ya no vale. */
   resend: boolean;
-  /** Correo normalizado (minúsculas, sin espacios): a quien hay que escribir. No se guarda en la base. */
+  /** Correo normalizado (minúsculas, sin espacios): a quien hay que escribir. No se guarda en la base (solo huella y pista). */
   email: string;
+  /** Nombre legal de la empresa, tal como está en la base (no lo aporta el cliente). Texto de usuario: sanearlo al escribirlo. */
+  companyName: string;
+  /** Nombre de quien invita, de su perfil en la base (null si no lo tiene). Texto de usuario. */
+  inviterName: string | null;
   /** EL ENLACE EN CLARO: se entrega una vez (correo al invitado) y no se guarda ni se registra en ningún sitio. */
   token: string;
   url: string;
@@ -81,7 +85,7 @@ export interface Invited {
  * Invita (o reinvita: rota el enlace y renueva los 7 días). Solo owner y admin de la empresa; el rol admin solo lo concede el owner;
  * miembros + pendientes ≤ plazas del plan. Devuelve el enlace en claro: quien llama lo mete en el correo y lo descarta.
  */
-export async function inviteMember(deps: TeamDeps, input: InviteInput, opts: { origin?: string } = {}): Promise<Invited> {
+export async function inviteMember(deps: TeamDeps, input: InviteInput): Promise<Invited> {
   const parsed = inviteInputSchema.safeParse(input);
   if (!parsed.success) throw new TeamError("invalid", parsed.error.issues[0]?.path.join(".") || undefined);
   const { entityId, email, role } = parsed.data;
@@ -91,7 +95,11 @@ export async function inviteMember(deps: TeamDeps, input: InviteInput, opts: { o
   const expiresAt = z.string().safeParse(r?.expires_at);
   const sendCount = z.number().int().safeParse(r?.send_count);
   const outRole = roleSchema.safeParse(r?.role);
-  if (!invitationId.success || !expiresAt.success || !sendCount.success || !outRole.success) throw new TeamError("unavailable");
+  const companyName = z.string().safeParse(r?.company_name);
+  const inviterName = z.string().nullable().safeParse(r?.inviter_name ?? null);
+  if (!invitationId.success || !expiresAt.success || !sendCount.success || !outRole.success || !companyName.success || !inviterName.success) {
+    throw new TeamError("unavailable");
+  }
   return {
     invitationId: invitationId.data,
     entityId,
@@ -100,8 +108,10 @@ export async function inviteMember(deps: TeamDeps, input: InviteInput, opts: { o
     sendCount: sendCount.data,
     resend: r.resend === true,
     email,
+    companyName: companyName.data,
+    inviterName: inviterName.data,
     token,
-    url: invitationUrl(token, opts.origin),
+    url: invitationUrl(token),
   };
 }
 
@@ -114,9 +124,9 @@ export async function listTeam(deps: TeamDeps, entityId: string): Promise<TeamLi
   return {
     myRole: d.my_role,
     members: d.members.map((m) => ({ userId: m.user_id, role: m.role, joinedAt: m.joined_at, fullName: m.full_name, email: m.email, isMe: m.is_me })),
-    invitations: d.invitations.map((i) => ({ id: i.id, role: i.role, status: i.status, createdAt: i.created_at, lastSentAt: i.last_sent_at, expiresAt: i.expires_at, sendCount: i.send_count })),
+    invitations: d.invitations.map((i) => ({ id: i.id, role: i.role, status: i.status, emailHint: i.email_hint, invitedBy: i.invited_by, createdAt: i.created_at, lastSentAt: i.last_sent_at, expiresAt: i.expires_at, sendCount: i.send_count })),
     seats: d.seats,
-    events: d.events.map((e) => ({ id: e.id, action: e.action, actorId: e.actor_id, targetUserId: e.target_user_id, role: e.role, createdAt: e.created_at })),
+    events: d.events.map((e) => ({ id: e.id, action: e.action, actorId: e.actor_id, targetUserId: e.target_user_id, invitationId: e.invitation_id, role: e.role, createdAt: e.created_at })),
   };
 }
 

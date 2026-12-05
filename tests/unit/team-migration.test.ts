@@ -11,6 +11,8 @@ import { generateLinkToken } from "@/lib/security/link-token";
 import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
 const MIGRATION = "20261206120000_team";
+/** Los tres puntos medios de la pista del correo («l•••@acme.test»). */
+const DOTS = String.fromCharCode(0x2022).repeat(3);
 let t: TestDb;
 
 const emailOf = (id: string) => `${id}@example.test`;
@@ -54,9 +56,20 @@ interface Invited {
   id: string;
   token: string;
   hash: string;
-  r: { id: string; role: string; expires_at: string; send_count: number; resend: boolean };
+  r: { id: string; role: string; expires_at: string; send_count: number; resend: boolean; company_name: string; inviter_name: string | null };
 }
-const invite = async (user: string, entity: string, email: string, role = "member", tok = generateLinkToken()): Promise<Invited> => {
+/** Quita el enfriamiento de reenvío y el tope por dirección de esa dirección (las pruebas que NO los miden no deben tropezar con ellos). */
+const cool = async (entity: string, email: string) => {
+  await t.db.exec(`alter table public.entity_invitations disable trigger entity_invitations_guard`);
+  await t.db.query(`update public.entity_invitations set last_sent_at = now() - interval '1 hour' where entity_id = $1 and email_key = $2 and status = 'pending'`, [entity, keyOf(email)]);
+  await t.db.exec(`alter table public.entity_invitations enable trigger entity_invitations_guard`);
+};
+const relax = async (entity: string, email: string) => {
+  await cool(entity, email);
+  await t.db.query(`delete from app_private.team_invite_sends where email_key = $1`, [keyOf(email)]);
+};
+const invite = async (user: string, entity: string, email: string, role = "member", tok = generateLinkToken(), strict = false): Promise<Invited> => {
+  if (!strict) await relax(entity, email);
   const r = await callOne<Invited["r"]>(user, `select public.team_invite($1, $2, $3, $4) as r`, [entity, email, role, tok.hash]);
   return { id: r.id, token: tok.token, hash: tok.hash, r };
 };
@@ -72,6 +85,16 @@ const membersOf = async (entity: string) => (await t.one<{ n: number }>(`select 
 const backdate = async (id: string, days = 8) => {
   await t.db.exec(`alter table public.entity_invitations disable trigger entity_invitations_guard`);
   await t.db.query(`update public.entity_invitations set created_at = now() - make_interval(days => $2 + 7), expires_at = now() - make_interval(days => $2), last_sent_at = now() - make_interval(days => $2 + 7) where id = $1`, [id, days]);
+  await t.db.exec(`alter table public.entity_invitations enable trigger entity_invitations_guard`);
+};
+/** Envejece una invitación ya decidida (aceptada, revocada o caducada) hasta hace `days` días. */
+const age = async (id: string, days: number) => {
+  await t.db.exec(`alter table public.entity_invitations disable trigger entity_invitations_guard`);
+  await t.db.query(
+    `update public.entity_invitations set created_at = now() - make_interval(days => $2 + 7), expires_at = now() - make_interval(days => $2), last_sent_at = now() - make_interval(days => $2 + 7),
+            revoked_at = case when status = 'revoked' then now() - make_interval(days => $2) end, accepted_at = case when status = 'accepted' then now() - make_interval(days => $2) end where id = $1`,
+    [id, days],
+  );
   await t.db.exec(`alter table public.entity_invitations enable trigger entity_invitations_guard`);
 };
 const events = async (entity: string) =>
@@ -193,6 +216,13 @@ describe("privilegios y RLS: las tablas no se leen ni se escriben desde fuera", 
       if (r.fn.startsWith("app_private.")) {
         expect(r.auth, `${r.fn} authenticated`).toBe(false);
         expect(r.svc, `${r.fn} service_role`).toBe(false);
+      } else if (/^(public\.)?team_(invitation_lookup|invitations_expire_due)\(/.test(r.fn)) {
+        expect(r.auth, `${r.fn} authenticated`).toBe(false);
+        expect(r.svc, `${r.fn} service_role`).toBe(true);
+      } else {
+        // I2: las del cliente las ejecuta solo authenticated; ni service_role (que además no tiene identidad de usuario).
+        expect(r.auth, `${r.fn} authenticated`).toBe(true);
+        expect(r.svc, `${r.fn} service_role`).toBe(false);
       }
       if (r.def) expect(r.cfg?.some((c) => c.startsWith("search_path=")), `${r.fn} search_path`).toBe(true);
     }
@@ -211,7 +241,9 @@ describe("invitar", () => {
     // La base no contiene el correo ni el token en ninguna columna ni en la traza.
     const dump = JSON.stringify(row) + JSON.stringify(await events(c.entity)) + JSON.stringify((await t.db.query(`select * from public.entity_team_events`)).rows);
     expect(dump).not.toContain("nuevo.usuario");
-    expect(dump).not.toContain("example.test");
+    // Lo único que queda del correo es la pista (primera letra y dominio), que se guarda con la fila.
+    expect(row.email_hint).toBe(`n${DOTS}@example.test`);
+    expect(dump.split(row.email_hint as string).join("")).not.toContain("example.test");
     expect(dump).not.toContain(tok.token);
     const days = (new Date(row.expires_at as string).getTime() - new Date(row.created_at as string).getTime()) / 86_400_000;
     expect(days).toBeCloseTo(7, 3);
@@ -461,7 +493,7 @@ describe("listar", () => {
       expect(l.members.find((m) => m.is_me)!.user_id).toBe(who);
       expect(l.invitations).toHaveLength(1);
       expect(l.invitations[0]).toMatchObject({ id: i.id, role: "viewer", status: "pending", send_count: 1 });
-      expect(Object.keys(l.invitations[0]!).sort()).toEqual(["created_at", "expires_at", "id", "last_sent_at", "role", "send_count", "status"]);
+      expect(Object.keys(l.invitations[0]!).sort()).toEqual(["created_at", "email_hint", "expires_at", "id", "invited_by", "last_sent_at", "role", "send_count", "status"]);
       expect(l.seats).toMatchObject({ used: 5 });
       expect(l.events.length).toBeGreaterThan(0);
       expect(JSON.stringify(l)).not.toContain(i.hash);
@@ -752,13 +784,35 @@ describe("barrido de caducidad (cron)", () => {
     expect((await inv(a.id)).status).toBe("expired");
     expect((await inv(b.id)).status).toBe("pending");
     expect(await sweep(null)).toBe(0);
-    // Con el reloj 8 días adelante, caduca también la otra.
-    expect(await sweep(new Date(Date.now() + 8 * 86_400_000).toISOString())).toBe(1);
-    expect((await inv(b.id)).status).toBe("expired");
-    // Y a los 100 días se borran las decididas (revocada y caducadas), no las demás.
+    // L2: un reloj inyectado en el futuro NO adelanta nada (el reloj efectivo es el menor de los dos): no caduca la pendiente vigente.
+    expect(await sweep(new Date(Date.now() + 8 * 86_400_000).toISOString())).toBe(0);
+    expect((await inv(b.id)).status).toBe("pending");
+    expect(await sweep(new Date(Date.now() + 400 * 86_400_000).toISOString())).toBe(0);
+    expect((await t.db.query(`select 1 from public.entity_invitations where id = any($1::uuid[])`, [[a.id, b.id, revoked.id]])).rows).toHaveLength(3);
+    // Un reloj inyectado en el pasado tampoco hace daño: simplemente caduca menos.
+    expect(await sweep(new Date(Date.now() - 86_400_000).toISOString())).toBe(0);
+    // Caducada de verdad, sí; y las decididas hace más de 90 días se borran (revocada y caducadas), no las demás.
+    await backdate(b.id);
+    expect(await sweep(null)).toBe(1);
     const keep = await invite(c.owner, c.entity, emailOf(newId()));
-    expect(await sweep(new Date(Date.now() + 100 * 86_400_000).toISOString())).toBe(1); // keep también venció a esa fecha
-    expect((await t.db.query(`select 1 from public.entity_invitations where id = any($1::uuid[])`, [[a.id, b.id, revoked.id, keep.id]])).rows).toHaveLength(0);
+    await age(a.id, 100);
+    await age(b.id, 100);
+    await age(revoked.id, 100);
+    expect(await sweep(null)).toBe(0);
+    expect((await t.db.query(`select 1 from public.entity_invitations where id = any($1::uuid[])`, [[a.id, b.id, revoked.id]])).rows).toHaveLength(0);
+    expect((await inv(keep.id)).status).toBe("pending");
+  });
+
+  it("I5: la traza se borra con el mismo plazo que las invitaciones decididas (90 días) y la huella de envíos, a los 2 días", async () => {
+    const c = await company();
+    await invite(c.owner, c.entity, emailOf(newId()));
+    const old = (await t.one<{ id: number }>(`insert into public.entity_team_events (entity_id, action, created_at) values ($1, 'leave', now() - interval '91 days') returning id`, [c.entity])).id;
+    const fresh = (await t.one<{ id: number }>(`insert into public.entity_team_events (entity_id, action, created_at) values ($1, 'leave', now() - interval '89 days') returning id`, [c.entity])).id;
+    await t.db.query(`insert into app_private.team_invite_sends (email_key, sent_at) values ($1, now() - interval '3 days'), ($1, now() - interval '1 hour')`, ["a".repeat(64)]);
+    await t.asService(`select public.team_invitations_expire_due(null)`);
+    const left = (await t.db.query<{ id: number }>(`select id from public.entity_team_events where id = any($1::bigint[])`, [[old, fresh]])).rows.map((r) => r.id);
+    expect(left).toEqual([fresh]);
+    expect((await t.one<{ n: number }>(`select count(*)::int as n from app_private.team_invite_sends where email_key = $1`, ["a".repeat(64)])).n).toBe(1);
   });
 
   it("no toca las aceptadas recientes ni las pendientes vigentes", async () => {
@@ -791,7 +845,7 @@ describe("el disparador protege la tabla para cualquier camino de escritura", ()
       await expect(t.db.query(sql, [i.id])).rejects.toThrow(/team_invitation_immutable/);
     }
     await expect(
-      t.db.query(`insert into public.entity_invitations (entity_id, email_key, role, token_hash, status, revoked_at, expires_at) values ($1, $2, 'member', $3, 'revoked', now(), now() + interval '1 day')`, [c.entity, "c".repeat(64), generateLinkToken().hash]),
+      t.db.query(`insert into public.entity_invitations (entity_id, email_key, email_hint, role, token_hash, status, revoked_at, expires_at) values ($1, $2, app_private.team_email_hint('c@x.test'), 'member', $3, 'revoked', now(), now() + interval '1 day')`, [c.entity, "c".repeat(64), generateLinkToken().hash]),
     ).rejects.toThrow(/team_invitation_immutable/);
   });
 
@@ -799,7 +853,7 @@ describe("el disparador protege la tabla para cualquier camino de escritura", ()
     const c = await company();
     const ins = (over: Record<string, unknown> = {}) => {
       const v = { email_key: "d".repeat(64), role: "member", token_hash: generateLinkToken().hash, ...over };
-      return t.db.query(`insert into public.entity_invitations (entity_id, email_key, role, token_hash, expires_at) values ($1, $2, $3, $4, now() + interval '1 day')`, [c.entity, v.email_key, v.role, v.token_hash]);
+      return t.db.query(`insert into public.entity_invitations (entity_id, email_key, email_hint, role, token_hash, expires_at) values ($1, $2, app_private.team_email_hint('d@x.test'), $3, $4, now() + interval '1 day')`, [c.entity, v.email_key, v.role, v.token_hash]);
     };
     await expect(ins({ email_key: "no-hash" })).rejects.toThrow();
     await expect(ins({ role: "owner" })).rejects.toThrow();
@@ -848,5 +902,188 @@ describe("correo entity_invite en email_log", () => {
     expect((await claim())[0]!.outcome).toBe("claimed");
     expect((await claim())[0]!.outcome).toBe("duplicate");
     expect((await as(c.owner, `select kind from public.email_log where user_id = $1`, [c.owner])).map((r) => (r as { kind: string }).kind)).toEqual(["entity_invite"]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Ronda de auditoría (seguridad y privacidad)
+// ---------------------------------------------------------------------------------------------------------------------------
+describe("pista del correo (email_hint)", () => {
+  it("primera letra + puntos + dominio, en minúsculas; se guarda con la fila y la lista la devuelve con quién invitó", async () => {
+    const c = await company();
+    const i = await invite(c.admin, c.entity, "  Laura@Acme.TEST ", "viewer");
+    expect((await inv(i.id)).email_hint).toBe(`l${DOTS}@acme.test`);
+    const l = await callOne<{ invitations: { id: string; email_hint: string; invited_by: string }[] }>(c.owner, `select public.team_list($1) as r`, [c.entity]);
+    expect(l.invitations.find((x) => x.id === i.id)).toMatchObject({ email_hint: `l${DOTS}@acme.test`, invited_by: c.admin });
+    const one = await invite(c.owner, c.entity, "a@b.test", "viewer");
+    expect((await inv(one.id)).email_hint).toBe(`a${DOTS}@b.test`);
+    // Los miembros que no gestionan no ven las invitaciones, y por tanto tampoco la pista.
+    expect((await callOne<{ invitations: unknown[] }>(c.viewer, `select public.team_list($1) as r`, [c.entity])).invitations).toEqual([]);
+  });
+
+  it("reinvitar conserva la pista (misma persona) y la restricción de forma impide guardar otra cosa", async () => {
+    const c = await company();
+    const email = emailOf(newId());
+    const i = await invite(c.owner, c.entity, email, "viewer");
+    const hint = (await inv(i.id)).email_hint;
+    await invite(c.owner, c.entity, email.toUpperCase(), "member");
+    expect((await inv(i.id)).email_hint).toBe(hint);
+    await expect(t.db.query(`update public.entity_invitations set email_hint = 'x' where id = $1`, [i.id])).rejects.toThrow();
+    await expect(t.db.query(`update public.entity_invitations set email_hint = $2 where id = $1`, [i.id, "n".repeat(400)])).rejects.toThrow();
+  });
+});
+
+describe("M3: lo que invitó un admin se revoca cuando deja de serlo", () => {
+  const pendingOf = async (entity: string, by: string) =>
+    (await t.db.query<{ status: string }>(`select status from public.entity_invitations where entity_id = $1 and invited_by = $2 order by created_at, id`, [entity, by])).rows.map((r) => r.status);
+
+  it("al degradarlo el owner, se revocan sus pendientes (no las de otros ni las ya decididas) y queda la traza", async () => {
+    const c = await company();
+    const a = await invite(c.admin, c.entity, emailOf(newId()), "viewer");
+    const b = await invite(c.admin, c.entity, emailOf(newId()), "member");
+    const done = await invite(c.admin, c.entity, emailOf(newId()), "viewer");
+    await callOne(c.owner, `select public.team_revoke_invitation($1, $2) as r`, [c.entity, done.id]);
+    const byOwner = await invite(c.owner, c.entity, emailOf(newId()), "viewer");
+    await callOne(c.owner, `select public.team_change_role($1, $2, 'member') as r`, [c.entity, c.admin]);
+    expect(await pendingOf(c.entity, c.admin)).toEqual(["revoked", "revoked", "revoked"]);
+    expect((await inv(a.id)).revoked_by).toBe(c.owner);
+    expect((await inv(byOwner.id)).status).toBe("pending");
+    expect((await events(c.entity)).filter((e) => e.action === "revoke" && e.actor_id === c.owner).length).toBe(3); // 1 manual + 2 automáticas
+    // El enlace de una revocada ya no se acepta.
+    const guest = newId();
+    await mkUsers(guest);
+    await expect(accept(guest, b.hash)).rejects.toThrow(/team_invitation_unavailable/);
+  });
+
+  it("al quitarlo el owner y cuando se va él mismo, también; lo de OTRA empresa no se toca; degradar a un member no revoca nada", async () => {
+    const c = await company();
+    const other = await company();
+    await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'admin')`, [other.entity, c.admin]);
+    const here = await invite(c.admin, c.entity, emailOf(newId()), "viewer");
+    const there = await invite(c.admin, other.entity, emailOf(newId()), "viewer");
+    await callOne(c.owner, `select public.team_remove_member($1, $2) as r`, [c.entity, c.admin]);
+    expect((await inv(here.id)).status).toBe("revoked");
+    expect((await inv(there.id)).status).toBe("pending");
+    // Se va él mismo.
+    const c2 = await company();
+    const mine = await invite(c2.admin, c2.entity, emailOf(newId()), "viewer");
+    await callOne(c2.admin, `select public.team_leave($1) as r`, [c2.entity]);
+    expect((await inv(mine.id)).status).toBe("revoked");
+    expect((await inv(mine.id)).revoked_by).toBe(c2.admin);
+    // Un member (que no podía invitar) pasa a viewer: nada que revocar; y el owner sigue con las suyas.
+    const c3 = await company();
+    const keep = await invite(c3.owner, c3.entity, emailOf(newId()), "viewer");
+    await callOne(c3.owner, `select public.team_change_role($1, $2, 'viewer') as r`, [c3.entity, c3.member]);
+    expect((await inv(keep.id)).status).toBe("pending");
+  });
+});
+
+describe("L1: el alta de una invitación toma el bloqueo de plazas de D1", () => {
+  it("el código de team_invite toma pg_advisory_xact_lock(hashtextextended('seats:' || propietario, 7102)) antes de contar", async () => {
+    const def = (await t.one<{ d: string }>(`select pg_get_functiondef('public.team_invite(uuid,text,text,text)'::regprocedure) as d`)).d;
+    const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('seats:' || v_owner::text, 7102))");
+    expect(lock).toBeGreaterThan(0);
+    expect(lock).toBeLessThan(def.indexOf("insert into public.entity_invitations"));
+  });
+});
+
+describe("L3: tope por dirección y enfriamiento del reenvío", () => {
+  it("una dirección recibe como mucho 3 correos de invitación en 24 h en todo ECC (altas y reenvíos), y la ventana se libera", async () => {
+    const e = emailOf(newId());
+    const [c1, c2, c3, c4] = [await company(), await company(), await company(), await company()];
+    await invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true);
+    await invite(c2.owner, c2.entity, e, "viewer", generateLinkToken(), true);
+    await cool(c1.entity, e);
+    await invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true); // reenvío = tercer correo
+    await expect(invite(c3.owner, c3.entity, e, "viewer", generateLinkToken(), true)).rejects.toThrow(/team_address_limit/);
+    await cool(c1.entity, e);
+    await expect(invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true)).rejects.toThrow(/team_address_limit/);
+    // No hay invitación a medias: la rechazada no creó fila.
+    expect((await t.db.query(`select 1 from public.entity_invitations where entity_id = $1`, [c3.entity])).rows).toHaveLength(0);
+    // Pasadas 24 h de los envíos, otra vez.
+    await t.db.query(`update app_private.team_invite_sends set sent_at = now() - interval '25 hours' where email_key = $1`, [keyOf(e)]);
+    await invite(c4.owner, c4.entity, e, "viewer", generateLinkToken(), true);
+    // Otra dirección no se ve afectada, y las mayúsculas y los espacios cuentan como la misma.
+    await invite(c3.owner, c3.entity, emailOf(newId()), "viewer", generateLinkToken(), true);
+    const f = emailOf(newId());
+    await invite(c1.owner, c1.entity, f, "viewer", generateLinkToken(), true);
+    await invite(c2.owner, c2.entity, f.toUpperCase(), "viewer", generateLinkToken(), true);
+    await invite(c3.owner, c3.entity, ` ${f} `, "viewer", generateLinkToken(), true);
+    await expect(invite(c4.owner, c4.entity, f.toUpperCase(), "viewer", generateLinkToken(), true)).rejects.toThrow(/team_address_limit/);
+  });
+
+  it("reenviar sin esperar el enfriamiento se rechaza; pasado el enfriamiento, vale", async () => {
+    const c = await company();
+    const e = emailOf(newId());
+    const first = await invite(c.owner, c.entity, e, "viewer", generateLinkToken(), true);
+    await expect(invite(c.admin, c.entity, e, "viewer", generateLinkToken(), true)).rejects.toThrow(/team_resend_cooldown/);
+    expect((await inv(first.id)).send_count).toBe(1);
+    await cool(c.entity, e);
+    const second = await invite(c.admin, c.entity, e, "viewer", generateLinkToken(), true);
+    expect(second.r).toMatchObject({ resend: true, send_count: 2 });
+  });
+
+  it("la tabla de envíos no es accesible para ningún rol y tiene RLS", async () => {
+    await expect(as(null, `select * from app_private.team_invite_sends`)).rejects.toThrow(/permission denied/);
+    await expect(as(newId(), `select * from app_private.team_invite_sends`)).rejects.toThrow(/permission denied/);
+    await expect(t.asService(`select * from app_private.team_invite_sends`)).rejects.toThrow(/permission denied/);
+    expect((await t.db.query(`select relrowsecurity from pg_class where oid = 'app_private.team_invite_sends'::regclass`)).rows[0]).toEqual({ relrowsecurity: true });
+  });
+});
+
+describe("L5: solo direcciones ASCII y comparación estable", () => {
+  it("rechaza direcciones con caracteres no ASCII (y los de aspecto parecido); las ASCII con mayúsculas valen", async () => {
+    const c = await company();
+    const bad = ["añadir@acme.test", "ana@ácme.test", "ａｎａ@acme.test", "ana@acme.tеst", "İana@acme.test", "ana@acme.test​", "ana‮@acme.test"];
+    for (const e of bad) {
+      await expect(callOne(c.owner, `select public.team_invite($1, $2, 'viewer', $3) as r`, [c.entity, e, generateLinkToken().hash]), e).rejects.toThrow(/team_invalid_data/);
+    }
+    await invite(c.owner, c.entity, "ANA.Weber+x@Acme-GmbH.TEST", "viewer");
+  });
+
+  it("la huella usa minúsculas de la colación C en las dos direcciones (invitar y comparar al aceptar)", async () => {
+    expect((await t.one<{ k: string }>(`select app_private.team_email_key('  Ana@ACME.test ') as k`)).k).toBe(keyOf("ana@acme.test"));
+    const def = (await t.one<{ d: string }>(`select pg_get_functiondef('app_private.team_email_key(text)'::regprocedure) as d`)).d;
+    expect(def).toMatch(/collate "C"/i);
+    // Una cuenta cuyo correo tiene caracteres no ASCII nunca coincide con una invitación ASCII.
+    const c = await company({ members: false });
+    const guest = newId();
+    await mkUsers(guest);
+    await t.db.query(`update auth.users set email = $2 where id = $1`, [guest, `İ${guest}@example.test`]);
+    const i = await invite(c.owner, c.entity, emailOf(guest), "viewer");
+    await expect(accept(guest, i.hash)).rejects.toThrow(/team_email_mismatch/);
+  });
+});
+
+describe("I1 y datos que devuelve team_invite", () => {
+  it("aceptar de nuevo tras haber sido quitado da «no disponible», no un éxito con rol nulo", async () => {
+    const c = await company({ members: false });
+    const guest = newId();
+    await mkUsers(guest);
+    const i = await invite(c.owner, c.entity, emailOf(guest), "viewer");
+    await accept(guest, i.hash);
+    await callOne(c.owner, `select public.team_remove_member($1, $2) as r`, [c.entity, guest]);
+    await expect(accept(guest, i.hash)).rejects.toThrow(/team_invitation_unavailable/);
+    expect(await roleOf(c.entity, guest)).toBeNull();
+  });
+
+  it("team_invite devuelve el nombre de la empresa y el de quien invita (de la base, no del cliente)", async () => {
+    const c = await company();
+    await t.db.query(`update public.profiles set full_name = 'Ana Weber' where id = $1`, [c.admin]);
+    const i = await invite(c.admin, c.entity, emailOf(newId()), "viewer");
+    expect(i.r.company_name).toBeTruthy();
+    expect(i.r.inviter_name).toBe("Ana Weber");
+    const j = await invite(c.owner, c.entity, emailOf(newId()), "viewer");
+    expect(j.r.company_name).toBe(i.r.company_name);
+  });
+});
+
+describe("L2: el barrido nunca usa un reloj del futuro", () => {
+  it("con p_now adelantado no caduca ni borra nada de más", async () => {
+    const c = await company();
+    const i = await invite(c.owner, c.entity, emailOf(newId()), "viewer");
+    const r = await t.asService<{ r: number }>(`select public.team_invitations_expire_due($1) as r`, [new Date(Date.now() + 30 * 86_400_000).toISOString()]);
+    expect(r[0]!.r).toBe(0);
+    expect((await inv(i.id)).status).toBe("pending");
   });
 });

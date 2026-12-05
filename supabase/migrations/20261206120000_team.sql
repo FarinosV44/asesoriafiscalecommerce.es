@@ -6,16 +6,22 @@
 --
 -- Qué hace:
 --  1. public.entity_invitations: invitación a unirse a una empresa con un rol (admin, member o viewer). El correo del invitado NO
---     se guarda en claro: solo su sha256 (email_key, normalizado con lower + btrim, igual que el correo verificado de la cuenta
---     al aceptar). El enlace lleva un token de 32 bytes aleatorios; en la base solo su sha256 (token_hash, único). Caduca a los
+--     se guarda en claro: solo su sha256 (email_key, normalizado con lower de la colación C + btrim, igual que el correo
+--     verificado de la cuenta al aceptar; solo se admiten direcciones ASCII) y una pista para reconocerlo en la lista (email_hint:
+--     primera letra, tres puntos medios y dominio; se guarda con la fila y se borra con ella). email_key es un dato personal
+--     seudonimizado (la misma dirección da la misma huella), no anónimo: se trata como tal (docs/TEAM.md). El enlace lleva un token de 32 bytes aleatorios; en la base solo su sha256 (token_hash, único). Caduca a los
 --     7 días. Una invitación pendiente por empresa y correo (reinvitar ROTA el enlace y renueva la caducidad); como mucho 20
 --     pendientes por empresa; y miembros + pendientes de la cuenta ≤ plan_limit(propietario, 'seats').
 --  2. public.entity_team_events: traza mínima (quién hizo qué sobre qué cuenta; nunca correos) de invitar, revocar, aceptar,
---     cambiar rol, quitar y salir.
---  3. Todo pasa por funciones SECURITY DEFINER con search_path fijo. Las del cliente (team_*) las ejecuta authenticated y
---     comprueban dentro de la base: sesión no anónima, segundo factor (mfa_ok), pertenencia y rol; sin parámetro de reloj (la
---     caducidad usa now()). La búsqueda previa al inicio de sesión (team_invitation_lookup) y el barrido de caducidad
---     (team_invitations_expire_due, p_now inyectable) solo los ejecuta service_role.
+--     cambiar rol, quitar y salir. Se borra a los 90 días, como las invitaciones decididas. app_private.team_invite_sends: una fila
+--     por correo de invitación enviado (huella + hora) para el tope por dirección; se borra a los 2 días.
+--  3. Todo pasa por funciones SECURITY DEFINER con search_path fijo. Las del cliente (team_*) las ejecuta solo authenticated (ni
+--     service_role) y comprueban dentro de la base: sesión no anónima, segundo factor (mfa_ok), pertenencia y rol; sin parámetro
+--     de reloj (la caducidad usa now()). La búsqueda previa al inicio de sesión (team_invitation_lookup) y el barrido de caducidad
+--     (team_invitations_expire_due; su p_now nunca adelanta el reloj de la base) solo los ejecuta service_role.
+--     Invitar toma el bloqueo de plazas del dominio (seats:<propietario>), cuenta como mucho 3 correos por dirección en 24 h en
+--     todo ECC y exige 60 s entre reenvíos de la misma invitación. Si un admin deja de serlo (lo degradan, lo quitan o se va),
+--     las invitaciones que seguían pendientes de él se revocan.
 --  4. Nadie escribe en entity_members salvo las funciones SECURITY DEFINER (create_entity, aceptar, cambiar rol, quitar, salir):
 --     esta migración retira de service_role el INSERT, UPDATE y DELETE directos que le daba el dominio.
 --  5. email_log.kind admite 'entity_invite'.
@@ -46,6 +52,8 @@ create table public.entity_invitations (
   entity_id uuid not null references public.entities (id) on delete cascade,
   -- sha256 hexadecimal de lower(btrim(correo)). El correo en claro no existe en la base.
   email_key text not null check (email_key ~ '^[0-9a-f]{64}$'),
+  -- Pista para reconocer a quién se invitó: primera letra + tres puntos medios + @ + dominio (en minúsculas). Se guarda con la fila.
+  email_hint text not null check (char_length(email_hint) <= 260 and email_hint ~ ('^.' || repeat(chr(8226), 3) || '@[^@]{3,253}$')),
   role text not null check (role in ('admin', 'member', 'viewer')),
   -- sha256 hexadecimal del token del enlace (NUNCA el token).
   token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
@@ -84,24 +92,44 @@ create table public.entity_team_events (
   created_at timestamptz not null default now()
 );
 create index entity_team_events_entity_idx on public.entity_team_events (entity_id, id desc);
+create index entity_team_events_purge_idx on public.entity_team_events (created_at);
+
+-- Un correo de invitación enviado (a una huella de dirección) por fila: base del tope por dirección en todo ECC. Sin más datos.
+create table app_private.team_invite_sends (
+  id bigint generated always as identity primary key,
+  email_key text not null check (email_key ~ '^[0-9a-f]{64}$'),
+  sent_at timestamptz not null default now()
+);
+create index team_invite_sends_key_idx on app_private.team_invite_sends (email_key, sent_at desc);
+create index team_invite_sends_purge_idx on app_private.team_invite_sends (sent_at);
+alter table app_private.team_invite_sends enable row level security;
+revoke all on app_private.team_invite_sends from public, anon, authenticated, service_role;
 
 -- =====================================================================
 -- 3. Ayudas internas (app_private: no se conceden a nadie)
 -- =====================================================================
 
 -- Huella del correo: la misma función guarda y compara (aquí y al aceptar), así no hay diferencias de normalización.
+-- lower(... collate "C") solo pliega ASCII: no depende de la configuración regional del servidor ni plega letras no ASCII (İ, K de Kelvin).
 create or replace function app_private.team_email_key(p_email text) returns text
 language sql immutable set search_path = '' as $$
-  select encode(sha256(convert_to(lower(btrim(p_email)), 'UTF8')), 'hex')
+  select encode(sha256(convert_to(lower(btrim(p_email) collate "C"), 'UTF8')), 'hex')
 $$;
 
--- Normaliza y valida un correo de entrada: una línea, sin caracteres de control, una sola arroba, dominio con punto, ≤ 254.
+-- Pista del correo ya normalizado: primera letra, tres puntos medios (U+2022) y dominio.
+create or replace function app_private.team_email_hint(p_email text) returns text
+language sql immutable set search_path = '' as $$
+  select left(p_email, 1) || repeat(chr(8226), 3) || '@' || split_part(p_email, '@', 2)
+$$;
+
+-- Normaliza y valida un correo de entrada: solo ASCII imprimible (así no hay homógrafos ni caracteres invisibles), una línea, sin
+-- caracteres de control, una sola arroba, dominio con punto, ≤ 254.
 create or replace function app_private.team_normalise_email(p_email text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
-  v text := lower(btrim(coalesce(p_email, '')));
+  v text := lower(btrim(coalesce(p_email, '')) collate "C");
 begin
-  if length(v) > 254 or v !~ '^[^@[:space:][:cntrl:]<>",;]{1,64}@[^@[:space:][:cntrl:]<>",;.]+(\.[^@[:space:][:cntrl:]<>",;.]+)+$' then
+  if length(v) > 254 or v ~ '[^ -~]' or v !~ '^[^@[:space:][:cntrl:]<>",;]{1,64}@[^@[:space:][:cntrl:]<>",;.]+(\.[^@[:space:][:cntrl:]<>",;.]+)+$' then
     raise exception 'team_invalid_data' using errcode = '22023', hint = 'email';
   end if;
   return v;
@@ -171,7 +199,7 @@ begin
     raise exception 'team_invitation_immutable' using errcode = 'P0001', hint = 'final';
   end if;
   if new.entity_id is distinct from old.entity_id or new.email_key is distinct from old.email_key
-     or new.created_at is distinct from old.created_at then
+     or new.email_hint is distinct from old.email_hint or new.created_at is distinct from old.created_at then
     raise exception 'team_invitation_immutable' using errcode = 'P0001', hint = 'identity';
   end if;
   if new.status = 'pending' then
@@ -223,6 +251,26 @@ language sql immutable set search_path = '' as $$
   select case p_role when 'owner' then 0 when 'admin' then 1 when 'member' then 2 when 'viewer' then 3 else 9 end
 $$;
 
+-- Revoca las invitaciones que seguían pendientes de quien deja de gestionar la empresa (degradado, quitado o que se va): su enlace no
+-- sobrevive a su permiso. Deja la traza de cada una con p_actor como autor. Solo esa empresa.
+create or replace function app_private.team_revoke_by(p_entity uuid, p_user uuid, p_actor uuid) returns integer
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_n integer;
+begin
+  with r as (
+    update public.entity_invitations set status = 'revoked', revoked_at = now(), revoked_by = p_actor
+     where entity_id = p_entity and invited_by = p_user and status = 'pending'
+    returning id, role
+  ), ev as (
+    insert into public.entity_team_events (entity_id, actor_id, action, invitation_id, role)
+    select p_entity, p_actor, 'revoke', r.id, r.role from r
+    returning 1
+  )
+  select count(*) into v_n from ev;
+  return v_n;
+end $$;
+
 -- =====================================================================
 -- 4. RLS: activada, sin políticas ni privilegios (todo por funciones)
 -- =====================================================================
@@ -244,7 +292,8 @@ revoke insert, update, delete on public.entity_members from service_role;
 -- =====================================================================
 
 -- Invitar (o reinvitar: rota el enlace). Solo owner y admin; el rol admin solo lo concede el owner. p_token_hash es el sha256 del
--- token que generó el servidor; el token en claro nunca llega aquí.
+-- token que generó el servidor; el token en claro nunca llega aquí. Devuelve también el nombre de la empresa y el de quien invita
+-- (de la base) para el texto del correo: el cliente no los aporta.
 create or replace function public.team_invite(p_entity uuid, p_email text, p_role text, p_token_hash text) returns jsonb
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -252,6 +301,9 @@ declare
   v_email text;
   v_key text;
   v_role text;
+  v_owner uuid;
+  v_company text;
+  v_inviter text;
   inv public.entity_invitations;
   v_resend boolean := false;
 begin
@@ -263,6 +315,10 @@ begin
   v_key := app_private.team_email_key(v_email);
 
   v_role := app_private.team_lock_entity(p_entity, true);
+  select e.billing_owner_id, e.legal_name into v_owner, v_company from public.entities e where e.id = p_entity;
+  -- Mismo bloqueo que el disparador de plazas del dominio (seats:<propietario>), antes de contar: una invitación y una entrada de
+  -- otra empresa del mismo propietario no se cruzan. Orden de bloqueos: empresa, plazas, dirección.
+  perform pg_advisory_xact_lock(hashtextextended('seats:' || v_owner::text, 7102));
   if p_role = 'admin' and v_role <> 'owner' then
     raise exception 'permission denied' using errcode = '42501', hint = 'admin_role_owner_only';
   end if;
@@ -276,13 +332,23 @@ begin
     update public.entity_invitations set status = 'expired' where id = inv.id;
     inv := null;
   end if;
+  -- Tope por dirección en todo ECC (no solo en esta empresa): como mucho 3 correos de invitación a la misma huella en 24 h, con
+  -- altas y reenvíos. Se serializa por huella para que dos invitaciones simultáneas no se lo salten.
+  perform pg_advisory_xact_lock(hashtextextended('team_invite_addr:' || v_key, 7130));
+  if (select count(*) from app_private.team_invite_sends x where x.email_key = v_key and x.sent_at > now() - interval '24 hours') >= 3 then
+    raise exception 'team_address_limit' using errcode = 'P0001';
+  end if;
   if inv.id is not null then
-    -- Reinvitar: otro enlace (el anterior deja de valer), otro rol si se pide y plazo nuevo. Un tope de reenvíos frena el abuso.
+    -- Reinvitar: otro enlace (el anterior deja de valer), otro rol si se pide y plazo nuevo. Un tope de reenvíos frena el abuso y
+    -- hay que esperar 60 s entre un envío y el siguiente de la misma invitación.
     if inv.role = 'admin' and v_role <> 'owner' then
       raise exception 'permission denied' using errcode = '42501', hint = 'admin_role_owner_only';
     end if;
     if inv.send_count >= 10 then
       raise exception 'team_resend_limit' using errcode = 'P0001';
+    end if;
+    if inv.last_sent_at > now() - interval '60 seconds' then
+      raise exception 'team_resend_cooldown' using errcode = 'P0001';
     end if;
     update public.entity_invitations
        set token_hash = p_token_hash, role = p_role, expires_at = now() + interval '7 days', send_count = send_count + 1,
@@ -290,14 +356,16 @@ begin
      where id = inv.id returning * into inv;
     v_resend := true;
   else
-    insert into public.entity_invitations (entity_id, email_key, role, token_hash, invited_by, expires_at)
-    values (p_entity, v_key, p_role, p_token_hash, v_uid, now() + interval '7 days')
+    insert into public.entity_invitations (entity_id, email_key, email_hint, role, token_hash, invited_by, expires_at)
+    values (p_entity, v_key, app_private.team_email_hint(v_email), p_role, p_token_hash, v_uid, now() + interval '7 days')
     returning * into inv;
   end if;
+  insert into app_private.team_invite_sends (email_key) values (v_key);
   insert into public.entity_team_events (entity_id, actor_id, action, invitation_id, role)
   values (p_entity, v_uid, case when v_resend then 'reinvite' else 'invite' end, inv.id, inv.role);
+  select p.full_name into v_inviter from public.profiles p where p.id = v_uid;
   return jsonb_build_object('id', inv.id, 'entity_id', inv.entity_id, 'role', inv.role, 'expires_at', inv.expires_at,
-                            'send_count', inv.send_count, 'resend', v_resend);
+                            'send_count', inv.send_count, 'resend', v_resend, 'company_name', v_company, 'inviter_name', v_inviter);
 end $$;
 
 -- Equipo de una empresa: lo ve cualquier miembro (nombres y roles). Correos, invitaciones, plazas y traza, solo owner y admin.
@@ -328,15 +396,15 @@ begin
    where m.entity_id = p_entity;
   if v_manager then
     select coalesce(jsonb_agg(jsonb_build_object(
-             'id', i.id, 'role', i.role,
+             'id', i.id, 'role', i.role, 'email_hint', i.email_hint, 'invited_by', i.invited_by,
              'status', case when i.status = 'pending' and i.expires_at <= now() then 'expired' else i.status end,
              'created_at', i.created_at, 'last_sent_at', i.last_sent_at, 'expires_at', i.expires_at, 'send_count', i.send_count)
            order by i.created_at desc, i.id), '[]'::jsonb)
       into v_invites
       from (select * from public.entity_invitations x where x.entity_id = p_entity order by x.created_at desc, x.id limit 50) i;
     select coalesce(jsonb_agg(jsonb_build_object(
-             'id', ev.id, 'action', ev.action, 'actor_id', ev.actor_id, 'target_user_id', ev.target_user_id, 'role', ev.role,
-             'created_at', ev.created_at) order by ev.id desc), '[]'::jsonb)
+             'id', ev.id, 'action', ev.action, 'actor_id', ev.actor_id, 'target_user_id', ev.target_user_id, 'invitation_id', ev.invitation_id,
+             'role', ev.role, 'created_at', ev.created_at) order by ev.id desc), '[]'::jsonb)
       into v_events
       from (select * from public.entity_team_events x where x.entity_id = p_entity order by x.id desc limit 50) ev;
     select e.billing_owner_id into v_owner from public.entities e where e.id = p_entity;
@@ -409,7 +477,12 @@ begin
   end if;
   select e.legal_name into v_name from public.entities e where e.id = inv.entity_id;
   if inv.status = 'accepted' and inv.accepted_by = v_uid then
-    return jsonb_build_object('entity_id', inv.entity_id, 'legal_name', v_name, 'role', app_private.entity_role(inv.entity_id), 'already_member', true);
+    -- Repetir la aceptación solo vale mientras siga siendo miembro; si lo quitaron, el enlace ya no sirve («no disponible»).
+    v_current := app_private.entity_role(inv.entity_id);
+    if v_current is null then
+      raise exception 'team_invitation_unavailable' using errcode = 'P0001', hint = 'accepted';
+    end if;
+    return jsonb_build_object('entity_id', inv.entity_id, 'legal_name', v_name, 'role', v_current, 'already_member', true);
   end if;
   if inv.status <> 'pending' or inv.expires_at <= now() then
     raise exception 'team_invitation_unavailable' using errcode = 'P0001', hint = case when inv.status = 'pending' then 'expired' else inv.status end;
@@ -463,6 +536,9 @@ begin
     return false;
   end if;
   update public.entity_members set role = p_role where entity_id = p_entity and user_id = p_user;
+  if v_target = 'admin' then
+    perform app_private.team_revoke_by(p_entity, p_user, v_uid);
+  end if;
   -- La empresa nunca se queda sin quien la gestione (el owner cuenta y no se puede quitar: esto es defensa en profundidad).
   if not exists (select 1 from public.entity_members m where m.entity_id = p_entity and m.role in ('owner', 'admin')) then
     raise exception 'team_last_admin' using errcode = 'P0001';
@@ -497,6 +573,7 @@ begin
     raise exception 'permission denied' using errcode = '42501', hint = 'admin_role_owner_only';
   end if;
   delete from public.entity_members where entity_id = p_entity and user_id = p_user;
+  perform app_private.team_revoke_by(p_entity, p_user, v_uid);
   if not exists (select 1 from public.entity_members m where m.entity_id = p_entity and m.role in ('owner', 'admin')) then
     raise exception 'team_last_admin' using errcode = 'P0001';
   end if;
@@ -519,6 +596,7 @@ begin
     raise exception 'team_owner_protected' using errcode = 'P0001';
   end if;
   delete from public.entity_members where entity_id = p_entity and user_id = v_uid;
+  perform app_private.team_revoke_by(p_entity, v_uid, v_uid);
   if not exists (select 1 from public.entity_members m where m.entity_id = p_entity and m.role in ('owner', 'admin')) then
     raise exception 'team_last_admin' using errcode = 'P0001';
   end if;
@@ -551,12 +629,14 @@ begin
                             'status', case when inv.status = 'pending' and inv.expires_at <= coalesce(p_now, now()) then 'expired' else inv.status end);
 end $$;
 
--- Barrido (cron): las pendientes con el enlace vencido pasan a caducada; las decididas hace más de 90 días se borran (su huella de
--- correo es dato personal). Devuelve cuántas caducó. Idempotente.
+-- Barrido (cron): las pendientes con el enlace vencido pasan a caducada; las decididas hace más de 90 días se borran (su huella y su
+-- pista de correo son datos personales), igual que la traza de la empresa (entity_team_events, 90 días) y los registros de envío
+-- por dirección (2 días). Devuelve cuántas caducó. Idempotente. p_now solo puede ATRASAR el reloj: el efectivo es el menor entre
+-- p_now y now(), así un valor del futuro no caduca ni borra nada antes de tiempo.
 create or replace function public.team_invitations_expire_due(p_now timestamptz default null) returns integer
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
-  v_now timestamptz := coalesce(p_now, now());
+  v_now timestamptz := least(coalesce(p_now, now()), now());
   v_n integer;
 begin
   perform app_private.require_service_role();
@@ -564,6 +644,8 @@ begin
   get diagnostics v_n = row_count;
   delete from public.entity_invitations
    where status <> 'pending' and coalesce(accepted_at, revoked_at, expires_at) < v_now - interval '90 days';
+  delete from public.entity_team_events where created_at < v_now - interval '90 days';
+  delete from app_private.team_invite_sends where sent_at < v_now - interval '2 days';
   return v_n;
 end $$;
 
@@ -573,14 +655,14 @@ end $$;
 revoke all on function
   app_private.team_email_key(text), app_private.team_normalise_email(text), app_private.team_seat_keys(uuid),
   app_private.entity_invitations_guard(), app_private.team_require_user(), app_private.team_role_rank(text),
-  app_private.team_lock_entity(uuid, boolean)
-  from public, anon, authenticated;
+  app_private.team_lock_entity(uuid, boolean), app_private.team_email_hint(text), app_private.team_revoke_by(uuid, uuid, uuid)
+  from public, anon, authenticated, service_role;
 
 revoke all on function
   public.team_invite(uuid, text, text, text), public.team_list(uuid), public.team_revoke_invitation(uuid, uuid),
   public.team_accept(text), public.team_change_role(uuid, uuid, text), public.team_remove_member(uuid, uuid), public.team_leave(uuid),
   public.team_invitation_lookup(text, timestamptz), public.team_invitations_expire_due(timestamptz)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 
 grant execute on function
   public.team_invite(uuid, text, text, text), public.team_list(uuid), public.team_revoke_invitation(uuid, uuid),

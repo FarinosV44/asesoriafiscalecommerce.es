@@ -11,7 +11,8 @@ export type TeamErrorCode =
   | "email_mismatch" // la cuenta no tiene el correo invitado, o no está verificado (hint: unverified)
   | "already_member" // ya es miembro de esa empresa
   | "seat_limit" // el plan no tiene más plazas (miembros + pendientes)
-  | "limit_reached" // tope de abuso: 20 pendientes, 30 al día, 10 envíos por invitación
+  | "limit_reached" // tope de abuso: 20 pendientes, 30 al día, 10 envíos por invitación, 3 correos por dirección y día en todo ECC
+  | "resend_cooldown" // se reenvió hace menos de 60 s: esperar
   | "owner_protected" // el propietario no se degrada, no se quita y no sale
   | "self_change" // nadie cambia su propio rol ni se quita a sí mismo (para eso, salir)
   | "member_not_found"
@@ -43,7 +44,9 @@ const BY_MESSAGE: [RegExp, TeamErrorCode][] = [
   [/team_email_mismatch/, "email_mismatch"],
   [/team_already_member/, "already_member"],
   [/plan_limit:seats/, "seat_limit"],
-  [/hard_limit:team_invitations|team_resend_limit/, "limit_reached"],
+  // El tope por dirección es el mismo código genérico que los demás: no cuenta a quien invita si OTRA empresa invitó a esa dirección.
+  [/hard_limit:team_invitations|team_resend_limit|team_address_limit/, "limit_reached"],
+  [/team_resend_cooldown/, "resend_cooldown"],
   [/team_owner_protected/, "owner_protected"],
   [/team_self_change/, "self_change"],
   [/team_member_not_found/, "member_not_found"],

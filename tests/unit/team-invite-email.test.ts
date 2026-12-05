@@ -8,7 +8,7 @@ import { generateLinkToken } from "@/lib/security/link-token";
 import type { ClaimRequest, DeliverDeps, EmailLogStore } from "@/server/email/deliver";
 import type { OutgoingEmail } from "@/server/email/resend";
 import { inviteAndNotify, inviteDedupeKey, sendInvitationEmail, INVITE_DAILY_MAX } from "@/server/team/invite-send";
-import { renderEntityInviteEmail } from "@/server/team/invite-email";
+import { cleanUserText, renderEntityInviteEmail } from "@/server/team/invite-email";
 import { invitationUrl } from "@/server/team/links";
 import type { Invited, TeamDb } from "@/server/team/service";
 
@@ -17,7 +17,7 @@ const INVITER = "22222222-2222-4222-8222-222222222222";
 const INV_ID = "33333333-3333-4333-8333-333333333333";
 const EXPIRES = new Date("2026-12-13T10:30:00Z");
 const tok = generateLinkToken();
-const url = invitationUrl(tok.token, "https://asesoriafiscalecommerce.es");
+const url = invitationUrl(tok.token);
 
 const input = (over: object = {}) => ({ companyName: "Acme GmbH", role: "member" as const, inviterName: "Ana Weber", expiresAt: EXPIRES, url, ...over });
 
@@ -140,11 +140,13 @@ const invited = (over: Partial<Invited> = {}): Invited => ({
   sendCount: 1,
   resend: false,
   email: "guest@example.test",
+  companyName: "Acme GmbH",
+  inviterName: "Ana Weber",
   token: tok.token,
   url,
   ...over,
 });
-const ctx = { inviterId: INVITER, inviterName: "Ana Weber", companyName: "Acme GmbH", origin: "https://asesoriafiscalecommerce.es" };
+const ctx = { inviterId: INVITER };
 
 describe("envío por el camino normal de correos", () => {
   it("reserva en email_log a nombre de quien invita (kind entity_invite, clave por invitación y envío), envía con Idempotency-Key y anota el resultado", async () => {
@@ -210,7 +212,10 @@ describe("envío por el camino normal de correos", () => {
 
 describe("invitar y avisar", () => {
   const rpcOk = (over: object = {}): TeamDb => ({
-    rpc: vi.fn(async () => ({ data: { id: INV_ID, entity_id: ENTITY, role: "viewer", expires_at: EXPIRES.toISOString(), send_count: 1, resend: false, ...over }, error: null })),
+    rpc: vi.fn(async () => ({
+      data: { id: INV_ID, entity_id: ENTITY, role: "viewer", expires_at: EXPIRES.toISOString(), send_count: 1, resend: false, company_name: "Acme GmbH", inviter_name: "Ana Weber", ...over },
+      error: null,
+    })),
   });
 
   it("crea la invitación, manda el correo con el enlace y NO devuelve ni el token ni el enlace ni el correo", async () => {
@@ -235,5 +240,81 @@ describe("invitar y avisar", () => {
     const { deps } = mkDeps({ send: async () => ({ status: "failed", reason: "timeout" }) });
     const r = await inviteAndNotify({ db: rpcOk({ send_count: 2, resend: true }), newToken: () => tok }, deps, { entityId: ENTITY, email: "a@b.test", role: "viewer" }, ctx);
     expect(r).toMatchObject({ resend: true, delivery: "failed" });
+  });
+});
+
+describe("M1: el enlace y todos los href son siempre los de ECC, venga lo que venga de la petición", () => {
+  const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!).filter((h) => !h.startsWith("mailto:"));
+  const origins = ["https://evil.example", "https://asesoriafiscalecommerce.es.evil.example", "javascript:alert(document.domain)//", "data:text/html,x", "//evil.example"];
+
+  it("invitationUrl ya no tiene parámetro de origen: un segundo argumento se ignora", () => {
+    expect(invitationUrl.length).toBe(1);
+    expect((invitationUrl as unknown as (t: string, o: string) => string)("T".repeat(43), "https://evil.example")).toBe(`https://asesoriafiscalecommerce.es/invitacion/${"T".repeat(43)}/`);
+  });
+
+  it("inviteAndNotify ignora un origin que llegue en el contexto (por JS o por un cast): ningún href ni el texto salen de ahí", async () => {
+    for (const origin of origins) {
+      const { deps, sent } = mkDeps();
+      const team = { db: { rpc: async () => ({ data: { id: INV_ID, entity_id: ENTITY, role: "member", expires_at: EXPIRES.toISOString(), send_count: 1, resend: false, company_name: "Acme", inviter_name: null }, error: null }) } as TeamDb, newToken: () => tok };
+      const evilCtx = { inviterId: INVITER, origin } as unknown as typeof ctx;
+      const r = await inviteAndNotify(team, deps, { entityId: ENTITY, email: "victim@acme.test", role: "member" }, evilCtx);
+      expect(r.delivery).toBe("sent");
+      const links = hrefs(sent[0]!.msg.html);
+      expect(links.length).toBeGreaterThan(0);
+      for (const l of links) expect(l, origin).toMatch(/^https:\/\/asesoriafiscalecommerce\.es(\/|$)/);
+      expect(sent[0]!.msg.html).not.toMatch(/javascript:|data:text|evil\.example/);
+      expect(sent[0]!.msg.text).not.toMatch(/javascript:|data:text|evil\.example/);
+      expect(sent[0]!.msg.text).toContain(`https://asesoriafiscalecommerce.es/invitacion/${tok.token}/`);
+    }
+  });
+
+  it("la plantilla no recibe baseUrl desde invite-send: el enlace de inicio y el logotipo del diseño son los de site.url", () => {
+    const m = renderEntityInviteEmail(input());
+    for (const l of hrefs(m.html)) expect(l).toMatch(/^https:\/\/asesoriafiscalecommerce\.es/);
+    expect([...m.html.matchAll(/src="([^"]*)"/g)].every((x) => /^https:\/\/asesoriafiscalecommerce\.es\//.test(x[1]!))).toBe(true);
+  });
+});
+
+describe("L4: texto de usuario en el correo", () => {
+  const BIDI = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069\u200E\u200F\u061C";
+  const ZW = "\u200B\u200C\u200D\u2060\uFEFF\u00AD";
+
+  it("quita caracteres de dirección del texto, de control C1 y de ancho cero", () => {
+    expect(cleanUserText(`A${BIDI}B${ZW}C\u0085D\u009fE`, 80)).toBe("ABCDE");
+    const m = renderEntityInviteEmail(input({ companyName: `Acme${BIDI}`, inviterName: "ECC Security Team \u202Etxt.exe" }), { lang: "en" });
+    expect(m.text).toContain("ECC Security Team txt.exe has invited you");
+    expect(`${m.subject}${m.html}${m.text}`).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\u0085]/);
+  });
+
+  it("neutraliza «://» y «www.» (también escritos con ancho cero o de ancho completo) en asunto, HTML y texto", () => {
+    const names = ["Acme: verify at https://evil.example/l", "see www.evil.example", `https:\u200b//evil.example`, "ｈｔｔｐｓ：／／evil.example", "WWW.EVIL.EXAMPLE", "http:///x"];
+    for (const n of names) {
+      for (const lang of ["es", "en"] as const) {
+        const m = renderEntityInviteEmail(input({ companyName: n, inviterName: n }), { lang });
+        for (const part of [m.subject, m.html, m.text]) {
+          // Se quitan los enlaces propios del diseño (xmlns de w3.org y site.url): lo que quede no puede tener «://» ni «www.».
+          const without = part.replace(/https?:\/\/(?:www\.w3\.org|asesoriafiscalecommerce\.es)[^\s"<]*/g, "");
+          expect(without, n).not.toMatch(/:\/\//);
+          expect(without, n).not.toMatch(/www\./i);
+        }
+      }
+    }
+    expect(cleanUserText("Acme S.L. y Müller & Co. KG", 80)).toBe("Acme S.L. y Müller & Co. KG"); // los nombres normales no cambian
+  });
+
+  it("recorta por caracteres Unicode: nunca deja una mitad de un par sustituto", () => {
+    const m = renderEntityInviteEmail(input({ companyName: "A".repeat(79) + "\u{1F600}\u{1F600}" }));
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(m.subject + m.text + m.html)).toBe(false);
+    expect(Array.from(cleanUserText("😀".repeat(100), 80))).toHaveLength(80);
+    expect(cleanUserText("   ", 10)).toBe("");
+  });
+
+  it("los nombres salen de la base: el contexto del llamador no puede ponerlos", async () => {
+    const { deps, sent } = mkDeps();
+    const db = { rpc: async () => ({ data: { id: INV_ID, entity_id: ENTITY, role: "member", expires_at: EXPIRES.toISOString(), send_count: 1, resend: false, company_name: "Empresa Real SL", inviter_name: "Persona Real" }, error: null }) } as TeamDb;
+    const fake = { inviterId: INVITER, companyName: "Banco Falso", inviterName: "Soporte ECC" } as unknown as typeof ctx;
+    await inviteAndNotify({ db, newToken: () => tok }, deps, { entityId: ENTITY, email: "a@b.test", role: "member" }, fake);
+    expect(sent[0]!.msg.text).toContain("Persona Real te ha invitado a unirte a Empresa Real SL");
+    expect(sent[0]!.msg.text).not.toMatch(/Banco Falso|Soporte ECC/);
   });
 });

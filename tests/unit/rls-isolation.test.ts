@@ -85,7 +85,7 @@ beforeAll(async () => {
   );
   // Usuarios de la empresa (*_team.sql): solo por funciones; ni el owner de la empresa las lee por RLS (tests/unit/team-migration.test.ts).
   await t.db.query(
-    `insert into public.entity_invitations (entity_id, email_key, role, token_hash, invited_by, expires_at) values ($1, $2, 'member', $3, $4, now() + interval '7 days')`,
+    `insert into public.entity_invitations (entity_id, email_key, email_hint, role, token_hash, invited_by, expires_at) values ($1, $2, app_private.team_email_hint('d@x.test'), 'member', $3, $4, now() + interval '7 days')`,
     [entityA, "d".repeat(64), "e".repeat(64), A],
   );
   await t.db.query(`insert into public.entity_team_events (entity_id, actor_id, action, role) values ($1, $2, 'invite', 'member')`, [entityA, A]);

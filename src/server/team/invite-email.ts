@@ -8,9 +8,12 @@ import type { TeamRole } from "./schema";
  * Correo `entity_invite`: invitación a unirse a una empresa (docs/TEAM.md). Español de España e inglés natural (D-066): el idioma lo
  * elige quien invita (el de su sesión), porque de la persona invitada no sabemos nada (puede no tener cuenta).
  *
- * Seguridad del contenido: el nombre de la empresa y el de quien invita los escribe un usuario, así que se recortan, se pasan a una
- * línea y la plantilla los escapa; van dentro de frases fijas y el único enlace es el de la invitación, siempre a nuestro dominio. El
- * correo no lleva datos del invitado (no los conocemos más que como destinatario) y el token solo está en el enlace.
+ * Seguridad del contenido: el nombre de la empresa y el de quien invita los escribe un usuario, así que se sanean (cleanUserText:
+ * sin caracteres de dirección del texto, de control ni invisibles, sin «://» ni «www.» que un cliente de correo convertiría en
+ * enlace, recortados por caracteres Unicode) y la plantilla los escapa; van dentro de frases fijas. Los nombres salen de la base
+ * (team_invite los devuelve), no del cliente. El único enlace es el de la invitación y su dominio es siempre `site.url`: esta
+ * plantilla no acepta un origen (el logotipo y el enlace de inicio del diseño tampoco). El correo no lleva datos del invitado (no
+ * los conocemos más que como destinatario) y el token solo está en el enlace.
  */
 export interface EntityInviteInput {
   /** Nombre legal de la empresa (de entities.legal_name; texto de usuario). */
@@ -24,7 +27,23 @@ export interface EntityInviteInput {
   url: string;
 }
 
-const clean = (s: string | null | undefined, max: number) => oneLine(s ?? "").slice(0, max).trim();
+/**
+ * Saneado de texto escrito por un usuario que va dentro de un correo con nuestra marca (L4). En este orden: NFKC (las letras de
+ * ancho completo pasan a ASCII y no esquivan lo siguiente), fuera los caracteres de dirección del texto (LRM, RLM, ALM, LRE…RLO,
+ * LRI…PDI), los de control C1, los de ancho cero, el guion blando y el BOM; «://» y «www.» se neutralizan (un cliente de
+ * correo los convertiría en enlace pulsable); una línea; y se recorta por caracteres Unicode (nunca parte un par sustituto).
+ */
+// eslint-disable-next-line no-control-regex
+const INVISIBLE = /[\u0080-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]/g;
+export function cleanUserText(s: string | null | undefined, max: number): string {
+  const t = (s ?? "")
+    .normalize("NFKC")
+    .replace(INVISIBLE, "")
+    .replace(/:\/\//g, ": //")
+    .replace(/www\./gi, "www ");
+  return Array.from(oneLine(t).replace(/ {2,}/g, " ")).slice(0, max).join("").trim();
+}
+const clean = cleanUserText;
 
 const ROLE_LABEL: Record<EmailLang, Record<TeamRole, { name: string; can: string }>> = {
   es: {

@@ -23,13 +23,16 @@ drop function if exists public.team_invite(uuid, text, text, text);
 
 drop table if exists public.entity_team_events;
 drop table if exists public.entity_invitations;
+drop table if exists app_private.team_invite_sends;
 
 drop function if exists app_private.entity_invitations_guard();
 drop function if exists app_private.team_seat_keys(uuid);
+drop function if exists app_private.team_revoke_by(uuid, uuid, uuid);
 drop function if exists app_private.team_lock_entity(uuid, boolean);
 drop function if exists app_private.team_require_user();
 drop function if exists app_private.team_role_rank(text);
 drop function if exists app_private.team_normalise_email(text);
+drop function if exists app_private.team_email_hint(text);
 drop function if exists app_private.team_email_key(text);
 
 grant insert, update, delete on public.entity_members to service_role;

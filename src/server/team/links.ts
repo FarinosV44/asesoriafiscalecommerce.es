@@ -12,12 +12,21 @@ export const INVITATION_ROUTE_PREFIX = "/invitacion/";
 export const INVITATION_COOKIE = "ecc_invite";
 /** Vida de la cookie: 2 h, lo que tarda en crear la cuenta y confirmar el correo; la invitación misma caduca a los 7 días. */
 export const INVITATION_COOKIE_MAX_AGE_S = 2 * 60 * 60;
-/** Ruta a la que se vuelve tras iniciar sesión: sin secreto (lee la cookie). */
+/**
+ * Ruta a la que se vuelve tras iniciar sesión: sin secreto (lee la cookie). CONTRATO (M2): esta página NO acepta nada al cargarse
+ * (un GET no cambia el estado: lo precargan los previsualizadores de enlaces y se puede disparar desde otra web). Muestra la empresa, el
+ * rol y quién invita, y solo acepta con un POST explícito (Server Action) de la persona, que además exige la sesión y el correo
+ * verificado que pide team_accept. Ver docs/TEAM.md.
+ */
 export const INVITATION_CONTINUE_PATH = "/invitacion/continuar/";
 
 export const invitationPath = (token: string): string => `${INVITATION_ROUTE_PREFIX}${token}/`;
 
-export const invitationUrl = (token: string, origin: string = site.url): string => `${origin.replace(/\/$/, "")}${invitationPath(token)}`;
+/**
+ * Enlace completo de la invitación. SIEMPRE con el dominio de ECC (`site.url`): no hay parámetro de origen, porque lo que llegue de la
+ * petición (cabeceras Origin/Host/Forwarded) lo controla quien la hace y acabaría en el enlace de un correo con nuestra marca.
+ */
+export const invitationUrl = (token: string): string => `${site.url.replace(/\/$/, "")}${invitationPath(token)}`;
 
 /** Saca el token de una ruta `/invitacion/<token>/` (con o sin barra final). Null si no tiene exactamente esa forma. */
 export function tokenFromInvitationPath(pathname: unknown): string | null {
