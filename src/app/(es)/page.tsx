@@ -14,7 +14,7 @@ import { faqLd, meta } from "@/lib/seo";
 export const metadata = meta({
   title: "Asesoría fiscal para ecommerce y Amazon: IVA UE, EPR y GPSR | ECC",
   description:
-    "IVA internacional, OSS, EPR y registro de envases, GPSR y abogados para tiendas online y vendedores de Amazon. Respaldo jurídico de Praetoria Abogados. Presupuesto en 3 pasos.",
+    "IVA en la UE, OSS, registro de envases (EPR), GPSR y abogados para tiendas online y vendedores de Amazon, con el respaldo jurídico de Praetoria Abogados.",
   path: "/",
 });
 
