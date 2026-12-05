@@ -17,6 +17,20 @@ export async function seedUserData(db: PGlite, u: string, vatNumber: string): Pr
     "insert into public.subscriptions (user_id, plan, status, billing_interval, stripe_customer_id, stripe_subscription_id) values ($1, 'control', 'active', 'month', $2, $3) on conflict (user_id) do update set plan = excluded.plan, stripe_customer_id = excluded.stripe_customer_id, stripe_subscription_id = excluded.stripe_subscription_id",
     [u, "cus_" + short, "sub_" + short],
   );
-  await db.query("insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'cases_opened', 1)", [u]);
+  await db.query("insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'sales_imports', 1)", [u]);
   await db.query("insert into public.email_log (user_id, kind, dedupe_key, status, provider_id, sent_at) values ($1, 'welcome', 'welcome', 'sent', 're_test', now())", [u]);
+  // Dominio del área privada (D1): una empresa con su owner y una fila en cada tabla que cuelga de ella.
+  const e = (await db.query<{ id: string }>("insert into public.entities (billing_owner_id, legal_name, country_of_establishment, vat_number) values ($1, $2, 'DE', $3) returning id", [u, "Empresa " + short + " GmbH", vatNumber])).rows[0].id;
+  await db.query("insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')", [e, u]);
+  await db.query("update public.cases set entity_id = $1 where id = $2", [e, c]);
+  await db.query("insert into public.country_registrations (entity_id, country, kind, status, identifier, created_by) values ($1, 'DE', 'vat', 'granted', $2, $3)", [e, vatNumber, u]);
+  await db.query("insert into public.deadline_marks (entity_id, deadline_key, state, calendar_version, marked_by) values ($1, 'oss-2026-1', 'filed', '2026.11-c3', $2)", [e, u]);
+  await db.query("insert into public.custom_deadlines (entity_id, due_on, title, created_by) values ($1, '2026-12-31', 'Renovar poder', $2)", [e, u]);
+  await db.query("insert into public.oss_sales (entity_id, year, month, destination_country, net_amount_cents, created_by) values ($1, 2026, 1, 'FR', 120000, $2)", [e, u]);
+  await db.query(
+    "insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at, uploaded_by) values ($1::uuid, $1::text || '/' || gen_random_uuid() || '.pdf', 'Certificado', 'vat_certificate', 'application/pdf', 10, $2, now(), $3)",
+    [e, "a".repeat(64), u],
+  );
+  await db.query("insert into public.service_payments (entity_id, payer_id, item_id, price_ref, amount_cents) values ($1, $2, 'alta-oss', 'prices:oss-ioss#0@D-047', 15000)", [e, u]);
+  await db.query("insert into public.deadline_alert_prefs (entity_id, user_id, topic, days_before) values ($1, $2, 'oss', 7)", [e, u]);
 }
