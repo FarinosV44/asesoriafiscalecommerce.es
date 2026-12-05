@@ -192,6 +192,11 @@ create table public.offers (
 
   anonymised_at timestamptz,           -- correo, nombre y textos libres borrados (offers_purge_due, admin_offer_anonymise)
 
+  -- Baja de la suscripción de la oferta iniciada por el personal (admin_offer_mark_subscription_cancel), anotada ANTES de cancelar en Stripe:
+  -- el webhook distingue así esa baja de una hecha por el cliente (docs/OFFERS.md, O3.9).
+  sub_cancel_at timestamptz,
+  sub_cancel_by uuid,                  -- personal; sin clave foránea (como created_by)
+
   created_by uuid not null,            -- personal; sin clave foránea (como admin_audit_log)
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -206,7 +211,8 @@ create table public.offers (
   constraint offers_paid_fields check (status not in ('paid', 'declined', 'refunded') or (paid_at is not null and stripe_checkout_session_id is not null)),
   constraint offers_declined_fields check (status <> 'declined' or declined_at is not null),
   constraint offers_refunded_fields check (status <> 'refunded' or (refunded_at is not null and stripe_refund_id is not null)),
-  constraint offers_cancelled_fields check (status <> 'cancelled' or cancelled_at is not null)
+  constraint offers_cancelled_fields check (status <> 'cancelled' or cancelled_at is not null),
+  constraint offers_sub_cancel_fields check ((sub_cancel_at is null) = (sub_cancel_by is null))
 );
 create index offers_status_idx on public.offers (status, created_at desc);
 create index offers_created_idx on public.offers (created_at desc, id desc);
@@ -290,7 +296,7 @@ begin
          new.token_hash, new.sent_at, new.last_sent_at, new.expires_at, new.first_viewed_at, new.terms_version, new.content_sha256, new.content_salt,
          new.accepted_at, new.accepted_by, new.paid_at, new.declined_at, new.declined_by, new.decline_reason, new.refunded_at, new.stripe_refund_id,
          new.cancelled_at, new.cancelled_by, new.cancel_reason, new.stripe_checkout_session_id, new.stripe_subscription_id,
-         new.stripe_payment_intent_id, new.anonymised_at) > 0 then
+         new.stripe_payment_intent_id, new.anonymised_at, new.sub_cancel_at, new.sub_cancel_by) > 0 then
       raise exception 'offer_transition_invalid' using errcode = 'P0001', hint = 'insert ' || new.status;
     end if;
     return new;
@@ -399,6 +405,14 @@ begin
       or (new.cancel_reason is distinct from old.cancel_reason and not (v_erase and new.cancel_reason is null)))
      and not (new.status = 'cancelled' and old.status <> 'cancelled') then
     raise exception 'offer_immutable' using errcode = 'P0001', hint = 'cancellation';
+  end if;
+
+  -- Marca de baja de la suscripción por el personal: una sola vez (nulo → valor, los dos campos), con la oferta ya con dinero y
+  -- suscripción, y sin otro cambio de estado.
+  if (new.sub_cancel_at, new.sub_cancel_by) is distinct from (old.sub_cancel_at, old.sub_cancel_by)
+     and not (old.sub_cancel_at is null and old.sub_cancel_by is null and new.sub_cancel_at is not null and new.sub_cancel_by is not null
+              and not v_moved and old.status in ('paid', 'declined', 'refunded') and old.stripe_subscription_id is not null) then
+    raise exception 'offer_immutable' using errcode = 'P0001', hint = 'sub_cancel';
   end if;
 
   -- Sesión de Checkout: solo con la oferta aceptada (la fija el servidor) y nunca junto a un cambio de estado.
@@ -666,24 +680,29 @@ begin
                             'content_sha256', v_sha, 'resend', not v_first);
 end $$;
 
--- Cancela una oferta que aún no está pagada. Idempotente. Devuelve {changed, open_session_ids}: TODAS las sesiones de Checkout aún
--- abiertas de la oferta, para que quien cancela las caduque en Stripe (si aun así se pagara, offer_mark_paid devuelve 'not_payable' y
--- el webhook devuelve el importe).
+-- Cancela una oferta que aún no está pagada. Idempotente. Devuelve {changed, open_session_ids, has_settling_payment}:
+--  - open_session_ids: TODAS las sesiones de Checkout aún abiertas, para que quien cancela las caduque en Stripe (si aun así se
+--    pagara, offer_mark_paid devuelve 'not_payable' y el webhook devuelve el importe).
+--  - has_settling_payment: alguna sesión consta COMPLETADA (pago que se está liquidando, p. ej. SEPA o transferencia). Cancelar sigue
+--    siendo posible, pero el personal debe saber que le llegará dinero que habrá que devolver (O2 lo avisa antes de confirmar).
 create or replace function public.admin_offer_cancel(p_admin uuid, p_admin_email text, p_id uuid, p_reason text) returns jsonb
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   o public.offers;
   v_open text[];
+  v_settling boolean;
 begin
   perform app_private.require_admin_user(p_admin);
   select * into o from public.offers where id = p_id for update;
   if not found then
     raise exception 'offer_not_found' using errcode = 'P0002';
   end if;
-  select coalesce(array_agg(s.session_id order by s.created_at, s.session_id), '{}'::text[]) into v_open
-    from app_private.offer_sessions s where s.offer_id = p_id and s.state = 'open';
+  select coalesce(array_agg(s.session_id order by s.created_at, s.session_id) filter (where s.state = 'open'), '{}'::text[]),
+         coalesce(bool_or(s.state = 'completed'), false)
+    into v_open, v_settling
+    from app_private.offer_sessions s where s.offer_id = p_id;
   if o.status = 'cancelled' then
-    return jsonb_build_object('changed', false, 'open_session_ids', to_jsonb(v_open));
+    return jsonb_build_object('changed', false, 'open_session_ids', to_jsonb(v_open), 'has_settling_payment', v_settling);
   end if;
   if o.status not in ('draft', 'sent', 'viewed', 'accepted') then
     raise exception 'offer_not_cancellable' using errcode = 'P0001', hint = o.status;
@@ -694,8 +713,8 @@ begin
   insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
   values (p_admin, left(p_admin_email, 320), 'offer.cancel', '/admin/ofertas/', p_id::text,
           jsonb_build_object('reference', o.reference, 'from', o.status, 'reason_chars', coalesce(length(btrim(p_reason)), 0),
-                             'open_sessions', coalesce(array_length(v_open, 1), 0)));
-  return jsonb_build_object('changed', true, 'open_session_ids', to_jsonb(v_open));
+                             'open_sessions', coalesce(array_length(v_open, 1), 0), 'settling_payment', v_settling));
+  return jsonb_build_object('changed', true, 'open_session_ids', to_jsonb(v_open), 'has_settling_payment', v_settling);
 end $$;
 
 -- ECC rechaza el encargo tras el pago (D-045): paid → declined; después, el webhook de la devolución la pasa a refunded. Idempotente.
@@ -786,6 +805,7 @@ begin
                    from app_private.offer_sessions s where s.offer_id = o.id),
     'refunds', (select coalesce(jsonb_agg(jsonb_build_object('refund_id', r.refund_id, 'payment_intent_id', r.payment_intent_id, 'full', r.full_refund) order by r.created_at, r.refund_id), '[]'::jsonb)
                   from app_private.offer_refunds r where r.offer_id = o.id),
+    'sub_cancel_at', o.sub_cancel_at, 'sub_cancel_by', o.sub_cancel_by,
     'created_by', o.created_by, 'created_at', o.created_at, 'updated_at', o.updated_at);
   insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
   values (p_admin, left(p_admin_email, 320), 'offer.detail', '/admin/ofertas/', p_id::text, jsonb_build_object('reference', o.reference));
@@ -818,7 +838,8 @@ begin
 end $$;
 
 -- Barrido (cron): sent y viewed con el enlace vencido pasan a expired. Además se cancelan solas las ofertas ACEPTADAS sin pagar tras
--- offer_accepted_unpaid_days (14, provisional) y los borradores sin enviar tras offer_draft_stale_days (90, provisional), para que no
+-- offer_accepted_unpaid_days (14, provisional; salvo si alguna sesión consta completada: pago en curso) y los borradores sin tocar tras
+-- offer_draft_stale_days (90, provisional, desde updated_at), para que no
 -- guarden datos personales para siempre (las canceladas siguen el plazo de purga). Las sesiones de Checkout abiertas de una oferta
 -- cancelada caducan solas en Stripe (como mucho 24 h) y, si se pagara una, offer_mark_paid devuelve 'not_payable'. Devuelve cuántas
 -- ofertas cambió y deja una fila de auditoría del sistema (admin_id nulo = todo ceros) con los tres números.
@@ -833,10 +854,13 @@ begin
   update public.offers set status = 'expired' where status in ('sent', 'viewed') and expires_at <= now();
   get diagnostics v_exp = row_count;
   update public.offers set status = 'cancelled', cancelled_at = now(), cancelled_by = '00000000-0000-0000-0000-000000000000', cancel_reason = 'auto_unpaid'
-   where status = 'accepted' and accepted_at <= now() - make_interval(days => app_private.offer_accepted_unpaid_days());
+   where status = 'accepted' and accepted_at <= now() - make_interval(days => app_private.offer_accepted_unpaid_days())
+     -- Un pago en curso (sesión completada: método asíncrono aún sin liquidar) no se cancela: se espera a async_payment_succeeded o
+     -- a async_payment_failed (que pasa la sesión a 'failed' y libera la oferta para el siguiente barrido).
+     and not exists (select 1 from app_private.offer_sessions s where s.offer_id = offers.id and s.state = 'completed');
   get diagnostics v_unpaid = row_count;
   update public.offers set status = 'cancelled', cancelled_at = now(), cancelled_by = '00000000-0000-0000-0000-000000000000', cancel_reason = 'auto_stale_draft'
-   where status = 'draft' and created_at <= now() - make_interval(days => app_private.offer_draft_stale_days());
+   where status = 'draft' and updated_at <= now() - make_interval(days => app_private.offer_draft_stale_days());
   get diagnostics v_drafts = row_count;
   if v_exp + v_unpaid + v_drafts > 0 then
     insert into public.admin_audit_log (admin_id, action, path, meta)
@@ -1179,6 +1203,7 @@ language plpgsql volatile security definer set search_path = public, pg_temp as 
 declare
   o public.offers;
   v_prev uuid;
+  v_prev_pi text;
 begin
   perform app_private.require_service_role();
   if p_refund_id is null or p_refund_id !~ '^re_[A-Za-z0-9]{1,200}$'
@@ -1189,8 +1214,9 @@ begin
   if not found then
     raise exception 'offer_not_found' using errcode = 'P0002';
   end if;
-  select r.offer_id into v_prev from app_private.offer_refunds r where r.refund_id = p_refund_id;
-  if found and v_prev <> p_id then
+  -- Un id de devolución es de un solo cargo: si ya consta con otra oferta u otro PaymentIntent, el evento no cuadra y se rechaza.
+  select r.offer_id, r.payment_intent_id into v_prev, v_prev_pi from app_private.offer_refunds r where r.refund_id = p_refund_id;
+  if found and (v_prev <> p_id or v_prev_pi <> p_payment_intent_id) then
     raise exception 'offer_invalid_data' using errcode = '22023', hint = 'refund';
   end if;
   if o.stripe_payment_intent_id is null and o.status in ('accepted', 'paid', 'declined') then
@@ -1248,6 +1274,46 @@ begin
   return v_id;
 end $$;
 
+-- Anota que ECC va a cancelar la suscripción de una oferta (pagada, declinada o devuelta). Se llama ANTES de cancelar en Stripe: el
+-- webhook customer.subscription.deleted consulta offer_subscription_cancel_marked para distinguir esa baja de una del cliente. Una
+-- sola vez e idempotente. Devuelve {changed, subscription_id} (la suscripción que hay que cancelar en Stripe). Audita offer.sub_cancel.
+create or replace function public.admin_offer_mark_subscription_cancel(p_admin uuid, p_admin_email text, p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  o public.offers;
+begin
+  perform app_private.require_admin_user(p_admin);
+  select * into o from public.offers where id = p_id for update;
+  if not found then
+    raise exception 'offer_not_found' using errcode = 'P0002';
+  end if;
+  if o.stripe_subscription_id is null or o.status not in ('paid', 'declined', 'refunded') then
+    raise exception 'offer_invalid_data' using errcode = '22023', hint = 'no subscription';
+  end if;
+  if o.sub_cancel_at is not null then
+    return jsonb_build_object('changed', false, 'subscription_id', o.stripe_subscription_id);
+  end if;
+  update public.offers set sub_cancel_at = now(), sub_cancel_by = p_admin where id = p_id;
+  insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
+  values (p_admin, left(p_admin_email, 320), 'offer.sub_cancel', '/admin/ofertas/', p_id::text, jsonb_build_object('reference', o.reference, 'status', o.status));
+  return jsonb_build_object('changed', true, 'subscription_id', o.stripe_subscription_id);
+end $$;
+
+-- ¿Marcó el personal la baja de esta suscripción? (webhook customer.subscription.deleted o updated con cancelación). false si la
+-- suscripción no es de ninguna oferta o no consta marca.
+create or replace function public.offer_subscription_cancel_marked(p_subscription_id text) returns boolean
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform app_private.require_service_role();
+  if p_subscription_id is null then
+    return false;
+  end if;
+  if p_subscription_id !~ '^sub_[A-Za-z0-9]{1,200}$' then
+    raise exception 'offer_invalid_data' using errcode = '22023', hint = 'stripe id';
+  end if;
+  return exists (select 1 from public.offers o where o.stripe_subscription_id = p_subscription_id and o.sub_cancel_at is not null);
+end $$;
+
 -- =====================================================================
 -- 8. GRANT mínimo: solo service_role ejecuta las funciones públicas; las de app_private no se conceden a nadie
 -- =====================================================================
@@ -1267,7 +1333,8 @@ revoke all on function
   public.offer_mark_viewed(text), public.offer_accept(text, uuid, uuid), public.offer_checkout_data(uuid, uuid),
   public.offer_set_checkout_session(uuid, uuid, text, text), public.offer_record_session(uuid, text, text),
   public.offer_mark_paid(uuid, text, text, text, bigint, text, uuid, text), public.offer_mark_refunded(uuid, text, text, boolean),
-  public.offer_bind_payment_intent(uuid, text, text), public.offer_lookup_by_stripe(text, text, text)
+  public.offer_bind_payment_intent(uuid, text, text), public.offer_lookup_by_stripe(text, text, text),
+  public.admin_offer_mark_subscription_cancel(uuid, text, uuid), public.offer_subscription_cancel_marked(text)
   from public, anon, authenticated;
 
 grant execute on function
@@ -1279,5 +1346,6 @@ grant execute on function
   public.offer_mark_viewed(text), public.offer_accept(text, uuid, uuid), public.offer_checkout_data(uuid, uuid),
   public.offer_set_checkout_session(uuid, uuid, text, text), public.offer_record_session(uuid, text, text),
   public.offer_mark_paid(uuid, text, text, text, bigint, text, uuid, text), public.offer_mark_refunded(uuid, text, text, boolean),
-  public.offer_bind_payment_intent(uuid, text, text), public.offer_lookup_by_stripe(text, text, text)
+  public.offer_bind_payment_intent(uuid, text, text), public.offer_lookup_by_stripe(text, text, text),
+  public.admin_offer_mark_subscription_cancel(uuid, text, uuid), public.offer_subscription_cancel_marked(text)
   to service_role;

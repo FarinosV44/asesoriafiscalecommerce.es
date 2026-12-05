@@ -19,7 +19,9 @@ import {
   linkOfferCheckoutSession,
   listOffers,
   loadOfferForCheckout,
+  isOfferSubscriptionCancelMarked,
   lookupOfferByStripe,
+  markOfferSubscriptionCancel,
   lookupOfferByToken,
   markOfferPaid,
   markOfferRefunded,
@@ -70,7 +72,7 @@ const row = (id: string) => t.one<Record<string, unknown>>(`select * from public
 async function age(id: string, days: number) {
   await t.db.exec(`set session_replication_role = replica`);
   try {
-    const cols = ["created_at", "sent_at", "last_sent_at", "expires_at", "first_viewed_at", "accepted_at", "paid_at", "declined_at", "refunded_at", "cancelled_at"];
+    const cols = ["created_at", "updated_at", "sent_at", "last_sent_at", "expires_at", "first_viewed_at", "accepted_at", "paid_at", "declined_at", "refunded_at", "cancelled_at"];
     await t.db.query(`update public.offers set ${cols.map((c) => `${c} = ${c} - make_interval(days => $2)`).join(", ")} where id = $1`, [id, days]);
   } finally {
     await t.db.exec(`reset session_replication_role`);
@@ -218,8 +220,8 @@ describe("ciclo completo por la capa de servicio", () => {
     const s = await sendOffer(deps(), actor, o.id, { termsVersion: "v1" });
     await acceptOffer(deps(), s.token, CLIENT);
     await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_cancel1", null);
-    expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionIds: ["cs_test_cancel1"] });
-    expect(await cancelOffer(deps(), actor, o.id, "otra vez")).toEqual({ changed: false, openSessionIds: ["cs_test_cancel1"] });
+    expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionIds: ["cs_test_cancel1"], hasSettlingPayment: false });
+    expect(await cancelOffer(deps(), actor, o.id, "otra vez")).toEqual({ changed: false, openSessionIds: ["cs_test_cancel1"], hasSettlingPayment: false });
     expect(await markOfferPaid(deps(), o.id, { paymentStatus: "paid", sessionId: "cs_test_cancel1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT })).toBe("not_payable");
   });
 
@@ -255,7 +257,7 @@ describe("ciclo completo por la capa de servicio", () => {
     const o = await createOfferDraft(deps(), actor, input());
     await sendOffer(deps(), actor, o.id, { termsVersion: "v1" });
     expect((await code(updateOfferDraft(deps(), actor, o.id, { title: "Otro" })))!.code).toBe("not_editable");
-    expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionIds: [] });
+    expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionIds: [], hasSettlingPayment: false });
     expect((await cancelOffer(deps(), actor, o.id, "otra vez")).changed).toBe(false);
     expect((await code(sendOffer(deps(), actor, o.id, { termsVersion: "v1" })))!.code).toBe("not_sendable");
     expect((await code(cancelOffer(deps(), actor, "e9999999-0000-4000-8000-000000000000", null)))!.code).toBe("not_found");
@@ -314,6 +316,27 @@ describe("ciclo completo por la capa de servicio", () => {
     expect((await row(o.id)).status).toBe("paid");
     expect(await markOfferRefunded(deps(), o.id, { paymentIntentId: "pi_r2first", refundId: "re_r2full", full: true })).toBe("refunded");
     expect((await code(markOfferRefunded(deps(), o.id, { paymentIntentId: "no vale", refundId: "re_x1", full: true })))!.code).toBe("invalid");
+  });
+
+  it("ronda 3: aviso de pago en curso al cancelar y marca de baja de suscripción por el personal", async () => {
+    const a = await createOfferDraft(deps(), actor, input());
+    const sa = await sendOffer(deps(), actor, a.id, { termsVersion: "v1" });
+    await acceptOffer(deps(), sa.token, CLIENT);
+    await linkOfferCheckoutSession(deps(), a.id, CLIENT, "cs_test_r3a", null);
+    await recordOfferSession(deps(), a.id, "cs_test_r3a", "completed");
+    expect(await cancelOffer(deps(), actor, a.id, "x")).toEqual({ changed: true, openSessionIds: [], hasSettlingPayment: true });
+
+    const o = await createOfferDraft(deps(), actor, input({ billing_interval: "month" }));
+    const s = await sendOffer(deps(), actor, o.id, { termsVersion: "v1" });
+    await acceptOffer(deps(), s.token, CLIENT);
+    await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_r3b", null);
+    expect((await code(markOfferSubscriptionCancel(deps(), actor, o.id)))!.code).toBe("invalid"); // aún sin pagar
+    await markOfferPaid(deps(), o.id, { paymentStatus: "paid", sessionId: "cs_test_r3b", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT, subscriptionId: "sub_r3x", paymentIntentId: "pi_r3x" });
+    expect(await isOfferSubscriptionCancelMarked(deps(), "sub_r3x")).toBe(false);
+    expect(await markOfferSubscriptionCancel(deps(), actor, o.id)).toEqual({ changed: true, subscriptionId: "sub_r3x" });
+    expect(await markOfferSubscriptionCancel(deps(), actor, o.id)).toEqual({ changed: false, subscriptionId: "sub_r3x" });
+    expect(await isOfferSubscriptionCancelMarked(deps(), "sub_r3x")).toBe(true);
+    expect((await code(isOfferSubscriptionCancelMarked(deps(), "no vale")))!.code).toBe("invalid");
   });
 
   it("un cursor de fecha mal escrito (22007) sale como 'invalid', no como fallo de infraestructura", async () => {

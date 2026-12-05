@@ -146,18 +146,23 @@ export interface CancelResult {
    * `markOfferPaid` devuelve `not_payable` y el webhook devuelve el importe.
    */
   openSessionIds: string[];
+  /**
+   * Alguna sesión de Checkout de la oferta consta completada: hay un pago EN CURSO (método asíncrono sin liquidar). Cancelar sigue
+   * siendo posible, pero O2 debe avisar al personal ANTES de confirmar: el dinero llegará y habrá que devolverlo (`not_payable`).
+   */
+  hasSettlingPayment: boolean;
 }
 
 /** Cancela (idempotente). Una oferta pagada no se cancela: se rechaza con `declineOffer` o se devuelve. */
 export async function cancelOffer(deps: OfferDeps, actor: Actor, id: string, reason: string | null): Promise<CancelResult> {
   const a = parseActor(actor);
-  const r = await call<{ changed: boolean; open_session_ids: string[] | null }>(deps, "admin_offer_cancel", {
+  const r = await call<{ changed: boolean; open_session_ids: string[] | null; has_settling_payment: boolean | null }>(deps, "admin_offer_cancel", {
     p_admin: a.id,
     p_admin_email: a.email,
     p_id: parseId(id),
     p_reason: reason === null ? null : String(reason).slice(0, 300),
   });
-  return { changed: r.changed === true, openSessionIds: r.open_session_ids ?? [] };
+  return { changed: r.changed === true, openSessionIds: r.open_session_ids ?? [], hasSettlingPayment: r.has_settling_payment === true };
 }
 
 /**
@@ -421,4 +426,21 @@ export async function lookupOfferByStripe(deps: OfferDeps, ids: { sessionId?: st
     p_subscription_id: ids.subscriptionId ?? null,
     p_payment_intent_id: ids.paymentIntentId ?? null,
   });
+}
+
+/**
+ * Anota que ECC va a cancelar la suscripción de una oferta (pagada, declinada o devuelta). O2 lo llama ANTES de cancelar en Stripe
+ * (`subscriptions.cancel`) y cancela la suscripción que devuelve; así el webhook sabe que esa baja la inició el personal.
+ * Idempotente. `invalid` si la oferta no tiene suscripción o no tiene dinero.
+ */
+export async function markOfferSubscriptionCancel(deps: OfferDeps, actor: Actor, offerId: string): Promise<{ changed: boolean; subscriptionId: string }> {
+  const a = parseActor(actor);
+  const r = await call<{ changed: boolean; subscription_id: string }>(deps, "admin_offer_mark_subscription_cancel", { p_admin: a.id, p_admin_email: a.email, p_id: parseId(offerId) });
+  return { changed: r.changed === true, subscriptionId: r.subscription_id };
+}
+
+/** ¿Marcó el personal la baja de esta suscripción? (solo webhook). false si no es de ninguna oferta o no consta marca. */
+export async function isOfferSubscriptionCancelMarked(deps: OfferDeps, subscriptionId: string): Promise<boolean> {
+  if (!SUBSCRIPTION_ID.test(subscriptionId)) throw new OfferError("invalid", "subscription");
+  return call<boolean>(deps, "offer_subscription_cancel_marked", { p_subscription_id: subscriptionId });
 }

@@ -20,6 +20,15 @@ import { OFFER_MAX_AMOUNT_CENTS, OFFER_MAX_UNIT_CENTS, offerTotalCents, type Off
  */
 export const OFFER_METADATA_KEY = "ecc_offer_id";
 
+/**
+ * Puerta de las cuotas recurrentes: una oferta mensual, trimestral o anual solo se cobra con el portal de clientes de Stripe SIN la
+ * baja de suscripción (la cuota se cierra a través de ECC, D-045). Esa configuración es de la unidad PLANUI (`scripts/stripe-setup.mjs`
+ * con `subscription_cancel` desactivado y comprobación en ejecución); hasta que esté integrada y aplicada en la cuenta de Stripe, esta
+ * constante es `false` y `buildOfferCheckout` rechaza cualquier periodicidad que no sea `one_off`. Pasarla a `true` exige además que
+ * el script de Stripe desactive `subscription_cancel` (lo comprueba tests/unit/offers-checkout-params.test.ts).
+ */
+export const OFFER_RECURRING_PORTAL_READY = false;
+
 export interface OfferForCheckout {
   id: string;
   reference: string;
@@ -42,10 +51,12 @@ export interface OfferCheckoutInput {
   now: Date;
   /** Sesión que la oferta ya tenía guardada (o null): forma parte de la clave. */
   previousSessionId: string | null;
+  /** Solo para pruebas: sustituye a `OFFER_RECURRING_PORTAL_READY`. En producción no se pasa. */
+  portalWithoutCancel?: boolean;
 }
 
 export class OfferCheckoutError extends Error {
-  constructor(readonly code: "amount" | "currency" | "items" | "interval") {
+  constructor(readonly code: "amount" | "currency" | "items" | "interval" | "portal") {
     super(`offer_checkout_${code}`);
   }
 }
@@ -90,6 +101,8 @@ export function buildOfferCheckout(input: OfferCheckoutInput): { params: Stripe.
   if (offerTotalCents(offer.items) !== offer.amount_cents || offer.amount_cents < 1) throw new OfferCheckoutError("amount");
   const recurring = offer.billing_interval === "one_off" ? null : RECURRING[offer.billing_interval];
   if (offer.billing_interval !== "one_off" && !recurring) throw new OfferCheckoutError("interval");
+  // Sin el portal de Stripe sin baja de suscripción (PLANUI) una cuota de oferta podría cancelarla el cliente por su cuenta.
+  if (recurring && !(input.portalWithoutCancel ?? OFFER_RECURRING_PORTAL_READY)) throw new OfferCheckoutError("portal");
 
   // Siempre el origen del sitio (en staging, NEXT_PUBLIC_SITE_URL): las URL de vuelta no se pueden elegir desde fuera.
   const origin = site.url;

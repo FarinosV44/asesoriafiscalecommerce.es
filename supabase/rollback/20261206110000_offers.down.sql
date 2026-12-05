@@ -8,6 +8,8 @@
 -- Probada en PGlite: tests/unit/offers-migration.test.ts.
 -- =====================================================================
 
+drop function if exists public.offer_subscription_cancel_marked(text);
+drop function if exists public.admin_offer_mark_subscription_cancel(uuid, text, uuid);
 drop function if exists public.offer_lookup_by_stripe(text, text, text);
 drop function if exists public.offer_bind_payment_intent(uuid, text, text);
 drop function if exists public.offer_mark_refunded(uuid, text, text, boolean);

@@ -57,7 +57,7 @@ const paidOffer = async (pi = `pi_good${++piSeq}`) => {
 async function age(id: string, days: number) {
   await t.db.exec(`set session_replication_role = replica`);
   try {
-    const cols = ["created_at", "sent_at", "last_sent_at", "expires_at", "first_viewed_at", "accepted_at", "paid_at", "declined_at", "refunded_at", "cancelled_at"];
+    const cols = ["created_at", "updated_at", "sent_at", "last_sent_at", "expires_at", "first_viewed_at", "accepted_at", "paid_at", "declined_at", "refunded_at", "cancelled_at"];
     await t.db.query(`update public.offers set ${cols.map((c) => `${c} = ${c} - make_interval(days => $2)`).join(", ")} where id = $1`, [id, days]);
   } finally {
     await t.db.exec(`reset session_replication_role`);

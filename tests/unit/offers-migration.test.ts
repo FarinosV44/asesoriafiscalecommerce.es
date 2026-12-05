@@ -95,7 +95,7 @@ const paidOffer = async () => {
 async function age(id: string, days: number) {
   await t.db.exec(`set session_replication_role = replica`);
   try {
-    const cols = ["created_at", "sent_at", "last_sent_at", "expires_at", "first_viewed_at", "accepted_at", "paid_at", "declined_at", "refunded_at", "cancelled_at"];
+    const cols = ["created_at", "updated_at", "sent_at", "last_sent_at", "expires_at", "first_viewed_at", "accepted_at", "paid_at", "declined_at", "refunded_at", "cancelled_at"];
     await t.db.query(`update public.offers set ${cols.map((c) => `${c} = ${c} - make_interval(days => $2)`).join(", ")} where id = $1`, [id, days]);
   } finally {
     await t.db.exec(`reset session_replication_role`);
@@ -478,7 +478,7 @@ describe("cancelar y rechazar", () => {
     for (const make of [() => create(), () => sent(), async () => { const o = await sent(); await view(o.hash); return o; }, async () => { const o = await sent(); await accept(o.hash, CLIENT); return o; }]) {
       const o = await make();
       const first = await cancel(o.id, "Motivo interno confidencial");
-      expect(first).toEqual({ changed: true, open_session_ids: [] });
+      expect(first).toEqual({ changed: true, open_session_ids: [], has_settling_payment: false });
       expect(await row(o.id)).toMatchObject({ status: "cancelled", cancelled_by: ADMIN, cancel_reason: "Motivo interno confidencial" });
       expect((await cancel(o.id, "otra vez")).changed).toBe(false);
       const a = await audit("offer.cancel", o.id);
@@ -489,9 +489,9 @@ describe("cancelar y rechazar", () => {
 
   it("al cancelar una aceptada con sesión abierta devuelve esa sesión para que se caduque en Stripe", async () => {
     const o = await acceptedWithSession();
-    expect(await cancel(o.id)).toEqual({ changed: true, open_session_ids: [o.session] });
+    expect(await cancel(o.id)).toEqual({ changed: true, open_session_ids: [o.session], has_settling_payment: false });
     expect((await audit("offer.cancel", o.id))[0]!.meta).toMatchObject({ open_sessions: 1 });
-    expect(await cancel(o.id)).toEqual({ changed: false, open_session_ids: [o.session] });
+    expect(await cancel(o.id)).toEqual({ changed: false, open_session_ids: [o.session], has_settling_payment: false });
     await recordSession(o.id, o.session, "expired");
     expect((await cancel(o.id)).open_session_ids).toEqual([]);
   });
@@ -980,6 +980,8 @@ describe("RLS y privilegios", () => {
     offer_mark_paid: `select public.offer_mark_paid('${ZERO}', 'cs_test_1', null, null, 1, 'eur', '${CLIENT}', 'paid')`,
     offer_mark_refunded: `select public.offer_mark_refunded('${ZERO}', 'pi_1', 're_1', true)`,
     offer_bind_payment_intent: `select public.offer_bind_payment_intent('${ZERO}', 'sub_1', 'pi_1')`,
+    admin_offer_mark_subscription_cancel: `select public.admin_offer_mark_subscription_cancel('${ADMIN}', 'x', '${ZERO}')`,
+    offer_subscription_cancel_marked: `select public.offer_subscription_cancel_marked('sub_1')`,
     offer_lookup_by_stripe: `select public.offer_lookup_by_stripe('cs_test_1', null, null)`,
   };
   it("ninguna función de ofertas la ejecuta anon ni un usuario autenticado (ni el administrador desde el navegador)", async () => {
