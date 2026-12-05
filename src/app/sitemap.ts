@@ -23,6 +23,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
     const alt = esToolAlternates(t);
     if (alt) esAlternatesByPath.set(`/herramientas/${t.esSlug}/`, alt);
   }
+  // Planes: /planes/ ↔ /en/plans/ con hreflang recíproco.
+  const plansAlt = { "es-ES": `${site.url}/planes/`, en: `${site.url}/en/plans/`, "x-default": `${site.url}/planes/` };
+  esAlternatesByPath.set("/planes/", plansAlt);
+  esAlternatesByPath.set("/en/plans/", plansAlt);
   const catalog = agentCatalog();
   const es = catalog
     .filter((p) => !enToolPaths.has(p.path))

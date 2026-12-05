@@ -18,7 +18,9 @@ export const platformOpen = parsePlatformOpen(process.env.NEXT_PUBLIC_PLATFORM_O
  * o la ruta: tests/unit/home.test.ts comprueba que cada valor coincide con lo que hay en src/app y falla si no.
  */
 export const REGISTER_ROUTE_READY = true;
-export const PLANS_PAGE: string | null = null;
+export const PLANS_PAGE: string | null = "/planes/";
+/** Página de planes en inglés (grupo (intl), solo /en/plans/). */
+export const PLANS_PAGE_EN: string | null = "/en/plans/";
 
 /** Ancla del adelanto de planes en cada portada (id del h2 de esa sección). */
 export const PLANS_ANCHOR = "h-planes";
@@ -28,8 +30,8 @@ export const NOTIFY_ANCHOR = "avisame";
 type HomeLocale = "es" | "en";
 const home = (l: HomeLocale) => (l === "en" ? "/en/" : "/");
 
-/** Destino de «Ver planes»: la página de planes cuando exista; hasta entonces, el adelanto de la portada. */
-export const plansHref = (l: HomeLocale = "es") => (l === "es" && PLANS_PAGE ? PLANS_PAGE : `${home(l)}#${PLANS_ANCHOR}`);
+/** Destino de «Ver planes»: la página de planes de cada idioma (/planes/, /en/plans/); si no existiera, el adelanto de la portada. */
+export const plansHref = (l: HomeLocale = "es") => (l === "en" ? PLANS_PAGE_EN : PLANS_PAGE) ?? `${home(l)}#${PLANS_ANCHOR}`;
 export const PLANS_HREF = plansHref("es");
 
 /** Formulario «Avísame cuando abra» de la portada. */

@@ -101,8 +101,8 @@ const homeFaqs = [
   {
     q: "¿Qué es la plataforma y cuánto cuesta?",
     a: platformLive
-      ? `Es una cuenta para llevar los registros, los plazos y los documentos de cada país donde vendes. Tiene un plan gratuito y el plan Control, de ${CONTROL_PRICE.monthly} € al mes o ${CONTROL_PRICE.yearly} € al año sin IVA. Si nos contratas como asesores, Control va incluido mientras dure el encargo.`
-      : `Es el área privada que estamos preparando: una cuenta para llevar los registros, los plazos y los documentos de cada país donde vendes. Tendrá un plan gratuito y el plan Control, de ${CONTROL_PRICE.monthly} € al mes o ${CONTROL_PRICE.yearly} € al año sin IVA. Si nos contratas como asesores, Control irá incluido mientras dure el encargo.`,
+      ? `Es una cuenta para llevar los registros, los plazos y los documentos de cada país donde vendes. Tiene un plan gratuito y el plan Control, de ${CONTROL_PRICE.monthly} € al mes o ${CONTROL_PRICE.yearly} € al año sin IVA. Si nos contratas como asesores y el encargo incluye la app, Control va incluido mientras dure el encargo.`
+      : `Es el área privada que estamos preparando: una cuenta para llevar los registros, los plazos y los documentos de cada país donde vendes. Tendrá un plan gratuito y el plan Control, de ${CONTROL_PRICE.monthly} € al mes o ${CONTROL_PRICE.yearly} € al año sin IVA. Si nos contratas como asesores y el encargo incluye la app, Control irá incluido mientras dure el encargo.`,
   },
   {
     q: "¿Quién está detrás?",

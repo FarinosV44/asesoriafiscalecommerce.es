@@ -7,7 +7,7 @@ import { CommitmentsSection } from "@/components/home/commitments-section";
 import { PlansTeaser } from "@/components/home/plans-teaser";
 import { commitments } from "@/content/commitments";
 import { hubCopy } from "@/content/intl";
-import { NOTIFY_ANCHOR, PLANS_ANCHOR, PLANS_PAGE, REGISTER_ROUTE_READY, platformLive } from "@/lib/platform";
+import { NOTIFY_ANCHOR, PLANS_ANCHOR, PLANS_PAGE, PLANS_PAGE_EN, REGISTER_ROUTE_READY, platformLive, plansHref } from "@/lib/platform";
 
 const root = process.cwd();
 const esHome = readFileSync(join(root, "src/app/(es)/page.tsx"), "utf8");
@@ -80,7 +80,23 @@ describe("adelanto de planes", () => {
         expect(html).toContain(locale === "en" ? "Free, Control and Enterprise cannot be purchased yet" : "Gratis, Control y Empresa todavía no se pueden contratar");
         expect(html).not.toContain('href="/registro/"');
       }
-      expect(html).not.toContain('href="/planes/"');
+      // La página de planes existe (U7): la portada la enlaza («Comparar los planes»). Next quita la barra final al renderizar en la prueba.
+      expect(html).toMatch(new RegExp(`href="${plansHref(locale).replace(/\/$/, "")}/?"`));
+    });
+  }
+
+  // Contenido de las tarjetas fijado por el propietario (D-068). Literales a propósito: la prueba no debe seguir a plans.ts si alguien lo cambia.
+  const owner = {
+    es: ["Para empezar", "Contador OSS manual", "Importación Amazon y Shopify", "Hasta 3 usuarios", "Software + servicios profesionales", "Según país", "Representación fiscal según encargo", "Soluciones corporativas", "Presupuesto individualizado", "A medida"],
+    en: ["To get started", "OSS threshold tracker (manual)", "Amazon and Shopify import", "Up to 3 users", "Software + professional services", "Priced per country", "Fiscal representation, where engaged", "Corporate solutions", "Tailored quote", "Tailored"],
+  } as const;
+  for (const locale of ["es", "en"] as const) {
+    it(`${locale}: las cuatro tarjetas enseñan el contenido del propietario, sin marcas «Próximamente» (D-069) y sin el subtítulo interno`, () => {
+      const html = renderToStaticMarkup(createElement(PlansTeaser, { locale }));
+      for (const text of owner[locale]) expect(html, text).toContain(text);
+      expect(html).not.toMatch(/próximamente|coming soon/i);
+      expect(html).not.toContain("Captación");
+      expect(html).not.toContain("Customer acquisition");
     });
   }
 });
@@ -89,6 +105,7 @@ describe("rutas de la plataforma", () => {
   it("REGISTER_ROUTE_READY y PLANS_PAGE coinciden con las rutas que existen", () => {
     expect(REGISTER_ROUTE_READY).toBe(existsSync(join(root, "src/app/(plataforma)/(acceso)/registro/page.tsx")));
     expect(PLANS_PAGE !== null).toBe(existsSync(join(root, "src/app/(es)/planes/page.tsx")));
+    expect(PLANS_PAGE_EN !== null).toBe(existsSync(join(root, "src/app/(intl)/[locale]/plans/page.tsx")));
   });
 });
 
