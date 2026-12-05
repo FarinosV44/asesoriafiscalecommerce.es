@@ -145,6 +145,7 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
       <VerifyEmailScreen
         lang={lang}
         email={email.trim()}
+        resendAsksPassword={emailDelivery === "app"}
         onResend={() => (emailDelivery === "app" ? signUpWithEmail({ ...signupPayload(), resend: true }) : resendFromBrowser(email.trim(), emailRedirectTo(), copy))}
         onChangeEmail={() => {
           setState({ kind: "idle" });

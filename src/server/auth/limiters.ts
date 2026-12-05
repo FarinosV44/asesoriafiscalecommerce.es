@@ -29,6 +29,11 @@ const LIMITS: Record<LimitScope, (env: NodeJS.ProcessEnv) => { max: number; wind
   email: () => ({ max: 5, windowMs: WINDOW_15_MIN }),
   /** Sin IP fiable (sin X-Forwarded-For): solo por correo y más estricto, 3 cada 15 min. */
   email_strict: () => ({ max: 3, windowMs: WINDOW_15_MIN }),
+  /**
+   * Diario por operación y correo normalizado: ACCESS_DAILY_MAX (10), el mismo tope que email_log_claim aplica por titular. Se
+   * comprueba antes de generateLink (que rota el token de una cuenta existente): ver auditoría S1.
+   */
+  email_day: () => ({ max: 10, windowMs: 24 * 60 * 60_000 }),
   /** Global: 100 por hora; si se supera, no se envía (falla cerrado) y el formulario dice «no disponible ahora». */
   global: (env) => ({ max: globalPerHour(env), windowMs: 60 * 60_000 }),
 };

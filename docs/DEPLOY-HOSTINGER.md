@@ -60,6 +60,8 @@ Node 22, PM2 y Nginx como proxy inverso con TLS (Let's Encrypt). `npm ci && npm 
 ## Producción
 Mismo proceso con `SITE_ENV=production`, sin `STAGING_USER` y con `NEXT_PUBLIC_SITE_URL=https://asesoriafiscalecommerce.es`. Antes, la revisión jurídica (docs/LEGAL-REVIEW.md): el contenido no aprobado sigue con `noindex` aunque la web sea pública.
 
+Antes de abrir la plataforma (`NEXT_PUBLIC_PLATFORM_OPEN`), ajustes del proyecto de Supabase de ECC en `docs/AUTH-GOOGLE.md` (apartado 2): confirmación de correo, duración del OTP, **«Require current password when updating» activado**, notificaciones de seguridad `password_changed_enabled`, `mfa_factor_enrolled_enabled` y `mfa_factor_unenrolled_enabled`, y ningún hook «Before User Created» lento. Valorar un CAPTCHA en el alta y la recuperación (docs/PLATFORM-PORT.md, U4).
+
 ## Comprobar la visibilidad en buscadores e IA (solo en producción)
 - `https://asesoriafiscalecommerce.es/robots.txt` debe mostrar `Content-Signal: search=yes, ai-input=yes, ai-train=no`. En staging muestra `Disallow: /` a propósito.
 - `/llms.txt`, `/llms-full.txt` y `/.well-known/mcp/server-card.json` responden 200.

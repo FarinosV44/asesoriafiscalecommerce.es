@@ -176,15 +176,34 @@ describe("registro con Resend (generateLink + nuestro correo)", () => {
     // generateLink solo lleva consentimiento e idioma: ningún dato de empresa que GoTrue pudiera mezclar en la cuenta ajena.
     const data = (f.generateLink.mock.calls[0]![0] as { options: { data: Record<string, unknown> } }).options.data;
     expect(Object.keys(data).sort()).toEqual(["lang", "privacy_accepted", "privacy_policy_version"]);
-    // Una sola escritura: la contraseña aleatoria (32 bytes en base64url), distinta de la escrita; nunca metadatos.
+    // Una sola escritura: la contraseña aleatoria (32 bytes en base64url), distinta de la escrita, y los datos de empresa del
+    // pre-registro borrados (null); nunca los de quien escribe ahora.
     expect(f.updateUserById).toHaveBeenCalledTimes(1);
     const [id, attrs] = f.updateUserById.mock.calls[0] as unknown as [string, { password?: string; user_metadata?: unknown }];
     expect(id).toBe("user-9");
-    expect(attrs).not.toHaveProperty("user_metadata");
+    expect(attrs.user_metadata).toEqual({ company_name: null, country_of_establishment: null, vat_number: null });
     expect(attrs.password).toMatch(/^[A-Za-z0-9_-]{43,}$/);
     expect(attrs.password).not.toBe(PW);
-    expect(f.order).toEqual(["generateLink", "updateUserById", "queue"]);
+    // Re-auditoría S1: la actualización de contraseña borra los tokens de un solo uso, así que el enlace que se envía sale de una
+    // SEGUNDA generateLink hecha después (con la contraseña aleatoria, nunca la escrita).
+    expect(f.order).toEqual(["generateLink", "updateUserById", "generateLink", "queue"]);
+    expect((f.generateLink.mock.calls[1]![0] as { password: string }).password).toBe(attrs.password);
     expect(f.queued[0]!.render({ at: new Date() }).text).toContain("next=%2Frecuperar%2Fnueva%2F");
+  });
+
+  it("S1 (re-auditoría): si la segunda generateLink falla no se manda el enlace viejo (ya borrado) y se responde como un error normal", async () => {
+    let n = 0;
+    const f = setup({ link: async () => (++n === 1 ? okExisting() : fail("unexpected_failure", 500)) });
+    expect(await signUpWithEmailCore(f.deps, signup())).toMatchObject({ ok: false });
+    expect(f.queued).toHaveLength(0);
+    expect(f.order).toEqual(["generateLink", "updateUserById", "generateLink"]);
+  });
+
+  it("S1 (re-auditoría): si entre las dos llamadas la cuenta se confirma, respuesta de éxito silenciosa y sin correo", async () => {
+    let n = 0;
+    const f = setup({ link: async () => (++n === 1 ? okExisting() : fail("email_exists")) });
+    expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
+    expect(f.queued).toHaveLength(0);
   });
 
   it("S1: la contraseña aleatoria es distinta en cada llamada", async () => {
@@ -376,10 +395,10 @@ describe("límites", () => {
   it("claves: IP, correo normalizado por operación y tope global", async () => {
     const f = setup();
     await signUpWithEmailCore(f.deps, signup());
-    expect(f.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "email:signup:ana@example.com", "global:access"]);
+    expect(f.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "email:signup:ana@example.com", "email_day:signup:ana@example.com", "global:access"]);
     const g = setup();
     await requestPasswordResetCore(g.deps, { email: " ANA@example.com" });
-    expect(g.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "email:recovery:ana@example.com", "global:access"]);
+    expect(g.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "email:recovery:ana@example.com", "email_day:recovery:ana@example.com", "global:access"]);
   });
 
   it("IPv6 agrupada por /48", () => {
@@ -403,7 +422,7 @@ describe("límites", () => {
   it.each(["unknown", "invalid"])("sin IP fiable (%s): no se usa una clave de IP compartida, sino un límite más estricto por correo", async (ip) => {
     const f = setup({ ip });
     await signUpWithEmailCore(f.deps, signup());
-    expect(f.allowCalls).toEqual(["email_strict:signup:ana@example.com", "global:access"]);
+    expect(f.allowCalls).toEqual(["email_strict:signup:ana@example.com", "email_day:signup:ana@example.com", "global:access"]);
   });
 
   it.each(["ip", "ip_hour", "email", "email_strict"])("límite de %s superado → «too many», sin llamar a Supabase", async (scope) => {

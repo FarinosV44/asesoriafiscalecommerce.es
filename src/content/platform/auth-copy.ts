@@ -72,7 +72,7 @@ export interface AuthCopy {
   signup: { title: string; lead: string; footer: [string, string]; unavailable: string; submit: string; yourCompany: string; yourAccount: string; googleNote: string };
   google: { button: string; busy: string; failed: string; separator: string };
   urlErrors: Record<"enlace" | "google" | "google_cancelado", string>;
-  verify: { title: string; sent: (email: string) => [string, string, string]; steps: string[]; openMail: string; resend: string; resending: string; wait: (s: number) => string; resent: string; resendFailed: string; resendLimit: string; wrongEmail: string; spam: string };
+  verify: { title: string; sent: (email: string) => [string, string, string]; steps: string[]; openMail: string; resend: string; resendNote: string; resending: string; wait: (s: number) => string; resent: string; resendFailed: string; resendLimit: string; wrongEmail: string; spam: string };
   consent: { label: (legal: string, privacy: string) => [string, string, string, string, string]; legal: string; privacy: string };
   protection: { controller: string; purpose: string; purposeText: string; basis: string; basisText: string; rights: string; rightsText: string; more: string; policy: string };
   reset: { title: string; lead: string; footer: [string, string]; submit: string; sentTitle: string; sentText: string };
@@ -202,6 +202,7 @@ const en: AuthCopy = {
     steps: ["Open the email from European Commerce Compliance.", "Click the link to confirm your account.", "You will land in your workspace to finish setting it up."],
     openMail: "Open my inbox",
     resend: "Resend the email",
+    resendNote: "If you resend the email, the link will ask you to choose a new password: the one you typed here stops working.",
     resending: "Sending…",
     wait: (s) => `You can resend it in ${s} s.`,
     resent: "Email sent again. Check your spam folder too.",
@@ -401,6 +402,7 @@ const es: AuthCopy = {
     steps: ["Abre el correo de European Commerce Compliance.", "Pulsa el enlace para confirmar la cuenta.", "Entrarás en tu área para terminar de configurarla."],
     openMail: "Abrir mi correo",
     resend: "Reenviar el correo",
+    resendNote: "Si lo reenvías, el enlace te pedirá elegir una contraseña nueva: la que has escrito aquí dejará de valer.",
     resending: "Enviando…",
     wait: (s) => `Podrás reenviarlo en ${s} s.`,
     resent: "Correo reenviado. Revisa también el spam.",

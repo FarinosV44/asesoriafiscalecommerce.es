@@ -7,6 +7,11 @@ import { syncProfileFromSignup, type ProfileSyncClient } from "@/server/auth/pro
  * Reproducción de la auditoría S1 (toma de cuenta por pre-registro) contra un modelo de GoTrue: `generateLink(signup)` crea el
  * usuario sin confirmar o, si ya existe sin confirmar, MEZCLA los metadatos, deja la contraseña como estaba y rota el token
  * (solo vale el último); `created_at` es el de la creación y `confirmation_sent_at`, el de esta llamada. `verifyOtp` confirma.
+ *
+ * Re-auditoría de U4 (S1): una actualización de contraseña con `auth.admin` BORRA los tokens de un solo uso del usuario
+ * (GoTrue `UpdatePassword`: internal/api/admin.go:267-270, internal/models/user.go:497-526) y un `null` en `user_metadata` borra
+ * la clave (`UpdateUserMetaData`, user.go:230-243). El modelo lo reproduce: un correo enviado con un token anterior a esa
+ * actualización no se puede verificar.
  */
 function fakeGoTrue() {
   type U = { id: string; password: string; confirmed: boolean; token: string | null; meta: Record<string, unknown>; createdAt: string };
@@ -14,8 +19,16 @@ function fakeGoTrue() {
   let seq = 0;
   let now = Date.parse("2026-12-05T10:00:00.000Z");
   const iso = () => new Date(now).toISOString();
+  const calls: string[] = [];
+  const merge = (meta: Record<string, unknown>, patch: Record<string, unknown>) => {
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) delete meta[k];
+      else meta[k] = v;
+    }
+  };
   const admin = {
     async generateLink(p: { email: string; password?: string; options: { data?: Record<string, unknown> } }) {
+      calls.push("generateLink");
       const key = p.email.trim().toLowerCase();
       let u = users.get(key);
       if (u?.confirmed) return { data: { properties: null, user: null }, error: { code: "email_exists", status: 422, message: "exists" } };
@@ -24,14 +37,18 @@ function fakeGoTrue() {
         users.set(key, u);
       }
       u.token = `tok${String(++seq).padStart(4, "0")}`.padEnd(40, "a");
-      Object.assign(u.meta, p.options.data ?? {});
+      merge(u.meta, p.options.data ?? {});
       return { data: { properties: { hashed_token: u.token }, user: { id: u.id, email: key, email_confirmed_at: null, confirmed_at: null, created_at: u.createdAt, confirmation_sent_at: iso() } }, error: null };
     },
     async updateUserById(id: string, attrs: { password?: string; user_metadata?: Record<string, unknown> }) {
+      calls.push("updateUserById");
       for (const u of users.values())
         if (u.id === id) {
-          if (attrs.password) u.password = attrs.password;
-          if (attrs.user_metadata) Object.assign(u.meta, attrs.user_metadata);
+          if (attrs.password) {
+            u.password = attrs.password;
+            u.token = null; // GoTrue UpdatePassword: ClearAllOneTimeTokensForUser
+          }
+          if (attrs.user_metadata) merge(u.meta, attrs.user_metadata);
         }
       return { error: null };
     },
@@ -49,7 +66,7 @@ function fakeGoTrue() {
     const u = users.get(email.toLowerCase());
     return !!u && u.confirmed && u.password === pw;
   };
-  return { admin, verifySignup, passwordLogin, advance: (ms: number) => void (now += ms) };
+  return { admin, calls, verifySignup, passwordLogin, advance: (ms: number) => void (now += ms) };
 }
 
 type Mail = { to: string; tokenHash: string; next: string };
@@ -106,6 +123,68 @@ describe("S1: un segundo alta sobre una cuenta sin confirmar no la toma", () => 
     await syncProfileFromSignup(client, { id: confirmed!.id, user_metadata: confirmed!.meta });
     expect(JSON.stringify(profile)).not.toMatch(/Attacker|MT99999999/);
     expect(profile.country_of_establishment).not.toBe("MT");
+  });
+
+  it("re-auditoría S1: «Reenviar» (mismo titular, 60 s después) manda un enlace que se puede verificar y lleva a elegir contraseña", async () => {
+    const g = fakeGoTrue();
+    const inbox: Mail[] = [];
+    await signUpWithEmailCore(deps(g.admin, "198.51.100.10", inbox), victim);
+    g.advance(60_000);
+    await signUpWithEmailCore(deps(g.admin, "198.51.100.10", inbox), { ...victim, resend: true });
+    expect(inbox).toHaveLength(2);
+    expect(g.verifySignup(inbox[0]!.tokenHash)).toBeNull();
+    expect(inbox[1]!.next).toBe("/recuperar/nueva/");
+    expect(g.verifySignup(inbox[1]!.tokenHash)).not.toBeNull();
+  });
+
+  it("re-auditoría S1: el correo sale DESPUÉS de la última escritura con auth.admin (nada puede borrar su token)", async () => {
+    const g = fakeGoTrue();
+    const inbox: Mail[] = [];
+    await signUpWithEmailCore(deps(g.admin, "198.51.100.10", inbox), victim);
+    g.calls.length = 0;
+    g.advance(60_000);
+    await signUpWithEmailCore(deps(g.admin, "198.51.100.10", inbox), victim);
+    // Último paso de auth.admin = generateLink; la contraseña aleatoria se pone antes.
+    expect(g.calls.at(-1)).toBe("generateLink");
+    expect(g.calls).toContain("updateUserById");
+  });
+
+  it("re-auditoría S1 (atacante primero): la empresa de quien se registró antes no sobrevive al alta del titular", async () => {
+    const g = fakeGoTrue();
+    const inbox: Mail[] = [];
+    expect(await signUpWithEmailCore(deps(g.admin, "203.0.113.66", inbox), attacker)).toEqual({ ok: true });
+    g.advance(3_600_000);
+    expect(await signUpWithEmailCore(deps(g.admin, "198.51.100.10", inbox), victim)).toEqual({ ok: true });
+    // Solo vale el enlace del titular; lleva a elegir contraseña y los metadatos ya no tienen la empresa del atacante.
+    expect(g.verifySignup(inbox[0]!.tokenHash)).toBeNull();
+    const confirmed = g.verifySignup(inbox[1]!.tokenHash);
+    expect(confirmed).not.toBeNull();
+    expect(inbox[1]!.next).toBe("/recuperar/nueva/");
+    expect(JSON.stringify(confirmed!.meta)).not.toMatch(/Attacker|MT99999999/);
+    expect(confirmed!.meta).not.toHaveProperty("company_name");
+    expect(confirmed!.meta).not.toHaveProperty("country_of_establishment");
+    expect(confirmed!.meta).not.toHaveProperty("vat_number");
+    expect(g.passwordLogin(victim.email, attacker.password)).toBe(false);
+  });
+
+  it("re-auditoría S1: una dirección con el tope diario agotado no llega a generateLink (no se le rota el token)", async () => {
+    const g = fakeGoTrue();
+    const inbox: Mail[] = [];
+    await signUpWithEmailCore(deps(g.admin, "198.51.100.10", inbox), victim);
+    g.calls.length = 0;
+    g.advance(60_000);
+    const capped: AccessDeps["allow"] = (scope) => scope !== "email_day";
+    const r = await signUpWithEmailCore(deps(g.admin, "203.0.113.66", inbox, capped), attacker);
+    expect(r).toMatchObject({ ok: false, message: expect.stringMatching(/too many/i) });
+    expect(g.calls).toEqual([]);
+    expect(inbox).toHaveLength(1);
+    // El enlace que ya tenía el titular sigue valiendo.
+    expect(g.verifySignup(inbox[0]!.tokenHash)).not.toBeNull();
+    // Lo mismo en la recuperación de contraseña.
+    const g2 = fakeGoTrue();
+    const r2 = await requestPasswordResetCore(deps(g2.admin, "203.0.113.66", [], capped), { email: victim.email });
+    expect(r2).toMatchObject({ ok: false });
+    expect(g2.calls).toEqual([]);
   });
 
   it("el alta normal sigue funcionando: la víctima entra con su contraseña y su empresa llega al perfil", async () => {
