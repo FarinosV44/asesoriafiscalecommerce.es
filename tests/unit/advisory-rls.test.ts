@@ -137,8 +137,10 @@ describe("backoffice: listado, ficha y cambio de estado", () => {
     expect(ok.ok).toBe(true);
     const [row] = await t.asService(`select status, payment_link, admin_note from public.advisory_requests where id = $1`, [id]);
     expect(row).toEqual({ status: "encargo_enviado", payment_link: "https://buy.stripe.com/test_abc123", admin_note: "Llamada hecha" });
-    const [audit] = await t.asService<{ action: string; meta: Record<string, unknown> }>(`select action, meta from public.admin_audit_log where target_id = $1 order by id desc limit 1`, [id]);
+    const [audit] = await t.asService<{ action: string; path: string; meta: Record<string, unknown> }>(`select action, path, meta from public.admin_audit_log where target_id = $1 order by id desc limit 1`, [id]);
     expect(audit.action).toBe("advisory.update");
+    // La ruta de la fila es la de la ficha del encargo (/admin/encargos/…), no la de las solicitudes web.
+    expect(audit.path).toBe(`/admin/encargos/${id}/`);
     expect(audit.meta).toEqual({ from: "nueva", to: "encargo_enviado", payment_link: true, note_chars: 13 });
     expect(JSON.stringify(audit)).not.toContain("buy.stripe.com");
   });

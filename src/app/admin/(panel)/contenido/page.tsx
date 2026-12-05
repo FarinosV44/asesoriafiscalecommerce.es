@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
 import { AdminShell } from "@/components/admin/shell";
 import { PageHeader, Panel, Pill, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
 import { contentReview } from "@/lib/admin/overview";
+import { logAdmin } from "@/server/admin/audit";
+import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
-export const metadata: Metadata = { title: "Contenido y revisión" };
+export const generateMetadata = adminMetadata("Contenido y revisión");
 
 const date = (iso?: string) => (iso ? iso.split("-").reverse().join("/") : "—");
 
@@ -11,7 +12,9 @@ const date = (iso?: string) => (iso ? iso.split("-").reverse().join("/") : "—"
  * Estado de revisión jurídica de cada página. Solo lectura: una página pasa a «approved» en su ficha
  * del código (src/content/pages/*), con el nombre del revisor, nunca desde aquí (docs/LEGAL-REVIEW.md).
  */
-export default function ContentPage() {
+export default async function ContentPage() {
+  const admin = await requireAdmin();
+  await logAdmin(admin, "content.view", "/admin/contenido/");
   const c = contentReview();
   return (
     <AdminShell current="content">

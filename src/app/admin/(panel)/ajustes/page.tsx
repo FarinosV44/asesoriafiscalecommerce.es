@@ -1,14 +1,17 @@
-import type { Metadata } from "next";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { configChecks } from "@/lib/admin/overview";
+import { logAdmin } from "@/server/admin/audit";
+import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
-export const metadata: Metadata = { title: "Ajustes" };
+export const generateMetadata = adminMetadata("Ajustes");
 
 /** Estado de la configuración del servidor. Nunca muestra valores de claves: solo si están puestas. */
 export default async function SettingsPage() {
   await connection();
+  const admin = await requireAdmin();
+  await logAdmin(admin, "settings.view", "/admin/ajustes/");
   const checks = configChecks();
   return (
     <AdminShell current="settings">

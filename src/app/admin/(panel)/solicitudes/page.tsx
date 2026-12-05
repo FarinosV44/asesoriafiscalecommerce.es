@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { retryEmails } from "@/app/admin/actions";
+import { retryEmails } from "@/app/admin/(panel)/actions";
 import { AdminShell } from "@/components/admin/shell";
 import { buttonPrimary, EmptyState, PageHeader, Panel, Pill, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
 import { funnelLabel, leadStats } from "@/lib/admin/overview";
 import { leadStatuses, listLeads } from "@/lib/leads/store";
+import { logAdmin } from "@/server/admin/audit";
+import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
-export const metadata: Metadata = { title: "Solicitudes" };
+export const generateMetadata = adminMetadata("Solicitudes web");
 
 const fmt = new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
 
@@ -15,7 +16,10 @@ type Props = { searchParams: Promise<{ estado?: string; q?: string; reintentadas
 
 export default async function LeadsPage({ searchParams }: Props) {
   await connection();
+  const admin = await requireAdmin();
   const { estado, q, reintentadas } = await searchParams;
+  // El texto buscado puede ser un correo o un teléfono: al registro solo va su longitud.
+  await logAdmin(admin, "leads.list", "/admin/solicitudes/", { meta: { status: estado ?? null, q_len: (q ?? "").length } });
   const all = await listLeads();
   const s = leadStats(all);
   const needle = (q ?? "").trim().toLowerCase();

@@ -13,6 +13,7 @@
     "release:gate": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-gate.mjs",
     "check": "npm run typecheck && npm run test && npm run build",
     "test:e2e": "playwright test",
+    "test:e2e:admin404": "node scripts/e2e-admin-parity.mjs",
     "test:watch": "vitest"
   },
   "engines": {
