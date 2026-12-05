@@ -258,6 +258,18 @@ describe("(b) lista cerrada de quién importa el cliente de servicio, la adminis
     for (const f of SERVICE_CLIENT_ALLOWED) expect(all, `${f}: entrada de la lista que ya no existe`).toContain(f);
   });
 
+  it("la ruta del cron (service_role sin sesión de usuario) autoriza con CRON_SECRET ANTES de crear el cliente y no expone otros verbos", () => {
+    // La lista revisada admite la ruta por su camino, no por su contenido: esto fija lo que se revisó (PM1 tras la fusión).
+    const route = stripComments(readSrc("app/api/cron/housekeeping/route.ts"));
+    const auth = route.indexOf("cronAuthorised(");
+    const client = route.indexOf("createServiceClient(");
+    expect(auth, "falta cronAuthorised()").toBeGreaterThan(-1);
+    expect(client, "falta createServiceClient()").toBeGreaterThan(-1);
+    expect(auth, "el cliente de servicio se crea antes de comprobar el secreto").toBeLessThan(client);
+    expect(route).toMatch(/cronAuthorised\(req\.headers\.get\("authorization"\), process\.env\.CRON_SECRET\)\)\s*\{\s*return json\(\{ error: "No autorizado" \}, 401/);
+    expect(moduleExports(route).map((e) => e.name).sort()).toEqual(["GET", "POST", "dynamic", "maxDuration", "runtime"]);
+  });
+
   it("@/server/admin/* solo desde app/admin/(panel), server/admin y components/admin (más las excepciones revisadas)", () => {
     const offenders: string[] = [];
     for (const f of code) {
