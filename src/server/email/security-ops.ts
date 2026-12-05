@@ -47,6 +47,8 @@ export interface DisableOpsDeps {
   removeFactor(factorId: string): Promise<void>;
   /** Traduce el error de Auth a un texto para la persona, sin filtrar el original. */
   translateError(message: string): string;
+  /** `true` si el error de `verifyCode` es «código incorrecto» (probar el siguiente factor); cualquier otro (límite, red, Auth caído) corta la búsqueda. */
+  isInvalidCode(message: string): boolean;
   /** Se llama UNA vez y solo cuando todos los factores se han retirado; recibe el factor que coincidió con el código. */
   onDisabled(factorId: string): void;
   /** Mensaje en el idioma de quien llama para «no hay factor» y «no se ha podido retirar todo» (por defecto, el español de arriba). */
@@ -54,15 +56,17 @@ export interface DisableOpsDeps {
 }
 
 /**
- * Tope de factores contra los que se prueba el código en una sola petición: cada intento cuenta para el límite de verificaciones
- * de Auth, así que el coste de equivocarse está acotado (Supabase admite unos pocos factores por persona).
+ * Tope de factores contra los que se prueba el código en una sola petición (nunca más de 5): cada intento cuenta para el límite de
+ * verificaciones de Auth, así que el coste de equivocarse está acotado. Quien tenga más factores que el tope solo comprueba los primeros.
  */
-export const MAX_FACTORS_TRIED = 10;
+export const MAX_FACTORS_TRIED = 3;
 
 /**
  * Desactiva el 2FA con un código vigente. Quien tiene varios TOTP no sabe cuál de ellos genera el código que teclea, así que se
  * prueba contra cada TOTP verificado del titular (según Auth, no según el navegador) hasta que uno coincide; con esa comprobación
- * la sesión es aal2 y se retiran TODOS los verificados (dejar uno activo contradiría el botón). El aviso por correo sale solo si
+ * la sesión es aal2 y se retiran TODOS los verificados (dejar uno activo contradiría el botón). Se retiran PRIMERO los demás y el que
+ * coincidió AL FINAL: GoTrue baja a aal1 las sesiones atadas al factor que se retira (`DowngradeSessionsToAAL1`), y con la sesión en aal1 ya
+ * no deja retirar ninguno más. Una búsqueda que topa con un error que no es «código incorrecto» (límite, red) se corta. El aviso por correo sale solo si
  * todas las retiradas han salido bien; si alguna falla, la pantalla recarga la lista y la persona puede repetirlo.
  */
 export async function disableTwoFactorCore(deps: DisableOpsDeps, code: unknown): Promise<SecurityResult> {
@@ -79,12 +83,14 @@ export async function disableTwoFactorCore(deps: DisableOpsDeps, code: unknown):
       matched = id;
       break;
     } catch (e) {
-      if (!firstError) firstError = e instanceof Error ? e.message : "";
+      const message = e instanceof Error ? e.message : "";
+      if (!firstError) firstError = message;
+      if (!deps.isInvalidCode(message)) break;
     }
   }
   if (!matched) return { ok: false, message: deps.translateError(firstError) };
   try {
-    for (const id of [matched, ...ids.filter((x) => x !== matched)]) await deps.removeFactor(id);
+    for (const id of [...ids.filter((x) => x !== matched), matched]) await deps.removeFactor(id);
   } catch {
     return { ok: false, message: deps.messages?.factorFailed ?? FACTOR_FAILED };
   }

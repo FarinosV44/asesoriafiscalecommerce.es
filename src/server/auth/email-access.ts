@@ -39,6 +39,8 @@ export const ACCESS_DAILY_MAX = 10;
  * para que quien agote el tope de la recuperación pública de una dirección no deje sin enlace a su titular conectado.
  */
 export const OWN_LINK_DAILY_MAX = ACCESS_DAILY_MAX + 5;
+/** Tope diario en email_log de TODO enlace de contraseña (público y propio): la suma de los dos presupuestos en memoria (10 por dirección + 5 por titular). */
+const RECOVERY_LOG_DAILY_MAX = OWN_LINK_DAILY_MAX;
 const PASSWORD_MAX = 200;
 const NEXT_MAX = 500;
 
@@ -100,11 +102,23 @@ export function createdByThisCall(user: Pick<AdminLinkUser, "created_at" | "conf
  */
 export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "email_day" | "user_day" | "global";
 
+/** Reserva de un envío: `send` lo entrega después de responder; `release` anota la reserva como fallida si el paso intermedio no salió. */
+export interface EmailReservation {
+  send(render: DeliverRequest["render"]): void;
+  release(): void;
+}
+
 export interface AccessDeps {
   /** auth.admin con service role: solo en modo Resend; null = sin modo Resend. */
   admin: AdminLinkApi | null;
   /** Programa el envío de nuestro correo DESPUÉS de responder (nunca lanza ni retrasa la respuesta). */
   queueEmail(req: DeliverRequest): void;
+  /**
+   * Reserva el hueco en email_log ANTES de dar un paso irreversible (generar el enlace rota el token de la cuenta). Solo para quien ya
+   * se conoce (el enlace propio de la sesión abierta): la recuperación pública no sabe el titular hasta después de `generateLink`.
+   * `ok: false`: `limit` (el presupuesto lo rechaza) o `unavailable` (sin correo ni registro de envíos).
+   */
+  reserveEmail?(req: Omit<DeliverRequest, "render">): Promise<{ ok: true; reservation: EmailReservation } | { ok: false; reason: "limit" | "unavailable" }>;
   /** Límite: true si se permite. */
   allow(scope: LimitScope, key: string): boolean;
   /** IP de clientIp (IPv6 ya agrupada en /64); "unknown" o "invalid" si no hay cabecera fiable. */
@@ -371,7 +385,7 @@ export async function requestPasswordResetCore(deps: AccessDeps, raw: unknown): 
         userId,
         kind: "auth_recovery",
         dedupeKey: `auth_recovery:${(deps.newId ?? newUuid)()}`,
-        dailyMax: ACCESS_DAILY_MAX,
+        dailyMax: RECOVERY_LOG_DAILY_MAX,
         to,
         render: () => renderAccessEmail("recovery", { url, email: to }, { baseUrl: deps.siteUrl, lang: deps.lang }),
       });
@@ -399,27 +413,30 @@ export async function requestOwnPasswordLinkCore(deps: AccessDeps, input: { user
   if (!admin) return { ok: false, message: copy.server.unavailable };
   if (!deps.allow("user_day", `pw-link:${input.userId}`)) return { ok: false, message: copy.server.tooMany };
   if (overGlobal(deps, "auth_recovery")) return { ok: false, message: copy.server.temporarilyUnavailable };
+  // G2: el hueco en email_log se reserva ANTES de generar el enlace. `generateLink` rota el token de la cuenta: si el presupuesto
+  // rechazara el envío después, el enlace que la persona ya tenía quedaría muerto y la respuesta diría «enviado» sin que llegue nada.
+  const to = input.email;
+  const reserved = deps.reserveEmail
+    ? await deps.reserveEmail({ userId: input.userId, kind: "auth_recovery", dedupeKey: `auth_recovery:${(deps.newId ?? newUuid)()}`, dailyMax: OWN_LINK_DAILY_MAX, to })
+    : ({ ok: false, reason: "unavailable" } as const);
+  if (!reserved.ok) return { ok: false, message: reserved.reason === "limit" ? copy.server.tooMany : copy.server.temporarilyUnavailable };
+  const { reservation } = reserved;
   try {
     const r = await admin.generateLink({ type: "recovery", email: input.email, options: { redirectTo: callbackLink(deps.siteUrl, RECOVERY_NEXT) } });
     const hash = r.data?.properties?.hashed_token;
     const userId = r.data?.user?.id;
     if (r.error || !hash || !userId || userId !== input.userId) {
       log("auth_access_error", { kind: "auth_recovery", scope: "own", code: String(r.error?.code ?? "response").slice(0, 40), httpStatus: r.error?.status });
+      reservation.release();
       return { ok: false, message: copy.server.failed };
     }
     const url = confirmLink(deps.siteUrl, hash, "recovery", RECOVERY_NEXT);
-    const to = r.data?.user?.email || input.email;
-    deps.queueEmail({
-      userId,
-      kind: "auth_recovery",
-      dedupeKey: `auth_recovery:${(deps.newId ?? newUuid)()}`,
-      dailyMax: OWN_LINK_DAILY_MAX,
-      to,
-      render: () => renderAccessEmail("recovery", { url, email: to }, { baseUrl: deps.siteUrl, lang: deps.lang }),
-    });
+    const dest = r.data?.user?.email || input.email;
+    reservation.send(() => renderAccessEmail("recovery", { url, email: dest }, { baseUrl: deps.siteUrl, lang: deps.lang }));
     return { ok: true };
   } catch {
     log("auth_access_error", { kind: "auth_recovery", scope: "own", reason: "network" });
+    reservation.release();
     return { ok: false, message: copy.server.failed };
   }
 }
