@@ -80,7 +80,7 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
   fr: {
     metaTitle: "Vendre en Espagne depuis l'étranger : REP, TVA et juridique",
     metaDescription:
-      "Un interlocuteur local pour les entreprises étrangères qui vendent en Espagne : mandataire REP, emballages, TVA espagnole, représentant fiscal, RSGP et avocats e-commerce.",
+      "Un interlocuteur en Espagne pour les entreprises étrangères : mandataire REP, emballages, TVA espagnole, représentant fiscal, RSGP et avocats e-commerce.",
     eyebrow: "Pour les entreprises qui vendent en Espagne",
     h1: "Votre interlocuteur fiscal, REP et juridique en Espagne",
     intro:
@@ -98,7 +98,7 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
   de: {
     metaTitle: "In Spanien verkaufen aus dem Ausland: EPR, Steuern, Recht",
     metaDescription:
-      "Ansprechpartner vor Ort für ausländische Unternehmen in Spanien: EPR-Bevollmächtigter, Verpackungsregistrierung, Umsatzsteuer-ID, Fiskalvertreter, GPSR und E-Commerce-Anwälte.",
+      "Ihr Ansprechpartner in Spanien für ausländische Firmen: EPR-Bevollmächtigter, Verpackungsregistrierung, Umsatzsteuer-ID, Fiskalvertreter, GPSR und Anwälte.",
     eyebrow: "Für Unternehmen, die nach Spanien verkaufen",
     h1: "Ihr Ansprechpartner für Steuern, EPR und Recht in Spanien",
     intro:
@@ -116,7 +116,7 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
   it: {
     metaTitle: "Vendere in Spagna dall'estero: EPR, IVA e assistenza legale",
     metaDescription:
-      "Un interlocutore in Spagna per aziende estere: rappresentante EPR, registrazione imballaggi, partita IVA spagnola, rappresentante fiscale, GPSR e avvocati e-commerce.",
+      "Un interlocutore in Spagna per aziende estere: rappresentante EPR, imballaggi, partita IVA spagnola, rappresentante fiscale, GPSR e avvocati e-commerce.",
     eyebrow: "Per aziende che vendono in Spagna",
     h1: "Il suo interlocutore fiscale, EPR e legale in Spagna",
     intro:
@@ -134,7 +134,7 @@ export const hubCopy: Record<IntlLocale, { metaTitle: string; metaDescription: s
   nl: {
     metaTitle: "Vanuit het buitenland verkopen in Spanje: EPR, btw en juridisch",
     metaDescription:
-      "Eén aanspreekpunt in Spanje voor buitenlandse bedrijven: EPR-vertegenwoordiger, registratie verpakkingen, Spaans btw-nummer, fiscaal vertegenwoordiger, GPSR en advocaten.",
+      "Eén aanspreekpunt in Spanje voor buitenlandse bedrijven: EPR-vertegenwoordiger, verpakkingen, btw-nummer, fiscaal vertegenwoordiger, GPSR en advocaten.",
     eyebrow: "Voor bedrijven die in Spanje verkopen",
     h1: "Uw aanspreekpunt voor btw, EPR en juridische zaken in Spanje",
     intro:

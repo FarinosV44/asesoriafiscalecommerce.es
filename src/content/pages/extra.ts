@@ -146,7 +146,7 @@ export const extraServices = [
     navLabel: "EPR textil",
     metaTitle: "EPR textil: responsabilidad del productor en ropa y calzado",
     metaDescription:
-      "Qué es la responsabilidad ampliada del productor para textiles, qué países la aplican ya a vendedores de ropa, calzado y textil hogar, y qué hacer si vendes online.",
+      "Responsabilidad ampliada del productor para textiles: qué países la exigen ya a quien vende ropa, calzado o textil hogar y qué hacer si vendes online.",
     eyebrow: "EPR · Textil",
     h1: "EPR textil: qué supone para quien vende ropa, calzado o textil hogar",
     intro:

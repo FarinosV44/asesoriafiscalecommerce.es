@@ -518,7 +518,7 @@ export const pagesIt: IntlPageInput[] = [
     keyword: "conformità GPSR Spagna / persona responsabile UE",
     metaTitle: "Conformità GPSR per vendere in Spagna e nell'UE",
     metaDescription:
-      "Revisione legale GPSR di schede, etichette e documenti, coordinamento tecnico e, previa valutazione, ruolo di persona responsabile nell'UE per prodotti venduti in Spagna.",
+      "Revisione legale GPSR di schede ed etichette, coordinamento tecnico e, previa valutazione, persona responsabile nell'UE per prodotti venduti in Spagna.",
     eyebrow: "UE · Sicurezza dei prodotti",
     h1: "Conformità GPSR e persona responsabile nell'UE",
     intro:
@@ -623,7 +623,7 @@ export const pagesIt: IntlPageInput[] = [
     keyword: "vendere su Amazon Spagna",
     metaTitle: "Vendere su Amazon Spagna: IVA, EPR e obblighi legali",
     metaDescription:
-      "Cosa serve a un venditore italiano per vendere su Amazon.es: IVA con FBA, EFN o Pan-europeo, registrazione imballaggi, GPSR e condizioni legali. Un solo interlocutore.",
+      "Cosa serve a un venditore italiano su Amazon.es: IVA con FBA, EFN o Pan-europeo, registrazione imballaggi, GPSR e condizioni legali. Un solo interlocutore.",
     eyebrow: "Spagna · Amazon.es",
     h1: "Vendere su Amazon Spagna senza sorprese fiscali e legali",
     intro:
