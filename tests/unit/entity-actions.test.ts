@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   lang: "en" as "en" | "es",
   session: true,
   allow: true,
+  allowSwitch: true,
+  order: [] as string[],
   members: [] as unknown[],
   cookieSets: [] as Array<{ name: string; value: string; opts: Record<string, unknown> }>,
   revalidated: [] as unknown[],
@@ -22,7 +24,9 @@ const h = vi.hoisted(() => ({
   entityUpdates: [] as Array<{ patch: unknown; id: string }>,
   entityUpdateRows: [{ id: "x" }] as unknown[],
   profileRow: { company_name: "Acme", country_of_establishment: "DE", vat_number: null, full_name: null, onboarding_step: "done" } as Record<string, unknown> | null,
+  profileError: null as unknown,
   profileUpdates: [] as unknown[],
+  profileNulls: [] as string[][],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -38,10 +42,24 @@ vi.mock("next/cache", () => ({ revalidatePath: (...a: unknown[]) => void h.reval
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: (name: string, value: string, opts: Record<string, unknown>) => void h.cookieSets.push({ name, value, opts }) }) }));
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T extends (...a: never[]) => unknown>(fn: T) => fn }));
 vi.mock("@/lib/platform-i18n", () => ({ platformLang: async () => h.lang }));
-vi.mock("@/server/auth/limiters", () => ({ allowProfileUpdate: () => h.allow }));
+vi.mock("@/server/auth/limiters", () => ({
+  allowProfileUpdate: () => {
+    h.order.push("limiter");
+    return h.allow;
+  },
+  allowEntitySwitch: () => {
+    h.order.push("limiter-switch");
+    return h.allowSwitch;
+  },
+}));
 
 const membersQuery = {
-  select: () => ({ eq: async () => ({ data: h.members, error: null }) }),
+  select: () => ({
+    eq: async () => {
+      h.order.push("members-read");
+      return { data: h.members, error: null };
+    },
+  }),
 };
 const supabase = {
   rpc: async (fn: string, args: unknown) => {
@@ -62,11 +80,21 @@ const supabase = {
     }
     if (table === "profiles") {
       return {
-        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: h.profileRow, error: null }) }) }),
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: h.profileRow, error: h.profileError }) }) }),
         update: (patch: unknown) => ({
-          eq: async () => {
+          eq: () => {
             h.profileUpdates.push(patch);
-            return { error: null };
+            const nulls: string[] = [];
+            h.profileNulls.push(nulls);
+            const b = {
+              is: (col: string) => {
+                nulls.push(col);
+                return b;
+              },
+              select: () => b,
+              then: (resolve: (v: unknown) => unknown) => resolve({ error: null, data: [{ id: "u1" }] }),
+            };
+            return b;
           },
         }),
       };
@@ -99,6 +127,8 @@ beforeEach(() => {
   h.lang = "en";
   h.session = true;
   h.allow = true;
+  h.allowSwitch = true;
+  h.order = [];
   h.members = [row(A, "2026-01-01T00:00:00Z", "owner"), row(B, "2026-02-01T00:00:00Z", "member")];
   h.cookieSets = [];
   h.revalidated = [];
@@ -107,7 +137,9 @@ beforeEach(() => {
   h.entityUpdates = [];
   h.entityUpdateRows = [{ id: "x" }];
   h.profileRow = { company_name: "Acme", country_of_establishment: "DE", vat_number: null, full_name: null, onboarding_step: "done" };
+  h.profileError = null;
   h.profileUpdates = [];
+  h.profileNulls = [];
 });
 
 describe("selectEntity", () => {
@@ -163,6 +195,35 @@ describe("updateEntity", () => {
   });
 });
 
+describe("limitadores", () => {
+  const input = { legalName: "Acme", vatNumber: "", intraEu: "no", intrastat: "no" };
+  it("updateEntity: el limitador va antes de leer las pertenencias", async () => {
+    await updateEntity({ ...input, entityId: A });
+    expect(h.order.slice(0, 2)).toEqual(["limiter", "members-read"]);
+  });
+  it("updateEntity: con el límite agotado no se lee ninguna pertenencia", async () => {
+    h.allow = false;
+    expect(await updateEntity({ ...input, entityId: A })).toMatchObject({ ok: false, code: "too_many" });
+    expect(h.order).toEqual(["limiter"]);
+  });
+  it("selectEntity: con el límite agotado no lee pertenencias, no guarda cookie y va a la lista con aviso", async () => {
+    h.allowSwitch = false;
+    expect(await redirectOf(selectEntity(form({ entityId: A })))).toBe("/app/equipo/?switch=failed");
+    expect(h.cookieSets).toEqual([]);
+    expect(h.order).toEqual(["limiter-switch"]);
+  });
+  it("selectEntityInPlace: con el límite agotado no cambia nada", async () => {
+    h.allowSwitch = false;
+    await selectEntityInPlace(form({ entityId: A }));
+    expect(h.cookieSets).toEqual([]);
+    expect(h.order).toEqual(["limiter-switch"]);
+  });
+  it("selectEntity: el limitador va antes de leer las pertenencias también cuando pasa", async () => {
+    await redirectOf(selectEntity(form({ entityId: A })));
+    expect(h.order.slice(0, 2)).toEqual(["limiter-switch", "members-read"]);
+  });
+});
+
 describe("createEntity", () => {
   const input = { legalName: "New Co", country: "FR", vatNumber: "fr 12 345", profile: null };
   it("crea con create_entity (nombre, país y NIF normalizados, sin id de propietario), activa la nueva y refresca", async () => {
@@ -190,6 +251,31 @@ describe("createEntity", () => {
     h.profileRow = { company_name: null, country_of_establishment: null, vat_number: null, full_name: null, onboarding_step: "start" };
     await createEntity(input);
     expect(h.profileUpdates).toEqual([{ company_name: "New Co", country_of_establishment: "FR", vat_number: "FR12345", onboarding_step: "done" }]);
+    expect(h.profileNulls).toEqual([["company_name", "country_of_establishment", "vat_number"]]);
+  });
+  it("si no se puede leer el perfil de la cuenta, no se escribe nada (un error de lectura no es una cuenta vacía)", async () => {
+    h.profileRow = null;
+    h.profileError = { message: "upstream timeout" };
+    expect(await createEntity(input)).toMatchObject({ ok: true });
+    expect(h.profileUpdates).toEqual([]);
+  });
+  it("con la empresa de la cuenta ya escrita y el país vacío, solo añade el país", async () => {
+    h.profileRow = { company_name: "Acme Ltd", country_of_establishment: null, vat_number: "GB1", full_name: null, onboarding_step: "start" };
+    await createEntity(input);
+    expect(h.profileUpdates).toEqual([{ country_of_establishment: "FR", onboarding_step: "done" }]);
+    expect(h.profileNulls).toEqual([["country_of_establishment"]]);
+  });
+  it("el NIF-IVA de la cuenta sale de la empresa validada: sin NIF-IVA en la entrada no se escribe vat_number ni texto como UNDEFINED o NULL", async () => {
+    h.profileRow = { company_name: null, country_of_establishment: null, vat_number: null, full_name: null, onboarding_step: "start" };
+    await createEntity({ legalName: "New Co", country: "FR", profile: null } as never);
+    await createEntity({ legalName: "New Co", country: "FR", vatNumber: null, profile: null } as never);
+    expect(h.profileUpdates).toEqual([
+      { company_name: "New Co", country_of_establishment: "FR", onboarding_step: "done" },
+      { company_name: "New Co", country_of_establishment: "FR", onboarding_step: "done" },
+    ]);
+  });
+  it("la respuesta al navegador no lleva los datos de la cuenta", async () => {
+    expect(await createEntity(input)).toEqual({ ok: true, entityId: NEW, profileSaved: false });
   });
   it("si la cuenta ya los tenía, no los toca", async () => {
     await createEntity(input);

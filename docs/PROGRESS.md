@@ -4,6 +4,8 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 
 ## Plataforma, D4 empresas del área privada (05/12/2026, rama `d4` sobre feat/plataforma y U6, sin integrar)
 - Hecho: `requireEntity`/`requireEntityAccess`/`loadEntityState` (`src/server/app/entity.ts`), lógica pura en `entity-core.ts`, perfil de cumplimiento en `compliance-profile.ts`, acciones `createEntity`, `updateEntity`, `selectEntity`, alta en `/app/bienvenida/` y `/app/equipo/nueva/`, `/app/equipo/`, selector del marco, `/app/ajustes/empresa/`. Contrato y decisiones en docs/APP-DESIGN.md §1.5.
+- Tras fusionar PLANUI, «Ver planes» del aviso de límite apunta a `/planes/` y `/en/plans/` (`plansHref`).
+- Ronda de auditoría de D4 (seguridad y visual) aplicada: ver docs/APP-DESIGN.md §1.5, «Contrato para D5 a D9».
 - Pendiente: probar contra Supabase real (`create_entity`, RLS de `entities`/`entity_members`, el disparador `plan_limit:entities`, que hoy no limita porque `plan_limit` es el stub de D1 hasta D3/U7); `plansHref` apunta al adelanto de la portada hasta que PLANUI cree la página; borrar empresas (`delete_entity` y los documentos, con D8) y usuarios (TEAM); textos en fr, de, it y nl; D5 a D9 usan `requireEntity`.
 ## Plataforma, IMPORTS núcleo de lectura (05/12/2026, integrada en feat/plataforma)
 - Hecho: `src/lib/import/` con lector CSV por flujo (30 MB y 300.000 filas aplicados al leer, BOM, separador detectado, comillas, CRLF), lectores de Amazon (informe de transacciones de IVA) y Shopify (pedidos) por lista blanca de columnas, detección de formato por cabeceras y salida `SalesAggregate` idéntica a la de VATEST. Pruebas con fixtures sintéticos (inyección de fórmulas, columnas personales descartadas, límites). Detalle en docs/APP-DESIGN.md §5.4 bis.

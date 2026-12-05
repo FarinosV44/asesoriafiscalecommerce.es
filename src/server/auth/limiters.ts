@@ -54,3 +54,8 @@ export function allowAccountSecurity(userId: string, op: string, now = Date.now(
 export function allowProfileUpdate(userId: string, now = Date.now()): boolean {
   return allow(`profile-update:${userId}`, 20, 60_000, now);
 }
+
+/** Cambios de empresa activa (selector y lista): 60 por minuto y titular; protege las lecturas de pertenencia de quien repite la acción. */
+export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
+  return allow(`entity-switch:${userId}`, 60, 60_000, now);
+}

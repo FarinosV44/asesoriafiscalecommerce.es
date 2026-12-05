@@ -29,14 +29,14 @@ export default async function Page() {
       <Card id="empresa-activa" title={e.summaryTitle} description={e.summaryLead} testId="settings-entity">
         {active ? (
           <>
-            <dl className="grid items-baseline gap-x-6 gap-y-3 sm:grid-cols-[auto_1fr]">
+            <dl className="grid gap-y-0.5 sm:grid-cols-[auto_1fr] sm:items-baseline sm:gap-x-6 sm:gap-y-3">
               <dt className="text-ink-700 text-sm font-semibold">{entityCopy(lang).form.legalName}</dt>
-              <dd className="wrap-anywhere">{active.legalName}</dd>
+              <dd className="wrap-anywhere mb-3 sm:mb-0">{active.legalName}</dd>
               <dt className="text-ink-700 text-sm font-semibold">{entityCopy(lang).form.country}</dt>
               <dd>{countryName(active.country, lang)}</dd>
             </dl>
             <p className="mt-5">
-              <AppLink href="/app/ajustes/empresa/" className={buttonClasses({ className: "w-full sm:w-auto" })}>
+              <AppLink href="/app/ajustes/empresa/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
                 {e.summaryCta}
               </AppLink>
             </p>

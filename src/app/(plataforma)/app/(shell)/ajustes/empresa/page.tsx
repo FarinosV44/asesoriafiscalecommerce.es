@@ -48,15 +48,15 @@ export default async function Page() {
             {c.settings.viewerText}
           </Alert>
           <Card title={c.settings.cardTitle}>
-            <dl className="grid items-baseline gap-x-6 gap-y-3 sm:grid-cols-[auto_1fr]">
+            <dl className="grid gap-y-0.5 sm:grid-cols-[auto_1fr] sm:items-baseline sm:gap-x-6 sm:gap-y-3">
               <dt className="text-ink-700 text-sm font-semibold">{c.form.legalName}</dt>
-              <dd className="wrap-anywhere">{entity.legalName}</dd>
+              <dd className="wrap-anywhere mb-3 sm:mb-0">{entity.legalName}</dd>
               <dt className="text-ink-700 text-sm font-semibold">{c.form.country}</dt>
-              <dd>{countryName(entity.country, lang)}</dd>
+              <dd className="mb-3 sm:mb-0">{countryName(entity.country, lang)}</dd>
               <dt className="text-ink-700 text-sm font-semibold">{c.form.vat}</dt>
-              <dd className="wrap-anywhere">{entity.vatNumber ?? c.list.vatNone}</dd>
+              <dd className="wrap-anywhere mb-3 sm:mb-0">{entity.vatNumber ?? c.list.vatNone}</dd>
               <dt className="text-ink-700 text-sm font-semibold">{c.settings.profileCardTitle}</dt>
-              <dd>
+              <dd className="mb-3 sm:mb-0">
                 <Pill tone={stored ? "ok" : "neutral"}>{stored ? c.profile.savedYes : c.profile.savedNone}</Pill>
               </dd>
             </dl>
