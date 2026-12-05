@@ -50,9 +50,11 @@ describe("releaseGate", () => {
   });
 });
 
-describe.skipIf(!process.features.typescript)("scripts/release-gate.mjs", () => {
+// Mismos flags que `npm run release:gate`: con ellos el script corre desde Node 22.6 (Hostinger usa la 22.12).
+const [major, minor] = process.versions.node.split(".").map(Number);
+describe.skipIf(major < 22 || (major === 22 && minor < 6))("scripts/release-gate.mjs", () => {
   const run = (env: Record<string, string>, args: string[] = []) =>
-    spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/release-gate.mjs", ...args], {
+    spawnSync(process.execPath, ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/release-gate.mjs", ...args], {
       cwd: root,
       encoding: "utf8",
       env: { ...process.env, NEXT_PUBLIC_PLATFORM_OPEN: "", ...env },

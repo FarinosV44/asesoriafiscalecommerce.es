@@ -4,12 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "npm run -s release:gate -- --quiet",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "release:gate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-gate.mjs",
+    "release:gate": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-gate.mjs",
     "check": "npm run typecheck && npm run test && npm run build",
     "test:e2e": "playwright test",
     "test:watch": "vitest"

@@ -225,7 +225,9 @@ export async function reconcileSubscriptions(deps: BillingDeps, opts: ReconcileO
 
 /** Guarda el informe sin duplicar: un desajuste que sigue abierto se actualiza; uno que ya no aparece se da por resuelto. */
 async function persistDiscrepancies(db: SupabaseClient, runId: string, found: (Discrepancy & { repaired: boolean })[], checkedCustomers: Set<string>, now: Date): Promise<void> {
-  const { data: openRows } = await db.from("billing_discrepancies").select("id,stripe_customer_id,kind").eq("status", "open");
+  const { data: openRows, error: openErr } = await db.from("billing_discrepancies").select("id,stripe_customer_id,kind").eq("status", "open");
+  // Sin esa lectura no se sabe qué hay abierto: seguir duplicaría o cerraría desajustes a ciegas. La ejecución acaba en error.
+  if (openErr) throw new Error(`billing_discrepancies read: ${openErr.message}`);
   const open = new Map<string, string>();
   for (const r of (openRows ?? []) as { id: string; stripe_customer_id: string | null; kind: string }[]) open.set(`${r.stripe_customer_id}|${r.kind}`, r.id);
   const seen = new Set<string>();

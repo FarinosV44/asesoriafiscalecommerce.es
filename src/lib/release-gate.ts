@@ -24,6 +24,32 @@ export function releaseGate(platformOpenValue: string | undefined, built: Readon
   return { open, unbuilt, ok: !open || unbuilt.length === 0 };
 }
 
+/** Funciones de Control (`control.*`) sin construir: mientras haya alguna, no se puede cobrar el plan (D-070). */
+export const CONTROL_PREFIX = "control.";
+export function unbuiltControl(built: Readonly<Record<string, boolean>>): string[] {
+  return Object.entries(built)
+    .filter(([key, done]) => key.startsWith(CONTROL_PREFIX) && done !== true)
+    .map(([key]) => key);
+}
+
+/**
+ * Aplicación en la compilación (next.config.ts): lanza si el entorno pide abrir la plataforma (NEXT_PUBLIC_PLATFORM_OPEN=true)
+ * con funciones anunciadas sin construir, o activar el cobro (BILLING_ENABLED=true) con funciones de Control sin construir.
+ * Con todo cerrado no hace nada. El mensaje nombra las funciones que faltan.
+ */
+export function assertReleaseGate(env: Readonly<Record<string, string | undefined>>, built: Readonly<Record<string, boolean>>): void {
+  const problems: string[] = [];
+  const gate = releaseGate(env.NEXT_PUBLIC_PLATFORM_OPEN, built);
+  if (!gate.ok) problems.push(`NEXT_PUBLIC_PLATFORM_OPEN=true abriría la plataforma con ${gate.unbuilt.length} función(es) anunciada(s) sin construir: ${gate.unbuilt.join(", ")}`);
+  const control = unbuiltControl(built);
+  if (env.BILLING_ENABLED === "true" && control.length > 0) problems.push(`BILLING_ENABLED=true cobraría Control con funciones de Control sin construir: ${control.join(", ")}`);
+  if (problems.length === 0) return;
+  throw new Error(
+    `Release gate (D-069/D-070): compilación bloqueada.\n  - ${problems.join("\n  - ")}\n` +
+      "Construye las funciones y márcalas en src/content/feature-build.ts, o deja NEXT_PUBLIC_PLATFORM_OPEN y BILLING_ENABLED sin definir (docs/DEPLOY-HOSTINGER.md).",
+  );
+}
+
 /** Texto para la terminal. */
 export function formatGate(r: GateResult): string {
   const lines: string[] = [];

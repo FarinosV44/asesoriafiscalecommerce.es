@@ -17,6 +17,7 @@ import { syncSubscription } from "@/server/billing/sync";
 import { claimStripeEventHandler, FakeDb } from "./helpers/fake-supabase";
 import { eventObj, fakeStripe, PRICE_MONTH, PRICE_YEAR, priceObj, sessionObj, subscriptionObj } from "./helpers/fake-stripe";
 
+vi.mock("@/content/feature-build", async (orig) => (await import("./helpers/all-built")).allBuiltFactory(orig as never));
 const U = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const SP = "33333333-3333-4333-8333-333333333333";
