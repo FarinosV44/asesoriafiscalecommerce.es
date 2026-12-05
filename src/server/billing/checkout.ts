@@ -5,7 +5,7 @@ import type Stripe from "stripe";
 import { CONTROL_PRICE } from "@/content/plans";
 import { site } from "@/content/site";
 import { controlPriceId, liveOwnPlans, type Interval } from "./plans";
-import { billingEnabled } from "./stripe";
+import { billingRequested } from "./stripe";
 
 /**
  * Checkout de la suscripción Control (D-063) y portal del cliente. Todo con dependencias inyectadas (cliente de Stripe y
@@ -35,10 +35,21 @@ export class AlreadySubscribedError extends Error {}
 /** Precio MOSTRADO (src/content/plans.ts) en céntimos, sin IVA. Única fuente del importe que se cobra. */
 export const shownCents = (interval: Interval): number => Math.round((interval === "month" ? CONTROL_PRICE.monthly : CONTROL_PRICE.yearly) * 100);
 
-/** El Price de Stripe ha de ser exactamente el importe mostrado (céntimos, sin IVA), en euros, recurrente del periodo pedido y activo. */
-export function assertPriceMatches(price: Pick<Stripe.Price, "id" | "unit_amount" | "currency" | "recurring" | "active" | "tax_behavior" | "metadata">, interval: Interval): void {
+/**
+ * El Price de Stripe ha de ser exactamente el importe mostrado (céntimos, sin IVA), en euros, recurrente del periodo pedido y activo,
+ * y plano: `billing_scheme: per_unit`, sin `transform_quantity`, uso licenciado (no medido) y sin importes en otra moneda
+ * (`currency_options`, que Stripe solo devuelve si se pide expandido: ver createControlCheckout).
+ */
+export function assertPriceMatches(
+  price: Pick<Stripe.Price, "id" | "unit_amount" | "currency" | "recurring" | "active" | "tax_behavior" | "metadata" | "billing_scheme" | "transform_quantity" | "currency_options">,
+  interval: Interval,
+): void {
   if (
     !price.active ||
+    price.billing_scheme !== "per_unit" ||
+    price.transform_quantity != null ||
+    price.recurring?.usage_type !== "licensed" ||
+    Object.keys(price.currency_options ?? {}).some((c) => c !== "eur") ||
     // Tiene que ser el Price de Control: lo dice SU metadata (la escribe el script de configuración), no el id del entorno ni el
     // importe; uno de otro plan, o sin marca, con el mismo importe no vale.
     price.metadata?.ecc_plan !== "control" ||
@@ -154,7 +165,7 @@ export async function createControlCheckout(deps: CheckoutDeps, input: { userId:
   const now = (deps.now ?? (() => new Date()))();
   const priceId = controlPriceId(input.interval);
   if (!priceId) throw new BillingConfigError(`Missing Stripe price id for Control (${input.interval})`);
-  const price = await stripe.prices.retrieve(priceId);
+  const price = await stripe.prices.retrieve(priceId, { expand: ["currency_options"] });
   assertPriceMatches(price, input.interval);
 
   const customer = await ensureCustomer(deps, input.userId, input.email, input.locale);
@@ -215,7 +226,7 @@ export async function createPortal(deps: CheckoutDeps, userId: string, locale: C
   const configuration = process.env.STRIPE_PORTAL_CONFIGURATION;
   // Sin configuración propia Stripe usaría la del Dashboard por defecto (permite pausar o cambiar de plan por su cuenta, y la
   // app no lo sincroniza): con el cobro abierto no se abre el portal sin ella.
-  if (billingEnabled() && !configuration) throw new BillingConfigError("STRIPE_PORTAL_CONFIGURATION is required when billing is enabled");
+  if (billingRequested() && !configuration) throw new BillingConfigError("STRIPE_PORTAL_CONFIGURATION is required when billing is enabled");
   const portal = await stripe.billingPortal.sessions.create({
     customer,
     return_url: `${site.url}/app/plan/`,

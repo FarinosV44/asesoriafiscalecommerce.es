@@ -3,7 +3,7 @@
 Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila con el mismo script que usa Hostinger y pasa las pruebas unitarias y E2E.
 
 ## Qué necesita la app
-- Node.js 22 (`.nvmrc`). Mínimo 20.9. **Comprueba la versión en el panel**: en Mobility el builder de Hostinger venía en Node 20 aunque el proyecto pedía otra (L-014 de Mobility).
+- Node.js 22 (`.nvmrc`). Mínimo 22.6: el `prebuild` (puerta de lanzamiento) lee `.ts` con `--experimental-strip-types`. **Comprueba la versión en el panel**: en Mobility el builder de Hostinger venía en Node 20 aunque el proyecto pedía otra (L-014 de Mobility).
 - Comandos: instalación `npm ci`, compilación `npm run build` (ya es `next build --webpack`), arranque `npm start` (escucha en `PORT`).
 - Una carpeta persistente para las solicitudes **fuera** del directorio de la app (`LEADS_DIR`), para que sobreviva a cada despliegue.
 
@@ -45,6 +45,10 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 3. Un valor que no sea un dígito de 0 a 5 se ignora con un aviso al arrancar y vale `1`.
 4. **Prueba desde dos IP públicas distintas** (por ejemplo, la red de casa y los datos del móvil): agota el límite desde la primera (6 envíos seguidos del formulario) y comprueba que la segunda puede enviar. Si la segunda también recibe el error de demasiados envíos, todos comparten contador porque delante hay un proxy o CDN con IP pública: sube `TRUSTED_PROXY_HOPS` (p. ej. `2`) y repite. El aviso `rate_limit_skipped` no salta en este caso, porque la IP del proxy es pública.
 
+## Verificar `X-Forwarded-Host` (acciones de servidor)
+
+Las acciones de servidor, y la comprobación de origen del panel (`src/server/admin/request-guard.ts`), comparan la cabecera `Origin` con el primer valor de `X-Forwarded-Host` y, solo si falta, con `Host` (la regla de Next). **No está verificado qué cabeceras pone Hostinger delante de la app.** En staging, antes de producción, haz una acción de servidor real (por ejemplo, cerrar sesión o aceptar condiciones, y con un administrador de prueba una acción de `/admin/`) desde el dominio público. Si falla con 404 o con «Invalid Server Actions request», el proxy no reenvía el dominio público en `X-Forwarded-Host` (o lo cambia): corrígelo en el proxy (la comprobación del panel no consulta `allowedOrigins`). No se debe desactivar la comprobación.
+
 ## Comprobar el despliegue
 1. Abre `https://<dominio>/api/health/`. No pide contraseña y solo devuelve booleanos. Debe dar `"ok": true` y `"missing": []`. Si algo falta, `missing` dice el **nombre** de la variable.
 2. Abre la web (con la contraseña de staging) y envía una solicitud de prueba desde `/presupuesto/`.
@@ -62,9 +66,11 @@ Node 22, PM2 y Nginx como proxy inverso con TLS (Let's Encrypt). `npm ci && npm 
 Mismo proceso con `SITE_ENV=production`, sin `STAGING_USER` y con `NEXT_PUBLIC_SITE_URL=https://asesoriafiscalecommerce.es`. Antes, la revisión jurídica (docs/LEGAL-REVIEW.md): el contenido no aprobado sigue con `noindex` aunque la web sea pública.
 
 Antes de abrir la plataforma (`NEXT_PUBLIC_PLATFORM_OPEN`), ajustes del proyecto de Supabase de ECC en `docs/AUTH-GOOGLE.md` (apartado 2): confirmación de correo, duración del OTP, **«Require current password when updating» activado**, notificaciones de seguridad `password_changed_enabled`, `mfa_factor_enrolled_enabled` y `mfa_factor_unenrolled_enabled`, y ningún hook «Before User Created» lento. Valorar un CAPTCHA en el alta y la recuperación (docs/PLATFORM-PORT.md, U4).
+
+
 ## Lista de salida a producción (go-live)
 Antes de abrir la plataforma al público (propietario, no automatizable):
-1. **Puerta de lanzamiento**: `NEXT_PUBLIC_PLATFORM_OPEN=true npm run release:gate` debe terminar con código 0 (D-069). Si lista funciones sin construir, no se abre: se construyen y se marcan en `src/content/feature-build.ts`, o se deja `NEXT_PUBLIC_PLATFORM_OPEN` en `false`. Se ejecuta con el mismo entorno con el que se compila (la variable se incrusta al compilar).
+1. **Puerta de lanzamiento**: `NEXT_PUBLIC_PLATFORM_OPEN=true npm run release:gate` debe terminar con código 0 (D-069). Necesita Node 22.6 o superior (usa `--experimental-strip-types`; la 22.12 de Hostinger vale), igual que el `prebuild`. Además `next.config.ts` hace fallar la compilación con el interruptor encendido y funciones sin construir, y `platformOpen` y `billingEnabled()` lo comprueban en ejecución (docs/BILLING.md). Si lista funciones sin construir o textos legales sin aprobar (`legal.documents-approved`: `LEGAL_DOCS_REVIEW_STATUS` en `src/content/legal/types.ts` solo pasa a `approved` con el visto bueno del letrado, docs/LEGAL-REVIEW.md), no se abre: se construyen y se marcan en `src/content/feature-build.ts`, o se deja `NEXT_PUBLIC_PLATFORM_OPEN` en `false`. Se ejecuta con el mismo entorno con el que se compila (la variable se incrusta al compilar).
 2. Cobro (docs/BILLING.md): Stripe Tax activado, Prices de Control de 29 €/290 € con todo lo que exige (D-070), `STRIPE_PORTAL_CONFIGURATION`, webhook con barra final, cupones restringidos con `applies_to`, probado todo en modo de prueba antes del modo real.
 3. `npm run typecheck && npm test && npm run build` en verde y E2E si se tocaron formularios.
 4. Revisión jurídica y fiscal pendiente (docs/LEGAL-REVIEW.md) y orden expresa del propietario para el cobro real.

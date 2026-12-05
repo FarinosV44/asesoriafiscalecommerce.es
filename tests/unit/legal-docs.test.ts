@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildLangMap } from "@/components/intl/lang-map";
 import { legalDocFor } from "@/components/layout/legal-document";
+import { plansHref } from "@/lib/platform";
 import { legalAlternates, legalKeys, legalPaths } from "@/content/legal/paths";
 import { privacyPlatform } from "@/content/legal/privacy-platform";
 import { LEGAL_DOCS_REVIEW_STATUS, type LegalDocKey, type LegalLocale } from "@/content/legal/types";
@@ -30,9 +31,22 @@ const sectionText = (key: LegalDocKey, l: LegalLocale, id: string) => {
 };
 
 afterEach(() => {
+  vi.doUnmock("@/content/feature-build");
+  vi.doUnmock("@/content/legal/types");
   vi.unstubAllEnvs();
   vi.resetModules();
 });
+
+/**
+ * Simula una plataforma ABIERTA de verdad: el interruptor en true, todas las funciones construidas y los textos legales
+ * aprobados (la puerta de lanzamiento, D-069, no deja abrir sin ello). Los módulos se importan de nuevo después.
+ */
+async function simulateOpenPlatform() {
+  vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "true");
+  vi.doMock("@/content/feature-build", async (orig) => (await import("./helpers/all-built")).allBuiltFactory(orig as never));
+  vi.doMock("@/content/legal/types", async (orig) => ({ ...(await orig<typeof import("@/content/legal/types")>()), LEGAL_DOCS_REVIEW_STATUS: "approved" as const }));
+  vi.resetModules();
+}
 
 describe("TERMS_VERSION", () => {
   it("es una fecha AAAA-MM-DD válida", () => {
@@ -62,7 +76,7 @@ const contractText = () => {
 };
 const contractHash = () => createHash("sha256").update(contractText()).digest("hex");
 const PUBLISHED_TEXT_HASHES: Record<string, string> = {
-  "2026-12-05": "63652c299090ccb72c125179ae838263728d5e8c154abfe80b23d9e80fe9fbeb",
+  "2026-12-05": "001b8785e748e3be8f08b9aa4092c0678749294ea64d76d73b13ee00a80e7da1",
 };
 
 describe("texto y versión van atados (F4)", () => {
@@ -128,7 +142,7 @@ describe("condiciones: contenido exigido", () => {
       const t = flat("terms", l);
       expect(t, l).not.toMatch(money);
       const planes = sectionText("terms", l, "planes");
-      expect(planes).toContain(`${site.url}${l === "es" ? "/#h-planes" : "/en/#h-planes"}`);
+      expect(planes).toContain(`${site.url}${plansHref(l)}`); // /planes/ y /en/plans/ desde U7 (antes, el ancla de la portada)
       expect(planes).toMatch(/Stripe Checkout/);
     }
     const src = read("src/content/legal/terms.ts");
@@ -387,8 +401,7 @@ describe("B1: borradores sin publicar (noindex, sitemap, pie y privacidad)", () 
   });
 
   it("con la plataforma abierta, el sitemap las incluye", async () => {
-    vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "true");
-    vi.resetModules();
+    await simulateOpenPlatform();
     const entries = (await import("@/app/sitemap")).default();
     for (const key of legalKeys) for (const l of locales) expect(entries.some((x) => x.url === `${site.url}${legalPaths[key][l]}`), legalPaths[key][l]).toBe(true);
   });
@@ -418,8 +431,7 @@ describe("B1: borradores sin publicar (noindex, sitemap, pie y privacidad)", () 
     expect(html).not.toMatch(/href="\/encargo-tratamiento\/?"/);
     expect(html).toContain("Cuando abra la plataforma");
 
-    vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "true");
-    vi.resetModules();
+    await simulateOpenPlatform();
     const open = renderToStaticMarkup(createElement((await import("@/app/(es)/privacidad/page")).default));
     expect(open).toMatch(/href="\/condiciones\/?"/);
     expect(open).toMatch(/href="\/encargo-tratamiento\/?"/);
@@ -433,8 +445,7 @@ describe("B1: borradores sin publicar (noindex, sitemap, pie y privacidad)", () 
     expect(html).not.toMatch(/href="\/en\/dpa\/?"/);
     expect(html).toContain("When the platform opens");
 
-    vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "true");
-    vi.resetModules();
+    await simulateOpenPlatform();
     const mod2 = await import("@/app/(intl)/[locale]/[slug]/page");
     const open = renderToStaticMarkup(await mod2.default(props));
     expect(open).toMatch(/href="\/en\/terms\/?"/);

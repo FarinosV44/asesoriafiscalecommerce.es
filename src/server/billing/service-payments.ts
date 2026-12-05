@@ -156,6 +156,8 @@ export async function markServicePaymentRefunded(db: SupabaseClient, charge: Str
       console.error("[billing] partial refund on a service payment: review by hand", row.id);
       return "partial";
     }
+    // Parcial antes del pago: se ignora (no hay nada que cerrar), pero se deja rastro para que una persona la revise.
+    if (row.status === "pending") console.error("[billing] partial refund before the paid event: review by hand", row.id);
     return "ignored";
   }
   const refundId = charge.refunds?.data?.[0]?.id ?? null;

@@ -606,9 +606,13 @@ async function schemaSnapshot(db: PGlite) {
 }
 
 describe("reversión", () => {
-  it("aplicar → revertir deja exactamente el esquema de los cimientos, y se puede volver a aplicar", async () => {
+  it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
+    // Referencia: el esquema sin esta migración ni las que la prueba revierte antes (cobro de U7, que depende de esta, y CRON).
+    const REVERTED = new Set([`${MIGRATION}.sql`, "20261204100000_billing.sql", "20261205130000_cron.sql"]);
+    const others = migrationFiles().filter((f) => !REVERTED.has(path.basename(f)));
+    expect(others.map((f) => path.basename(f))).toContain("20261203220000_foundations.sql");
     const base = await createTestDb({ migrate: false });
-    await base.db.exec(readSql(path.join(migrationsDir, "20261203220000_foundations.sql")));
+    for (const f of others) await base.db.exec(readSql(f));
     const expected = await schemaSnapshot(base.db);
 
     const t = await createTestDb();
@@ -625,13 +629,11 @@ describe("reversión", () => {
     // Lo que haría la API de Storage: vaciar y borrar el bucket.
     await t.db.query(`delete from storage.objects where bucket_id = 'entity-documents'`);
     await t.db.query(`delete from storage.buckets where id = 'entity-documents'`);
-    // Los usuarios de la empresa (*_team.sql) y las ofertas (*_offers.sql) dependen del dominio y del cobro, y el cobro (U7, *_billing.sql) del dominio: orden inverso.
+    // Las migraciones posteriores (usuarios de la empresa, ofertas, cron, cobro de U7) se revierten antes del dominio, en orden inverso a como se aplicaron.
     await t.db.exec(readSql(path.join(rollbackDir, "20261206120000_team.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, "20261206110000_offers.down.sql")));
-    await t.db.exec(readSql(path.join(rollbackDir, "20261204100000_billing.down.sql")));
-    // La concesión del mantenimiento (*_cron.sql) es posterior a los cimientos y no depende del dominio: también se quita para
-    // comparar contra «solo cimientos» (y se vuelve a aplicar abajo).
     await t.db.exec(readSql(path.join(rollbackDir, "20261205130000_cron.down.sql")));
+    await t.db.exec(readSql(path.join(rollbackDir, "20261204100000_billing.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
     const got = await schemaSnapshot(t.db);
     for (const k of Object.keys(expected) as (keyof typeof expected)[]) expect(got[k], k).toEqual(expected[k]);
@@ -962,7 +964,20 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
       "PRAETORƖA" /* Ɩ U+0196 */, "PRⱭETORIA" /* Ɑ U+2C6D */, "European Cornmerce Cornpliance", "Praetorla",
       "ⴹCC", "⋿CC", "℮CC", "ҽCC", "ꬲCC", "ɇCC", "ᗴCC", "Eƈƈ", "Eȼȼ", "Eꞓꞓ", "EϾϾ", "Eᑕᑕ", "Praetօria" /* օ armenia */,
       "Praetoɾia" /* ɾ */, "⍴raetoria" /* ⍴ */, "European Commerce Compliaηce" /* η */, "Eսropean Commerce Compliance" /* ս */,
-      // N7: más de 200 caracteres es reservado (falla del lado seguro); con relleno de espacios pasaba el check de longitud.
+      // Quinta revisión: el rescate de iniciales no se abre con invisibles, saltos de línea, «iniciales» decorativas ni más
+      // de una inicial delante; los caracteres de compatibilidad (™ Ⓡ ¹ ª №…) no se pegan a la palabra; mayúsculas
+      // armenias, Ɪ y ͼ; más de 480 caracteres tras NFKD (27 × U+FDFA).
+      "ⁱ.E.C.C.", "ᵢ.E.C.C.", "ℹ.E.C.C.", "ⓘ.E.C.C.", "🅸.E.C.C.", "🇮.E.C.C.", "ᴶ.E.C.C.", "ʲ.E.C.C.", "ⅈ.E.C.C.", "ℓ.E.C.C.",
+      "㏂E.C.C.", "㏘E.C.C.", "ⁱ. E. C. C.", "ⓘ. E. C. C. S.L.", "J.\u000AE. C. C.", "Holdings J.\u000AE. C. C.",
+      "J.\u000D\u000AE. C. C.", "J.\u2028E. C. C.", "J.\u2029E. C. C.", "J.\u0085E. C. C.", "J.\u000BE. C. C.",
+      "J.\u0009E. C. C.", "J.\u1680E. C. C.", "S.\u{1BCA0}L. E. C. C.", "S.\u{1D173}L. E. C. C.", "S.\uFFF9L. E. C. C.",
+      "S.\u0483L. E. C. C.", "S.\u{E0100}L. E. C. C.", "S.\u2800L. E. C. C.", "E,\u{1BCA0}C.C.", "E.C,\u{1BCA0}C.",
+      "E,\u{1BCA0}C,\u{1BCA0}C", "E;\u{1D173}C;\u{1D173}C", "E&\uFFF9C&\uFFF9C", "E,\u0483C.C.", "E,\u2800C.C.",
+      "E,\u{E0100}C.C.", "E,\u2028C,\u2028C", "S.L.E.C.C.", "P.T.E.C.C.", "A.B.E.C.C.", "S. L. E. C. C.", "P. T. E. C. C.",
+      "S. A. E. C. C.", "ECC™", "ECC℠", "ECC™ Spain SL", "Grupo ECC™", "ECC™, S.L.", "™ECC", "ECC¹", "ECC²", "ECCª", "ECCº",
+      "№ECC", "ECCⓇ", "ECC℡", "E.C.C™", "E. C. C™", "E C C™", "ECCˢ", "ECCᵀᴹ", "ᵃECC", "ﷺ".repeat(160), "𜳚𜳘𜳘", "PRAETՕRIA",
+      "Eͼͼ", "PRAETORꞮA", "EՍROPEAN COMMERCE COMPLIANCE", "ﷺ".repeat(27), "PГAETORIA",
+      // N7: más de 200 caracteres (o más de 480 tras NFKD) es reservado: falla del lado seguro y acota el coste.
       "ECC" + " ".repeat(198), "x".repeat(201),
     ];
     for (const name of blocked) expect(await reserved(name), JSON.stringify(name)).toBe(true);
@@ -976,16 +991,27 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
       "ECCO Sko A/S", "E C Collins & Co", "Lecce Servizi", "Cecco & Figli",
       // Cuarta auditoría: series uniformes de iniciales, separadores seguidos de espacio, Σ griega y 200 caracteres justos.
       "J.E.C.C.", "J.E.C.C. S.L.", "E, C; C", "Corn Trading", "Martin & Co", "ΕΣΣ Σύμβουλοι", "Σίσσυ ΑΕ", "x".repeat(200),
+      // Quinta revisión: una sola inicial ASCII delante (con espacios Unicode como espacio), comas con espacio, marcas
+      // comerciales tras otra palabra, escrituras sin homoglifos y nombres largos de verdad.
+      "J.E.C.C.", "J. E. C. C. Holdings", "J.E.C.C. S.L.", "Grupo J.E.C.C.", "J.E.C.C", "Holdings J. E. C. C.",
+      "E, C & C Partners LLP", "E C, C", "E, C; C", "E, C, C", "E,\u00A0C,\u00A0C", "Müller & Co", "ECCO™", "ECCO Shoes™",
+      "Eccé Studio", "Ecce Homo™", "Acme™ Logistics", "Deccan™ Ltd", "Société Générale", "Ессентуки ООО", "ＡＣＭＥ Trading",
+      "가".repeat(160), "각".repeat(160), "ﬃ".repeat(160), "ﷺ Trading", "J.\u00A0E.\u00A0C.\u00A0C.", "J. E. C. C.\u00A0Holdings",
+      "E﹐ C﹐ C", "J.\u202FE.\u202FC.\u202FC. S.L.", "JECC Müller GmbH",
     ];
     for (const name of allowed) expect(await reserved(name), JSON.stringify(name)).toBe(false);
     expect(await reserved(null as unknown as string)).toBe(false);
     expect(await reserved("ECC" + " ".repeat(197))).toBe(true);
-    // Coste lineal: más de 200 caracteres no se analiza; el peor caso que sí se analiza es U+FDFA (18 caracteres tras NFKD).
+    // Coste acotado: más de 200 caracteres, o más de 480 tras NFKD, no se analiza. El peor caso que sí se analiza es
+    // 26 × U+FDFA (468 caracteres tras NFKD).
     let t0 = performance.now();
     expect(await reserved("a" + "́".repeat(20000) + "̣".repeat(20000))).toBe(true);
     expect(performance.now() - t0).toBeLessThan(1000);
     t0 = performance.now();
-    expect(await reserved("\uFDFA".repeat(200))).toBe(false);
+    expect(await reserved("\uFDFA".repeat(200))).toBe(true);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    t0 = performance.now();
+    expect(await reserved("\uFDFA".repeat(26))).toBe(false);
     expect(performance.now() - t0).toBeLessThan(1000);
     // Y por el check, como cliente y como servidor.
     await t.db.query(`update public.profiles set privacy_accepted_at = now() where id = $1`, [U]);
@@ -1000,7 +1026,7 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
 
   it("F2 el mapa de homoglifos es 1:1, sin ASCII ni repetidos, y NFKD no cambia ningún carácter de su izquierda", async () => {
     const src = (await t.one<{ src: string }>(`select prosrc as src from pg_proc where proname = 'is_reserved_provider_name'`)).src;
-    const maps = [...src.matchAll(/translate\((?:x|lower\(translate\(x),\s*'([^']*)',\s*'([^']*)'\)/g)].map((m) => [m[1], m[2]]);
+    const maps = [...src.matchAll(/translate\(lower\(translate\(x,\s*'([^']*)',\s*'([^']*)'\)/g)].map((m) => [m[1], m[2]]);
     const second = src.match(/\)\),\s*'([^']*)',\s*'([^']*)'\) end as w/);
     expect(maps).toHaveLength(1);
     expect(second?.slice(1)).toEqual(maps[0]); // las dos pasadas usan el mismo mapa
@@ -1014,6 +1040,38 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
     expect(unstable.rows).toEqual([]);
     // Lo que se traduce antes de NFKD (ϲ Ϲ) sí cambiaría con NFKD; por eso va antes.
     expect((await t.one<{ n: string }>(`select normalize('ϲϹ', nfkd) as n`)).n).not.toBe("ϲϹ");
+    // En ASCII, A-Z a a-z con translate, sin lower() (que depende de la colación).
+    expect(src).toContain("then translate(x, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') else");
+  });
+
+  it("F2 la segunda pasada del mapa recoge la mayúscula de una letra del mapa que no está en él", async () => {
+    const src = (await t.one<{ src: string }>(`select prosrc as src from pg_proc where proname = 'is_reserved_provider_name'`)).src;
+    const from = src.match(/translate\(lower\(translate\(x,\s*'([^']*)'/)![1];
+    // Г no está en el mapa; su minúscula г sí (como r). Solo la segunda pasada, tras lower(), la convierte.
+    expect(from).not.toContain("Г");
+    expect(from).toContain("г");
+    expect((await t.one<{ l: string }>(`select lower('Г') as l`)).l).toBe("г"); // colación de PGlite: C.UTF-8
+    const r = (n: string) => t.one<{ r: boolean }>(`select app_private.is_reserved_provider_name($1) as r`, [n]).then((x) => x.r);
+    expect(await r("PГAETORIA")).toBe(true);
+    expect(await r("PГAETOR")).toBe(false);
+  });
+
+  it("F5 nombres de terceros: algo más que espacios, una sola línea y sin invisibles", async () => {
+    await t.db.query(`update public.profiles set privacy_accepted_at = now() where id = $1`, [U]);
+    const ins = (col: "managed_by_name" | "representative_name", name: string, country = "LT") => {
+      const role = col === "managed_by_name" ? "managed_by" : "representative";
+      return t.as(U, "aal1", `insert into public.country_registrations (entity_id, country, kind, ${role}, ${col}) values ($1, $3, 'vat', 'third_party', $2)`, [E, name, country]);
+    };
+    for (const col of ["managed_by_name", "representative_name"] as const) {
+      await expect(ins(col, "   ")).rejects.toThrow(/country_registrations_(managed_by|representative)_name_check/);
+      for (const bad of ["Acme\nLtd", "Acme\tLtd", "Acme\u0085Ltd", "Acme\u2028Ltd", "Acme\u2029Ltd", "Acme\u007FLtd", "Acme\u200BLtd",
+        "Acme\u00ADLtd", "Acme\uFE0FLtd", "Acme\u{E0100}Ltd", "Acme\u{E0041}Ltd", "Acme\u{1BCA0}Ltd", "Acme\u{1D173}Ltd", "Acme\u2060Ltd"]) {
+        await expect(ins(col, bad), JSON.stringify(bad)).rejects.toThrow(/reg_names_single_line/);
+      }
+    }
+    // ZWNJ y ZWJ los necesitan el persa y las escrituras índicas: se admiten (la función de nombres reservados los quita).
+    await ins("representative_name", "مشاور\u200Cپارس");
+    await ins("managed_by_name", "Acme Ltd", "LV");
   });
 
   it("F3 la purga no borra un encargo con documentos enlazados (dejaría ver a cualquier miembro lo reservado)", async () => {

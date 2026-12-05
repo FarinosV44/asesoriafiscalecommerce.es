@@ -1,15 +1,29 @@
 import type { ReactNode } from "react";
+import { signOut } from "@/app/(plataforma)/actions";
 import { Icon } from "@/components/ui/icon";
+import { mfaRequired } from "@/server/admin/access";
+import { requireAdmin } from "@/server/admin/guard";
 import { SidebarNav, type NavGroup } from "./sidebar-nav";
 
-/** Secciones del panel, agrupadas como en Mobility (Operación / Web / Gestión). */
+/** Secciones del panel, agrupadas como en Mobility (Operación / Plataforma / Web / Gestión). */
 const nav: NavGroup[] = [
   {
     id: "operacion",
     label: "Operación",
     items: [
       { id: "overview", label: "Resumen", href: "/admin/", icon: "dashboard" },
-      { id: "leads", label: "Solicitudes", href: "/admin/solicitudes/", icon: "inbox" },
+      { id: "leads", label: "Solicitudes web", href: "/admin/solicitudes/", icon: "inbox" },
+      { id: "requests", label: "Encargos", href: "/admin/encargos/", icon: "inbox" },
+      { id: "cases", label: "Expedientes", href: "/admin/expedientes/", icon: "inbox" },
+    ],
+  },
+  {
+    id: "plataforma",
+    label: "Plataforma",
+    items: [
+      { id: "users", label: "Usuarios", href: "/admin/usuarios/", icon: "dashboard" },
+      { id: "subscriptions", label: "Suscripciones", href: "/admin/suscripciones/", icon: "chart" },
+      { id: "plans", label: "Planes y cortesías", href: "/admin/planes/", icon: "sliders" },
     ],
   },
   {
@@ -23,22 +37,33 @@ const nav: NavGroup[] = [
   {
     id: "gestion",
     label: "Gestión",
-    items: [{ id: "settings", label: "Ajustes", href: "/admin/ajustes/", icon: "sliders" }],
+    items: [
+      { id: "audit", label: "Auditoría", href: "/admin/auditoria/", icon: "pen" },
+      { id: "system", label: "Sistema", href: "/admin/sistema/", icon: "sliders" },
+      { id: "settings", label: "Ajustes", href: "/admin/ajustes/", icon: "sliders" },
+    ],
   },
 ];
 
-export type Section = "overview" | "leads" | "content" | "seo" | "settings";
+export type Section = "overview" | "leads" | "requests" | "cases" | "users" | "subscriptions" | "plans" | "content" | "seo" | "audit" | "system" | "settings";
 
-export function AdminShell({ current, children }: { current: Section; children: ReactNode }) {
+export async function AdminShell({ current, children }: { current: Section; children: ReactNode }) {
+  // Una capa más de guarda (la memoriza React dentro del render): sin admin verificado no se pinta ni el menú.
+  const admin = await requireAdmin();
   const currentLabel = nav.flatMap((g) => g.items).find((i) => i.id === current)?.label ?? "Panel";
   const footer = (
     <div className="border-sand-300 border-t px-3 pt-3">
       <p className="text-ink-900 text-xs font-medium">Superadministrador</p>
-      <p className="text-ink-500 text-xs">Acceso con usuario y contraseña del servidor</p>
+      <p className="text-ink-500 text-xs [overflow-wrap:anywhere]">{admin.user.email ?? "sin correo"}{mfaRequired(process.env) ? " · segundo factor activo" : ""}</p>
       <a href="/" className="text-ink-700 hover:bg-cream-100 -mx-1 mt-2 flex min-h-8 items-center gap-2 rounded-sm px-1 text-xs">
         <Icon name="external" className="size-3.5" />
         Ver la web pública
       </a>
+      <form action={signOut}>
+        <button type="submit" className="text-ink-700 hover:bg-cream-100 -mx-1 mt-1 flex min-h-8 w-full items-center gap-2 rounded-sm px-1 text-left text-xs">
+          Cerrar sesión
+        </button>
+      </form>
     </div>
   );
   return (

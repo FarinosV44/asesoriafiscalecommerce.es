@@ -122,7 +122,7 @@ export const plans: readonly PlanTier[] = [
       // Servicio a presupuesto: se presta ya, sin depender de que abra la plataforma.
       feature("empresa.integrations", "Integraciones personalizadas", "Custom integrations"),
       feature("empresa.contact", "Interlocutor dedicado", "Dedicated account manager"),
-      feature("empresa.quote", "Presupuesto individualizado", "Tailored quote"),
+      feature("empresa.quote", "Presupuesto individualizado", "Custom quote"),
     ],
   },
 ];

@@ -17,9 +17,13 @@ export function priceObj(over: Record<string, unknown> = {}) {
     unit_amount: 2900,
     currency: "eur",
     tax_behavior: "exclusive",
-    recurring: { interval: "month", interval_count: 1 },
+    billing_scheme: "per_unit",
+    transform_quantity: null,
+    recurring: { interval: "month", interval_count: 1, usage_type: "licensed" },
     metadata: { ecc_plan: "control" },
     ...over,
+    // Quien cambia solo el periodo (recurring: { interval: "year", ... }) sigue teniendo un Price licenciado, como el real.
+    ...(over.recurring ? { recurring: "usage_type" in (over.recurring as object) ? over.recurring : { usage_type: "licensed", ...(over.recurring as object) } } : {}),
   };
 }
 

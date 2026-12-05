@@ -763,7 +763,7 @@ begin
    where id = p_id;
   -- Auditoría en la misma transacción. Solo metadatos: nunca el enlace ni la nota.
   insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
-  values (p_admin, left(p_admin_email, 320), 'advisory.update', '/admin/solicitudes/' || p_id::text || '/', p_id::text,
+  values (p_admin, left(p_admin_email, 320), 'advisory.update', '/admin/encargos/' || p_id::text || '/', p_id::text,
           jsonb_build_object('from', v_before, 'to', p_status, 'payment_link', v_link is not null, 'note_chars', coalesce(length(v_note), 0)));
   return true;
 end $$;

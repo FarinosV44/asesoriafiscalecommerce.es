@@ -1,22 +1,26 @@
-import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { setLeadStatus } from "@/app/admin/actions";
+import { setLeadStatus } from "@/app/admin/(panel)/actions";
 import { AdminShell } from "@/components/admin/shell";
 import { buttonPrimary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { leadRows } from "@/lib/leads/format";
 import { getLead, leadStatuses } from "@/lib/leads/store";
+import { logAdmin } from "@/server/admin/audit";
+import { mailtoHref } from "@/server/admin/format";
+import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
-export const metadata: Metadata = { title: "Solicitud" };
+export const generateMetadata = adminMetadata("Solicitud web");
 
 type Props = { params: Promise<{ ref: string }>; searchParams: Promise<{ guardado?: string }> };
 
 export default async function LeadDetail({ params, searchParams }: Props) {
   await connection();
+  const admin = await requireAdmin();
   const { ref } = await params;
   const { guardado } = await searchParams;
   const l = await getLead(ref);
   if (!l) notFound();
+  await logAdmin(admin, "lead.view", `/admin/solicitudes/${l.reference}/`, { targetId: l.reference });
 
   return (
     <AdminShell current="leads">
@@ -53,7 +57,7 @@ export default async function LeadDetail({ params, searchParams }: Props) {
           </Panel>
           <Panel title="Contactar">
             <ul className="grid gap-2 text-sm">
-              {l.email ? <li><a className="text-coral-700 font-semibold hover:underline" href={`mailto:${l.email}?subject=${encodeURIComponent(`Tu solicitud ${l.reference}`)}`}>{l.email}</a></li> : null}
+              {l.email ? <li><a className="text-coral-700 font-semibold hover:underline" href={mailtoHref(l.email, `Tu solicitud ${l.reference}`)}>{l.email}</a></li> : null}
               {l.phone ? <li><a className="text-coral-700 font-semibold hover:underline" href={`tel:${l.phone.replace(/\s/g, "")}`}>{l.phone}</a></li> : null}
             </ul>
           </Panel>

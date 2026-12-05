@@ -6,7 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AlreadySubscribedError, assertPriceMatches, checkoutWindow, createControlCheckout, createPortal, PriceMismatchError, shownCents } from "@/server/billing/checkout";
+import { AlreadySubscribedError, assertPriceMatches, checkoutWindow, createControlCheckout, createPortal, hasLiveSubscription, PriceMismatchError, shownCents } from "@/server/billing/checkout";
 import { processStripeEvent } from "@/server/billing/events";
 import { loadBillingHealth, reconcileSubscriptions } from "@/server/billing/reconcile";
 import { createServiceCheckout } from "@/server/billing/service-checkout";
@@ -296,6 +296,18 @@ describe("A7: devolución total antes del evento de pago", () => {
     expect(await markServicePaymentRefunded(asClient(db), charge({ metadata: {} }), NOW)).toBe("ignored");
   });
 
+  it("una devolución parcial que llega antes del pago se ignora, pero deja rastro en el log (sin datos personales) para revisarla", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const db = new FakeDb().seed("service_payments", [pending()]);
+    expect(await markServicePaymentRefunded(asClient(db), charge({ refunded: false }), NOW)).toBe("ignored");
+    expect(spy).toHaveBeenCalledTimes(1);
+    const line = spy.mock.calls[0].join(" ");
+    expect(line).toMatch(/partial refund before the paid event/);
+    expect(line).toContain(SP);
+    expect(line).not.toMatch(/@|cus_|ch_1/);
+    spy.mockRestore();
+  });
+
   it("una fila ya cerrada (caducada) o de otro PaymentIntent no se devuelve", async () => {
     const db = new FakeDb().seed("service_payments", [pending({ status: "expired" }), pending({ id: "44444444-4444-4444-8444-444444444444", status: "paid", stripe_payment_intent_id: "pi_other" })]);
     expect(await markServicePaymentRefunded(asClient(db), charge(), NOW)).toBe("ignored");
@@ -310,6 +322,15 @@ describe("A8: pausa de cobro y portal", () => {
     expect(st.status).toBe("unpaid");
     expect(effectivePlan(st.plan!, st.status)).toBe("free");
     expect(expectedState(subscriptionObj({ pause_collection: null })).status).toBe("active");
+  });
+
+  it("cancelada gana a la pausa: una suscripción canceled con pause_collection sigue siendo Gratis y sin suscripción viva", async () => {
+    const sub = subscriptionObj({ id: "sub_A", status: "canceled", pause_collection: { behavior: "void", resumes_at: null } });
+    expect(expectedState(sub)).toMatchObject({ plan: "free", status: "canceled", stripe_subscription_id: null });
+    const db = new FakeDb().seed("subscriptions", [linked({ plan: "control", status: "active", stripe_subscription_id: "sub_A" })]);
+    await syncSubscription(asClient(db), sub, NOW);
+    expect(db.table("subscriptions")[0]).toMatchObject({ plan: "free", status: "canceled", stripe_subscription_id: null });
+    expect(await hasLiveSubscription(asClient(db), U)).toBe(false);
   });
 
   it("con el cobro activo, el portal exige STRIPE_PORTAL_CONFIGURATION (sin ella caería en la configuración por defecto del Dashboard)", async () => {
@@ -360,6 +381,25 @@ describe("A10: el Price ha de ser el de Control y el importe se redondea", () =>
     expect(ok({ metadata: {} })).toThrow(PriceMismatchError);
     expect(ok({ metadata: { ecc_plan: "Control" } })).toThrow(PriceMismatchError);
     expect(ok({ metadata: { ecc_plan: "empresa" } })).toThrow(PriceMismatchError);
+  });
+  it("el Price ha de ser plano: per_unit, sin transform_quantity, licenciado (no medido) y sin importes en otra moneda", () => {
+    expect(ok({ billing_scheme: "per_unit", transform_quantity: null, currency_options: { eur: { unit_amount: 2900 } } })).not.toThrow();
+    expect(ok({ currency_options: {} })).not.toThrow();
+    expect(ok({ billing_scheme: "tiered" })).toThrow(PriceMismatchError);
+    expect(ok({ billing_scheme: undefined })).toThrow(PriceMismatchError);
+    expect(ok({ transform_quantity: { divide_by: 2, round: "up" } })).toThrow(PriceMismatchError);
+    expect(ok({ recurring: { interval: "month", interval_count: 1, usage_type: "metered" } })).toThrow(PriceMismatchError);
+    expect(ok({ recurring: { interval: "month", interval_count: 1, usage_type: undefined } })).toThrow(PriceMismatchError);
+    expect(ok({ currency_options: { eur: { unit_amount: 2900 }, usd: { unit_amount: 3100 } } })).toThrow(PriceMismatchError);
+    expect(ok({ currency_options: { usd: { unit_amount: 3100 } } })).toThrow(PriceMismatchError);
+  });
+  it("el Price se pide a Stripe con currency_options expandido (sin ello no se vería ninguna moneda extra)", async () => {
+    const f = fakeStripe();
+    const db = new FakeDb().seed("subscriptions", [linked()]);
+    f.mock.subscriptions.list.mockResolvedValue({ data: [] });
+    vi.stubEnv("STRIPE_PRICE_CONTROL_MONTHLY", PRICE_MONTH);
+    await createControlCheckout({ stripe: f.stripe, db: asClient(db), now: () => NOW }, { userId: U, email: undefined, interval: "month", locale: "en" });
+    expect(f.mock.prices.retrieve).toHaveBeenCalledWith(PRICE_MONTH, { expand: ["currency_options"] });
   });
   it("shownCents es entero aunque el importe mostrado tenga decimales", () => {
     expect(Number.isInteger(shownCents("month"))).toBe(true);
