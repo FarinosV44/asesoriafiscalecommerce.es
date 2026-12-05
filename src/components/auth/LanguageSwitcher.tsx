@@ -20,9 +20,9 @@ export function LanguageSwitcher({ lang }: { lang: PlatformLang }) {
     { code: "es", label: copy.languageEs },
   ];
   return (
-    <form action={setLanguage} data-testid="lang-switch">
+    <form action={setLanguage} data-testid="lang-switch" className="shrink-0">
       <input type="hidden" name="next" value={next} />
-      <div role="group" aria-label={copy.languageLabel} className="border-sand-500 inline-flex overflow-hidden rounded-full border text-sm">
+      <div role="group" aria-label={copy.languageLabel} className="border-sand-500 inline-flex rounded-full border text-sm">
         {items.map((i) => (
           <button
             key={i.code}
@@ -31,7 +31,7 @@ export function LanguageSwitcher({ lang }: { lang: PlatformLang }) {
             value={i.code}
             lang={i.code}
             aria-pressed={i.code === lang}
-            className={`min-h-11 min-w-11 px-3 font-medium sm:px-3.5 ${i.code === lang ? "bg-ink-900 text-cream-50" : "text-ink-900 hover:bg-cream-200"}`}
+            className={`min-h-11 min-w-11 px-2 font-medium first:rounded-l-full last:rounded-r-full min-[360px]:px-3 sm:px-3.5 ${i.code === lang ? "bg-ink-900 text-cream-50" : "text-ink-900 hover:bg-cream-200"}`}
           >
             {i.label}
           </button>

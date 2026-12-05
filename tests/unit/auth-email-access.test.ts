@@ -3,12 +3,15 @@ import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
 import { validateNewPassword } from "@/lib/auth/validate";
 import { authCopy } from "@/content/platform/auth-copy";
 import {
+  ACCESS_DAILY_MAX,
   ACCESS_MIN_RESPONSE_MS,
+  OWN_LINK_DAILY_MAX,
   NEW_USER_WINDOW_MS,
   confirmLink,
   createdByThisCall,
   ipLimitKey,
   limitEmailKey,
+  requestOwnPasswordLinkCore,
   requestPasswordResetCore,
   signUpWithEmailCore,
   type AccessDeps,
@@ -42,6 +45,9 @@ function setup(
     elapsed?: number;
     ip?: string;
     lang?: "en" | "es";
+    /** Resultado de reservar el hueco en email_log (por defecto, reservado). */
+    reserve?: "claimed" | "suppressed" | "unavailable";
+    noReserveHook?: boolean;
   } = {},
 ) {
   let clock = 1_000_000;
@@ -62,12 +68,32 @@ function setup(
     clock += ms;
   });
   const allowCalls: string[] = [];
+  const reserved: DeliverRequest[] = [];
+  let released = 0;
   const deps: AccessDeps = {
     admin: opts.admin === false ? null : ({ generateLink, updateUserById } as unknown as AdminLinkApi),
     queueEmail: (req) => {
       order.push("queue");
       queued.push(req);
     },
+    reserveEmail: opts.noReserveHook
+      ? undefined
+      : async (req) => {
+          order.push("reserve");
+          if (opts.reserve === "suppressed") return { ok: false, reason: "limit" };
+          if (opts.reserve === "unavailable") return { ok: false, reason: "unavailable" };
+          reserved.push(req as DeliverRequest);
+          return {
+            ok: true,
+            reservation: {
+              send: (render) => {
+                order.push("send");
+                queued.push({ ...req, render } as DeliverRequest);
+              },
+              release: () => void (released++, order.push("release")),
+            },
+          };
+        },
     allow: (scope, key) => {
       allowCalls.push(`${scope}:${key}`);
       return opts.allow ? opts.allow(scope, key) : true;
@@ -79,7 +105,7 @@ function setup(
     sleep,
     log: (e) => void events.push(e),
   };
-  return { deps, queued, generateLink, updateUserById, sleep, allowCalls, events, order, elapsed: () => clock - 1_000_000 };
+  return { deps, queued, reserved, released: () => released, generateLink, updateUserById, sleep, allowCalls, events, order, elapsed: () => clock - 1_000_000 };
 }
 
 const signup = (over: Record<string, unknown> = {}) => ({ email: "Ana@Example.com ", password: PW, consent: true, terms: true, business: true, companyName: " Acme GmbH ", country: "DE", vatNumber: "DE 123.456-789", ...over });
@@ -533,5 +559,106 @@ describe("sin modo Resend (sin RESEND_API_KEY o sin clave de servicio)", () => {
     expect(await signUpWithEmailCore(f.deps, signup())).toMatchObject({ ok: false, message: expect.stringMatching(/not available/) });
     expect(await requestPasswordResetCore(f.deps, { email: "ana@example.com" })).toMatchObject({ ok: false, message: expect.stringMatching(/not available/) });
     expect(f.allowCalls).toEqual([]);
+  });
+});
+
+describe("R2: enlace de contraseña pedido desde la sesión abierta (requestOwnPasswordLinkCore)", () => {
+  const input = { userId: "user-1", email: "ana@example.com" };
+  const own = (email = "ana@example.com") => ok({ id: "user-1", email, created_at: OLD_AT });
+
+  it("envía el enlace al correo de la cuenta, con presupuesto propio por titular (user_day) y el tope global; sin límites de IP ni de dirección", async () => {
+    const s = setup({ link: own() });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: true });
+    expect(s.allowCalls).toEqual(["user_day:pw-link:user-1", "global:access"]);
+    expect(s.generateLink).toHaveBeenCalledTimes(1);
+    expect(s.queued).toHaveLength(1);
+    expect(s.queued[0]).toMatchObject({ userId: "user-1", kind: "auth_recovery", to: "ana@example.com" });
+    // G2: el hueco en email_log se reserva ANTES de generar el enlace (que rota el token), y el envío usa esa reserva.
+    expect(s.order).toEqual(["reserve", "generateLink", "send"]);
+    expect(s.reserved).toHaveLength(1);
+    // Holgura sobre el tope de la recuperación pública para que ese tope agotado no deje sin enlace a su titular.
+    expect(s.reserved[0]!.dailyMax).toBe(OWN_LINK_DAILY_MAX);
+    expect(OWN_LINK_DAILY_MAX).toBeGreaterThan(ACCESS_DAILY_MAX);
+  });
+  it("sin respuesta artificial: no iguala tiempos (no hay nada que ocultar a quien ya está identificado)", async () => {
+    const s = setup({ link: own() });
+    await requestOwnPasswordLinkCore(s.deps, input);
+    expect(s.sleep).not.toHaveBeenCalled();
+  });
+  it("el presupuesto de la recuperación pública (por dirección y diario) no afecta al enlace propio, y a la inversa no se gasta", async () => {
+    const s = setup({ link: own(), allow: (scope) => scope !== "email" && scope !== "email_day" && scope !== "ip" && scope !== "ip_hour" });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: true });
+    expect(s.allowCalls.some((c) => c.startsWith("email"))).toBe(false);
+  });
+  it("tope diario del titular agotado: error sincero (no «enviado») y no llama a Auth", async () => {
+    const s = setup({ allow: (scope) => scope !== "user_day" });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("en").server.tooMany });
+    expect(s.generateLink).not.toHaveBeenCalled();
+    expect(s.queued).toEqual([]);
+  });
+  it("tope global agotado: «no disponible ahora», sin llamar a Auth ni enviar", async () => {
+    const s = setup({ allow: (scope) => scope !== "global", lang: "es" });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("es").server.temporarilyUnavailable });
+    expect(s.generateLink).not.toHaveBeenCalled();
+    expect(s.queued).toEqual([]);
+  });
+  it.each([
+    ["Auth devuelve un error", fail("over_email_send_rate_limit", 429)],
+    ["Auth no devuelve token", { data: { properties: null, user: { id: "user-1" } }, error: null } as unknown as LinkReply],
+    ["el usuario del enlace no es el titular de la sesión", ok({ id: "otro", email: "ana@example.com" })],
+  ])("fallo real, no el «enviado» anónimo: %s", async (_name, link) => {
+    const s = setup({ link });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("en").server.failed });
+    expect(s.queued).toEqual([]);
+  });
+  it("un fallo de red al pedir el enlace también se cuenta, en el idioma de la persona", async () => {
+    const s = setup({
+      lang: "es",
+      link: async () => {
+        throw new Error("red");
+      },
+    });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("es").server.failed });
+  });
+  it("G2: si el presupuesto de email_log rechaza la reserva NO se genera el enlace (no se rota el token) y se dice la verdad", async () => {
+    const s = setup({ link: own(), reserve: "suppressed" });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("en").server.tooMany });
+    expect(s.generateLink).not.toHaveBeenCalled();
+    expect(s.queued).toEqual([]);
+    expect(s.order).toEqual(["reserve"]);
+  });
+  it("G2: sin registro de envíos (reserva no disponible) tampoco se genera el enlace", async () => {
+    const s = setup({ link: own(), reserve: "unavailable", lang: "es" });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("es").server.temporarilyUnavailable });
+    expect(s.generateLink).not.toHaveBeenCalled();
+    const n = setup({ link: own(), noReserveHook: true });
+    expect(await requestOwnPasswordLinkCore(n.deps, input)).toMatchObject({ ok: false });
+    expect(n.generateLink).not.toHaveBeenCalled();
+  });
+  it("G2: si generar el enlace falla después de reservar, la reserva se libera (anotada como fallida) y no se envía nada", async () => {
+    const s = setup({ link: fail("over_email_send_rate_limit", 429) });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("en").server.failed });
+    expect(s.order).toEqual(["reserve", "generateLink", "release"]);
+    expect(s.released()).toBe(1);
+    expect(s.queued).toEqual([]);
+    const thrown = setup({
+      link: async () => {
+        throw new Error("red");
+      },
+    });
+    await requestOwnPasswordLinkCore(thrown.deps, input);
+    expect(thrown.order).toEqual(["reserve", "generateLink", "release"]);
+  });
+  it("G2: la recuperación pública no conoce al titular antes de generar el enlace, así que su tope en email_log cubre también el enlace propio (10 + 5): nunca lo rechaza antes que los límites en memoria", async () => {
+    const s = setup({ link: ok({ id: "user-1", email: "ana@example.com", created_at: OLD_AT }) });
+    await requestPasswordResetCore(s.deps, { email: "ana@example.com" });
+    expect(s.queued).toHaveLength(1);
+    expect(s.queued[0]!.dailyMax).toBe(OWN_LINK_DAILY_MAX);
+    expect(OWN_LINK_DAILY_MAX).toBe(ACCESS_DAILY_MAX + 5);
+  });
+  it("sin modo Resend (sin clave de servicio) no hay enlace propio", async () => {
+    const s = setup({ admin: false });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toMatchObject({ ok: false });
+    expect(s.allowCalls).toEqual([]);
   });
 });

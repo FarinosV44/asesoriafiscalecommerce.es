@@ -6,6 +6,7 @@
 import { acceptTermsUrl, hasCurrentAcceptance, isAppPath, LEGAL_PROFILE_COLUMNS, type LegalAcceptanceProfile } from "@/lib/auth/terms";
 import { mfaChallengeUrl } from "@/lib/mfa-gate";
 import { safeNext } from "@/lib/safe-next";
+import { ONBOARDING_DONE, ONBOARDING_PATH } from "./onboarding";
 import type { SessionMfaState } from "@/lib/supabase/mfa-session";
 
 export interface ProfileProbe extends LegalAcceptanceProfile {
@@ -37,7 +38,7 @@ export interface CallbackParams {
 }
 
 export const DEFAULT_NEXT = "/app/";
-export const ONBOARDING = "/app/bienvenida/";
+export const ONBOARDING = ONBOARDING_PATH;
 
 /** Solo la entrada «normal» a la app se desvía a la bienvenida; cualquier otro destino (p. ej. /recuperar/nueva/ de una recuperación) se respeta. */
 const isAppHome = (p: string) => p === "/app" || p === DEFAULT_NEXT || p === ONBOARDING;
@@ -89,5 +90,5 @@ export async function landAfterSession(next: string, deps: { supabase: Pick<Call
   const { data: profile } = await deps.supabase.from("profiles").select(`onboarding_step, ${LEGAL_PROFILE_COLUMNS}`).eq("id", state.user.id).maybeSingle();
   if (!hasCurrentAcceptance(profile)) return acceptTermsUrl(next);
   if (!isAppHome(next)) return next;
-  return !profile || profile.onboarding_step !== "done" ? ONBOARDING : next;
+  return !profile || profile.onboarding_step !== ONBOARDING_DONE ? ONBOARDING : next;
 }

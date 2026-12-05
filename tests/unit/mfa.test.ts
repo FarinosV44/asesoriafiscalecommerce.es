@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { qrDataUrl, cancelEnrollment, disableTotp, formatSecret, loadMfaStatus, needsMfaChallenge, normalizeTotp, startEnrollment, translateMfaError, validateTotp, verifyCode, type MfaApi, type MfaFactor } from "@/lib/mfa";
+import { qrDataUrl, cancelEnrollment, formatSecret, loadMfaStatus, needsMfaChallenge, normalizeTotp, startEnrollment, translateMfaError, validateTotp, verifyCode, type MfaApi, type MfaFactor } from "@/lib/mfa";
 import { safeNext } from "@/lib/safe-next";
 
 const ok = { error: null };
@@ -100,7 +100,8 @@ describe("estado y flujo", () => {
     expect(await loadMfaStatus(fake([]))).toEqual({ kind: "off" });
     expect(await loadMfaStatus(fake([f("a", "unverified")]))).toEqual({ kind: "off" });
     expect(await loadMfaStatus(fake([f("a", "verified", "phone")]))).toEqual({ kind: "off" });
-    expect(await loadMfaStatus(fake([f("a", "verified")]))).toEqual({ kind: "on", factorId: "a" });
+    expect(await loadMfaStatus(fake([f("a", "verified")]))).toEqual({ kind: "on", factorId: "a", factors: [f("a", "verified")] });
+    expect(await loadMfaStatus(fake([f("a", "verified"), f("b", "unverified"), f("c", "verified")]))).toEqual({ kind: "on", factorId: "a", factors: [f("a", "verified"), f("c", "verified")] });
   });
 
   it("startEnrollment retira intentos a medias, nunca un factor activo, y devuelve QR y clave", async () => {
@@ -138,14 +139,6 @@ describe("estado y flujo", () => {
     await verifyCode(api, "new", "123 456");
     expect(api.calls).toEqual(["verify:new:123456"]);
     await expect(verifyCode(api, "new", "000000")).rejects.toThrow(/Invalid TOTP/);
-  });
-
-  it("disableTotp: primero el código, luego retira el factor; con código malo no retira nada", async () => {
-    const api = fake();
-    await expect(disableTotp(api, "live", "000000")).rejects.toThrow();
-    expect(api.calls.some((c) => c.startsWith("unenroll"))).toBe(false);
-    await disableTotp(api, "live", "123456");
-    expect(api.calls.at(-1)).toBe("unenroll:live");
   });
 
   it("cancelEnrollment retira el factor sin verificar", async () => {

@@ -34,6 +34,13 @@ export const SIGNUP_NEXT = "/auth/continue/";
 export const RECOVERY_NEXT = "/recuperar/nueva/";
 /** Tope diario por titular y tipo en email_log (además de los límites en memoria). */
 export const ACCESS_DAILY_MAX = 10;
+/**
+ * Tope diario del enlace de contraseña pedido desde la sesión abierta (`requestOwnPasswordLinkCore`): holgura sobre ACCESS_DAILY_MAX
+ * para que quien agote el tope de la recuperación pública de una dirección no deje sin enlace a su titular conectado.
+ */
+export const OWN_LINK_DAILY_MAX = ACCESS_DAILY_MAX + 5;
+/** Tope diario en email_log de TODO enlace de contraseña (público y propio): la suma de los dos presupuestos en memoria (10 por dirección + 5 por titular). */
+const RECOVERY_LOG_DAILY_MAX = OWN_LINK_DAILY_MAX;
 const PASSWORD_MAX = 200;
 const NEXT_MAX = 500;
 
@@ -103,15 +110,28 @@ export function createdByThisCall(user: Pick<AdminLinkUser, "created_at" | "conf
  * fracción del global: una sola IP no agota el presupuesto de todos), "email" (operación:correo normalizado), "email_strict"
  * (igual, más estricto, cuando no hay IP fiable), "email_day" (el tope diario por titular, ACCESS_DAILY_MAX, comprobado ANTES de
  * llamar a generateLink: esa llamada rota el token de una cuenta existente, así que una dirección con el tope agotado no puede
- * quedarse sin el enlace que ya tenía) y "global" (todos los envíos de acceso).
+ * quedarse sin el enlace que ya tenía), "user_day" (presupuesto propio del enlace «enviarme un enlace» de la sesión abierta, por
+ * id de titular y día: no toca los de la recuperación pública por dirección) y "global" (todos los envíos de acceso).
  */
-export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "email_day" | "global";
+export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "email_day" | "user_day" | "global";
+
+/** Reserva de un envío: `send` lo entrega después de responder; `release` anota la reserva como fallida si el paso intermedio no salió. */
+export interface EmailReservation {
+  send(render: DeliverRequest["render"]): void;
+  release(): void;
+}
 
 export interface AccessDeps {
   /** auth.admin con service role: solo en modo Resend; null = sin modo Resend. */
   admin: AdminLinkApi | null;
   /** Programa el envío de nuestro correo DESPUÉS de responder (nunca lanza ni retrasa la respuesta). */
   queueEmail(req: DeliverRequest): void;
+  /**
+   * Reserva el hueco en email_log ANTES de dar un paso irreversible (generar el enlace rota el token de la cuenta). Solo para quien ya
+   * se conoce (el enlace propio de la sesión abierta): la recuperación pública no sabe el titular hasta después de `generateLink`.
+   * `ok: false`: `limit` (el presupuesto lo rechaza) o `unavailable` (sin correo ni registro de envíos).
+   */
+  reserveEmail?(req: Omit<DeliverRequest, "render">): Promise<{ ok: true; reservation: EmailReservation } | { ok: false; reason: "limit" | "unavailable" }>;
   /** Límite: true si se permite. */
   allow(scope: LimitScope, key: string): boolean;
   /** IP de clientIp (IPv6 ya agrupada en /64); "unknown" o "invalid" si no hay cabecera fiable. */
@@ -380,7 +400,7 @@ export async function requestPasswordResetCore(deps: AccessDeps, raw: unknown): 
         userId,
         kind: "auth_recovery",
         dedupeKey: `auth_recovery:${(deps.newId ?? newUuid)()}`,
-        dailyMax: ACCESS_DAILY_MAX,
+        dailyMax: RECOVERY_LOG_DAILY_MAX,
         to,
         render: () => renderAccessEmail("recovery", { url, email: to }, { baseUrl: deps.siteUrl, lang: deps.lang }),
       });
@@ -392,4 +412,46 @@ export async function requestPasswordResetCore(deps: AccessDeps, raw: unknown): 
   }
   await padTo(deps, started);
   return { ok: true };
+}
+
+/**
+ * «Enviarme un enlace para poner una contraseña nueva» desde la sesión abierta (pestaña Seguridad). A diferencia de
+ * `requestPasswordResetCore` (formulario público, anónimo: misma respuesta pase lo que pase), aquí la persona ya está identificada
+ * y el correo sale de su sesión, así que NO hay nada que ocultar: los fallos se cuentan de verdad (tope, servicio no disponible,
+ * Auth rechaza la petición) en vez de un «enviado» que no llegaría. Presupuesto propio por id de titular y día (`user_day`), más
+ * el tope global; no gasta ni depende de los límites por IP ni por dirección de `/recuperar/`.
+ */
+export async function requestOwnPasswordLinkCore(deps: AccessDeps, input: { userId: string; email: string }): Promise<AccessResult> {
+  const log = deps.log ?? defaultLog;
+  const copy = authCopy(deps.lang);
+  const admin = deps.admin;
+  if (!admin) return { ok: false, message: copy.server.unavailable };
+  if (!deps.allow("user_day", `pw-link:${input.userId}`)) return { ok: false, message: copy.server.tooMany };
+  if (overGlobal(deps, "auth_recovery")) return { ok: false, message: copy.server.temporarilyUnavailable };
+  // G2: el hueco en email_log se reserva ANTES de generar el enlace. `generateLink` rota el token de la cuenta: si el presupuesto
+  // rechazara el envío después, el enlace que la persona ya tenía quedaría muerto y la respuesta diría «enviado» sin que llegue nada.
+  const to = input.email;
+  const reserved = deps.reserveEmail
+    ? await deps.reserveEmail({ userId: input.userId, kind: "auth_recovery", dedupeKey: `auth_recovery:${(deps.newId ?? newUuid)()}`, dailyMax: OWN_LINK_DAILY_MAX, to })
+    : ({ ok: false, reason: "unavailable" } as const);
+  if (!reserved.ok) return { ok: false, message: reserved.reason === "limit" ? copy.server.tooMany : copy.server.temporarilyUnavailable };
+  const { reservation } = reserved;
+  try {
+    const r = await admin.generateLink({ type: "recovery", email: input.email, options: { redirectTo: callbackLink(deps.siteUrl, RECOVERY_NEXT) } });
+    const hash = r.data?.properties?.hashed_token;
+    const userId = r.data?.user?.id;
+    if (r.error || !hash || !userId || userId !== input.userId) {
+      log("auth_access_error", { kind: "auth_recovery", scope: "own", code: String(r.error?.code ?? "response").slice(0, 40), httpStatus: r.error?.status });
+      reservation.release();
+      return { ok: false, message: copy.server.failed };
+    }
+    const url = confirmLink(deps.siteUrl, hash, "recovery", RECOVERY_NEXT);
+    const dest = r.data?.user?.email || input.email;
+    reservation.send(() => renderAccessEmail("recovery", { url, email: dest }, { baseUrl: deps.siteUrl, lang: deps.lang }));
+    return { ok: true };
+  } catch {
+    log("auth_access_error", { kind: "auth_recovery", scope: "own", reason: "network" });
+    reservation.release();
+    return { ok: false, message: copy.server.failed };
+  }
 }

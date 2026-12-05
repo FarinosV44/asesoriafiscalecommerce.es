@@ -36,19 +36,61 @@ describe("allowPendingTerms (excepción de la guarda de aceptación)", () => {
   });
 });
 
-describe("rutas de /app (cuando existan)", () => {
+describe("rutas de /app (U6)", () => {
   const appDirs = ["src/app/app", "src/app/(plataforma)/app", "src/app/(app)", "src/app/(plataforma)/(app)"].map((d) => path.join(root, d));
   const files = appDirs.flatMap(walk).filter((f) => /\.(ts|tsx)$/.test(f));
+  // Guardas que acaban en requireSessionUser (con aceptación vigente): sesión de páginas y layouts, y sesión de acciones.
+  const PAGE_GUARDS = /\b(requireSessionUser|requireAppUser|requireAppSession)\(/;
+  const ACTION_GUARDS = /\b(requireSessionUser|verifiedAcceptedSession)\(/;
+  // Sin datos ni sesión propia: solo 404 (el layout del marco ya exige la guarda).
+  const NO_DATA = new Set(["src/app/(plataforma)/app/(shell)/[...rest]/page.tsx"]);
+  // Reexporta el marco ligero de acceso; la página de la incorporación lleva su propia guarda.
+  const REEXPORT = new Set(["src/app/(plataforma)/app/bienvenida/layout.tsx"]);
 
-  it("cada layout y cada archivo «use server» de /app llama a requireSessionUser sin la excepción", () => {
+  it("hay archivos reales de U6 que comprobar", () => {
+    expect(files.some((f) => rel(f).endsWith("app/(shell)/layout.tsx"))).toBe(true);
+    expect(files.some((f) => rel(f).endsWith("app/actions.ts"))).toBe(true);
+  });
+
+  it("cada layout y cada page de /app llama a una guarda que pasa por requireSessionUser, sin la excepción", () => {
+    for (const f of files) {
+      const r = rel(f);
+      if (!/(^|\/)(layout|page)\.tsx$/.test(r) || NO_DATA.has(r) || REEXPORT.has(r)) continue;
+      const text = read(f);
+      expect(text, r).toMatch(PAGE_GUARDS);
+      expect(text, r).not.toMatch(/allowPendingTerms/);
+    }
+  });
+
+  it("cada archivo «use server» de /app llama a requireSessionUser o verifiedAcceptedSession, nunca a la sesión sin aceptación", () => {
     for (const f of files) {
       const text = read(f);
-      const isLayout = /(^|\/)layout\.tsx$/.test(rel(f));
-      const isAction = /^\s*["']use server["']/m.test(text);
-      if (!isLayout && !isAction) continue;
-      expect(text, rel(f)).toMatch(/requireSessionUser\(/);
+      if (!/^\s*["']use server["']/m.test(text)) continue;
+      expect(text, rel(f)).toMatch(ACTION_GUARDS);
       expect(text, rel(f)).not.toMatch(/allowPendingTerms/);
+      expect(text, rel(f)).not.toMatch(/\bverifiedSession\(/);
+      // Única excepción: cerrar sesiones en todos los dispositivos (signOutEverywhere) debe poder hacerlo quien aún no aceptó; solo
+      // revoca sesiones propias, no lee ni escribe datos. Las demás acciones de ese archivo sí pasan por verifiedAcceptedSession.
+      if (rel(f) === "src/app/(plataforma)/app/actions.ts") {
+        expect((text.match(/createSessionClient\(/g) ?? []).length).toBe(1);
+        expect(text).toMatch(/export async function signOutEverywhere[\s\S]*createSessionClient\(/);
+        continue;
+      }
+      expect(text, rel(f)).not.toMatch(/createSessionClient\(/);
     }
+  });
+
+  it("nada fuera del guard de U6 usa verifiedSession (la sesión sin comprobar la aceptación)", () => {
+    const offenders = all.filter((f) => rel(f) !== "src/server/app/guard.ts" && /\bverifiedSession\(/.test(read(f))).map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it("guard.ts es UNA sola guarda: requireAppSession pasa por requireSessionUser y verifiedAcceptedSession falla cerrado con hasCurrentAcceptance", () => {
+    const g = read(path.join(src, "server/app/guard.ts"));
+    expect(g).toMatch(/requireAppSession[\s\S]*await requireSessionUser\(next\)/);
+    expect(g).not.toMatch(/requirePrivacyAccepted/);
+    expect(g).toMatch(/hasCurrentAcceptance\(await readLegalProfile\(/);
+    expect(g).not.toMatch(/privacy_accepted_at/);
   });
 
   it("las acciones de servidor del cobro llaman a requireSessionUser sin la excepción", () => {

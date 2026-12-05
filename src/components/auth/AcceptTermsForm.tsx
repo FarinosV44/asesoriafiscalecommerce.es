@@ -40,7 +40,7 @@ export function AcceptTermsForm({ lang, email, contactEmail, needsPrivacy, next 
     <div className="space-y-5">
       {email && (
         <p className="text-ink-700 text-sm">
-          {copy.accept.signedInAs} <strong className="text-ink-900 break-all">{email}</strong>.
+          {copy.accept.signedInAs} <strong className="text-ink-900 [overflow-wrap:anywhere]">{email}</strong>.
         </p>
       )}
       <form
@@ -67,7 +67,7 @@ export function AcceptTermsForm({ lang, email, contactEmail, needsPrivacy, next 
       <div className="border-sand-300 text-ink-700 border-t pt-5 text-sm">
         <p>
           {before}
-          <a className="text-coral-600 break-all underline underline-offset-2" href={`mailto:${mail}?subject=${encodeURIComponent(copy.accept.mailSubject)}`}>
+          <a className="text-coral-600 [overflow-wrap:anywhere] underline underline-offset-2" href={`mailto:${mail}?subject=${encodeURIComponent(copy.accept.mailSubject)}`}>
             {mail}
           </a>
           {after}

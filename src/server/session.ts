@@ -1,12 +1,13 @@
 import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
-import { ACCEPT_TERMS_PATH, acceptTermsUrl, hasCurrentAcceptance, LEGAL_PROFILE_COLUMNS, type LegalAcceptanceProfile } from "@/lib/auth/terms";
+import { ACCEPT_TERMS_PATH, acceptTermsUrl, hasCurrentAcceptance } from "@/lib/auth/terms";
+import { readLegalProfile } from "@/server/auth/legal-profile";
 import { mfaChallengeUrl } from "@/lib/mfa-gate";
 import { createSessionClient } from "@/lib/supabase/server";
 import { sessionMfaState } from "@/lib/supabase/mfa-session";
 
-export { ACCEPT_TERMS_PATH };
+export { ACCEPT_TERMS_PATH, readLegalProfile };
 
 export interface SessionOptions {
   /**
@@ -33,16 +34,6 @@ export async function requireSessionUser(next: string, opts: SessionOptions = {}
   if (state.blocked) redirect(mfaChallengeUrl(next));
   if (!opts.allowPendingTerms) await requireCurrentAcceptance(supabase, state.user.id, next);
   return { supabase, user: state.user, amr: state.amr, sessionId: state.sessionId ?? null };
-}
-
-/** Perfil legal del usuario (null si no existe o no se puede leer: la guarda falla cerrado). */
-export async function readLegalProfile(supabase: SupabaseClient, userId: string): Promise<LegalAcceptanceProfile | null> {
-  try {
-    const { data, error } = await supabase.from("profiles").select(LEGAL_PROFILE_COLUMNS).eq("id", userId).maybeSingle();
-    return error ? null : (data as LegalAcceptanceProfile | null);
-  } catch {
-    return null;
-  }
 }
 
 /**

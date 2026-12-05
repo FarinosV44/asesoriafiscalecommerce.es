@@ -16,7 +16,7 @@ export function Alert({ tone = "info", title, children, className, live = true, 
   const t = TONE[tone];
   return (
     <div role={live ? t.role : undefined} data-testid={testId} className={cn("text-ink-900 flex gap-3 rounded-card border p-4", t.box, className)}>
-      <AppIcon name={t.icon} className={cn("mt-0.5 size-5", t.iconTone)} />
+      <AppIcon name={t.icon} className={cn("mt-0.5 size-5 shrink-0", t.iconTone)} />
       <div className="wrap-anywhere min-w-0">
         {title && <p className="font-semibold">{title}</p>}
         {children && <div className={cn("text-ink-700 text-[0.95rem]", title && "mt-0.5")}>{children}</div>}

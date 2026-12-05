@@ -102,10 +102,22 @@ export async function ensureCustomer(deps: CheckoutDeps, userId: string, email: 
   return customer.id;
 }
 
-const SUBMIT_TEXT: Record<CheckoutLocale, string> = {
-  es: "Al suscribirte aceptas las condiciones de contratación. Puedes cancelar cuando quieras desde tu cuenta; el plan sigue activo hasta el final del periodo pagado. El IVA se calcula con tus datos de facturación.",
-  en: "By subscribing you accept the terms of service. You can cancel at any time from your account; the plan stays active until the end of the paid period. VAT is calculated from your billing details.",
-};
+/**
+ * Enlaces a las condiciones y al encargo de tratamiento (LEGAL-2, D-072) en el idioma del Checkout. Stripe muestra Markdown en
+ * `custom_text`. Solo dependen del idioma y de `site.url`: ya van en la clave de idempotencia (idioma) y en los parámetros fijos de
+ * la petición, así que el texto no añade nada que la clave deba incluir.
+ */
+export function legalLinks(locale: CheckoutLocale): { terms: string; dpa: string } {
+  return locale === "en" ? { terms: `${site.url}/en/terms/`, dpa: `${site.url}/en/dpa/` } : { terms: `${site.url}/condiciones/`, dpa: `${site.url}/encargo-tratamiento/` };
+}
+
+/** Texto bajo el botón de pago de Control, con los enlaces a las condiciones y al encargo de tratamiento. */
+export function controlSubmitText(locale: CheckoutLocale): string {
+  const l = legalLinks(locale);
+  return locale === "en"
+    ? `By subscribing you accept the [terms of use](${l.terms}) and the [data processing agreement](${l.dpa}). You can cancel at any time from your account; the plan stays active until the end of the paid period. VAT is calculated from your billing details.`
+    : `Al suscribirte aceptas las [condiciones de uso y contratación](${l.terms}) y el [encargo de tratamiento](${l.dpa}). Puedes cancelar cuando quieras desde tu cuenta; el plan sigue activo hasta el final del periodo pagado. El IVA se calcula con tus datos de facturación.`;
+}
 
 /** Una sesión de Checkout abierta no dura 24 h: caduca entre 35 y 65 minutos después (Stripe exige 30 como mínimo AL RECIBIR la petición). */
 const WINDOW_S = 30 * 60;
@@ -205,7 +217,7 @@ export async function createControlCheckout(deps: CheckoutDeps, input: { userId:
     // ecc_price: la sesión solo se reutiliza mientras el Price vigente sea este.
     metadata: { ...meta, ecc_price: price.id },
     subscription_data: { metadata: meta },
-    custom_text: { submit: { message: SUBMIT_TEXT[input.locale] } },
+    custom_text: { submit: { message: controlSubmitText(input.locale) } },
     success_url: `${site.url}/app/plan/?pago=ok`,
     cancel_url: `${site.url}/app/plan/?pago=cancelado`,
     expires_at: expiresAt,

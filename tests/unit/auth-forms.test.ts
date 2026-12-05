@@ -279,6 +279,16 @@ describe("límites en memoria de los correos de acceso", () => {
     run("email_strict", "signup:lim@example.com", 3);
   });
 
+  it("R2: el enlace de contraseña de la sesión abierta tiene su propio presupuesto diario por titular (5), aparte del de la dirección", () => {
+    const t0 = 6_000_000_000;
+    const env = {} as NodeJS.ProcessEnv;
+    for (let i = 0; i < 5; i++) expect(allowAccess("user_day", "pw-link:u-1", env, t0 + i), `#${i + 1}`).toBe(true);
+    expect(allowAccess("user_day", "pw-link:u-1", env, t0 + 5)).toBe(false);
+    expect(allowAccess("user_day", "pw-link:u-2", env, t0 + 6)).toBe(true);
+    expect(allowAccess("email_day", "recovery:u-1", env, t0 + 7)).toBe(true);
+    expect(allowAccess("user_day", "pw-link:u-1", env, t0 + 24 * 60 * 60_000 + 1)).toBe(true);
+  });
+
   it("S3: por IP y hora, una quinta parte del tope global (mínimo 1)", () => {
     const t0 = 7_000_000_000;
     const g = { RATE_LIMIT_AUTH_EMAIL_PER_HOUR: "100" } as unknown as NodeJS.ProcessEnv;

@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { site } from "@/content/site";
-import { checkoutWindow, createOpenSession, ensureCustomer, type CheckoutDeps, type CheckoutLocale } from "./checkout";
+import { checkoutWindow, createOpenSession, ensureCustomer, legalLinks, type CheckoutDeps, type CheckoutLocale } from "./checkout";
 import { SERVICE_PAYMENT_METADATA_KEY } from "./service-payments";
 
 /**
@@ -21,13 +21,20 @@ export class ServicePaymentError extends Error {
 const TEXT = {
   es: {
     submit: "Pagar no activa el servicio: queda sujeto a la aceptación del encargo. Si no lo aceptamos, te devolvemos el importe íntegro. Importe sin IVA; el IVA se calcula con tus datos de facturación.",
+    terms: (url: string) => `Al pagar aceptas las [condiciones de uso y contratación](${url}).`,
     name: "Servicio de European Commerce Compliance",
   },
   en: {
     submit: "Paying does not start the service: it is subject to us accepting the engagement. If we do not accept it, we refund the full amount. Price excludes VAT; VAT is calculated from your billing details.",
+    terms: (url: string) => `By paying you accept the [terms of use](${url}).`,
     name: "European Commerce Compliance service",
   },
 } as const;
+
+/** Texto bajo el botón de pago de un servicio: aviso de D-045 y enlace a las condiciones, en el idioma del Checkout. */
+export function serviceSubmitText(locale: CheckoutLocale): string {
+  return `${TEXT[locale].submit} ${TEXT[locale].terms(legalLinks(locale).terms)}`;
+}
 
 /**
  * Nombre del servicio que ve el cliente en Checkout y en la factura. Mientras no exista el catálogo de cobro, el artículo se
@@ -93,7 +100,6 @@ export async function createServiceCheckout(
   if (reuse) return reuse;
 
   const customer = await ensureCustomer(deps, input.userId, input.email, input.locale);
-  const t = TEXT[input.locale];
   const name = itemLabel(row.item_id, input.locale);
   const meta = tag(input.userId, row.id);
   const { bucket, expiresAt } = checkoutWindow((deps.now ?? (() => new Date()))());
@@ -116,7 +122,7 @@ export async function createServiceCheckout(
     metadata: meta,
     payment_intent_data: { metadata: meta, description: name },
     invoice_creation: { enabled: true, invoice_data: { description: name, metadata: meta } },
-    custom_text: { submit: { message: t.submit } },
+    custom_text: { submit: { message: serviceSubmitText(input.locale) } },
     success_url: `${site.url}/app/servicios/?pago=ok`,
     cancel_url: `${site.url}/app/servicios/?pago=cancelado`,
     expires_at: expiresAt,
