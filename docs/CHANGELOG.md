@@ -3,6 +3,9 @@
 ## 0.12.1 — 2026-12-04
 - Seguridad: el panel (/admin) y el listado interno (/interno) piden contraseña también con rutas codificadas (/%61dmin/, /%69nterno/), mayúsculas o barras repetidas. Antes Next enrutaba la ruta decodificada y el proxy solo miraba la ruta en bruto. Comprobado en local antes y después; sin datos expuestos en las pruebas.
 
+## 0.12.2 — 2026-12-05
+- Ajustes SEO con datos de Search Console: portada, partita IVA spagnola, Amazon Spain, número EPR y enlaces al artículo de Amazon Alemania (D-054).
+
 ## 0.12.0 — 2026-12-02
 - Los cinco artículos nuevos, revisados y aprobados por el letrado responsable (D-053).
 - Cinco artículos SEO: número de IVA intracomunitario, IOSS, vender en Amazon sin ser autónomo, facturas de Amazon e IVA e inversión del sujeto pasivo en ventas a la UE (D-052).
