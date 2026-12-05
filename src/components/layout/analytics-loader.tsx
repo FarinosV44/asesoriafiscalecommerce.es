@@ -3,7 +3,9 @@
 import { useEffect } from "react";
 import { hasAnalyticsConsent, track } from "@/lib/analytics";
 
-const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
+/** D-055: propiedad GA4 «European Commerce Compliance» (cuenta de Praetoria), autorizada por el propietario el 05/12/2026.
+ * El ID es público; NEXT_PUBLIC_GA_ID lo sustituye si se define, y `off` desactiva la analítica. */
+const GA_ID = process.env.NEXT_PUBLIC_GA_ID === "off" ? undefined : process.env.NEXT_PUBLIC_GA_ID || "G-LGXYJQYT6K";
 
 function load() {
   if (!GA_ID || window.gtag) return;
