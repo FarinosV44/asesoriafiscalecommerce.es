@@ -21,7 +21,7 @@ import { OSS_NEAR_PERCENT, OSS_THRESHOLD_CENTS, OSS_THRESHOLD_SOURCE_URLS } from
 import type { ThresholdState } from "./status-text";
 import { VAT_RATES_CHECKED, VAT_RATES_REVIEW, vatRates } from "./vat-rates";
 
-export const VAT_ESTIMATE_VERSION = "2026.12-v2";
+export const VAT_ESTIMATE_VERSION = "2026.12-v3";
 export const VAT_ESTIMATE_REVIEW_STATUS: "pending" | "approved" = "pending";
 
 /* ---------- Contrato de entrada (espejo en camelCase de `sales_aggregates`, APP-DESIGN §2.8 y §4.8) ---------- */
@@ -131,6 +131,8 @@ export type EstimateLine = {
   /**
    * Verdadero si el IVA informado por la fuente difiere del que daría el tipo del régimen aplicado aquí (más de un 0,5 % de la
    * base): la fuente pudo cobrarlo con otro régimen. Línea sin verificar: se revisa antes de fiarse de la cifra.
+   * Puntos ciegos conocidos: no distingue el mismo tipo en otro país (21 % de NL frente a 21 % de ES) y una diferencia de medio
+   * punto (Finlandia 25,5 % frente a 25 %) queda dentro de la tolerancia.
    */
   reportedVatMismatch: boolean;
   rows: number;
@@ -188,6 +190,13 @@ export type ThresholdSummary = {
     percent: number;
     crossBorderCents: number;
     crossedInMonth: number | null;
+    /**
+     * Por qué el estado es `not_applicable`: `non_eu` (vendedor fuera de la UE, no hay umbral) o `foreign_dispatch` (este año alguna
+     * venta a distancia salió de otro Estado: el límite no rige y el destino vale desde enero). `null` en los demás estados. La
+     * pantalla NO debe reutilizar el mensaje de `not_applicable` de `status-text.ts` (habla de no establecidos en la UE) cuando el
+     * motivo es `foreign_dispatch`.
+     */
+    reason: "non_eu" | "foreign_dispatch" | null;
   };
   /** Art. 59 quater de la Directiva 2006/112/CE y art. 73 LIVA. */
   sources: readonly { label: string; url: string }[];
@@ -230,6 +239,8 @@ export type CaveatCode =
   | "customer_unknown_assumed_b2c"
   | "threshold_not_applicable_foreign_dispatch"
   | "tbe_services_counted_not_estimated"
+  | "tbe_services_not_estimated"
+  | "b2b_local_reverse_charge_possible"
   | "threshold_may_be_understated"
   | "invalid_stock_countries_ignored"
   | "reported_vat_differs_from_regime"
@@ -254,6 +265,8 @@ export type VatEstimate = {
     services: ExcludedBucket;
     /** Servicios TBE a consumidores: suman al umbral, pero su IVA no se estima. */
     tbeServices: ExcludedBucket;
+    /** Vendedor de fuera de la UE en un mercado sin cobrador informado: proveedor presunto probable (art. 14a(2)); fuera del total. */
+    likelyDeemedSupplier: ExcludedBucket;
     deemedSupplier: ExcludedBucket;
     nonEur: ExcludedRows;
     invalid: ExcludedRows;
@@ -287,11 +300,15 @@ export const VAT_ESTIMATE_TEXT_EN: Record<CaveatCode | HintCode, string> = {
   marketplace_deemed_supplier_unknown:
     "Some marketplace rows do not say who collects the VAT. Check that none of them is an import of up to EUR 150, where the marketplace is the deemed supplier (art. 14a Directive 2006/112/EC).",
   non_eu_marketplace_deemed_supplier_likely:
-    "For sellers established outside the EU, a marketplace that facilitates the sale of goods in the EU to consumers is the deemed supplier (art. 14a(2) Directive 2006/112/EC): it declares that VAT, not you. Check which of your sales it declares.",
+    "For sellers established outside the EU, a marketplace that facilitates the sale of goods in the EU to consumers is the deemed supplier (art. 14a(2) Directive 2006/112/EC): it declares that VAT, not you. Marketplace rows without a stated VAT collector are excluded on that basis; check which of your sales it declares.",
   stock_in_other_state_threshold_nuance:
     "Under art. 73 LIVA, the EUR 10,000 limit does not apply to intra-EU distance sales made, even partly, from a Member State other than the one where you are established. With stock in another Member State, destination VAT may apply from the first sale. To be confirmed with a tax adviser.",
   threshold_not_applicable_foreign_dispatch:
     "Some distance sales were dispatched from a Member State other than yours, so under art. 73 LIVA the EUR 10,000 limit does not apply that year and destination VAT applies from January.",
+  tbe_services_not_estimated:
+    "Electronic, telecommunications and broadcasting services to consumers in other EU countries are not estimated here.",
+  b2b_local_reverse_charge_possible:
+    "Some B2B sales from stock in another Member State are treated as local sales with local VAT. In some countries (for example Spain, France, Italy and the Netherlands) reverse charge may apply to a foreign seller instead, and Germany differs. Confirm with a tax adviser.",
   tbe_services_counted_not_estimated:
     "Electronic, telecommunications and broadcasting services to consumers in other EU countries count toward the EUR 10,000 threshold together with goods (art. 59 quater Directive 2006/112/EC), but their VAT is not estimated here.",
   threshold_may_be_understated: "Some rows were excluded (for example other currencies), so the EUR 10,000 threshold may be understated.",
@@ -307,7 +324,7 @@ export const VAT_ESTIMATE_TEXT_EN: Record<CaveatCode | HintCode, string> = {
   below_threshold_origin_vat:
     "Below the EUR 10,000 threshold, distance sales to consumers in other EU countries are taxed with the VAT of your own country. Keep watching the threshold.",
   oss_union_or_local_registration:
-    "The threshold has been exceeded, so VAT of the destination country applies. Register for the Union OSS scheme or register for VAT in each destination country.",
+    "Destination VAT applies (threshold exceeded or not applicable). Register for the Union OSS scheme or register for VAT in each destination country.",
   oss_union_registered: "You are registered for the Union OSS scheme: destination VAT is declared there for distance sales to consumers in the EU.",
   local_registration_stock: "Stock in another EU country requires a VAT registration there, whatever the threshold.",
   non_eu_union_oss_or_local_registration:
@@ -402,6 +419,7 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
     stockTransfers: { rows: 0, cents: 0 },
     services: { rows: 0, cents: 0 },
     tbeServices: { rows: 0, cents: 0 },
+    likelyDeemedSupplier: { rows: 0, cents: 0 },
     deemedSupplier: { rows: 0, cents: 0 },
     nonEur: { rows: 0 },
     invalid: { rows: 0 },
@@ -414,7 +432,10 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
 
   /* 1. Clasificar cada fila. */
   const rows: Row[] = [];
-  /** Aportaciones al umbral de 10.000 EUR: bienes a distancia con salida desde el país de establecimiento o sin informar, y TBE. */
+  /**
+   * Aportaciones al umbral de 10.000 EUR: TODA venta de bienes a distancia a consumidores de la UE (salida en la UE y llegada en
+   * otro Estado, salga de donde salga; art. 59 quater de la Directiva y art. 73.Uno LIVA) y los servicios TBE.
+   */
   const thresholdRows: { year: number; month: number; cents: number }[] = [];
   const yearsWithData = new Set<number>();
   const foreignDispatchYears = new Set<number>();
@@ -423,6 +444,8 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
   let reducedUnknown = false;
   let spainArrival = false;
   let localRows = false;
+  let b2bLocal = false;
+  const distanceYears = new Set<number>();
 
   for (const raw of input.aggregates) {
     const m = raw && typeof raw === "object" && typeof raw.period === "string" ? /^(\d{4})-(\d{2})$/.exec(raw.period) : null;
@@ -481,9 +504,13 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
         // Servicios TBE: suman al umbral junto con los bienes (solo a otros Estados y a consumidores); su IVA no se estima.
         if (customer === "b2b") bump(excluded.b2b, net);
         else if (domestic) bump(excluded.services, net);
+        else if (dest === NORTHERN_IRELAND) bump(excluded.outsideEu, net); // el Marco de Windsor solo cubre bienes
         else {
           bump(excluded.tbeServices, net);
-          if (estEu) thresholdRows.push({ year, month, cents: net });
+          if (estEu) {
+            thresholdRows.push({ year, month, cents: net });
+            distanceYears.add(year);
+          }
         }
         continue;
       }
@@ -498,6 +525,12 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
         bump(excluded.b2b, net);
         continue;
       }
+      if (customer === "b2b" && local) b2bLocal = true;
+      // Vendedor de fuera de la UE vendiendo B2C en un mercado sin cobrador informado: proveedor presunto probable (art. 14a(2)).
+      if (!estEu && raw.source === "amazon_vtr" && (raw.collectedBy === undefined || raw.collectedBy === "unknown")) {
+        bump(excluded.likelyDeemedSupplier, net);
+        continue;
+      }
       // Venta a distancia desde otro Estado distinto del de establecimiento: el límite no se aplica ese año (art. 73.Uno LIVA).
       const distance = !local;
       if (estEu && distance && dep !== null && dep !== est) foreignDispatchYears.add(year);
@@ -508,7 +541,11 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
       else kind = estEu ? "cross" : "destination_nonEu";
       if (kind === "stock") localRows = true;
       if (dest === "ES") spainArrival = true;
-      if (kind === "cross" && (dep === null || dep === est)) thresholdRows.push({ year, month, cents: net });
+      // Cuenta al total del umbral toda venta a distancia (llegada distinta de la salida), y la del propio país si sale de otro Estado.
+      if (estEu && (kind === "cross" || (kind === "domestic" && dep !== null && dep !== dest))) {
+        thresholdRows.push({ year, month, cents: net });
+        distanceYears.add(year);
+      }
 
       const isCat = category !== undefined && category !== "standard";
       rows.push({ year, month, dest, kind, netCents: net, vatCents: raw.vatCents ?? null, category: isCat ? category : null, categoryRaw: isCat });
@@ -665,6 +702,7 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
     current: {
       year: today.year,
       state,
+      reason: !estEu ? "non_eu" : state === "not_applicable" ? "foreign_dispatch" : null,
       percent: estEu ? Math.max(0, Math.floor((curCents * 100) / OSS_THRESHOLD_CENTS)) : 0,
       crossBorderCents: estEu ? curCents : 0,
       crossedInMonth: estEu ? (cur?.crossedInMonth ?? null) : null,
@@ -679,7 +717,7 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
     for (const y of years) {
       if (input.ossRegistered === true) hints.push({ year: y.year, code: "oss_union_registered" });
       else if (y.destinationFromMonth !== null) hints.push({ year: y.year, code: "oss_union_or_local_registration" });
-      else hints.push({ year: y.year, code: "below_threshold_origin_vat" });
+      else if (distanceYears.has(y.year)) hints.push({ year: y.year, code: "below_threshold_origin_vat" });
     }
   }
   const stockHint = new Set<string>(stockSet);
@@ -703,14 +741,13 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
   if (excluded.imports.rows) flags.add("excluded_imports");
   if (excluded.stockTransfers.rows) flags.add("excluded_stock_transfers");
   if (excluded.services.rows) flags.add("excluded_services");
-  if (excluded.tbeServices.rows) flags.add("tbe_services_counted_not_estimated");
+  if (excluded.tbeServices.rows) flags.add(estEu ? "tbe_services_counted_not_estimated" : "tbe_services_not_estimated");
+  if (b2bLocal) flags.add("b2b_local_reverse_charge_possible");
+  if (excluded.likelyDeemedSupplier.rows) flags.add("non_eu_marketplace_deemed_supplier_likely");
   if (excluded.invalid.rows) flags.add("invalid_rows_ignored");
   if (excluded.future.rows) flags.add("future_rows_ignored");
   if (invalidStock) flags.add("invalid_stock_countries_ignored");
-  if (marketplaceUnknown) {
-    flags.add("marketplace_deemed_supplier_unknown");
-    if (!estEu) flags.add("non_eu_marketplace_deemed_supplier_likely");
-  }
+  if (marketplaceUnknown) flags.add("marketplace_deemed_supplier_unknown");
   if (estEu && (stockSet.size > 0 || localRows)) flags.add("stock_in_other_state_threshold_nuance");
   if (lines.some((l) => l.vatSource === "reported" || l.vatSource === "mixed")) flags.add("vat_reported_used");
   if (lines.some((l) => l.reportedVatMismatch)) flags.add("reported_vat_differs_from_regime");
@@ -752,6 +789,8 @@ const CAVEAT_ORDER: readonly CaveatCode[] = [
   "excluded_stock_transfers",
   "excluded_services",
   "tbe_services_counted_not_estimated",
+  "tbe_services_not_estimated",
+  "b2b_local_reverse_charge_possible",
   "invalid_rows_ignored",
   "future_rows_ignored",
   "invalid_stock_countries_ignored",

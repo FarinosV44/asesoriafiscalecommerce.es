@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OSS_NEAR_PERCENT, OSS_THRESHOLD_CENTS, OSS_THRESHOLD_SOURCE_URLS } from "@/rules/status";
 import { estimateVat, REDUCED_RATES, VAT_ESTIMATE_TEXT_EN, VAT_ESTIMATE_VERSION, type SalesAggregate } from "@/rules/vat-estimate";
 import { vatRates } from "@/rules/vat-rates";
@@ -33,6 +33,9 @@ const SETS: SalesAggregate[][] = [
   [a({ period: "2026-02", arrivalCountry: "FR", supply: "tbe_services", netCents: 1_100_000 }), a({ period: "2026-03", arrivalCountry: "DE", netCents: 10_000 }), a({ period: "2026-03", arrivalCountry: "FR", supply: "services", netCents: 10_000 })],
   [a({ period: "2026-01", arrivalCountry: "MC", netCents: 1_200_000 }), a({ period: "2026-01", arrivalCountry: "XI", netCents: 5_000 }), a({ period: "2026-01", arrivalCountry: "EL", netCents: 5_000 })],
   [a({ period: "2026-01", arrivalCountry: "FR", source: "amazon_vtr", collectedBy: "marketplace", netCents: 100 }), a({ period: "2026-01", arrivalCountry: "FR", source: "amazon_vtr", netCents: 100_000, vatCents: 19_990 }), a({ period: "2026-01", arrivalCountry: "FR", scheme: "import", netCents: 100 }), a({ period: "2026-01", arrivalCountry: "FR", scheme: "stock_transfer", netCents: 100 })],
+  [a({ period: "2026-03", departureCountry: "DE", arrivalCountry: "FR", netCents: 5_000_000 }), a({ period: "2027-02", departureCountry: "ES", arrivalCountry: "FR", netCents: 1_000 })],
+  [a({ period: "2026-01", departureCountry: "FR", arrivalCountry: "FR", customer: "b2b", netCents: 100_000 }), a({ period: "2026-01", arrivalCountry: "XI", supply: "tbe_services", netCents: 1_100_000 }), a({ period: "2026-01", departureCountry: "DE", arrivalCountry: "ES", netCents: 10_000 })],
+  [a({ period: "2026-01", departureCountry: "DE", arrivalCountry: "FR", source: "amazon_vtr", netCents: 100_000 }), a({ period: "2026-01", arrivalCountry: "FR", supply: "tbe_services", netCents: 600_000 })],
   [a({ period: "2026-01", arrivalCountry: "FR", goodsCategory: "books", netCents: 100_000 }), a({ period: "2026-01", arrivalCountry: "FR", goodsCategory: "standard", netCents: 100_000 })],
 ];
 
@@ -80,9 +83,32 @@ describe("huella del criterio de la estimación de IVA (VAT_ESTIMATE_VERSION)", 
     expect(current()).toEqual(current());
   });
 
-  it("sensibilidad: un cambio en un tipo general o en el umbral cambia la huella", () => {
-    const base = h({ OSS_THRESHOLD_CENTS, vatRates });
-    expect(h({ OSS_THRESHOLD_CENTS: OSS_THRESHOLD_CENTS + 1, vatRates })).not.toBe(base);
-    expect(h({ OSS_THRESHOLD_CENTS, vatRates: vatRates.map((r) => (r.code === "FR" ? { ...r, rate: 20.1 } : r)) })).not.toBe(base);
+  it("sensibilidad: un cambio en un tipo general o en el umbral cambia el resultado del módulo y, con él, la huella", async () => {
+    const sale = [a({ period: "2026-01", arrivalCountry: "FR", netCents: 1_000_000 })];
+    const run = async (mocks: { rate?: boolean; threshold?: boolean }) => {
+      vi.resetModules();
+      if (mocks.rate) {
+        vi.doMock("@/rules/vat-rates", async () => {
+          const actual = await vi.importActual<typeof import("@/rules/vat-rates")>("@/rules/vat-rates");
+          return { ...actual, vatRates: actual.vatRates.map((r) => (r.code === "FR" ? { ...r, rate: 20.1 } : r)) };
+        });
+      }
+      if (mocks.threshold) {
+        vi.doMock("@/rules/status", async () => {
+          const actual = await vi.importActual<typeof import("@/rules/status")>("@/rules/status");
+          return { ...actual, OSS_THRESHOLD_CENTS: actual.OSS_THRESHOLD_CENTS - 1 };
+        });
+      }
+      const mod = await import("@/rules/vat-estimate");
+      const out = h(mod.estimateVat({ today: "2026-12-05", establishmentCountry: "ES", ossRegistered: true, aggregates: sale }));
+      vi.doUnmock("@/rules/vat-rates");
+      vi.doUnmock("@/rules/status");
+      vi.resetModules();
+      return out;
+    };
+    const base = await run({});
+    expect(await run({ rate: true })).not.toBe(base);
+    expect(await run({ threshold: true })).not.toBe(base); // el umbral figura en el resultado y fija el cruce
+    expect(await run({})).toBe(base);
   });
 });

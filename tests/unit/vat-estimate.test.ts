@@ -544,12 +544,45 @@ describe("revisión: año en curso sin filas, salida desde otro Estado y local",
     );
     const y = r.threshold.years.find((x) => x.year === 2026)!;
     expect(y).toMatchObject({ applicable: false, destinationFromMonth: 1 });
-    expect(y.crossBorderCents).toBe(100_000); // solo cuenta lo que sale del país de establecimiento
+    expect(y.crossBorderCents).toBe(600_000); // el total de ventas a distancia cuenta salga de donde salga
     expect(lineOf(r, "FR", "2026-03")[0]).toMatchObject({ regime: "destination", vatCents: 100_000 });
     expect(lineOf(r, "IT", "2026-01")[0]).toMatchObject({ regime: "destination", ratePct: 22 }); // también enero, aunque salga de ES
     expect(r.threshold.current.state).toBe("not_applicable");
     expect(r.caveats).toContain("threshold_not_applicable_foreign_dispatch");
     expect(r.caveats).not.toContain("crossing_month_not_split");
+  });
+
+  it("salida desde cualquier Estado de la UE suma al total del umbral (art. 59 quater, art. 73.Uno LIVA)", () => {
+    const r = estimateVat(
+      input({
+        aggregates: [
+          agg({ period: "2026-01", departureCountry: "DE", arrivalCountry: "FR", netCents: 600_000 }),
+          agg({ period: "2026-02", departureCountry: "ES", arrivalCountry: "IT", netCents: 600_000 }),
+        ],
+      }),
+    );
+    expect(r.threshold.years[0]).toMatchObject({ crossBorderCents: 1_200_000, crossedInMonth: 2, applicable: false, destinationFromMonth: 1 });
+  });
+
+  it("N1: la superación del año anterior con ventas desde otro Estado se arrastra al año siguiente aunque este salga de ES", () => {
+    const r = estimateVat(
+      input({
+        today: "2027-06-01",
+        aggregates: [
+          agg({ period: "2026-03", departureCountry: "DE", arrivalCountry: "FR", netCents: 5_000_000 }),
+          agg({ period: "2027-02", departureCountry: "ES", arrivalCountry: "FR", netCents: 1_000 }),
+        ],
+      }),
+    );
+    const y27 = r.threshold.years.find((y) => y.year === 2027)!;
+    expect(y27).toMatchObject({ previousYearExceeded: true, destinationFromMonth: 1, applicable: true });
+    expect(lineOf(r, "FR", "2027-02")[0].regime).toBe("destination");
+    expect(r.threshold.current.state).toBe("exceeded_previous_year");
+  });
+
+  it("venta desde otro Estado hacia el propio país: suma al total (pregunta abierta para el fiscalista)", () => {
+    const r = estimateVat(input({ aggregates: [agg({ period: "2026-01", departureCountry: "DE", arrivalCountry: "ES", scheme: "intra_eu_b2c_distance", netCents: 10_000 })] }));
+    expect(r.threshold.years[0].crossBorderCents).toBe(10_000);
   });
 
   it("salida desde el país de establecimiento o sin informar sí suma al umbral", () => {
@@ -682,6 +715,75 @@ describe("revisión: servicios TBE, Mónaco, monedas y avisos", () => {
   it("el vendedor de fuera de la UE con mercado desconocido ve el aviso de proveedor presunto obligatorio", () => {
     const r = estimateVat(input({ establishmentCountry: "US", aggregates: [agg({ period: "2026-01", arrivalCountry: "FR", netCents: 10_000, source: "amazon_vtr" })] }));
     expect(r.caveats).toContain("non_eu_marketplace_deemed_supplier_likely");
+  });
+});
+
+describe("re-revisión (v3): motivo de no aplicable, B2B local, TBE, indicaciones y proveedor presunto probable", () => {
+  it("current.reason distingue vendedor de fuera de la UE de salida desde otro Estado", () => {
+    const nonEu = estimateVat(input({ establishmentCountry: "US" }));
+    expect(nonEu.threshold.current).toMatchObject({ state: "not_applicable", reason: "non_eu" });
+    const foreign = estimateVat(input({ aggregates: [agg({ period: "2026-01", departureCountry: "DE", arrivalCountry: "FR", netCents: 1_000 })] }));
+    expect(foreign.threshold.current).toMatchObject({ state: "not_applicable", reason: "foreign_dispatch" });
+    const normal = estimateVat(input({ aggregates: [agg({ period: "2026-01", arrivalCountry: "FR", netCents: 1_000 })] }));
+    expect(normal.threshold.current.reason).toBeNull();
+  });
+
+  it("el texto de la indicación de OSS cubre «superado» y «no aplicable»", () => {
+    expect(VAT_ESTIMATE_TEXT_EN.oss_union_or_local_registration).toMatch(/Destination VAT applies \(threshold exceeded or not applicable\)/);
+  });
+
+  it("B2B local desde un país con stock: se incluye y avisa de la posible inversión del sujeto pasivo", () => {
+    const r = estimateVat(input({ aggregates: [agg({ period: "2026-01", departureCountry: "FR", arrivalCountry: "FR", customer: "b2b", netCents: 100_000 })] }));
+    expect(r.lines[0]).toMatchObject({ country: "FR", regime: "local_stock", vatCents: 20_000 });
+    expect(r.caveats).toContain("b2b_local_reverse_charge_possible");
+    const dom = estimateVat(input({ aggregates: [agg({ period: "2026-01", arrivalCountry: "ES", customer: "b2b", netCents: 100_000 })] }));
+    expect(dom.caveats).not.toContain("b2b_local_reverse_charge_possible");
+  });
+
+  it("TBE a Irlanda del Norte no cuenta (el Marco de Windsor solo cubre bienes): fuera de la UE", () => {
+    const r = estimateVat(input({ aggregates: [agg({ period: "2026-01", arrivalCountry: "XI", supply: "tbe_services", netCents: 1_100_000 })] }));
+    expect(r.threshold.years[0].crossBorderCents).toBe(0);
+    expect(r.excluded.outsideEu.cents).toBe(1_100_000);
+    expect(r.excluded.tbeServices.rows).toBe(0);
+  });
+
+  it("TBE de un vendedor de fuera de la UE: aviso sin hablar del umbral", () => {
+    const r = estimateVat(input({ establishmentCountry: "US", aggregates: [agg({ period: "2026-01", arrivalCountry: "FR", supply: "tbe_services", netCents: 600_000 })] }));
+    expect(r.caveats).toContain("tbe_services_not_estimated");
+    expect(r.caveats).not.toContain("tbe_services_counted_not_estimated");
+    expect(VAT_ESTIMATE_TEXT_EN.tbe_services_not_estimated).not.toMatch(/threshold/i);
+  });
+
+  it("no se emite «por debajo del umbral, IVA de origen» si no hay ventas a distancia", () => {
+    expect(estimateVat(input()).hints.some((h) => h.code === "below_threshold_origin_vat")).toBe(false);
+    const dom = estimateVat(input({ aggregates: [agg({ period: "2026-01", arrivalCountry: "ES", netCents: 100 })] }));
+    expect(dom.hints.some((h) => h.code === "below_threshold_origin_vat")).toBe(false);
+    const dist = estimateVat(input({ aggregates: [agg({ period: "2026-01", arrivalCountry: "FR", netCents: 100 })] }));
+    expect(dist.hints.some((h) => h.code === "below_threshold_origin_vat" && h.year === 2026)).toBe(true);
+  });
+
+  it("vendedor de fuera de la UE con el cobrador sin informar en el mercado: proveedor presunto probable, fuera del total", () => {
+    const r = estimateVat(
+      input({
+        establishmentCountry: "CN",
+        aggregates: [
+          agg({ period: "2026-01", departureCountry: "DE", arrivalCountry: "FR", source: "amazon_vtr", netCents: 100_000 }),
+          agg({ period: "2026-01", departureCountry: "DE", arrivalCountry: "FR", source: "amazon_vtr", collectedBy: "seller", netCents: 50_000 }),
+        ],
+      }),
+    );
+    expect(r.excluded.likelyDeemedSupplier).toEqual({ rows: 1, cents: 100_000 });
+    expect(r.totals.baseCents).toBe(50_000);
+    expect(r.caveats).toContain("non_eu_marketplace_deemed_supplier_likely");
+    expect(r.caveats).not.toContain("marketplace_deemed_supplier_unknown");
+    expect(VAT_ESTIMATE_TEXT_EN.non_eu_marketplace_deemed_supplier_likely).toMatch(/art\. 14a\(2\)/);
+  });
+
+  it("límite conocido de la comprobación del IVA informado: mismo tipo en otro país no se detecta", () => {
+    const r = estimateVat(
+      input({ aggregates: [agg({ period: "2026-01", arrivalCountry: "NL", source: "amazon_vtr", collectedBy: "seller", netCents: 100_000, vatCents: 21_000 })] }),
+    );
+    expect(r.lines[0]).toMatchObject({ regime: "origin", reportedVatMismatch: false }); // 21 % de NL = 21 % de ES: no distinguible
   });
 });
 
