@@ -34,6 +34,12 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 ## Meta descriptions a 155 caracteres (05/12/2026, rama feat/plataforma)
 - Hecho: las 31 meta descriptions que pasaban de 160 caracteres (portadas /fr/, /de/, /it/ y /nl/ incluidas) quedan en 155 o menos en las seis lenguas; title, H1 y slug sin cambios. `tests/unit/meta-descriptions.test.ts` lo vigila. Comprobado también en el HTML generado por el build: 144 páginas con descripción, ninguna de más de 160.
 - Pendiente: revisión lingüística nativa de las descripciones fr/de/it/nl, junto con el resto de esas páginas.
+## Plataforma, D1 migración de dominio (03/12/2026, rama de la unidad sobre feat/plataforma)
+- Hecho: `supabase/migrations/20261203230000_app_domain.sql` y su reversión, con pruebas RLS y de migración en PGlite. Diferencias con el diseño en docs/APP-DESIGN.md §2.11. Sin aplicar en ningún proyecto.
+- Hecho: arreglos de la auditoría de seguridad de 13548f4 en la misma migración (APP-DESIGN §2.11, último bloque), cada uno con su prueba. Recomendación de `db-max-rows` en docs/PLATFORM-PORT.md. Pregunta nueva al propietario: APP-DESIGN §8.18 (acceso del profesional desde `requested`).
+- Hecho: arreglos F1–F4 y guarda de lectura del bucket de la segunda auditoría (sobre 38d3d94), en la misma migración y con su prueba (APP-DESIGN §2.11, último bloque).
+- Hecho: arreglos N1–N7 de la tercera auditoría (sobre 30c1084): lectura del bucket por índice en lugar de O(n²), confusables y falsos positivos de los nombres reservados, orden de bloqueo de `admin_registrations_hand_back`, `documents.engagement_id` RESTRICT (APP-DESIGN §2.11, bloque N1–N7).
+- Pendiente: D3 redefine `app_private.plan_limit`; D11 y D9, las funciones de registros y pagos del backoffice; U7, sus métricas de uso; U10, exportación y borrado de las tablas nuevas.
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.

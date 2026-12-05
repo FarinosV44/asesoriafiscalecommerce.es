@@ -31,7 +31,9 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 create or replace function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
-grant usage on schema storage to authenticated, service_role;
-grant select, insert, delete on storage.objects to authenticated;
+-- Como Supabase: anon y authenticated tienen privilegios de tabla sobre storage.objects y decide la RLS (sin política =
+-- cero filas, no «permission denied»).
+grant usage on schema storage to anon, authenticated, service_role;
+grant select, insert, update, delete on storage.objects to anon, authenticated;
 grant all on storage.objects, storage.buckets to service_role;
 grant execute on all functions in schema storage to authenticated;
