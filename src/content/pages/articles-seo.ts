@@ -440,4 +440,116 @@ export const seoArticles = [
     review: { ...pending("España", "Confirmar tarifas de planes de Amazon.es vigentes."), updatedAt: "2026-12-05" },
     article: { publishedAt: "2026-12-05", category: "marketplaces", readingMinutes: 4 },
   }),
+  art({
+    slug: "plazos-oss-ioss-349-intrastat-2027",
+    navLabel: "Plazos de OSS, IOSS, 349 e Intrastat en 2027",
+    metaTitle: "Plazos de OSS, IOSS, modelo 349 e Intrastat en 2027",
+    metaDescription:
+      "Fechas de 2027 para el modelo 369 (OSS e IOSS), el 349 mensual y trimestral e Intrastat, para tiendas online que venden a otros países de la UE.",
+    eyebrow: "Fiscalidad e IVA",
+    h1: "Plazos de OSS, IOSS, 349 e Intrastat en 2027",
+    intro:
+      "Si vendes a otros países de la UE, además del IVA trimestral tienes cuatro calendarios propios: la OSS cada trimestre, el IOSS cada mes, el modelo 349 mensual o trimestral e Intrastat cada mes si superas el umbral. Estas son las fechas de 2027.",
+    highlights: [
+      "OSS (modelo 369): hasta el último día del mes siguiente al trimestre",
+      "IOSS (modelo 369): hasta el último día del mes siguiente",
+      "Modelo 349: del 1 al 20, y en enero hasta el 30",
+      "Intrastat: hasta el día 12 del mes siguiente",
+    ],
+    sections: [
+      {
+        h2: "OSS: ventas a distancia dentro de la UE",
+        body: ["El modelo 369 del régimen de la Unión se presenta por trimestres, hasta el último día del mes siguiente al trimestre."],
+        table: {
+          caption: "Modelo 369 (OSS, régimen de la Unión) en 2027",
+          head: ["Periodo", "Plazo"],
+          rows: [
+            ["4.º trimestre de 2026", "Hasta el 31 de enero de 2027"],
+            ["1.er trimestre de 2027", "Hasta el 30 de abril"],
+            ["2.º trimestre de 2027", "Hasta el 31 de julio"],
+            ["3.er trimestre de 2027", "Hasta el 31 de octubre"],
+          ],
+        },
+      },
+      {
+        h2: "IOSS: importaciones de hasta 150 €",
+        body: [
+          "El régimen de importación del modelo 369 es mensual: se presenta hasta el último día del mes siguiente. Las ventas de diciembre de 2026, hasta el 31 de enero de 2027, y así cada mes.",
+        ],
+      },
+      {
+        h2: "Modelo 349",
+        body: [
+          "Es mensual si tus operaciones intracomunitarias pasan de 50.000 € en el trimestre o en cualquiera de los cuatro anteriores; si no, trimestral. El mensual se presenta del 1 al 20 del mes siguiente. El trimestral, del 1 al 20 de abril, julio y octubre, y el del cuarto trimestre del 1 al 30 de enero.",
+          "Las ventas a particulares de otros países que van por la OSS no se incluyen en el 349.",
+        ],
+      },
+      {
+        h2: "Intrastat",
+        body: [
+          "Solo si superas el umbral de 400.000 € en introducciones o en expediciones. Es mensual y se presenta hasta el día 12 del mes siguiente; si cae en día inhábil, pasa al siguiente hábil. Hacienda tramita subir el umbral a 800.000 € desde 2027: comprueba si se ha publicado antes de enero.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      { q: "¿Qué pasa si presento la OSS tarde?", a: "Hacienda te requiere y aplica recargos sobre el IVA. Si la falta de presentación se repite, puede excluirte del régimen y tendrías que registrarte en cada país." },
+      { q: "¿Tengo que presentar la OSS si en un trimestre no vendo nada?", a: "Sí. Mientras estés dado de alta, hay que presentar la declaración aunque sea sin operaciones." },
+    ],
+    sources: [S.aeatOss, S.aeatIntrastat, { label: "Agencia Tributaria, calendario del contribuyente 2026", url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/calendario-contribuyente/calendario-contribuyente-2026/plazos-presentacion-autoliquidaciones-domiciliacion-bancaria.html" }],
+    related: ["/servicios/oss-ioss/", "/servicios/intrastat-roi-vies/", "/blog/intrastat-que-es-umbral/"],
+    tools: ["calendario-fiscal-ecommerce", "evaluador-oss-ioss"],
+    quote: { services: ["oss", "vat"] },
+    review: { ...pending("España / UE", "Comprobar con el calendario del contribuyente de 2027 cuando se publique."), updatedAt: "2026-12-05" },
+    article: { publishedAt: "2026-12-05", category: "fiscalidad", readingMinutes: 3 },
+  }),
+  art({
+    slug: "etiquetado-en-castellano",
+    navLabel: "Etiquetado en castellano: qué exige la ley",
+    metaTitle: "Etiquetado en castellano: qué exige la ley al vender en España",
+    metaDescription:
+      "Qué datos del etiquetado tienen que ir en castellano para vender en España, quién responde si el producto viene de fuera y qué cambia con el GPSR en Amazon.",
+    eyebrow: "Envases y producto",
+    h1: "Etiquetado en castellano: qué exige la ley para vender en España",
+    intro:
+      "Todo producto que se vende a consumidores en España tiene que llevar los datos obligatorios de su etiquetado, sus instrucciones y sus advertencias al menos en castellano. Da igual que lo vendas en tu tienda o en Amazon, y da igual dónde se fabricó.",
+    highlights: [
+      "Datos obligatorios, instrucciones y advertencias, al menos en castellano",
+      "Se puede añadir otro idioma, no sustituir el castellano",
+      "Responde quien pone el producto en el mercado español",
+      "Amazon retira fichas sin la información del GPSR",
+    ],
+    sections: [
+      {
+        h2: "Qué tiene que ir en castellano",
+        body: [
+          "La Ley General para la Defensa de los Consumidores exige que los datos obligatorios del etiquetado figuren al menos en castellano. Para productos industriales lo concreta el Real Decreto 1468/1988, y cada tipo de producto tiene su norma: composición textil, cosméticos, juguetes, aparatos eléctricos.",
+          "En la práctica: nombre del producto, fabricante o importador con dirección, instrucciones de uso, advertencias de seguridad y, si procede, composición. Una pegatina en castellano sobre la etiqueta original suele bastar si es legible y no se despega.",
+        ],
+      },
+      {
+        h2: "Quién responde",
+        body: [
+          "El que pone el producto en el mercado español: el fabricante si está en la UE, el importador si lo trae de fuera, o tú si lo vendes con tu marca. Si haces dropshipping desde China, el vendedor ante el consumidor eres tú.",
+        ],
+      },
+      {
+        h2: "El GPSR y Amazon",
+        body: [
+          "Desde diciembre de 2024, el Reglamento de seguridad general de los productos exige que la ficha online muestre el fabricante, el operador responsable en la UE y las advertencias en el idioma del país. Amazon bloquea fichas que no tienen esos datos. Si vendes en Amazon.es, las advertencias tienen que estar en castellano también en la ficha.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      { q: "¿Puedo vender un producto con la etiqueta solo en inglés?", a: "No a consumidores en España. Hay que añadir la información obligatoria en castellano antes de venderlo." },
+      { q: "¿Basta con poner las instrucciones en castellano en la web?", a: "No. La información obligatoria tiene que acompañar al producto. La ficha online es un requisito adicional del GPSR, no un sustituto." },
+    ],
+    sources: [S.trlgdcu, { label: "Real Decreto 1468/1988 sobre etiquetado de productos industriales (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-1988-29001" }, S.gpsr],
+    related: ["/servicios/etiquetado-marcado-ce/", "/servicios/gpsr-seguridad-productos/", "/marketplaces/dropshipping/"],
+    tools: ["evaluador-etiquetado-marcado-ce", "evaluador-gpsr"],
+    quote: { services: ["gpsr"] },
+    review: { ...pending("España", "Confirmar art. 18 TRLGDCU y alcance del RD 1468/1988."), updatedAt: "2026-12-05" },
+    article: { publishedAt: "2026-12-05", category: "envases-producto", readingMinutes: 3 },
+  }),
 ];
