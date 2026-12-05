@@ -421,8 +421,8 @@ test.describe("marco del área privada", () => {
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Security" })).toBeVisible();
-    // La pestaña Plan (U7) no está en el menú.
-    await expect(nav.getByRole("link", { name: /plan/i })).toHaveCount(0);
+    // La pestaña Plan y facturas (PLANUI) está en el menú y lleva a /app/plan/.
+    await expect(nav.getByRole("link", { name: "Plan and invoices" })).toHaveAttribute("href", "/app/plan/");
     await expect(page.getByTestId("company-summary")).toContainText("Acme Co.");
     await expect(page.getByTestId("company-summary")).toContainText("South Korea");
     await expect(page.getByTestId("company-summary")).toContainText("KR1234567890");
@@ -1331,7 +1331,7 @@ test.describe("empresas (D4)", () => {
     await page.getByRole("button", { name: "Create company", exact: true }).click();
     const limit = page.getByTestId("entity-plan-limit");
     await expect(limit).toContainText("You have reached the companies your plan includes");
-    await expect(limit.getByRole("link", { name: "See plans" })).toHaveAttribute("href", /#h-planes$/);
+    await expect(limit.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/en/plans/");
     expect(mock.creates).toHaveLength(1);
     expect(mock.members).toHaveLength(1);
     expect(new URL(page.url()).pathname).toBe("/app/equipo/nueva/");
@@ -1347,7 +1347,7 @@ test.describe("empresas (D4)", () => {
     await page.getByLabel("Saltar por ahora").check();
     await page.getByRole("button", { name: "Crear la empresa", exact: true }).click();
     await expect(page.getByTestId("entity-plan-limit")).toContainText("Has llegado al número de empresas que incluye tu plan");
-    await expect(page.getByTestId("entity-plan-limit").getByRole("link", { name: "Ver planes" })).toHaveAttribute("href", /\/#h-planes$/);
+    await expect(page.getByTestId("entity-plan-limit").getByRole("link", { name: "Ver planes" })).toHaveAttribute("href", "/planes/");
   });
 
   test("sin sesión, las pantallas de empresas redirigen a /acceso/ con el destino", async ({ request }) => {

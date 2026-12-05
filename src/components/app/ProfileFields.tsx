@@ -17,7 +17,7 @@ function CheckGroup({ legend, options, value, onChange, error, required }: { leg
         {legend}
         {required && <span className="sr-only"> *</span>}
       </legend>
-      <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+      <div className="grid gap-x-6 sm:grid-cols-2">
         {options.map((o) => (
           <CheckField key={o.value} label={o.label} checked={value.includes(o.value)} onChange={(on) => onChange(on ? [...value, o.value] : value.filter((x) => x !== o.value))} value={o.value} />
         ))}
@@ -40,13 +40,13 @@ export function RadioGroup({ legend, options, value, onChange, hint }: { legend:
     <fieldset className="min-w-0" aria-describedby={hint ? hintId : undefined}>
       <legend className="form-label">{legend}</legend>
       {hint && (
-        <p id={hintId} className="form-hint">
+        <p id={hintId} className="form-hint mb-2">
           {hint}
         </p>
       )}
-      <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+      <div className={options.length === 3 ? "grid gap-x-6 sm:grid-cols-3" : "grid gap-x-6 sm:grid-cols-2"}>
         {options.map((o) => (
-          <label key={o.value} className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg text-[0.95rem]">
+          <label key={o.value} className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg py-2 text-[0.95rem]">
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="accent-ink-900 mt-0.5 size-5 shrink-0" />
             <span>{o.label}</span>
           </label>

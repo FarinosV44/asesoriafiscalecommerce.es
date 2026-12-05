@@ -47,8 +47,9 @@ describe("Checkout de Control", () => {
     // ecc_price (A3): la sesión solo se reutiliza mientras el Price vigente sea este.
     expect(p.metadata).toEqual({ ecc_user_id: U, ecc_plan: "control", ecc_interval: "month", ecc_price: PRICE_MONTH });
     expect(p.subscription_data).toEqual({ metadata: { ecc_user_id: U, ecc_plan: "control", ecc_interval: "month" } });
-    expect(p.success_url).toContain("/app/plan/?pago=ok");
-    expect(p.cancel_url).toContain("/app/plan/?pago=cancelado");
+    // PLANUI: la vuelta del Checkout es /app/suscripcion/ (página que solo lee; el plan lo cambia el webhook).
+    expect(p.success_url).toContain("/app/suscripcion/?pago=ok");
+    expect(p.cancel_url).toContain("/app/suscripcion/?pago=cancelado");
     expect(p.custom_text.submit.message).toContain("VAT");
     // El Price se pide por el id del entorno, no por nada que venga del cliente.
     expect(mock.prices.retrieve).toHaveBeenCalledWith(PRICE_MONTH, { expand: ["currency_options"] });
@@ -133,12 +134,12 @@ describe("cliente de Stripe por cuenta", () => {
 });
 
 describe("portal del cliente", () => {
-  it("abre el portal del cliente vinculado, con configuración opcional y vuelta a /app/plan/", async () => {
+  it("abre el portal del cliente vinculado, con configuración opcional y vuelta a /app/suscripcion/", async () => {
     vi.stubEnv("STRIPE_PORTAL_CONFIGURATION", "bpc_123");
     const { stripe, mock } = fakeStripe();
     const db = new FakeDb().seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1" }]);
     expect(await createPortal({ stripe, db: dbOf(db) }, U, "es")).toMatch(/^https:\/\/billing\.stripe\.com\//);
-    expect(lastArg(mock.billingPortal.sessions.create)).toMatchObject({ customer: "cus_1", configuration: "bpc_123", locale: "es", return_url: expect.stringContaining("/app/plan/") });
+    expect(lastArg(mock.billingPortal.sessions.create)).toMatchObject({ customer: "cus_1", configuration: "bpc_123", locale: "es", return_url: expect.stringContaining("/app/suscripcion/?portal=1") });
   });
 
   it("sin cliente vinculado no hay portal, y nunca se abre el de otro usuario", async () => {
@@ -215,6 +216,7 @@ describe("cobro de servicios de precio cerrado (D-045)", () => {
     ["importe no divisible por la cantidad", () => new FakeDb().seed("service_payments", [row({ quantity: 3, amount_cents: 10000 })]), "amount"],
     ["moneda que no es euro", () => new FakeDb().seed("service_payments", [row({ currency: "usd" })]), "amount"],
     ["importe cero", () => new FakeDb().seed("service_payments", [row({ amount_cents: 0 })]), "amount"],
+    ["nace de una oferta personalizada (se paga solo con el Checkout de la oferta)", () => new FakeDb().seed("service_payments", [row({ offer_id: "d0000000-0000-4000-8000-0000000000f1" })]), "offer"],
   ])("no abre Checkout si la fila %s", async (_n, make, code) => {
     const { stripe, mock } = fakeStripe();
     await expect(createServiceCheckout({ stripe, db: dbOf(make()) }, input)).rejects.toMatchObject({ code });

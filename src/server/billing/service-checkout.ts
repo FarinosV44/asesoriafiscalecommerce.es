@@ -13,7 +13,7 @@ import { SERVICE_PAYMENT_METADATA_KEY } from "./service-payments";
  * `paid` desde el webhook firmado (service-payments.ts); la página de vuelta no escribe nada.
  */
 export class ServicePaymentError extends Error {
-  constructor(readonly code: "not_found" | "forbidden" | "not_pending" | "amount") {
+  constructor(readonly code: "not_found" | "forbidden" | "not_pending" | "amount" | "offer") {
     super(`service_payment_${code}`);
   }
 }
@@ -47,6 +47,8 @@ interface Row {
   currency: string;
   status: string;
   stripe_checkout_session_id: string | null;
+  /** Fila nacida de una oferta personalizada: se paga SOLO con el Checkout de la oferta (src/server/offers), nunca por aquí. */
+  offer_id: string | null;
 }
 
 const tag = (userId: string, id: string) => ({ ecc_user_id: userId, [SERVICE_PAYMENT_METADATA_KEY]: id });
@@ -77,7 +79,7 @@ export async function createServiceCheckout(
   const { stripe, db } = deps;
   const { data, error } = await db
     .from("service_payments")
-    .select("id,payer_id,entity_id,item_id,quantity,amount_cents,currency,status,stripe_checkout_session_id")
+    .select("id,payer_id,entity_id,item_id,quantity,amount_cents,currency,status,stripe_checkout_session_id,offer_id")
     .eq("id", input.servicePaymentId)
     .maybeSingle();
   if (error) throw new Error(`service_payments lookup: ${error.message}`);
@@ -85,6 +87,9 @@ export async function createServiceCheckout(
   if (!row) throw new ServicePaymentError("not_found");
   // Solo quien creó el cobro lo paga: un id ajeno responde como inexistente.
   if (row.payer_id !== input.userId) throw new ServicePaymentError("not_found");
+  // Una fila de una oferta tiene su propio flujo (aceptación con cuenta, sesión en el historial de la oferta, un solo cobro): por aquí
+  // se podría cobrar dos veces o saltarse la aceptación. Se rechaza antes de mirar nada más.
+  if (row.offer_id) throw new ServicePaymentError("offer");
   if (row.status !== "pending") throw new ServicePaymentError("not_pending");
   if (row.currency !== "eur" || row.quantity < 1 || row.amount_cents <= 0 || row.amount_cents % row.quantity !== 0) throw new ServicePaymentError("amount");
 

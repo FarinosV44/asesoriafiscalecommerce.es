@@ -5,11 +5,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { site } from "@/content/site";
 import { platformLang } from "@/lib/platform-i18n";
-import { allowProfileUpdate } from "@/server/auth/limiters";
+import { allowEntitySwitch, allowProfileUpdate } from "@/server/auth/limiters";
 import { verifiedAcceptedSession } from "@/server/app/guard";
-import { listMyEntities, requireEntityAccess, type MembershipClient } from "@/server/app/entity";
-import { accountPatchFromCompany, createEntityCore, ENTITY_COOKIE, isSelectRedirect, updateEntityCore, type CreateEntityResult, type UpdateEntityResult } from "@/server/app/entity-core";
-import { isProfileComplete, loadProfile, markOnboardingDone, ONBOARDING_DONE, type ProfileReadClient, type ProfileWriteClient } from "@/server/app/profile";
+import { applyAccountFill, loadProfileChecked, type AccountFillClient, type ProfileCheckedReadClient } from "@/server/app/account-fill";
+import { listMyEntities, type MembershipClient } from "@/server/app/entity";
+import { accountFillPlan, createEntityCore, ENTITY_COOKIE, isSelectRedirect, roleAtLeast, updateEntityCore, UUID_RE, type CreateEntityResult, type EntityRef, type UpdateEntityResult } from "@/server/app/entity-core";
+import { isProfileComplete, markOnboardingDone, ONBOARDING_DONE, type ProfileWriteClient } from "@/server/app/profile";
 
 const ONE_YEAR_S = 60 * 60 * 24 * 365;
 
@@ -25,7 +26,9 @@ async function rememberEntity(id: string): Promise<void> {
  * datos: `plan_limit:entities` llega como `code: "plan_limit"` y la pantalla ofrece pasar a otro plan.
  *
  * La primera empresa también completa los datos de la cuenta (`profiles.company_*`) si faltaban (quien entró con Google), para que
- * la guarda de /app/ no vuelva a mandar a la bienvenida. La empresa creada pasa a ser la activa.
+ * la guarda de /app/ no vuelva a mandar a la bienvenida. Solo con el perfil leído sin error, solo los campos vacíos, con los valores
+ * ya validados por el núcleo (nunca la entrada cruda) y con la condición «sigue vacío» en la propia escritura: nunca se pisa una
+ * empresa de la cuenta ya escrita. La empresa creada pasa a ser la activa.
  */
 export async function createEntity(input: { legalName: string; country: string; vatNumber: string; profile: unknown }): Promise<CreateEntityResult> {
   const lang = await platformLang();
@@ -45,16 +48,21 @@ export async function createEntity(input: { legalName: string; country: string; 
     input,
   );
   if (!result.ok || !s) return result;
+  const { account, ...forBrowser } = result;
   await rememberEntity(result.entityId);
-  const profile = await loadProfile(s.supabase as unknown as ProfileReadClient, s.user.id).catch(() => null);
-  if (isProfileComplete(profile)) {
-    if (profile?.onboarding_step !== ONBOARDING_DONE) await markOnboardingDone(s.supabase as unknown as ProfileWriteClient, s.user.id);
-  } else {
-    // Cortesía: si falla, la guarda de la página vuelve a intentarlo desde la empresa creada.
-    await s.supabase.from("profiles").update(accountPatchFromCompany({ name: String(input.legalName), country: String(input.country), vat: String(input.vatNumber) })).eq("id", s.user.id);
+  // Un error de lectura no es una cuenta vacía: sin perfil leído no se escribe nada (la guarda de la página lo resolverá).
+  const read = await loadProfileChecked(s.supabase as unknown as ProfileCheckedReadClient, s.user.id);
+  if (read.ok && read.profile) {
+    if (isProfileComplete(read.profile)) {
+      if (read.profile.onboarding_step !== ONBOARDING_DONE) await markOnboardingDone(s.supabase as unknown as ProfileWriteClient, s.user.id);
+    } else {
+      // Cortesía: si falla, la guarda de la página vuelve a intentarlo desde la empresa creada.
+      const plan = accountFillPlan(read.profile, account);
+      if (plan) await applyAccountFill(s.supabase as unknown as AccountFillClient, s.user.id, plan);
+    }
   }
   revalidatePath("/app", "layout");
-  return result;
+  return forBrowser;
 }
 
 /**
@@ -64,14 +72,14 @@ export async function createEntity(input: { legalName: string; country: string; 
 export async function updateEntity(input: { entityId: string; legalName: string; vatNumber: string; intraEu: string; intrastat: string; profile?: unknown }): Promise<UpdateEntityResult> {
   const lang = await platformLang();
   const s = await verifiedAcceptedSession();
-  const entities = s ? await listMyEntities(s.supabase as unknown as MembershipClient, s.user.id).catch(() => null) : null;
+  // El limitador va antes de leer las pertenencias (el núcleo lo llama antes de `roleOf`): quien repite la acción no gasta lecturas.
   const result = await updateEntityCore(
     {
       lang,
-      // Sin lista de empresas (error de lectura) no hay pertenencia que comprobar: se trata como sesión no válida.
-      signedIn: Boolean(s && entities),
+      signedIn: Boolean(s),
       allow: () => (s ? allowProfileUpdate(s.user.id) : true),
-      roleOf: async (id) => entities?.find((e) => e.id === id)?.role ?? null,
+      // Error de lectura de las pertenencias: el núcleo lo trata como fallo (no se escribe nada).
+      roleOf: async (id) => (await listMyEntities(s!.supabase as unknown as MembershipClient, s!.user.id)).find((e) => e.id === id)?.role ?? null,
       update: async (id, patch) => await s!.supabase.from("entities").update(patch).eq("id", id).select("id"),
       now: () => new Date(),
     },
@@ -82,24 +90,37 @@ export async function updateEntity(input: { entityId: string; legalName: string;
 }
 
 /**
+ * Pertenencia de la persona a `entityId` (explícito, nunca la cookie), con el limitador por delante de la lectura. «limited» y
+ * «none» se tratan igual hacia fuera: no se cambia nada.
+ */
+async function memberEntity(entityId: unknown): Promise<EntityRef | null> {
+  if (typeof entityId !== "string" || !UUID_RE.test(entityId)) return null;
+  const s = await verifiedAcceptedSession();
+  if (!s || !allowEntitySwitch(s.user.id)) return null;
+  const entities = await listMyEntities(s.supabase as unknown as MembershipClient, s.user.id).catch(() => null);
+  const entity = entities?.find((e) => e.id === entityId.toLowerCase());
+  return entity && roleAtLeast(entity.role, "viewer") ? entity : null;
+}
+
+/**
  * Cambia la empresa activa (selector y lista de empresas). Formulario con acción de servidor: funciona sin JavaScript. El `entityId`
- * se comprueba contra la pertenencia antes de guardarlo; uno ajeno no cambia nada. El destino es de una lista cerrada, no una URL
- * del formulario.
+ * se comprueba contra la pertenencia antes de guardarlo (con límite por titular); uno ajeno no cambia nada. El destino es de una
+ * lista cerrada, no una URL del formulario.
  */
 export async function selectEntity(formData: FormData): Promise<void> {
   const target = formData.get("redirectTo");
   const to = isSelectRedirect(target) ? target : "/app/";
-  const access = await requireEntityAccess(formData.get("entityId"), "viewer");
-  if (!access) redirect("/app/equipo/?switch=failed");
-  await rememberEntity(access.entity.id);
+  const entity = await memberEntity(formData.get("entityId"));
+  if (!entity) redirect("/app/equipo/?switch=failed");
+  await rememberEntity(entity.id);
   revalidatePath("/app", "layout");
   redirect(to);
 }
 
 /** Variante para el selector del marco: se queda en la misma pantalla (la acción de servidor refresca el árbol con la cookie nueva). */
 export async function selectEntityInPlace(formData: FormData): Promise<void> {
-  const access = await requireEntityAccess(formData.get("entityId"), "viewer");
-  if (!access) return;
-  await rememberEntity(access.entity.id);
+  const entity = await memberEntity(formData.get("entityId"));
+  if (!entity) return;
+  await rememberEntity(entity.id);
   revalidatePath("/app", "layout");
 }
