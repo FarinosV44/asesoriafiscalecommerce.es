@@ -202,6 +202,14 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     const planes = await proxy(req("/planes/"));
     expect(planes.headers.get("content-security-policy")).toContain("https://www.googletagmanager.com");
     expect(planes.headers.get("x-robots-tag")).toBeNull();
+    // /en/plans: la misma política que /planes (estricta con nonce, form-action a Stripe, indexable, con analítica); /en/ sigue laxa.
+    const plans = await proxy(req("/en/plans/"));
+    const csp = plans.headers.get("content-security-policy") ?? "";
+    expect(csp).toMatch(/script-src[^;]*'nonce-[A-Za-z0-9+/]+={0,2}'[^;]*'strict-dynamic'/);
+    expect(csp).toContain("form-action 'self' https://checkout.stripe.com https://billing.stripe.com");
+    expect(csp).toContain("https://www.googletagmanager.com");
+    expect(plans.headers.get("x-robots-tag")).toBeNull();
+    expect((await proxy(req("/en/"))).headers.get("content-security-policy")).toBeNull();
   });
 
   it("/auth/callback y /auth/confirm: noindex y private aunque no lleven sesión; en staging, sin contraseña", async () => {

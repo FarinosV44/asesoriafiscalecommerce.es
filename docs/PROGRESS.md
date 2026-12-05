@@ -48,6 +48,11 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 - Hecho: arreglos F1–F4 y guarda de lectura del bucket de la segunda auditoría (sobre 38d3d94), en la misma migración y con su prueba (APP-DESIGN §2.11, último bloque).
 - Hecho: arreglos N1–N7 de la tercera auditoría (sobre 30c1084): lectura del bucket por índice en lugar de O(n²), confusables y falsos positivos de los nombres reservados, orden de bloqueo de `admin_registrations_hand_back`, `documents.engagement_id` RESTRICT (APP-DESIGN §2.11, bloque N1–N7).
 - Pendiente: D3 redefine `app_private.plan_limit`; D11 y D9, las funciones de registros y pagos del backoffice; U7, sus métricas de uso; U10, exportación y borrado de las tablas nuevas.
+## Plataforma, U7 cobro con Stripe y /planes/ (05/12/2026, rama de la unidad)
+- Hecho: `src/server/billing/*`, `/api/stripe/{webhook,reconcile}`, migración `20261204100000_billing.sql` (exige la de D1; sin aplicar), derechos y límites por plan, `scripts/stripe-setup.mjs`, `docs/BILLING.md`, páginas `/planes/` y `/en/plans/` (CSP estricta, hreflang). Cobro apagado por defecto. Detalle y puntos de integración en docs/PLATFORM-PORT.md (U7).
+- Hecho (revisión y auditoría de seguridad, mismo día): arreglos R1-R9 y S1-S4 con sus pruebas (`tests/unit/billing-hardening.test.ts` y ajustes); la rama ya incluye D1 y la prueba de reversión cubre el cobro. Detalle en docs/BILLING.md y docs/PLATFORM-PORT.md.
+- Hecho (segunda revisión, 05/12/2026): A1-A11 del cobro con pruebas que fallaban antes (`tests/unit/billing-u7-fixes.test.ts`; el doble de Stripe sigue su regla de idempotencia), D-069 (sin «Próximamente»; puerta de lanzamiento `npm run release:gate`: hoy bloquea abrir la plataforma porque quedan funciones por construir, ver `src/content/feature-build.ts`), D-070 (Control 29 €/mes o 290 €/año; el propietario crea los Prices a mano según docs/BILLING.md), maquetación y textos de las tarjetas.
+- Pendiente: integrar (ya sobre D1); sin verificar contra Stripe real (cuenta de prueba, Stripe Tax, webhook firmado); revisión fiscal de D-065 antes del cobro real; pantallas que llaman a las acciones (U6, U8, D9) y `plan-matrix.ts` (D3 reducido).
 
 ## Plataforma, U9 portadas / y /en/ (04/12/2026, rama feat/plataforma)
 - Hecho: el propietario pidió no cambiar mucho la portada; se descartó el rediseño y se mejoró la anterior: franja de confianza con datos comprobables, adelanto de plataforma y planes (`src/components/home/plans-teaser.tsx`, `src/content/plans.ts` con versión inglesa), formulario «Avísame cuando abra» (`funnel: "notify"`), «Lo que nunca hacemos» (`src/content/commitments.ts`), preguntas frecuentes nuevas y textos corregidos. Lo mismo en /en/ (adelanto y compromisos). Pruebas `tests/unit/plans.test.ts`, `tests/unit/home.test.ts` y E2E de las dos portadas (aviso y enlaces internos).
@@ -56,6 +61,12 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 ## Meta descriptions a 155 caracteres (05/12/2026, rama feat/plataforma)
 - Hecho: las 31 meta descriptions que pasaban de 160 caracteres (portadas /fr/, /de/, /it/ y /nl/ incluidas) quedan en 155 o menos en las seis lenguas; title, H1 y slug sin cambios. `tests/unit/meta-descriptions.test.ts` lo vigila. Comprobado también en el HTML generado por el build: 144 páginas con descripción, ninguna de más de 160.
 - Pendiente: revisión lingüística nativa de las descripciones fr/de/it/nl, junto con el resto de esas páginas.
+
+## Plataforma, D1 migración de dominio (03/12/2026, rama de la unidad sobre feat/plataforma)
+- Hecho: `supabase/migrations/20261203230000_app_domain.sql` y su reversión, con pruebas RLS y de migración en PGlite. Diferencias con el diseño en docs/APP-DESIGN.md §2.11. Sin aplicar en ningún proyecto.
+- Hecho: arreglos de la auditoría de seguridad de 13548f4 en la misma migración (APP-DESIGN §2.11, último bloque), cada uno con su prueba. Recomendación de `db-max-rows` en docs/PLATFORM-PORT.md. Pregunta nueva al propietario: APP-DESIGN §8.18 (acceso del profesional desde `requested`).
+- Hecho: arreglos F1–F4 y guarda de lectura del bucket de la segunda auditoría (sobre 38d3d94), en la misma migración y con su prueba (APP-DESIGN §2.11, último bloque).
+- Pendiente: D3 redefine `app_private.plan_limit`; D11 y D9, las funciones de registros y pagos del backoffice; U7, sus métricas de uso; U10, exportación y borrado de las tablas nuevas.
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.

@@ -4,7 +4,7 @@ import { Eyebrow } from "@/components/sections/blocks";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import type { PlanLocale } from "@/content/plans";
-import { NOTIFY_ANCHOR, PLANS_ANCHOR, PLANS_PAGE, plansHref, platformCta, platformLive } from "@/lib/platform";
+import { NOTIFY_ANCHOR, PLANS_ANCHOR, PLANS_PAGE, PLANS_PAGE_EN, plansHref, platformCta, platformLive } from "@/lib/platform";
 import { PlanCards } from "./plan-cards";
 
 const copy = {
@@ -31,7 +31,7 @@ const copy = {
     notice: "Free, Control and Enterprise cannot be purchased yet: the platform is still in preparation. Our adviser services are available now, under a signed engagement letter.",
     vat: "All prices exclude VAT. Fees for each service are listed on its page.",
     fees: null,
-    compare: null,
+    compare: "Compare the plans",
     plans: "See the plans",
   },
 } as const;
@@ -57,8 +57,8 @@ export function PlansTeaser({ locale = "es" }: { locale?: PlanLocale }) {
               <ButtonLink href={cta.href} variant="secondary" icon="arrowRight">
                 {cta.label}
               </ButtonLink>
-              {locale === "es" && PLANS_PAGE ? (
-                <ButtonLink href={plansHref("es")} variant="ghost">
+              {(locale === "en" ? PLANS_PAGE_EN : PLANS_PAGE) ? (
+                <ButtonLink href={plansHref(locale)} variant="ghost">
                   {t.plans}
                 </ButtonLink>
               ) : null}
@@ -82,8 +82,8 @@ export function PlansTeaser({ locale = "es" }: { locale?: PlanLocale }) {
                 <Icon name="arrowRight" className="size-4" />
               </Link>
             ) : null}
-            {t.compare && PLANS_PAGE ? (
-              <Link href={PLANS_PAGE} className="text-ink-900 decoration-coral-500 inline-flex items-center gap-1.5 font-semibold underline underline-offset-4">
+            {t.compare && (locale === "en" ? PLANS_PAGE_EN : PLANS_PAGE) ? (
+              <Link href={plansHref(locale)} className="text-ink-900 decoration-coral-500 inline-flex items-center gap-1.5 font-semibold underline underline-offset-4">
                 {t.compare}
                 <Icon name="arrowRight" className="size-4" />
               </Link>

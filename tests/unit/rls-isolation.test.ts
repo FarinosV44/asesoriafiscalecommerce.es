@@ -25,6 +25,8 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   usage_counters: () => [`select user_id from public.usage_counters where user_id = $1`, [A]],
   email_log: () => [`select id from public.email_log where user_id = $1`, [A]],
   staff: () => [`select user_id from public.staff where user_id = $1`, [S1]],
+  // Cobro (*_billing.sql): el titular lee su propia excepción de plan (sin la nota).
+  user_plan_overrides: () => [`select user_id from public.user_plan_overrides where user_id = $1`, [A]],
   // Dominio (*_app_domain.sql): todo cuelga de la entidad de A.
   entities: () => [`select id from public.entities where id = $1`, [entityA]],
   entity_members: () => [`select user_id from public.entity_members where entity_id = $1`, [entityA]],
@@ -39,7 +41,7 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   deadline_alert_prefs: () => [`select topic from public.deadline_alert_prefs where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
-const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities"];
+const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies"];
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -54,6 +56,10 @@ beforeAll(async () => {
   await t.db.query(`insert into public.stripe_webhook_events (event_id, type) values ('evt_a', 'checkout.session.completed')`);
   await t.db.query(`insert into public.admin_audit_log (admin_id, action) values ($1, 'overview.view')`, [S1]);
   await t.db.query(`insert into public.admin_backup_attempts (user_id) values ($1)`, [S1]);
+  await t.db.query(`insert into public.user_plan_overrides (user_id, plan_override, note) values ($1, 'control', 'acuerdo')`, [A]);
+  await t.db.query(`insert into public.plan_config (plan_id, limits) values ('control', '{"storageMb": 4096}')`);
+  const run = (await t.one<{ id: string }>(`insert into public.billing_reconciliation_runs (trigger, status) values ('cron', 'ok') returning id`)).id;
+  await t.db.query(`insert into public.billing_discrepancies (run_id, user_id, kind) values ($1, $2, 'state_mismatch')`, [run, A]);
   await t.asService(
     `select * from public.advisory_request_create('representacion-fiscal', 'Ana Weber', 'ana@acme.test', $1, null, 'Acme GmbH', 'DE', 'DE123456789', 'Necesitamos representante fiscal en España.', '2026-12-03')`,
     ["a".repeat(64)],
