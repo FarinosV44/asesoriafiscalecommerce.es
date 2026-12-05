@@ -60,13 +60,15 @@ export function supabaseEprRepo(sessionClient: SupabaseClient | SupabaseLike): E
       return Boolean(rows && rows.length);
     },
     async listQuantities(entityId, filter) {
+      // Hasta una página VACÍA o el tope duro, avanzando por lo recibido: con `db-max-rows` por debajo de PAGE una página corta no
+      // es el final (F8).
       const out: EprQuantityRow[] = [];
-      for (let from = 0; from < MAX_ROWS; from += PAGE) {
+      while (out.length < MAX_ROWS) {
         let q = client.from("epr_quantities").select("id, entity_id, country, stream, category, year, period, unit, quantity").eq("entity_id", entityId);
         if (filter?.year) q = q.eq("year", filter.year);
-        const page = check(await q.order("year").order("country").order("stream").order("category").order("period").range(from, from + PAGE - 1)) as Record<string, unknown>[] | null;
-        for (const r of page ?? []) out.push({ ...(r as unknown as EprQuantityRow), quantity: Number(r.quantity) });
-        if (!page || page.length < PAGE) break;
+        const page = check(await q.order("year").order("country").order("stream").order("category").order("period").range(out.length, Math.min(out.length + PAGE, MAX_ROWS) - 1)) as Record<string, unknown>[] | null;
+        if (!page || page.length === 0) break;
+        for (const r of page) out.push({ ...(r as unknown as EprQuantityRow), quantity: Number(r.quantity) });
       }
       return out;
     },

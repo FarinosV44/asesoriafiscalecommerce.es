@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DbError } from "@/server/db-errors";
 import { deleteEprQuantity, eprExpectations, getEprSummary, listEprQuantities, saveEprQuantity, type EprDeps, type EprQuantityRow, type EprRepo, type QuantityKey } from "@/server/epr/service";
 import { supabaseEprRepo, type SupabaseLike } from "@/server/epr/supabase-repo";
-import { parseQuantity, parseSaveQuantity } from "@/server/epr/validate";
+import { isAmbiguousQuantity, parseQuantity, parseSaveQuantity } from "@/server/epr/validate";
 import type { EprRegistrationInput } from "@/rules/epr-summary";
 import { profileOf } from "./status-fixtures";
 
@@ -94,6 +94,42 @@ describe("epr/validate: cantidad", () => {
   });
   it("rechaza lo demás", () => {
     for (const bad of ["", "abc", "1e3", "1.2345", "-1", "1,000,5", "1 000", "1000000001", Number.NaN, Infinity, -0.5, 1.2345, null, undefined, {}, [], true, "0x10", "12 kg"]) expect(parseQuantity(bad), String(bad)).toBeNull();
+  });
+});
+
+describe("epr/validate: F2, separadores ambiguos y precisión de números grandes", () => {
+  it("un texto con un separador y exactamente tres cifras detrás (1,234 o 1.234) es ambiguo: no se adivina", () => {
+    for (const s of ["1,234", "1.234", "12.500", "999,999", "1,000", "2.500"]) {
+      expect(isAmbiguousQuantity(s), s).toBe(true);
+      expect(parseQuantity(s), s).toBeNull();
+      expect(parseSaveQuantity({ ...valid, quantity: s })).toEqual({ ok: false, fields: ["quantity"], detail: "ambiguous_separator" });
+    }
+  });
+  it("lo que no es ambiguo sigue valiendo: uno o dos decimales, más de tres cifras antes, cero delante, números JSON", () => {
+    for (const [s, n] of [["1,23", 1.23], ["1.2", 1.2], ["1234.567", 1234.567], ["0.500", 0.5], ["0,125", 0.125], ["33681466.549", 33681466.549], ["12", 12], ["1000", 1000]] as const) {
+      expect(isAmbiguousQuantity(s), s).toBe(false);
+      expect(parseQuantity(s), s).toBe(n);
+    }
+    expect(parseQuantity(1.234)).toBe(1.234);
+    expect(parseQuantity(33681466.549)).toBe(33681466.549);
+    expect(isAmbiguousQuantity(1.234)).toBe(false);
+  });
+  it("cualquier texto o número con hasta tres decimales entre 10 millones y mil millones es válido (sin falsos rechazos de coma flotante)", () => {
+    for (const s of ["33681466.549", "68094059.107", "67774224.240", "999999999.999", "10000000.001", "123456789.123"]) expect(parseQuantity(s), s).toBe(Number(s));
+    for (let i = 0; i < 2000; i++) {
+      const n = Math.floor(Math.random() * 989_000_000) + 10_000_000;
+      const s = `${n}.${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+      expect(parseQuantity(s), s).toBe(Number(s));
+      expect(parseQuantity(Number(s)), s).toBe(Number(s));
+    }
+    expect(parseQuantity(0.1 + 0.2)).toBeNull(); // un número con ruido de coma flotante sí se rechaza
+  });
+  it("el servicio devuelve invalid con el detalle para que la pantalla pregunte, sin tocar el repositorio", async () => {
+    const { repo, deps } = mk();
+    const r = await saveEprQuantity(deps, { ...valid, quantity: "1.234" });
+    expect(r).toEqual({ ok: false, error: "invalid", fields: ["quantity"], detail: "ambiguous_separator" });
+    expect(repo.rows).toEqual([]);
+    expect(await saveEprQuantity(deps, { ...valid, quantity: "abc" })).toEqual({ ok: false, error: "invalid", fields: ["quantity"] });
   });
 });
 

@@ -81,25 +81,27 @@ describe("estructura y privilegios", () => {
     expect(await q("authenticated", "select")).toBe(true);
     expect(await q("authenticated", "delete")).toBe(true);
     expect(await q("authenticated", "update", "safety_information")).toBe(true);
-    for (const c of ["entity_id", "created_by", "id", "created_at"]) expect(await q("authenticated", "update", c), `update ${c}`).toBe(false);
+    for (const c of ["entity_id", "created_by", "id", "created_at", "rp_kind"]) expect(await q("authenticated", "update", c), `update ${c}`).toBe(false);
     expect(await q("authenticated", "insert", "created_by")).toBe(false);
+    expect(await q("authenticated", "insert", "rp_kind")).toBe(false);
     expect(await q("authenticated", "insert", "entity_id")).toBe(true);
     for (const p of ["select", "insert", "update", "delete"]) expect(await q("service_role", p), `service ${p}`).toBe(true);
   });
 
-  it("la función del disparador no la ejecuta ningún cliente y no hay validadores nuevos que ejecute el cliente", async () => {
-    const r = await t.one<{ a: boolean; n: boolean }>(
-      `select has_function_privilege('anon', 'app_private.products_refs()', 'execute') as a, has_function_privilege('authenticated', 'app_private.products_refs()', 'execute') as n`,
-    );
-    expect(r).toEqual({ a: false, n: false });
-    expect((await t.db.query(`select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app_private' and p.proname like 'product%' and p.proname <> 'products_refs'`)).rows).toEqual([]);
+  it("F4: sin funciones ni disparadores propios de productos (el enlace al registro es una clave foránea compuesta)", async () => {
+    expect((await t.db.query(`select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app_private' and p.proname like 'product%'`)).rows).toEqual([]);
+    const trg = (await t.db.query<{ tgname: string }>(`select tgname from pg_trigger where tgrelid = 'public.products'::regclass and not tgisinternal order by 1`)).rows.map((r) => r.tgname);
+    expect(trg).toEqual(["products_author", "products_cap", "products_updated"]);
+    const fk = await t.one<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'products_rp_registration_fk'`);
+    expect(fk.def).toMatch(/FOREIGN KEY \(responsible_person_registration_id, entity_id, rp_kind\) REFERENCES country_registrations\(id, entity_id, kind\) ON DELETE SET NULL \(responsible_person_registration_id\)/);
+    expect((await t.one<{ n: number }>(`select count(*)::int as n from pg_constraint where conname = 'products_rp_kind_check'`)).n).toBe(1);
   });
 
   it("la tabla NO tiene ninguna columna que afirme conformidad, seguridad o revisión por ECC", async () => {
     const cols = (await t.db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'products'`)).rows.map((r) => r.column_name);
     expect(cols.sort()).toEqual([
       "category", "countries_sold", "created_at", "created_by", "entity_id", "has_eu_responsible_person", "id", "listing_information",
-      "manufacturer_identified", "manufacturer_in_eu", "name", "notes", "own_brand", "responsible_person_registration_id",
+      "manufacturer_identified", "manufacturer_in_eu", "name", "notes", "own_brand", "responsible_person_registration_id", "rp_kind",
       "safety_information", "sku", "technical_documentation", "traceability", "updated_at",
     ]);
     for (const c of cols) expect(c, c).not.toMatch(/complian|conform|certif|approved|reviewed|status|safe_product|is_safe/i);
@@ -194,6 +196,12 @@ describe("integridad en la base de datos", () => {
     await bad(insertSql, [EA, "   ", null, "toys", []], /products_name_check/);
     await bad(insertSql, [EA, "x".repeat(161), null, "toys", []], /products_name_check/);
     await bad(insertSql, [EA, "Con\nsalto", null, "toys", []], /products_name_check/);
+    // F1 de la auditoría: tope sobre el texto SIN recortar y el nombre ya viene recortado (un cliente no guarda 8 MB de espacios).
+    await bad(insertSql, [EA, " Lámpara", null, "toys", []], /products_name_check/);
+    await bad(insertSql, [EA, "Lámpara ", null, "toys", []], /products_name_check/);
+    await bad(insertSql, [EA, "Lámpara" + " ".repeat(200), null, "toys", []], /products_name_check/);
+    await bad(insertSql, [EA, "L" + " ".repeat(1_000_000), null, "toys", []], /products_name_check/);
+    await t.db.query(insertSql, [EA, "x".repeat(160), "LARGO-160", "toys", []]);
     await bad(insertSql, [EA, "Bien", "", "toys", []], /products_sku_check/);
     await bad(insertSql, [EA, "Bien", " espacio", "toys", []], /products_sku_check/);
     await bad(insertSql, [EA, "Bien", "x".repeat(65), "toys", []], /products_sku_check/);
@@ -232,14 +240,20 @@ describe("integridad en la base de datos", () => {
   it("registro de persona responsable: de la misma empresa, de tipo gpsr_rp y solo con «sí tiene»", async () => {
     const sql = `insert into public.products (entity_id, name, category, has_eu_responsible_person, responsible_person_registration_id) values ($1, $2, 'general', $3, $4) returning id`;
     await t.db.query(sql, [EA, "Con registro", true, rpA]);
-    await bad(sql, [EA, "Registro ajeno", true, rpB], /cross_entity_reference:responsible_person_registration_id/);
-    await bad(sql, [EA, "Registro de IVA", true, vatA], /product_registration_kind/);
+    // F4: clave foránea compuesta (registro, empresa, tipo fijo gpsr_rp); sin disparador, sin mensajes distintos por causa.
+    await bad(sql, [EA, "Registro ajeno", true, rpB], /products_rp_registration_fk/);
+    await bad(sql, [EA, "Registro de IVA", true, vatA], /products_rp_registration_fk/);
+    await bad(sql, [EA, "Registro inexistente", true, "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f"], /products_rp_registration_fk/);
     await bad(sql, [EA, "Sin respuesta", null, rpA], /products_rp_registration_needs_yes/);
     await bad(sql, [EA, "Dice que no", false, rpA], /products_rp_registration_needs_yes/);
     // Al cambiar el enlace de un producto existente también se comprueba.
-    await bad(`update public.products set responsible_person_registration_id = $2 where id = $1`, [pA, rpB], /products_rp_registration_needs_yes|cross_entity_reference/);
+    await bad(`update public.products set responsible_person_registration_id = $2 where id = $1`, [pA, rpB], /products_rp_registration_needs_yes|products_rp_registration_fk/);
     await t.db.query(`update public.products set has_eu_responsible_person = true, responsible_person_registration_id = $2 where id = $1`, [pA, rpA]);
-    await bad(`update public.products set responsible_person_registration_id = $2 where id = $1`, [pA, rpB], /cross_entity_reference/);
+    await bad(`update public.products set responsible_person_registration_id = $2 where id = $1`, [pA, rpB], /products_rp_registration_fk/);
+    // Mientras haya un producto enlazado, el registro no cambia de tipo ni de empresa (el miembro que lo edita recibe un error de clave foránea).
+    await bad(`update public.country_registrations set kind = 'vat' where id = $1`, [rpA], /products_rp_registration_fk/);
+    await t.db.query(`update public.products set responsible_person_registration_id = null where id = $1`, [pA]);
+    await t.db.query(`update public.products set has_eu_responsible_person = true, responsible_person_registration_id = $2 where id = $1`, [pA, rpA]);
     // Borrar el registro deja el producto sin enlace (no lo borra).
     const tmp = (await t.one<{ id: string }>(`insert into public.country_registrations (entity_id, country, kind) values ($1, 'FR', 'gpsr_rp') returning id`, [EA])).id;
     const pid = (await t.one<{ id: string }>(sql, [EA, "Enlazado", true, tmp])).id;
@@ -250,7 +264,18 @@ describe("integridad en la base de datos", () => {
   it("un cliente no usa el registro de otra empresa ni siquiera cuando la RLS le deja escribir en la suya", async () => {
     await expect(
       t.as(OTHER, "aal2", `insert into public.products (entity_id, name, category, has_eu_responsible_person, responsible_person_registration_id) values ($1, 'x', 'general', true, $2)`, [EB, rpA]),
-    ).rejects.toThrow(/cross_entity_reference/);
+    ).rejects.toThrow(/products_rp_registration_fk/);
+  });
+
+  it("F3/F4: quien no puede escribir recibe SIEMPRE la respuesta de la RLS, sin pistas sobre registros ajenos, su tipo ni los topes", async () => {
+    const sql = `insert into public.products (entity_id, name, category, has_eu_responsible_person, responsible_person_registration_id) values ($1, 'x', 'general', true, $2)`;
+    const unknown = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
+    for (const rid of [rpA, vatA, unknown]) {
+      await expect(t.as(OTHER, "aal2", sql, [EA, rid]), `otra empresa, registro ${rid}`).rejects.toThrow(/row-level security/);
+      await expect(t.as(MEM, "aal2", sql, [EA, rid]), `member, registro ${rid}`).rejects.toThrow(/row-level security/);
+      await expect(t.as(MFA, "aal1", sql, [EM, rid]), `aal1 con factor, registro ${rid}`).rejects.toThrow(/row-level security/);
+      await expect(t.as(OWNER, "aal2", sql, [EA, rid], { is_anonymous: true }), `sesión anónima, registro ${rid}`).rejects.toThrow(/row-level security/);
+    }
   });
 
   it("tope duro de 2.000 productos por empresa, también en un INSERT de muchas filas", async () => {
@@ -278,7 +303,7 @@ describe("reversión", () => {
     await r.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
     const left = await r.one<{ tbl: number; fns: number; domain: number }>(
       `select (select count(*)::int from pg_class where relname = 'products') as tbl,
-              (select count(*)::int from pg_proc where proname = 'products_refs') as fns,
+              (select count(*)::int from pg_constraint where conname = 'country_registrations_id_entity_kind_key') as fns,
               (select count(*)::int from pg_class where relname = 'country_registrations') as domain`,
     );
     expect(left).toEqual({ tbl: 0, fns: 0, domain: 1 });

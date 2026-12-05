@@ -56,30 +56,31 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- Dos filas de la misma empresa, país, flujo, categoría y año no pueden cubrir el mismo mes (un año y un trimestre, o
--- un trimestre y uno de sus meses, se sumarían dos veces). Bloqueo consultivo por clave: dos altas simultáneas no se
--- saltan la comprobación.
+-- un trimestre y uno de sus meses, se sumarían dos veces). Dos decisiones de la auditoría:
+--  * Disparador AFTER ROW (F3): corre cuando la fila ya pasó la RLS (incluida la restrictiva mfa_required), así que nadie que
+--    no pueda escribir —otra empresa, member, viewer, profesional, aal1, sesión anónima— recibe este error ni averigua con él
+--    si una empresa ajena tiene datos. Antes era BEFORE ROW y respondía primero.
+--  * El MISMO periodo no cuenta como solape (F5): la clave duplicada la rechaza el índice único (23505, epr_q_unique) y el
+--    reintento de la aplicación (saveEprQuantity) actualiza la fila ganadora. El disparador solo ve periodos distintos.
+-- Bloqueo consultivo por clave, de transacción: dos altas simultáneas de periodos solapados no se saltan la comprobación (la
+-- segunda espera a que la primera confirme y entonces ve su fila).
 create or replace function app_private.epr_quantities_overlap() returns trigger
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
-  -- Quien no podría escribir en esa empresa (la RLS lo rechazará justo después) no averigua con este error si la empresa
-  -- ajena tiene datos: el disparador corre antes que el WITH CHECK. El servidor (sin auth.uid()) sí comprueba siempre.
-  if auth.uid() is not null and not (new.entity_id = any (array(select app_private.my_entity_ids('admin')))) then
-    return new;
-  end if;
   perform pg_advisory_xact_lock(hashtextextended(
     'epr:' || new.entity_id::text || ':' || new.country || ':' || new.stream || ':' || new.category || ':' || new.year::text, 7300));
   if exists (
     select 1 from public.epr_quantities q
      where q.entity_id = new.entity_id and q.country = new.country and q.stream = new.stream and q.category = new.category
-       and q.year = new.year and q.id is distinct from new.id
+       and q.year = new.year and q.id is distinct from new.id and q.period <> new.period
        and app_private.epr_period_months(q.period) && app_private.epr_period_months(new.period)
   ) then
     raise exception 'epr_period_overlap' using errcode = 'P0001',
       hint = 'Ya hay una cantidad que cubre ese periodo para la misma clave; bórrala o edítala';
   end if;
-  return new;
+  return null;
 end $$;
-create trigger epr_quantities_overlap before insert or update of entity_id, country, stream, category, year, period on public.epr_quantities
+create trigger epr_quantities_overlap after insert or update of entity_id, country, stream, category, year, period on public.epr_quantities
   for each row execute function app_private.epr_quantities_overlap();
 
 alter table public.epr_quantities enable row level security;

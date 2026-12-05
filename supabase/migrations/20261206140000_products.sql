@@ -13,15 +13,20 @@
 -- Mismos principios que 20261203230000_app_domain.sql (D1), de la que depende (entities, country_registrations,
 -- funciones de app_private): RLS y mfa_required restrictiva; lectura para miembros y profesional asignado; escritura solo
 -- owner y admin; GRANT por columna; tope duro de 2.000 productos por empresa; el registro de persona responsable que se
--- enlaza es de la misma empresa y de tipo gpsr_rp.
+-- enlaza es de la misma empresa y de tipo gpsr_rp (clave foránea compuesta; para poder referenciarla esta migración añade a
+-- country_registrations la restricción única (id, entity_id, kind), que no cambia nada para D1 porque id ya es único).
 --
 -- NO aplicada en ningún proyecto. Reversión (solo sin datos reales): supabase/rollback/20261206140000_products.down.sql.
 -- =====================================================================
 
+-- Destino de la clave foránea compuesta de products. Se borra en la reversión de esta migración.
+alter table public.country_registrations add constraint country_registrations_id_entity_kind_key unique (id, entity_id, kind);
+
 create table public.products (
   id uuid primary key default gen_random_uuid(),
   entity_id uuid not null references public.entities (id) on delete cascade,
-  name text not null check (length(btrim(name)) between 1 and 160 and name !~ '[\x01-\x1F\x7F]'),
+  -- Tope sobre el texto SIN recortar y texto ya recortado (como sku): length(btrim(x)) dejaba guardar megabytes de espacios.
+  name text not null check (length(name) between 1 and 160 and name = btrim(name) and name !~ '[\x01-\x1F\x7F]'),
   sku text check (length(sku) between 1 and 64 and sku = btrim(sku) and sku !~ '[\x01-\x1F\x7F]'),
   -- Códigos de productTypes (src/rules/engine.ts) menos «digital»: el GPSR es de productos físicos de consumo.
   category text not null check (category in ('general', 'electronics', 'batteries', 'textiles', 'toys', 'cosmetics', 'food')),
@@ -34,8 +39,12 @@ create table public.products (
   -- ¿El fabricante está establecido en la UE? (si lo está, él es el operador económico de la UE).
   manufacturer_in_eu boolean,
   has_eu_responsible_person boolean,
-  -- Registro de persona responsable (kind = 'gpsr_rp') de la propia empresa, si lo hay.
-  responsible_person_registration_id uuid references public.country_registrations (id) on delete set null,
+  -- Registro de persona responsable (kind = 'gpsr_rp') de la propia empresa, si lo hay. Clave foránea COMPUESTA (registro,
+  -- empresa, tipo fijo): garantiza a la vez que el registro es de la misma empresa y de tipo gpsr_rp, y que no cambia de tipo
+  -- ni de empresa mientras un producto lo use. La comprueba la clave foránea (después de la RLS), así que quien no puede
+  -- escribir recibe el error de la RLS y no averigua nada de registros ajenos (sin disparador que sirva de oráculo).
+  responsible_person_registration_id uuid,
+  rp_kind text not null default 'gpsr_rp' constraint products_rp_kind_check check (rp_kind = 'gpsr_rp'),
   manufacturer_identified boolean,
   safety_information boolean,
   traceability boolean,
@@ -46,7 +55,9 @@ create table public.products (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint products_rp_registration_needs_yes check (responsible_person_registration_id is null or has_eu_responsible_person is true),
-  constraint products_sku_unique unique (entity_id, sku)
+  constraint products_sku_unique unique (entity_id, sku),
+  constraint products_rp_registration_fk foreign key (responsible_person_registration_id, entity_id, rp_kind)
+    references public.country_registrations (id, entity_id, kind) on delete set null (responsible_person_registration_id)
 );
 create index products_entity_idx on public.products (entity_id, name);
 create index products_rp_registration_idx on public.products (responsible_person_registration_id) where responsible_person_registration_id is not null;
@@ -55,27 +66,6 @@ create trigger products_author before insert on public.products
   for each row execute function app_private.set_author('created_by');
 create trigger products_cap before insert on public.products
   for each row execute function app_private.entity_row_cap('2000');
-
--- El registro enlazado es de la misma empresa (cross_entity_reference) y de tipo gpsr_rp.
-create or replace function app_private.products_refs() returns trigger
-language plpgsql volatile security definer set search_path = public, pg_temp as $$
-declare
-  v_entity uuid;
-  v_kind text;
-begin
-  if new.responsible_person_registration_id is not null then
-    select r.entity_id, r.kind into v_entity, v_kind from public.country_registrations r where r.id = new.responsible_person_registration_id;
-    if v_entity is distinct from new.entity_id then
-      raise exception 'cross_entity_reference:responsible_person_registration_id' using errcode = 'P0001';
-    end if;
-    if v_kind is distinct from 'gpsr_rp' then
-      raise exception 'product_registration_kind' using errcode = 'P0001', hint = 'Solo un registro de persona responsable (gpsr_rp)';
-    end if;
-  end if;
-  return new;
-end $$;
-create trigger products_refs before insert or update of responsible_person_registration_id, entity_id on public.products
-  for each row execute function app_private.products_refs();
 
 alter table public.products enable row level security;
 
@@ -94,7 +84,6 @@ create policy mfa_required on public.products as restrictive for all to authenti
   with check ((select app_private.mfa_ok()) and (select app_private.not_anonymous()));
 
 revoke all on public.products from public, anon, authenticated, service_role;
-revoke all on function app_private.products_refs() from public, anon, authenticated;
 
 grant select, delete on public.products to authenticated;
 grant insert (entity_id, name, sku, category, countries_sold, own_brand, manufacturer_in_eu, has_eu_responsible_person,

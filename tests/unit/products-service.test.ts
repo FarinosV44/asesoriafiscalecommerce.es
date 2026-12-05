@@ -141,8 +141,7 @@ describe("products/validate y createProduct", () => {
       [new DbError("23505", 'violates unique constraint "products_sku_unique" Key (entity_id, sku)=(abc, AUR-1)'), "conflict", "duplicate"],
       [new DbError("P0001", "hard_limit:products"), "limit", "products"],
       [new DbError("42501", "new row violates row-level security policy"), "forbidden", undefined],
-      [new DbError("P0001", "cross_entity_reference:responsible_person_registration_id"), "invalid", "cross_entity_reference"],
-      [new DbError("P0001", "product_registration_kind"), "invalid", "registration_kind"],
+      [new DbError("23503", 'insert or update on table "products" violates foreign key constraint "products_rp_registration_fk"'), "invalid", "reference"],
       [new DbError("57P01", "terminating connection due to administrator command"), "unavailable", undefined],
     ];
     for (const [err, error, detail] of cases) {

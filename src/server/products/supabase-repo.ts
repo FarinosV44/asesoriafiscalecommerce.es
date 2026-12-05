@@ -53,13 +53,15 @@ export function supabaseProductsRepo(sessionClient: SupabaseClient | SupabaseLik
       return Boolean(rows && rows.length);
     },
     async listProducts(entityId, filter) {
+      // Se pagina hasta una página VACÍA o el tope duro, avanzando por lo recibido: con `db-max-rows` de PostgREST por debajo de PAGE
+      // la primera página ya es corta aunque falten filas, y parar ahí truncaría la lista sin avisar (F8).
       const out: ProductRow[] = [];
-      for (let from = 0; from < MAX_ROWS; from += PAGE) {
+      while (out.length < MAX_ROWS) {
         let q = client.from("products").select(COLUMNS).eq("entity_id", entityId);
         if (filter?.id) q = q.eq("id", filter.id);
-        const page = check(await q.order("name").order("id").range(from, from + PAGE - 1)) as ProductRow[] | null;
-        out.push(...(page ?? []));
-        if (!page || page.length < PAGE) break;
+        const page = check(await q.order("name").order("id").range(out.length, Math.min(out.length + PAGE, MAX_ROWS) - 1)) as ProductRow[] | null;
+        if (!page || page.length === 0) break;
+        out.push(...page);
       }
       return out;
     },

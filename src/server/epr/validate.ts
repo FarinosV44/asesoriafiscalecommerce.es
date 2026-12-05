@@ -16,16 +16,28 @@ const UUID = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][
  */
 export function parseQuantity(raw: unknown): number | null {
   let n: number;
-  if (typeof raw === "number") n = raw;
-  else if (typeof raw === "string") {
-    const s = raw.trim().replace(",", ".");
-    if (!/^\d{1,10}(\.\d{1,3})?$/.test(s)) return null;
-    n = Number(s);
-  } else return null;
-  if (!Number.isFinite(n) || n < 0 || n > 1_000_000_000) return null;
-  // Como mucho tres decimales (el tipo de la columna es numeric(14,3)).
-  if (Math.abs(Math.round(n * 1000) - n * 1000) > 1e-6) return null;
-  return Math.round(n * 1000) / 1000;
+  if (typeof raw === "number") {
+    n = raw;
+    if (!Number.isFinite(n) || n < 0 || n > 1_000_000_000) return null;
+    // Como mucho tres decimales (numeric(14,3)): el número se compara con su redondeo a tres decimales. Sin multiplicar por
+    // 1000 (con 33681466.549 el producto pierde precisión y se rechazaba un valor válido).
+    return Number(n.toFixed(3)) === n ? n : null;
+  }
+  if (typeof raw !== "string" || isAmbiguousQuantity(raw)) return null;
+  // El texto ya limita a diez cifras y tres decimales con la expresión: no hace falta (ni sirve) comprobar la coma flotante.
+  const s = raw.trim().replace(",", ".");
+  if (!/^\d{1,10}(\.\d{1,3})?$/.test(s)) return null;
+  n = Number(s);
+  return n <= 1_000_000_000 ? n : null;
+}
+
+/**
+ * «1,234» y «1.234» son ambiguos: en inglés son 1,234 unidades con separador de millares (= 1234) y en español, 1,234 con coma
+ * decimal. No se adivina: es un error con el detalle `ambiguous_separator` y la pantalla pregunta. Solo texto (un número JSON no
+ * es ambiguo) y solo cuando el grupo de la izquierda no empieza por cero («0.500» es siempre 0,5).
+ */
+export function isAmbiguousQuantity(raw: unknown): boolean {
+  return typeof raw === "string" && /^[1-9]\d{0,2}[.,]\d{3}$/.test(raw.trim());
 }
 
 const country = z.string().transform((v) => normaliseCountry(v.trim().toUpperCase())).refine(isIsoCountry);
@@ -75,7 +87,7 @@ export const failedFields = (e: z.ZodError): string[] => [...new Set(e.issues.ma
  * Valida y normaliza la entrada de `saveQuantity`: país en mayúsculas (Grecia como GR), cantidad parseada, unidades enteras y
  * envase siempre en kilos (igual que los `check` de la base).
  */
-export function parseSaveQuantity(raw: unknown): { ok: true; value: SaveQuantityInput } | { ok: false; fields: string[] } {
+export function parseSaveQuantity(raw: unknown): { ok: true; value: SaveQuantityInput } | { ok: false; fields: string[]; detail?: string } {
   const parsed = saveQuantitySchema.safeParse(raw);
   if (!parsed.success) {
     const fields = failedFields(parsed.error);
@@ -85,6 +97,7 @@ export function parseSaveQuantity(raw: unknown): { ok: true; value: SaveQuantity
     return { ok: false, fields };
   }
   const quantity = parseQuantity(parsed.data.quantity);
+  if (quantity === null && isAmbiguousQuantity(parsed.data.quantity)) return { ok: false, fields: ["quantity"], detail: "ambiguous_separator" };
   const fields: string[] = [];
   if (quantity === null) fields.push("quantity");
   if (quantity !== null && parsed.data.unit === "units" && !Number.isInteger(quantity)) fields.push("quantity");

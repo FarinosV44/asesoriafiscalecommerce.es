@@ -48,7 +48,7 @@ const invalid = (fields: string[]): DomainResult<never> => ({ ok: false, error: 
 /** Alta o cambio de la cantidad de una clave (idempotente). */
 export async function saveEprQuantity(deps: EprDeps, raw: unknown): Promise<DomainResult<{ id: string; created: boolean }>> {
   const parsed = parseSaveQuantity(raw);
-  if (!parsed.ok) return invalid(parsed.fields);
+  if (!parsed.ok) return { ok: false, error: "invalid", fields: parsed.fields, ...(parsed.detail ? { detail: parsed.detail } : {}) };
   const v = parsed.value;
   const key: QuantityKey = { entity_id: v.entityId, country: v.country, stream: v.stream, category: v.category, year: v.year, period: v.period };
   const values = { unit: v.unit, quantity: v.quantity };

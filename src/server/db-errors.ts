@@ -4,8 +4,7 @@
  * identificadores. Solo se guarda el tipo y el código SQLSTATE.
  *
  * Códigos de Postgres: 42501 (privilegio o RLS), 23505 (único), 23514 (check), 23502/23503 (not null, clave foránea), clase 22
- * (datos no válidos), P0001 (excepción de los disparadores de las migraciones: `hard_limit:<tabla>`, `epr_period_overlap`,
- * `cross_entity_reference:<columna>`, `product_registration_kind`).
+ * (datos no válidos), P0001 (excepción de los disparadores de las migraciones: `hard_limit:<tabla>`, `epr_period_overlap`).
  */
 export type DomainErrorKind = "forbidden" | "not_found" | "conflict" | "invalid" | "limit" | "unavailable";
 
@@ -33,10 +32,10 @@ export function classifyDbError(e: unknown): { error: DomainErrorKind; detail?: 
   if (code === "P0001" || code === undefined) {
     if (message.startsWith("hard_limit:")) return { error: "limit", detail: message.slice("hard_limit:".length).split(/\s/)[0], code };
     if (message.includes("epr_period_overlap")) return { error: "conflict", detail: "period_overlap", code };
-    if (message.startsWith("cross_entity_reference:")) return { error: "invalid", detail: "cross_entity_reference", code };
-    if (message.includes("product_registration_kind")) return { error: "invalid", detail: "registration_kind", code };
   }
-  if (code === "23514" || code === "23502" || code === "23503" || (code !== undefined && code.startsWith("22"))) return { error: "invalid", code };
+  // Clave foránea (23503): un registro de otra empresa, de otro tipo o que no existe dan la misma respuesta (sin pistas).
+  if (code === "23503") return { error: "invalid", detail: "reference", code };
+  if (code === "23514" || code === "23502" || (code !== undefined && code.startsWith("22"))) return { error: "invalid", code };
   return { error: "unavailable", ...(code ? { code } : {}) };
 }
 

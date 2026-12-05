@@ -197,7 +197,35 @@ describe("integridad en la base de datos", () => {
   });
 
   it("una cantidad por empresa, país, flujo, categoría, año y periodo", async () => {
-    await expect(t.db.query(insertSql, [EA, "ES", "packaging", "plastic", 2026, "Y", "kg", 1])).rejects.toThrow(/epr_q_unique|epr_period_overlap/);
+    await expect(t.db.query(insertSql, [EA, "ES", "packaging", "plastic", 2026, "Y", "kg", 1])).rejects.toThrow(/epr_q_unique/);
+  });
+
+  it("F5: la misma clave y el mismo periodo da 23505 (índice único), no el error de solape: el reintento de la aplicación depende de ello", async () => {
+    const code = async (p: Promise<unknown>) => {
+      try { await p; return "OK"; } catch (e) { return (e as { code?: string }).code; }
+    };
+    expect(await code(t.as(OWNER, "aal2", insertSql, [EA, "ES", "packaging", "plastic", 2026, "Y", "kg", 1]))).toBe("23505");
+    expect(await code(t.as(ADM, "aal2", insertSql, [EA, "ES", "packaging", "plastic", 2026, "Y", "kg", 2]))).toBe("23505");
+    // Cambiar un periodo por otro que ya existe con la misma clave también es duplicado, no solape.
+    await t.db.query(insertSql, [EA, "NL", "weee", "dup", 2026, "Q1", "kg", 1]);
+    const id2 = (await t.one<{ id: string }>(insertSql + "", [EA, "NL", "weee", "dup", 2026, "Q2", "kg", 1])).id;
+    expect(await code(t.as(OWNER, "aal2", `update public.epr_quantities set period = 'Q1' where id = $1`, [id2]))).toBe("23505");
+    // Un solape de verdad sigue siendo el error del disparador.
+    expect(await code(t.as(OWNER, "aal2", insertSql, [EA, "NL", "weee", "dup", 2026, "M02", "kg", 1]))).toBe("P0001");
+  });
+
+  it("F3: quien no puede escribir (otro cliente, member, viewer, profesional, aal1 con factor, sesión anónima) recibe la RLS, nunca «epr_period_overlap»", async () => {
+    const claimsAnon = { is_anonymous: true };
+    const key = [EA, "ES", "packaging", "plastic", 2026, "Q1", "kg", 1]; // solapa con la fila anual existente
+    for (const who of [OTHER, MEM, VIEW, PRO, STAFF_ADMIN]) {
+      await expect(t.as(who, "aal2", insertSql, key), `alta ${who}`).rejects.toThrow(/row-level security/);
+    }
+    await expect(t.as(OWNER, "aal2", insertSql, key, claimsAnon)).rejects.toThrow(/row-level security/);
+    await expect(t.as(MFA, "aal1", insertSql, [EM, "ES", "packaging", "plastic", 2026, "Q1", "kg", 1])).rejects.toThrow(/row-level security/);
+    const id = (await t.one<{ id: string }>(`select id from public.epr_quantities where entity_id = $1 limit 1`, [EA])).id;
+    for (const who of [OTHER, MEM, VIEW]) {
+      expect(await t.as(who, "aal2", `update public.epr_quantities set period = 'M01' where id = $1 returning id`, [id]), `cambio ${who}`).toEqual([]);
+    }
   });
 
   it("un periodo no convive con otro que cubre los mismos meses (año, trimestre y mes)", async () => {

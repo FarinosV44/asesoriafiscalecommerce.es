@@ -9,7 +9,7 @@
  * `gpsr-checklist.test.ts` recorre todos los textos en inglés y español con una lista de palabras prohibidas.
  *
  * Reglas del módulo:
- * - Puro y determinista: sin React, Next, Supabase ni E/S. No lee el reloj. Lo comprueba tests/unit/gpsr-checklist-graph.test.ts.
+ * - Puro y determinista: sin React, Next, Supabase ni E/S. No lee el reloj. Lo comprueba tests/unit/epr-gpsr-graph.test.ts.
  * - Reutiliza `evaluateProduct` de `engine.ts` para los hallazgos relacionados (electrónica, juguetes, cosmética, alimentación,
  *   marca propia, fabricante fuera de la UE): no duplica reglas. Devuelve los ids; la pantalla muestra sus textos.
  * - Los números de artículo salen del texto oficial del Reglamento (EUR-Lex, CELEX 32023R0988, comprobado el 05/12/2026):
@@ -20,7 +20,7 @@
  *   la lista solo recoge lo que ella indica y lo dice en el aviso.
  * - Todo texto visible sale del catálogo de este fichero (inglés por defecto, español de España). Cualquier cambio de criterio o
  *   de textos sube GPSR_CHECKLIST_VERSION y se anota en docs/LEGAL-REVIEW.md; una prueba de huella lo vigila
- *   (tests/unit/gpsr-checklist-fingerprint.test.ts).
+ *   (tests/unit/epr-gpsr-fingerprint.test.ts).
  */
 import { emptyAnswers, evaluateProduct, type Level } from "./engine";
 import { isEu27 } from "./countries";

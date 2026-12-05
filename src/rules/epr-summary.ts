@@ -5,7 +5,7 @@
  *
  * Reglas del módulo:
  * - Puro y determinista: sin React, Next, Supabase ni E/S; la fecha de hoy (`today`, AAAA-MM-DD) se inyecta (en el servidor,
- *   `todayInMadrid`). Lo comprueba tests/unit/epr-summary-graph.test.ts.
+ *   `todayInMadrid`). Lo comprueba tests/unit/epr-gpsr-graph.test.ts.
  * - NUNCA importes: ni tasas, ni contribuciones a un sistema colectivo, ni cuotas, ni honorarios. En el repositorio no hay ninguna
  *   tarifa verificada de ningún organismo, y este resumen no las calcula ni las estima (la prueba lo vigila en los textos).
  * - No decide si la empresa está obligada a registrarse: eso lo hacen `engine.ts` y `status.ts`. Si la pantalla les pasa
@@ -16,7 +16,7 @@
  *   la empresa usa en ese país y flujo) y, sin datos, la anual, marcada como supuesta (`periodicityAssumed`).
  * - Todo texto visible sale del catálogo de este fichero (inglés por defecto, español de España). Cualquier cambio de criterio o
  *   de textos sube EPR_SUMMARY_VERSION y se anota en docs/LEGAL-REVIEW.md; una prueba de huella falla si cambia el criterio y
- *   no la versión (tests/unit/epr-summary-fingerprint.test.ts).
+ *   no la versión (tests/unit/epr-gpsr-fingerprint.test.ts).
  * - Es un resumen de datos introducidos por la empresa, no una declaración ni un certificado. Revisión jurídica pendiente
  *   (EPR_SUMMARY_REVIEW_STATUS); no se muestra (D-005).
  */
