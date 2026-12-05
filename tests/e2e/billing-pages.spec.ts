@@ -44,6 +44,51 @@ for (const { path, lang } of PAGES) {
   });
 }
 
+/**
+ * Maquetación de las tarjetas de plan (owner, 05/12/2026): nada se desborda, y en cada fila de tarjetas todos los botones del pie
+ * acaban a la misma altura (±1 px). A 1280 px hay dos tarjetas por fila; a 320 px una, y la página no scrollea en horizontal.
+ */
+for (const { path } of PAGES) {
+  test(`${path}: a 1280 px los botones de cada fila de tarjetas comparten la misma base`, async ({ page }) => {
+    await page.setExtraHTTPHeaders(publicAuth);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(path);
+    const rows = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('li[data-testid^="plan-"]')].map((li) => {
+        const buttons = [...li.querySelectorAll("a")].filter((a) => a.closest("li[data-testid]") === li);
+        const last = buttons.at(-1)!.getBoundingClientRect();
+        return { id: (li as HTMLElement).dataset.testid!, top: Math.round(li.getBoundingClientRect().top + scrollY), bottom: last.bottom + scrollY, height: li.getBoundingClientRect().height };
+      });
+      const byRow = new Map<number, typeof cards>();
+      for (const c of cards) byRow.set(c.top, [...(byRow.get(c.top) ?? []), c]);
+      return [...byRow.values()];
+    });
+    expect(rows.flat()).toHaveLength(4);
+    expect(rows.length).toBe(2);
+    for (const row of rows) {
+      expect(row.length).toBe(2);
+      const bottoms = row.map((c) => c.bottom);
+      expect(Math.max(...bottoms) - Math.min(...bottoms), row.map((c) => c.id).join("+")).toBeLessThanOrEqual(1);
+      const heights = row.map((c) => Math.round(c.height));
+      expect(Math.max(...heights) - Math.min(...heights), "cards in a row have the same height").toBeLessThanOrEqual(1);
+    }
+  });
+
+  test(`${path}: a 320 px nada se desborda y el texto partido de los botones va centrado`, async ({ page }) => {
+    await page.setExtraHTTPHeaders(publicAuth);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(path);
+    const m = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      vw: document.documentElement.clientWidth,
+      align: [...document.querySelectorAll('li[data-testid^="plan-"] a')].map((a) => getComputedStyle(a).textAlign),
+    }));
+    expect(m.scroll).toBeLessThanOrEqual(m.vw);
+    expect(m.align.length).toBeGreaterThan(0);
+    for (const a of m.align) expect(a).toBe("center");
+  });
+}
+
 test("el webhook de Stripe: sin firma no entra y la URL con barra final no redirige", async ({ request }) => {
   const res = await request.post("/api/stripe/webhook/", { data: "{}", headers: { "content-type": "application/json", ...publicAuth }, maxRedirects: 0 });
   // 503 si el servidor de pruebas no tiene claves de Stripe; 400 si las tiene y falta la firma. Nunca 2xx ni 308.

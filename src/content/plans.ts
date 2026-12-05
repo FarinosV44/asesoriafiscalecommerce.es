@@ -72,24 +72,24 @@ export const plans: readonly PlanTier[] = [
     price: { kind: "free" },
     mode: "platform",
     features: [
-      feature("free.diagnosis", "Diagnóstico de cumplimiento", "Compliance diagnosis"),
-      feature("free.calendar", "Calendario de obligaciones", "Calendar of obligations"),
+      feature("free.diagnosis", "Diagnóstico de cumplimiento", "Compliance check"),
+      feature("free.calendar", "Calendario de obligaciones", "Compliance calendar"),
       feature("free.registrations", "Países y registros fiscales", "Countries and tax registrations"),
-      feature("free.oss-counter", "Contador OSS manual", "Manual OSS counter"),
+      feature("free.oss-counter", "Contador OSS manual", "OSS threshold tracker (manual)"),
     ],
   },
   {
     id: "control",
     name: "Control",
-    audience: "Para quien lleva su cumplimiento o trabaja con otro proveedor.",
-    en: { name: "Control", audience: "For teams that run their own compliance or work with another provider." },
+    audience: "Cumplimiento autogestionado",
+    en: { name: "Control", audience: "Self-managed compliance" },
     price: { kind: "subscription", monthly: CONTROL_PRICE.monthly, yearly: CONTROL_PRICE.yearly, currency: "EUR", vatIncluded: false },
     mode: "platform",
     features: [
-      feature("control.everything-in-free", "Todo lo incluido en Gratis", "Everything included in Free"),
+      feature("control.everything-in-free", "Todo lo incluido en Gratis", "Everything in Free"),
       feature("control.import", "Importación Amazon y Shopify", "Amazon and Shopify import"),
       feature("control.vat-estimate", "Estimación de IVA por país", "VAT estimate by country"),
-      feature("control.epr-gpsr", "Control EPR y GPSR", "EPR and GPSR control"),
+      feature("control.epr-gpsr", "Control EPR y GPSR", "EPR and GPSR tracking"),
       feature("control.reports", "Informes exportables", "Exportable reports"),
       feature("control.seats", "Hasta 3 usuarios", "Up to 3 users"),
     ],
@@ -102,11 +102,11 @@ export const plans: readonly PlanTier[] = [
     price: { kind: "fees", fee: managementFee, feeLabel: MANAGEMENT_FEE_LABEL.toLowerCase() },
     mode: "service",
     features: [
-      feature("gestion.control-included", "Plan Control incluido en los encargos que incluyen la app", "Control plan included in engagements that include the app"),
+      feature("gestion.control-included", "Plan Control incluido en los encargos con app", "Control plan included when your engagement covers the app"),
       feature("gestion.adviser", "Asesor especializado", "Specialist adviser"),
-      feature("gestion.obligations", "Gestión de obligaciones contratadas", "Management of the obligations you hire us for"),
-      feature("gestion.registrations", "Registros y declaraciones contratados", "Registrations and returns you hire us for"),
-      feature("gestion.representation", "Representación fiscal según encargo", "Tax representation, subject to the engagement"),
+      feature("gestion.obligations", "Gestión de obligaciones contratadas", "Filings and obligations you engage us for"),
+      feature("gestion.registrations", "Registros y declaraciones contratados", "Registrations and returns you engage us for"),
+      feature("gestion.representation", "Representación fiscal según encargo", "Fiscal representation, where engaged"),
     ],
   },
   {
@@ -117,12 +117,12 @@ export const plans: readonly PlanTier[] = [
     price: { kind: "quote" },
     mode: "platform",
     features: [
-      feature("empresa.multinational", "Gestión multinacional", "Multinational management"),
+      feature("empresa.multinational", "Gestión multinacional", "Multi-country management"),
       feature("empresa.multi-company", "Múltiples sociedades", "Multiple companies"),
       // Servicio a presupuesto: se presta ya, sin depender de que abra la plataforma.
       feature("empresa.integrations", "Integraciones personalizadas", "Custom integrations"),
-      feature("empresa.contact", "Interlocutor dedicado", "Dedicated contact"),
-      feature("empresa.quote", "Presupuesto individualizado", "Individual quote"),
+      feature("empresa.contact", "Interlocutor dedicado", "Dedicated account manager"),
+      feature("empresa.quote", "Presupuesto individualizado", "Tailored quote"),
     ],
   },
 ];
@@ -155,7 +155,7 @@ export function planPriceText(p: PlanTier, l: PlanLocale = "es"): { amount: stri
       // El importe de la tarjeta es «Según país»; la cuota mensual, de prices.ts («desde 119 €/mes + IVA» → sin el IVA: el detalle ya lo dice).
       const fee = formatFee(p.price.fee, l).replace(/\s*\+ (IVA|VAT)$/, "");
       return {
-        amount: en ? "Depends on country" : "Según país",
+        amount: en ? "Priced per country" : "Según país",
         detail: en
           ? `Management fee ${fee} per country. Excluding VAT; registrations and returns at published fees.`
           : `Cuota de gestión ${fee} por país. Sin IVA; altas y declaraciones, según tarifas.`,

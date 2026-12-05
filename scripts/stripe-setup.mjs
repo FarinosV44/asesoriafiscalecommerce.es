@@ -35,7 +35,7 @@ const PLAN = {
   name: "European Commerce Compliance · Control",
   // Lo ve el cliente en Checkout, el portal y la factura: inglés primero (D-066) y EXACTAMENTE las funciones de la tarjeta de Control
   // (src/content/plans.ts; tests/unit/billing-setup-script.test.ts lo comprueba), ni una más.
-  desc: "Compliance platform for ecommerce sellers: everything included in Free, Amazon and Shopify import, VAT estimate by country, EPR and GPSR control, exportable reports and up to 3 users.",
+  desc: "Compliance platform for ecommerce sellers: everything in Free, Amazon and Shopify import, VAT estimate by country, EPR and GPSR tracking, exportable reports and up to 3 users.",
   monthly: 2900,
   yearly: 29000,
 };

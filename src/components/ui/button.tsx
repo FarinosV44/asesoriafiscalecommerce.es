@@ -6,8 +6,9 @@ import { Icon, type IconName } from "./icon";
 type Variant = "primary" | "secondary" | "ghost" | "inverse";
 type Size = "md" | "lg";
 
+// text-center: una etiqueta que se parte en varias líneas (320 px) se centra, no se queda alineada a la izquierda.
 const base =
-  "group inline-flex items-center justify-center gap-2 rounded-pill font-semibold transition-[background-color,color,box-shadow,transform] duration-200 ease-out-soft active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60";
+  "group inline-flex items-center justify-center gap-2 rounded-pill text-center font-semibold transition-[background-color,color,box-shadow,transform] duration-200 ease-out-soft active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60";
 
 const variants: Record<Variant, string> = {
   // Coral de marca con texto tinta: 4,90:1 (AA); hover coral oscuro con texto blanco: 5,29:1.

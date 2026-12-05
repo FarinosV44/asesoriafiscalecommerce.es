@@ -49,7 +49,7 @@ describe("planes de la plataforma (D-063)", () => {
     expect(planPriceText(getPlan("gestion")).detail).toContain(formatFee(item!.fee, "es").replace(/\s*\+ IVA$/, ""));
     // La tarjeta dice «Según país» (D-068); la cuota de prices.ts sale en el detalle.
     expect(planPriceText(getPlan("gestion")).amount).toBe("Según país");
-    expect(planPriceText(getPlan("gestion"), "en").amount).toBe("Depends on country");
+    expect(planPriceText(getPlan("gestion"), "en").amount).toBe("Priced per country");
     expect(nbsp(planPriceText(getPlan("gestion")).detail)).toContain("desde 119 €/mes por país");
     expect(nbsp(planPriceText(getPlan("gestion"), "en").detail)).toContain("from €119/month per country");
     expect(planPriceText(getPlan("gestion"), "en").detail).toMatch(/Excluding VAT/);
@@ -79,7 +79,7 @@ describe("planes de la plataforma (D-063)", () => {
     ]);
     expect(view("gestion", "es")).toMatchObject({ audience: "Software + servicios profesionales", amount: "Según país" });
     expect(view("gestion", "es").features).toEqual([
-      "Plan Control incluido en los encargos que incluyen la app",
+      "Plan Control incluido en los encargos con app",
       "Asesor especializado",
       "Gestión de obligaciones contratadas",
       "Registros y declaraciones contratados",
@@ -91,12 +91,32 @@ describe("planes de la plataforma (D-063)", () => {
       features: ["Gestión multinacional", "Múltiples sociedades", "Integraciones personalizadas", "Interlocutor dedicado", "Presupuesto individualizado"],
     });
     expect(view("free", "en")).toMatchObject({ name: "Free", audience: "To get started" });
-    expect(view("gestion", "en")).toMatchObject({ audience: "Software + professional services", amount: "Depends on country" });
+    expect(view("gestion", "en")).toMatchObject({ audience: "Software + professional services", amount: "Priced per country" });
     expect(view("empresa", "en")).toMatchObject({ audience: "Corporate solutions", amount: "Tailored" });
     // «Captación de clientes» es un objetivo interno, no un texto para el visitante.
     expect(JSON.stringify(plans)).not.toMatch(/Captaci|acquisition/i);
     // «Plan Control incluido» solo cuando el encargo incluye la app (engagements.includes_app).
-    expect(getPlan("gestion").features[0].label).toMatch(/incluyen la app/);
+    expect(getPlan("gestion").features[0].label).toMatch(/encargos con app/);
+  });
+
+  it("texto inglés de las tarjetas fijado por el propietario (D-069), literal a propósito: no sigue a plans.ts si alguien lo cambia", () => {
+    const en = (id: "free" | "control" | "gestion" | "empresa") => planText(getPlan(id), "en");
+    expect(en("free").features).toEqual(["Compliance check", "Compliance calendar", "Countries and tax registrations", "OSS threshold tracker (manual)"]);
+    expect(en("control").features).toEqual(["Everything in Free", "Amazon and Shopify import", "VAT estimate by country", "EPR and GPSR tracking", "Exportable reports", "Up to 3 users"]);
+    expect(en("gestion").features).toEqual([
+      "Control plan included when your engagement covers the app",
+      "Specialist adviser",
+      "Filings and obligations you engage us for",
+      "Registrations and returns you engage us for",
+      "Fiscal representation, where engaged",
+    ]);
+    expect(en("empresa").features).toEqual(["Multi-country management", "Multiple companies", "Custom integrations", "Dedicated account manager", "Tailored quote"]);
+    // Cada tarjeta lleva un subtítulo corto, como Gratis, Gestión y Empresa.
+    expect([en("free"), en("control"), en("gestion"), en("empresa")].map((t) => t.audience.length < 40)).toEqual([true, true, true, true]);
+    expect(planText(getPlan("control"), "es").audience).toBe("Cumplimiento autogestionado");
+    expect(planPriceText(getPlan("gestion"), "en").amount).toBe("Priced per country");
+    // El sitio dice «fiscal representation», no «tax representation».
+    expect(JSON.stringify(plans)).not.toMatch(/Tax representation/);
   });
 
   it("inglés primero (D-066): cada campo de cada plan tiene texto en español y en inglés, ninguno vacío ni igual al español por descuido", () => {

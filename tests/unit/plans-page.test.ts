@@ -87,13 +87,25 @@ describe("página de planes", () => {
     expect(text(es)).toMatch(/Si el encargo incluye la app, tu cuenta usa el plan Control/);
     expect(text(en)).toMatch(/If the engagement includes the app, your account uses the Control plan/);
     for (const t of [text(es), text(en)]) expect(t).not.toMatch(/tu cuenta incluye el plan Control|your account includes the Control plan/);
-    expect(JSON.stringify(plans.find((p) => p.id === "gestion")!.features)).toMatch(/incluyen la app/);
+    expect(JSON.stringify(plans.find((p) => p.id === "gestion")!.features)).toMatch(/encargos con app/);
   });
 
   it("con la plataforma cerrada sus planes salen «En preparación» (es la plataforma, no cada función), en cada idioma, y no hay formularios de pago", () => {
     expect(text(es)).toMatch(/En preparación/);
     expect(text(en)).toMatch(/In preparation/);
     for (const html of [es, en]) expect(html).not.toMatch(/<form/i);
+  });
+
+  it("el botón es lo último del pie de cada tarjeta: la nota de «Contratar Control exige una cuenta» va por encima (maquetación)", () => {
+    for (const [html, note] of [[es, "Contratar Control exige una cuenta"], [en, "Subscribing to Control needs an account"]] as const) {
+      const card = html.split('data-testid="plan-').find((c) => c.startsWith('control"')) ?? "";
+      expect(card.indexOf(note), "la nota existe").toBeGreaterThan(-1);
+      expect(card.indexOf(note), "la nota va antes del botón").toBeLessThan(card.lastIndexOf("<a "));
+    }
+  });
+
+  it("los botones centran su texto aunque se parta en varias líneas (320 px)", () => {
+    expect(readFileSync(join(process.cwd(), "src/components/ui/button.tsx"), "utf8")).toMatch(/const base =\s*"[^"]*\btext-center\b/);
   });
 
   it("no hay rastro de otra marca ni de ids de Stripe", () => {

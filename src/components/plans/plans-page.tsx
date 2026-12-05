@@ -85,11 +85,13 @@ export function PlansPage({ locale }: { locale: PlanLocale }) {
         return <ButtonLink href={cta.href} variant="ghost" className="w-full">{cta.label}</ButtonLink>;
       case "control":
         return (
+          // La nota va ARRIBA: el botón es siempre lo último de todos los pies de tarjeta y, con el pie pegado al fondo, quedan
+          // alineados en cada fila (con la nota debajo, Control subía su botón y no coincidía con el de Gratis).
           <div>
+            <p className="text-ink-500 mb-2 text-sm">{t.ctaNote}</p>
             <ButtonLink href={cta.href} variant="secondary" icon="arrowRight" className="w-full">
               {platformLive ? t.ctaControlLive : cta.label}
             </ButtonLink>
-            <p className="text-ink-500 mt-2 text-sm">{t.ctaNote}</p>
           </div>
         );
       case "gestion":
