@@ -8,7 +8,8 @@
  * y quien se registra o entra acaba en /app/bienvenida/ o /app/, que daría 404. Hasta U6, apagado.
  */
 import { FEATURE_BUILT } from "@/content/feature-build";
-import { releaseGate } from "@/lib/release-gate";
+import { LEGAL_DOCS_REVIEW_STATUS } from "@/content/legal/types";
+import { legalBlockers, releaseGate } from "@/lib/release-gate";
 
 export function parsePlatformOpen(value: string | undefined): boolean {
   return value === "true";
@@ -16,10 +17,10 @@ export function parsePlatformOpen(value: string | undefined): boolean {
 
 /**
  * Interruptor efectivo (D-069/D-070): pedir la apertura no basta, además todas las funciones anunciadas deben estar construidas
- * (src/content/feature-build.ts). Con alguna sin construir, la plataforma sigue cerrada aunque el entorno diga «true».
+ * (src/content/feature-build.ts) y los textos legales aprobados (`LEGAL_DOCS_REVIEW_STATUS`). Con alguna sin construir, la plataforma sigue cerrada aunque el entorno diga «true».
  */
-export function resolvePlatformOpen(value: string | undefined, built: Readonly<Record<string, boolean>> = FEATURE_BUILT): boolean {
-  return parsePlatformOpen(value) && releaseGate("true", built).ok;
+export function resolvePlatformOpen(value: string | undefined, built: Readonly<Record<string, boolean>> = FEATURE_BUILT, blockers: readonly string[] = legalBlockers(LEGAL_DOCS_REVIEW_STATUS)): boolean {
+  return parsePlatformOpen(value) && releaseGate("true", built, blockers).ok;
 }
 
 export const platformOpen = resolvePlatformOpen(process.env.NEXT_PUBLIC_PLATFORM_OPEN);

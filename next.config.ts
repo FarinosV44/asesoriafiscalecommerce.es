@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
 import { buildCsp } from "./src/lib/security/csp";
 import { FEATURE_BUILT } from "./src/content/feature-build";
-import { assertReleaseGate } from "./src/lib/release-gate";
+import { LEGAL_DOCS_REVIEW_STATUS } from "./src/content/legal/types";
+import { assertReleaseGate, legalBlockers } from "./src/lib/release-gate";
 
 // D-069/D-070: con NEXT_PUBLIC_PLATFORM_OPEN o BILLING_ENABLED encendidos y funciones anunciadas sin construir, el build falla.
-assertReleaseGate(process.env, FEATURE_BUILT);
+assertReleaseGate(process.env, FEATURE_BUILT, legalBlockers(LEGAL_DOCS_REVIEW_STATUS));
 
 // Misma regla que src/content/site.ts (D-027): SITE_ENV manda; sin definir, el build es producción.
 const isStaging = (process.env.SITE_ENV ?? (process.env.NODE_ENV === "production" ? "production" : "staging")) !== "production";

@@ -24,7 +24,7 @@ Si el propietario los crea a mano en el Dashboard (en lugar de `scripts/stripe-s
 
 ## Puerta de lanzamiento (D-069)
 La puerta está **aplicada en código**, no solo en un script (D-069, D-070):
-- `platformOpen` (`src/lib/platform.ts`) es `true` solo si `NEXT_PUBLIC_PLATFORM_OPEN=true` Y todas las entradas de `src/content/feature-build.ts` están construidas: con alguna sin construir, la plataforma sigue «En preparación» aunque el entorno diga `true`.
+- `platformOpen` (`src/lib/platform.ts`) es `true` solo si `NEXT_PUBLIC_PLATFORM_OPEN=true`, los textos legales están aprobados (`LEGAL_DOCS_REVIEW_STATUS === "approved"` en `src/content/legal/types.ts`; la puerta lo nombra como `legal.documents-approved`) Y todas las entradas de `src/content/feature-build.ts` están construidas: con alguna sin construir, la plataforma sigue «En preparación» aunque el entorno diga `true`.
 - `billingEnabled()` (`src/server/billing/stripe.ts`) exige `BILLING_ENABLED=true`, clave de Stripe Y todas las entradas `control.*` construidas; con alguna sin construir no hay Checkout, portal ni cobro de servicios y la aplicación lo trata todo como abierto (como con el cobro apagado). `billingRequested()` es solo la petición del titular.
 - `next.config.ts` lanza al compilar si `NEXT_PUBLIC_PLATFORM_OPEN=true` (o `BILLING_ENABLED=true`) y la puerta falla, con un mensaje que lista las funciones que faltan.
 - `npm run release:gate` (`scripts/release-gate.mjs`) lo comprueba a mano y se ejecuta solo antes de cada `npm run build` (`prebuild`, una línea si no bloquea). Usa `node --experimental-strip-types` para leer los `.ts`: funciona desde **Node 22.6** (la 22.12 de Hostinger incluida). `NEXT_PUBLIC_PLATFORM_OPEN=true npm run release:gate` simula el entorno de producción.
