@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { MfaChallengeForm } from "@/components/auth/MfaChallengeForm";
+import { SignedInAs } from "@/components/auth/SignedInAs";
 import { authCopy } from "@/content/platform/auth-copy";
 import { mfaEnrolUrl } from "@/lib/auth/mfa-urls";
 import { hasVerifiedTotp } from "@/lib/mfa-gate";
@@ -38,6 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   const c = authCopy(lang).mfa;
   return (
     <AuthShell lang={lang} title={c.title} lead={c.lead}>
+      <SignedInAs lang={lang} email={state.user.email} />
       <MfaChallengeForm lang={lang} next={next} enrolHref={mfaEnrolUrl(next)} />
     </AuthShell>
   );

@@ -4,7 +4,9 @@ import { validateNewPassword } from "@/lib/auth/validate";
 import { authCopy } from "@/content/platform/auth-copy";
 import {
   ACCESS_MIN_RESPONSE_MS,
+  NEW_USER_WINDOW_MS,
   confirmLink,
+  createdByThisCall,
   ipLimitKey,
   limitEmailKey,
   requestPasswordResetCore,
@@ -20,8 +22,14 @@ const HASH = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c";
 const NEXT_Q = "next=%2Fauth%2Fcontinue%2F";
 
 type LinkReply = Awaited<ReturnType<AdminLinkApi["generateLink"]>>;
-const ok = (user: Record<string, unknown> = { id: "user-1", email_confirmed_at: null }): LinkReply =>
-  ({ data: { properties: { hashed_token: HASH }, user }, error: null }) as LinkReply;
+/** Usuario recién creado por esta llamada: created_at y confirmation_sent_at coinciden (así lo deja GoTrue). */
+const NEW_AT = "2026-12-05T10:00:00.000Z";
+/** Cuenta que ya existía sin confirmar: se creó mucho antes de esta llamada. */
+const OLD_AT = "2026-12-01T09:00:00.000Z";
+const ok = (user: Record<string, unknown> = { id: "user-1", email_confirmed_at: null, created_at: NEW_AT, confirmation_sent_at: NEW_AT }): LinkReply =>
+  ({ data: { properties: { hashed_token: HASH }, user }, error: null }) as unknown as LinkReply;
+/** Cuenta existente sin confirmar (pre-registro). */
+const okExisting = (user: Record<string, unknown> = {}): LinkReply => ok({ id: "user-9", email_confirmed_at: null, created_at: OLD_AT, confirmation_sent_at: NEW_AT, ...user });
 const fail = (code: string, status = 422, message = code): LinkReply => ({ data: { properties: null, user: null }, error: { code, status, message } });
 
 /** Dobles: admin (generateLink, updateUserById), cola de correos, límites, reloj y espera. */
@@ -107,7 +115,7 @@ describe("política de contraseña local (la misma que el formulario y que Supab
 });
 
 describe("registro con Resend (generateLink + nuestro correo)", () => {
-  it("crea el usuario con generateLink (contraseña, consentimiento, empresa normalizada, idioma) y encola la confirmación con token_hash", async () => {
+  it("crea el usuario con generateLink (contraseña, consentimiento, idioma), añade la empresa normalizada solo a la cuenta nueva y encola la confirmación con token_hash", async () => {
     const f = setup();
     expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
     expect(f.generateLink).toHaveBeenCalledWith({
@@ -115,10 +123,12 @@ describe("registro con Resend (generateLink + nuestro correo)", () => {
       email: "Ana@Example.com",
       password: PW,
       options: {
-        data: { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, company_name: "Acme GmbH", country_of_establishment: "DE", vat_number: "DE123456789", lang: "en" },
+        data: { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, lang: "en" },
         redirectTo: `${SITE}/auth/callback/?${NEXT_Q}`,
       },
     });
+    expect(f.updateUserById).toHaveBeenCalledTimes(1);
+    expect(f.updateUserById).toHaveBeenCalledWith("user-1", { user_metadata: { company_name: "Acme GmbH", country_of_establishment: "DE", vat_number: "DE123456789" } });
     expect(f.queued).toHaveLength(1);
     const q = f.queued[0]!;
     expect(q).toMatchObject({ userId: "user-1", kind: "auth_signup", to: "Ana@Example.com" });
@@ -147,34 +157,131 @@ describe("registro con Resend (generateLink + nuestro correo)", () => {
     const f = setup({ lang: "en" });
     await signUpWithEmailCore(f.deps, signup({ vatNumber: "  ", lang: "es" }));
     const data = (f.generateLink.mock.calls[0]![0] as { options: { data: Record<string, unknown> } }).options.data;
-    expect(data).not.toHaveProperty("vat_number");
     expect(data.lang).toBe("en");
+    const meta = (f.updateUserById.mock.calls[0] as unknown as [string, { user_metadata: Record<string, unknown> }])[1].user_metadata;
+    expect(meta).not.toHaveProperty("vat_number");
   });
 
-  it("usuario existente SIN confirmar (pre-registro): se fija la contraseña del nuevo registro antes de enviar", async () => {
-    const f = setup({ link: ok({ id: "user-9", email_confirmed_at: null }) });
-    expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
-    expect(f.updateUserById).toHaveBeenCalledWith("user-9", { password: PW });
-    expect(f.order).toEqual(["generateLink", "updateUserById", "queue"]);
-  });
-
-  it("nunca toca la contraseña de un usuario confirmado", async () => {
-    const f = setup({ link: ok({ id: "user-9", email_confirmed_at: "2026-11-01T00:00:00Z" }) });
+  it("S1: cuenta NUEVA: la contraseña es la de quien se registra (generateLink), no se vuelve a fijar, y el correo lleva a /auth/continue/", async () => {
+    const f = setup();
     await signUpWithEmailCore(f.deps, signup());
+    expect(f.updateUserById).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ password: expect.anything() }));
+    expect(f.order).toEqual(["generateLink", "updateUserById", "queue"]);
+    expect(f.queued[0]!.render({ at: new Date() }).text).toContain(`&${NEXT_Q}`);
+  });
+
+  it("S1: cuenta existente SIN confirmar: ni la contraseña ni la empresa de quien escribe se aplican; contraseña aleatoria y enlace a /recuperar/nueva/", async () => {
+    const f = setup({ link: okExisting() });
+    expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
+    // generateLink solo lleva consentimiento e idioma: ningún dato de empresa que GoTrue pudiera mezclar en la cuenta ajena.
+    const data = (f.generateLink.mock.calls[0]![0] as { options: { data: Record<string, unknown> } }).options.data;
+    expect(Object.keys(data).sort()).toEqual(["lang", "privacy_accepted", "privacy_policy_version"]);
+    // Una sola escritura: la contraseña aleatoria (32 bytes en base64url), distinta de la escrita; nunca metadatos.
+    expect(f.updateUserById).toHaveBeenCalledTimes(1);
+    const [id, attrs] = f.updateUserById.mock.calls[0] as unknown as [string, { password?: string; user_metadata?: unknown }];
+    expect(id).toBe("user-9");
+    expect(attrs).not.toHaveProperty("user_metadata");
+    expect(attrs.password).toMatch(/^[A-Za-z0-9_-]{43,}$/);
+    expect(attrs.password).not.toBe(PW);
+    expect(f.order).toEqual(["generateLink", "updateUserById", "queue"]);
+    expect(f.queued[0]!.render({ at: new Date() }).text).toContain("next=%2Frecuperar%2Fnueva%2F");
+  });
+
+  it("S1: la contraseña aleatoria es distinta en cada llamada", async () => {
+    const pw = async () => {
+      const f = setup({ link: okExisting() });
+      await signUpWithEmailCore(f.deps, signup());
+      return (f.updateUserById.mock.calls[0] as unknown as [string, { password: string }])[1].password;
+    };
+    expect(await pw()).not.toBe(await pw());
+  });
+
+  it("S1: sin fechas fiables (o con un formato raro) se trata como existente: falla cerrado", async () => {
+    for (const user of [
+      { id: "user-9", email_confirmed_at: null },
+      { id: "user-9", email_confirmed_at: null, created_at: "no es una fecha", confirmation_sent_at: NEW_AT },
+      { id: "user-9", email_confirmed_at: null, created_at: OLD_AT, confirmation_sent_at: null },
+    ]) {
+      const f = setup({ link: ok(user) });
+      await signUpWithEmailCore(f.deps, signup());
+      expect((f.updateUserById.mock.calls[0] as unknown as [string, { password: string }])[1].password).not.toBe(PW);
+      expect(f.queued[0]!.render({ at: new Date() }).text).toContain("next=%2Frecuperar%2Fnueva%2F");
+    }
+  });
+
+  it("S1: createdByThisCall acepta unos segundos de diferencia y nada más", () => {
+    const at = (ms: number) => new Date(Date.parse(NEW_AT) + ms).toISOString();
+    expect(createdByThisCall({ created_at: NEW_AT, confirmation_sent_at: NEW_AT })).toBe(true);
+    expect(createdByThisCall({ created_at: NEW_AT, confirmation_sent_at: at(NEW_USER_WINDOW_MS) })).toBe(true);
+    expect(createdByThisCall({ created_at: NEW_AT, confirmation_sent_at: at(NEW_USER_WINDOW_MS + 1) })).toBe(false);
+    expect(createdByThisCall({ created_at: at(5000), confirmation_sent_at: NEW_AT })).toBe(false);
+    expect(createdByThisCall({})).toBe(false);
+  });
+
+  it("S1: nueva y existente dan la misma respuesta y el mismo tiempo mínimo (no se enumeran cuentas)", async () => {
+    const nueva = setup({ elapsed: 20 });
+    const existente = setup({ link: okExisting(), elapsed: 300 });
+    expect(await signUpWithEmailCore(existente.deps, signup())).toEqual(await signUpWithEmailCore(nueva.deps, signup()));
+    expect(nueva.elapsed()).toBe(ACCESS_MIN_RESPONSE_MS);
+    expect(existente.elapsed()).toBe(ACCESS_MIN_RESPONSE_MS);
+  });
+
+  it("H1: el correo sale a la dirección guardada en la cuenta (la que devuelve Auth), no a la escrita", async () => {
+    const f = setup({ link: ok({ id: "user-1", email: "ana@example.com", email_confirmed_at: null, created_at: NEW_AT, confirmation_sent_at: NEW_AT }) });
+    await signUpWithEmailCore(f.deps, signup({ email: "ANA@Example.com" }));
+    expect(f.queued[0]!.to).toBe("ana@example.com");
+    const g = setup({ link: ok({ id: "user-1", email: "stored@example.com" }) });
+    await requestPasswordResetCore(g.deps, { email: "typed@example.com" });
+    expect(g.queued[0]!.to).toBe("stored@example.com");
+    expect(g.queued[0]!.render({ at: new Date() }).text).toContain("stored@example.com");
+  });
+
+  it("C1: el destino pedido (next) viaja en el redirectTo y en el enlace del correo; uno externo se descarta", async () => {
+    const confirmUrl = (f: ReturnType<typeof setup>) => /https:\/\/\S+\/auth\/confirm\/\?\S+/.exec(f.queued[0]!.render({ at: new Date() }).text)![0];
+    const f = setup();
+    await signUpWithEmailCore(f.deps, signup({ next: "/app/planes/?x=1" }));
+    const call = f.generateLink.mock.calls[0]![0] as { options: { redirectTo: string } };
+    const inner = "/auth/continue/?next=" + encodeURIComponent("/app/planes/?x=1");
+    expect(call.options.redirectTo).toBe(`${SITE}/auth/callback/?next=${encodeURIComponent(inner)}`);
+    expect(new URL(confirmUrl(f)).searchParams.get("next")).toBe(inner);
+    for (const bad of ["https://evil.example/", "//evil.example", "/\\evil.example", 5, null, "/" + "a".repeat(600)]) {
+      const g = setup();
+      await signUpWithEmailCore(g.deps, signup({ next: bad }));
+      expect(new URL(confirmUrl(g)).searchParams.get("next")).toBe("/auth/continue/");
+    }
+  });
+
+  it("C1: una cuenta existente sin confirmar sigue yendo a /recuperar/nueva/ aunque se pida otro destino", async () => {
+    const f = setup({ link: okExisting() });
+    await signUpWithEmailCore(f.deps, signup({ next: "/app/planes/" }));
+    expect(f.queued[0]!.render({ at: new Date() }).text).toContain("next=%2Frecuperar%2Fnueva%2F");
+  });
+
+  it("nunca toca ni escribe en un usuario confirmado, ni le manda enlace", async () => {
+    const f = setup({ link: ok({ id: "user-9", email_confirmed_at: "2026-11-01T00:00:00Z" }) });
+    expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
     expect(f.updateUserById).not.toHaveBeenCalled();
+    expect(f.queued).toHaveLength(0);
     const g = setup({ link: fail("email_exists") });
     await signUpWithEmailCore(g.deps, signup());
     expect(g.updateUserById).not.toHaveBeenCalled();
   });
 
-  it("si no se puede fijar la contraseña, no se envía el enlace", async () => {
-    const f = setup({ update: { error: { message: "x" } } });
+  it("si no se puede anular la contraseña de la cuenta existente, no se envía el enlace", async () => {
+    const f = setup({ link: okExisting(), update: { error: { message: "x" } } });
     expect((await signUpWithEmailCore(f.deps, signup())).ok).toBe(false);
     expect(f.queued).toHaveLength(0);
   });
 
-  it("contraseña rechazada al fijarla en una cuenta sin confirmar (p. ej. filtrada): misma respuesta que un alta nueva, sin correo", async () => {
-    const f = setup({ update: { error: { message: "Password is known to be weak", code: "weak_password" } as { message: string } } });
+  it("si no se pueden guardar los datos de empresa de una cuenta nueva, el alta sigue (la bienvenida los pide)", async () => {
+    const f = setup({ update: { error: { message: "x" } } });
+    expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
+    expect(f.queued).toHaveLength(1);
+    expect(f.events).toContain("auth_access_error");
+  });
+
+  it("contraseña rechazada al anularla en una cuenta existente: misma respuesta que un alta nueva, sin correo", async () => {
+    const f = setup({ link: okExisting(), update: { error: { message: "Password is known to be weak", code: "weak_password" } as { message: string } } });
     expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
     expect(f.queued).toHaveLength(0);
   });
@@ -269,10 +376,10 @@ describe("límites", () => {
   it("claves: IP, correo normalizado por operación y tope global", async () => {
     const f = setup();
     await signUpWithEmailCore(f.deps, signup());
-    expect(f.allowCalls).toEqual(["ip:203.0.113.7", "email:signup:ana@example.com", "global:access"]);
+    expect(f.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "email:signup:ana@example.com", "global:access"]);
     const g = setup();
     await requestPasswordResetCore(g.deps, { email: " ANA@example.com" });
-    expect(g.allowCalls).toEqual(["ip:203.0.113.7", "email:recovery:ana@example.com", "global:access"]);
+    expect(g.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "email:recovery:ana@example.com", "global:access"]);
   });
 
   it("IPv6 agrupada por /48", () => {
@@ -299,7 +406,7 @@ describe("límites", () => {
     expect(f.allowCalls).toEqual(["email_strict:signup:ana@example.com", "global:access"]);
   });
 
-  it.each(["ip", "email", "email_strict"])("límite de %s superado → «too many», sin llamar a Supabase", async (scope) => {
+  it.each(["ip", "ip_hour", "email", "email_strict"])("límite de %s superado → «too many», sin llamar a Supabase", async (scope) => {
     const ip = scope === "email_strict" ? "unknown" : "203.0.113.7";
     const f = setup({ ip, allow: (s) => s !== scope });
     expect(await signUpWithEmailCore(f.deps, signup())).toMatchObject({ ok: false, message: expect.stringMatching(/too many/i) });
@@ -309,15 +416,28 @@ describe("límites", () => {
     expect(g.generateLink).not.toHaveBeenCalled();
   });
 
-  it("tope global superado (falla cerrado): misma respuesta y tiempo, sin llamar a Supabase ni enviar, con registro", async () => {
+  it("S3: tope global superado (falla cerrado): «no disponible ahora, inténtalo más tarde» sincero, mismo tiempo, sin llamar a Supabase ni enviar, con registro", async () => {
     for (const run of [(d: AccessDeps) => signUpWithEmailCore(d, signup()), (d: AccessDeps) => requestPasswordResetCore(d, { email: "ana@example.com" })]) {
       const f = setup({ allow: (s) => s !== "global" });
-      expect(await run(f.deps)).toEqual({ ok: true });
+      const r = await run(f.deps);
+      expect(r).toEqual({ ok: false, message: authCopy("en").server.temporarilyUnavailable });
+      expect(authCopy("en").server.temporarilyUnavailable).toMatch(/temporarily unavailable.*later/i);
+      expect(r).not.toEqual({ ok: false, message: authCopy("en").server.tooMany });
       expect(f.generateLink).not.toHaveBeenCalled();
       expect(f.queued).toHaveLength(0);
       expect(f.events).toContain("auth_access_global_limit");
       expect(f.elapsed()).toBe(ACCESS_MIN_RESPONSE_MS);
     }
+  });
+});
+
+describe("S3: el tope global no depende de la cuenta (no revela nada) y es el mismo en español", () => {
+  it("con el global agotado, un correo con cuenta y uno sin ella reciben la misma respuesta", async () => {
+    const a = setup({ allow: (s) => s !== "global", link: ok() });
+    const b = setup({ allow: (s) => s !== "global", link: fail("email_exists") });
+    expect(await signUpWithEmailCore(a.deps, signup())).toEqual(await signUpWithEmailCore(b.deps, signup()));
+    const es = setup({ allow: (s) => s !== "global", lang: "es" });
+    expect(await requestPasswordResetCore(es.deps, { email: "ana@example.com" })).toEqual({ ok: false, message: authCopy("es").server.temporarilyUnavailable });
   });
 });
 

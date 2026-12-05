@@ -8,7 +8,8 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 
 ## Plataforma, U4 acceso, registro, Google y recuperación (05/12/2026, rama de la unidad, sin integrar)
 - Hecho: rutas de acceso, registro con datos de empresa, recuperación, segundo factor, aceptación legal, confirmación y callback, en inglés y español, con raíz de layout propia. Detalle en docs/PLATFORM-PORT.md (U4). Typecheck, 1002 unitarias y build en verde; E2E `auth-platform.spec.ts` 33/33 con un GoTrue simulado.
-- Pendiente: probar contra Supabase y Google reales (docs/AUTH-GOOGLE.md); revisión jurídica de los textos de aceptación; integrar y abrir la plataforma.
+- Revisión de U4 corregida (auditoría de seguridad S1 a S4, H1 a H3 y revisión de código C1 a C7; detalle en docs/PLATFORM-PORT.md). Typecheck, 1064 unitarias y build en verde. E2E del navegador no repetido tras los cambios (sin navegador de Playwright instalado en este entorno); el servidor compilado se probó con curl (enlaces acceso↔registro con `?next=`, redirección de /recuperar/nueva/ sin sesión).
+- Pendiente: probar contra Supabase y Google reales (docs/AUTH-GOOGLE.md; en especial la hipótesis de S1 sobre `created_at` y `confirmation_sent_at` de GoTrue); no encender `NEXT_PUBLIC_PLATFORM_OPEN` antes de U6; revisión jurídica de los textos de aceptación; integrar y abrir la plataforma.
 
 ## Plataforma, U1 diseño y kit de interfaz (03/12/2026, rama feat/plataforma)
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.

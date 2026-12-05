@@ -42,6 +42,7 @@ Criterios:
 - **Tras responder** (`after()` de `next/server`): un fallo de correo nunca rompe ni retrasa el flujo de la persona.
 - **Topes**: además de las ventanas, `email_log_claim` impone un máximo en 24 h por titular y tipo (20 por defecto, nunca más de 50).
 - **Aviso de inicio de sesión**: fecha y hora en Europe/Madrid, método y navegador y sistema aproximados deducidos del User-Agent (solo textos fijos de una lista, nunca el User-Agent en bruto). **Sin IP.**
+- **Idioma (D-058)**: los correos de acceso (`auth_signup`, `auth_recovery`) y los de cuenta (bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada) existen en inglés y en español. El idioma es el de la petición (cookie `ecc_lang`, si no `Accept-Language`, por defecto inglés): lo decide el servidor, nunca el cuerpo del formulario. Las funciones de `account-emails.ts` reciben `lang`; sin él, español, byte a byte igual que antes. Los correos de acceso van a la dirección guardada en la cuenta (la que devuelve Auth), no a la escrita en el formulario.
 - **Sin `SUPABASE_SERVICE_ROLE_KEY` no se envía** ningún correo de cuenta: sin registro no se puede garantizar «una sola vez». Los correos de acceso (`auth_*`) son la excepción prevista: si `email_log` no responde, `failOpenStore` los envía igualmente para no dejar a nadie sin enlace.
 - El texto de los correos no promete funciones que el área privada no tenga. La lista de la bienvenida y las rutas de los botones (`ACCOUNT_PATHS` en `src/server/email/templates.ts`) se ajustan en un solo sitio cuando U4 y U6 fijen las URL definitivas.
 
@@ -52,7 +53,7 @@ Criterios:
 | `src/server/email/resend.ts` | Transporte (`resendRequest`), `sendEmail`, remitente y validación de direcciones |
 | `src/server/email/layout.ts` | Plantilla base: tablas, botón VML de Outlook, preheader, modo oscuro, texto plano, escape |
 | `src/server/email/templates.ts` | Bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada; ejemplos para pruebas |
-| `src/server/email/auth-templates.ts` | Las seis plantillas de Supabase Auth y `renderAccessEmail` (alta y contraseña nueva con enlace a `/auth/confirm/`) |
+| `src/server/email/auth-templates.ts` | Las seis plantillas de Supabase Auth (en español) y `renderAccessEmail` (alta y contraseña nueva con enlace a `/auth/confirm/`, en inglés y en español según `lang`: el de la petición, cookie `ecc_lang`) |
 | `src/server/email/deliver.ts` | Reservar (`email_log_claim`) → enviar → anotar resultado; dependencias inyectadas |
 | `src/server/email/account-emails.ts` | Qué correo toca en cada evento y programación con `after()` |
 | `src/server/email/session-events.ts`, `amr.ts`, `user-agent.ts` | Reglas puras de cuándo avisar y descripción aproximada del navegador |

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { authCopy } from "@/content/platform/auth-copy";
 import { PRIVACY_POLICY_VERSION } from "@/content/site";
 import { parseCompany } from "@/lib/auth/company";
@@ -34,6 +35,7 @@ export const RECOVERY_NEXT = "/recuperar/nueva/";
 /** Tope diario por titular y tipo en email_log (además de los límites en memoria). */
 export const ACCESS_DAILY_MAX = 10;
 const PASSWORD_MAX = 200;
+const NEXT_MAX = 500;
 
 export const SIGNUP_METADATA = { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION } as const;
 
@@ -48,17 +50,44 @@ export interface AdminLinkApi {
       | { type: "signup"; email: string; password: string; options: { data: Record<string, unknown>; redirectTo: string } }
       | { type: "recovery"; email: string; options: { redirectTo: string } },
   ): Promise<{
-    data: { properties: { hashed_token: string } | null; user: { id: string; email_confirmed_at?: string | null; confirmed_at?: string | null; invited_at?: string | null } | null } | null;
+    data: { properties: { hashed_token: string } | null; user: AdminLinkUser | null } | null;
     error: AuthError;
   }>;
-  updateUserById(id: string, attrs: { password: string }): Promise<{ error: AuthError }>;
+  updateUserById(id: string, attrs: { password?: string; user_metadata?: Record<string, unknown> }): Promise<{ error: AuthError }>;
+}
+
+/** Lo que usamos del usuario que devuelve generateLink (GoTrue: created_at y confirmation_sent_at son ISO 8601). */
+export interface AdminLinkUser {
+  id: string;
+  email?: string | null;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+  invited_at?: string | null;
+  created_at?: string | null;
+  confirmation_sent_at?: string | null;
 }
 
 /**
- * Ámbitos de límite: "ip" (clave = IP o prefijo /48), "email" (operación:correo normalizado), "email_strict" (igual, más
- * estricto, cuando no hay IP fiable) y "global" (todos los envíos de acceso).
+ * ¿Lo ha creado ESTA llamada de generateLink? GoTrue pone `confirmation_sent_at` = ahora en cada llamada y `created_at` solo al
+ * crear el usuario: si ambos están a pocos segundos, el usuario es nuevo; si `created_at` es anterior, la cuenta ya existía sin
+ * confirmar (quizá creada por otra persona). Sin las dos fechas o con un formato raro se trata como EXISTENTE (falla cerrado:
+ * el peor caso es pedir la contraseña al confirmar, nunca fijar la de quien escribe). No verificado contra un GoTrue real.
  */
-export type LimitScope = "ip" | "email" | "email_strict" | "global";
+export const NEW_USER_WINDOW_MS = 3000;
+export function createdByThisCall(user: Pick<AdminLinkUser, "created_at" | "confirmation_sent_at">): boolean {
+  const created = Date.parse(user.created_at ?? "");
+  const sent = Date.parse(user.confirmation_sent_at ?? "");
+  if (!Number.isFinite(created) || !Number.isFinite(sent)) return false;
+  const gap = sent - created;
+  return gap >= -NEW_USER_WINDOW_MS && gap <= NEW_USER_WINDOW_MS;
+}
+
+/**
+ * Ámbitos de límite: "ip" (clave = IP o prefijo /48, ventana corta), "ip_hour" (la misma clave, por hora y con tope de una
+ * fracción del global: una sola IP no agota el presupuesto de todos), "email" (operación:correo normalizado), "email_strict"
+ * (igual, más estricto, cuando no hay IP fiable) y "global" (todos los envíos de acceso).
+ */
+export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "global";
 
 export interface AccessDeps {
   /** auth.admin con service role: solo en modo Resend; null = sin modo Resend. */
@@ -132,13 +161,19 @@ function limited(deps: AccessDeps, op: "signup" | "recovery", email: string): bo
     (deps.log ?? defaultLog)("auth_access_no_ip", { kind: op });
     return !deps.allow("email_strict", key);
   }
-  // Las dos comprobaciones siempre (cada intento cuenta en ambas).
-  const ip = deps.allow("ip", ipLimitKey(deps.ip));
+  // Todas las comprobaciones siempre (cada intento cuenta en cada una).
+  const ipKey = ipLimitKey(deps.ip);
+  const ip = deps.allow("ip", ipKey);
+  const hourly = deps.allow("ip_hour", ipKey);
   const address = deps.allow("email", key);
-  return !ip || !address;
+  return !ip || !hourly || !address;
 }
 
-/** Tope global de envíos de acceso: si se supera, misma respuesta, sin llamar a Supabase y sin correo (falla cerrado). */
+/**
+ * Tope global de envíos de acceso: si se supera, no se llama a Supabase ni se envía nada (falla cerrado) y se responde con un
+ * «ahora no está disponible, inténtalo más tarde» sincero: no depende de si el correo tiene cuenta, así que no revela nada, y
+ * quien no recibiría el correo no se queda esperando uno que no llegará.
+ */
 function overGlobal(deps: AccessDeps, kind: "auth_signup" | "auth_recovery"): boolean {
   if (deps.allow("global", "access")) return false;
   (deps.log ?? defaultLog)("auth_access_global_limit", { kind });
@@ -160,6 +195,7 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
   const FAILED: AccessResult = { ok: false, message: copy.server.failed };
   const TOO_MANY: AccessResult = { ok: false, message: copy.server.tooMany };
   const OK: AccessResult = { ok: true };
+  const UNAVAILABLE_LATER: AccessResult = { ok: false, message: copy.server.temporarilyUnavailable };
   if (!isObject(raw)) return FAILED;
   const e = emailField(raw.email, deps);
   if (!("email" in e)) return e;
@@ -176,20 +212,24 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
   if (limited(deps, "signup", email)) return TOO_MANY;
   const started = deps.now();
 
-  const data: Record<string, unknown> = {
-    ...SIGNUP_METADATA,
+  // Al crear el usuario solo viajan el consentimiento y el idioma: GoTrue mezcla estos datos en una cuenta ya existente sin
+  // confirmar, así que los de empresa se escriben después y SOLO si el usuario lo ha creado esta llamada (auditoría S1).
+  const data: Record<string, unknown> = { ...SIGNUP_METADATA, lang: deps.lang };
+  const companyData: Record<string, unknown> = {
     [SIGNUP_META_KEYS.company]: company.value.companyName,
     [SIGNUP_META_KEYS.country]: company.value.country,
     ...(company.value.vatNumber ? { [SIGNUP_META_KEYS.vat]: company.value.vatNumber } : {}),
-    lang: deps.lang,
   };
+  // Destino tras confirmar (C1): `next` validado con safeNext; sin él, la bienvenida (/auth/continue/ sin parámetros).
+  const wanted = typeof raw.next === "string" && raw.next.length <= NEXT_MAX ? safeNext(raw.next, "") : "";
+  const signupNext = wanted ? `${SIGNUP_NEXT}?next=${encodeURIComponent(wanted)}` : SIGNUP_NEXT;
 
   const result = await (async (): Promise<AccessResult> => {
-    if (overGlobal(deps, "auth_signup")) return OK;
+    if (overGlobal(deps, "auth_signup")) return UNAVAILABLE_LATER;
     let r: Awaited<ReturnType<AdminLinkApi["generateLink"]>>;
     try {
-      // Correo nuevo: crea el usuario sin confirmar. Ya existente sin confirmar: token nuevo y metadatos actualizados.
-      r = await admin.generateLink({ type: "signup", email, password, options: { data, redirectTo: callbackLink(deps.siteUrl, SIGNUP_NEXT) } });
+      // Correo nuevo: crea el usuario sin confirmar. Ya existente sin confirmar: token nuevo (GoTrue no cambia su contraseña).
+      r = await admin.generateLink({ type: "signup", email, password, options: { data, redirectTo: callbackLink(deps.siteUrl, signupNext) } });
     } catch {
       log("auth_access_error", { kind: "auth_signup", reason: "network" });
       return FAILED;
@@ -209,34 +249,53 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
       log("auth_access_error", { kind: "auth_signup", reason: "response" });
       return FAILED;
     }
-    // Pre-registro: si el correo ya tenía una cuenta SIN confirmar (quizá creada por otra persona), GoTrue no cambia su
-    // contraseña; se fija la de este registro antes de enviar el enlace. Nunca se toca la de una cuenta confirmada.
     // Una invitación pendiente (invited_at) no se toca ni se le manda enlace de alta: su contraseña la fija quien fue invitado.
     if (user.invited_at) {
       log("auth_access_error", { kind: "auth_signup", reason: "invited" });
       return OK;
     }
-    if (!user.email_confirmed_at && !user.confirmed_at) {
+    // Nunca se toca ni se escribe nada en una cuenta confirmada (GoTrue ya responde email_exists; por si acaso).
+    if (user.email_confirmed_at || user.confirmed_at) {
+      log("auth_access_silent", { kind: "auth_signup", code: "confirmed" });
+      return OK;
+    }
+    let next = signupNext;
+    if (createdByThisCall(user)) {
+      // Cuenta nueva: la contraseña ya es la de quien escribe (generateLink). Se añaden los datos de empresa; si falla, no se
+      // pierde el alta: la bienvenida los vuelve a pedir.
+      try {
+        const meta = await admin.updateUserById(user.id, { user_metadata: companyData });
+        if (meta.error) log("auth_access_error", { kind: "auth_signup", reason: "metadata_update" });
+      } catch {
+        log("auth_access_error", { kind: "auth_signup", reason: "metadata_update" });
+      }
+    } else {
+      // Pre-registro (S1): el correo ya tenía una cuenta SIN confirmar, quizá creada por otra persona con SU contraseña y SUS
+      // datos. Ni la contraseña ni la empresa de quien escribe ahora se aplican (podría ser un tercero que pisa la cuenta de
+      // otro). Se anula la contraseña existente con una aleatoria y el enlace lleva a elegir una nueva: la fija quien controla el buzón.
       let updated: { error: AuthError };
       try {
-        updated = await admin.updateUserById(user.id, { password });
+        updated = await admin.updateUserById(user.id, { password: randomBytes(32).toString("base64url") });
       } catch {
         updated = { error: { message: "network" } };
       }
       if (updated.error) {
-        log("auth_access_error", { kind: "auth_signup", reason: "password_update" });
+        log("auth_access_error", { kind: "auth_signup", reason: "password_reset" });
         // Mismo silencio que en generateLink: un error distinto delataría que la cuenta ya existía (p. ej. contraseña filtrada).
         return isNewOnlyValidation(updated.error) ? OK : FAILED;
       }
+      next = RECOVERY_NEXT;
     }
-    const url = confirmLink(deps.siteUrl, hash, "signup", SIGNUP_NEXT);
+    const url = confirmLink(deps.siteUrl, hash, "signup", next);
+    // Al correo guardado en la cuenta (H1), no al escrito: GoTrue lo normaliza y es el único que sabe que es de la cuenta.
+    const to = user.email || email;
     deps.queueEmail({
       userId: user.id,
       kind: "auth_signup",
       dedupeKey: `auth_signup:${(deps.newId ?? newUuid)()}`,
       dailyMax: ACCESS_DAILY_MAX,
-      to: email,
-      render: () => renderAccessEmail("confirmation", { url, email }, { baseUrl: deps.siteUrl, lang: deps.lang }),
+      to,
+      render: () => renderAccessEmail("confirmation", { url, email: to }, { baseUrl: deps.siteUrl, lang: deps.lang }),
     });
     return OK;
   })();
@@ -256,27 +315,31 @@ export async function requestPasswordResetCore(deps: AccessDeps, raw: unknown): 
   if (limited(deps, "recovery", email)) return { ok: false, message: copy.server.tooMany };
   const started = deps.now();
 
-  if (!overGlobal(deps, "auth_recovery")) {
-    try {
-      const r = await admin.generateLink({ type: "recovery", email, options: { redirectTo: callbackLink(deps.siteUrl, RECOVERY_NEXT) } });
-      const hash = r.data?.properties?.hashed_token;
-      const userId = r.data?.user?.id;
-      if (!r.error && hash && userId) {
-        const url = confirmLink(deps.siteUrl, hash, "recovery", RECOVERY_NEXT);
-        deps.queueEmail({
-          userId,
-          kind: "auth_recovery",
-          dedupeKey: `auth_recovery:${(deps.newId ?? newUuid)()}`,
-          dailyMax: ACCESS_DAILY_MAX,
-          to: email,
-          render: () => renderAccessEmail("recovery", { url, email }, { baseUrl: deps.siteUrl, lang: deps.lang }),
-        });
-      } else if (r.error?.code !== "user_not_found") {
-        log("auth_access_error", { kind: "auth_recovery", code: String(r.error?.code ?? "response").slice(0, 40), httpStatus: r.error?.status });
-      }
-    } catch {
-      log("auth_access_error", { kind: "auth_recovery", reason: "network" });
+  if (overGlobal(deps, "auth_recovery")) {
+    await padTo(deps, started);
+    return { ok: false, message: copy.server.temporarilyUnavailable };
+  }
+  try {
+    const r = await admin.generateLink({ type: "recovery", email, options: { redirectTo: callbackLink(deps.siteUrl, RECOVERY_NEXT) } });
+    const hash = r.data?.properties?.hashed_token;
+    const userId = r.data?.user?.id;
+    if (!r.error && hash && userId) {
+      const url = confirmLink(deps.siteUrl, hash, "recovery", RECOVERY_NEXT);
+      // Al correo guardado en la cuenta (H1), no al escrito.
+      const to = r.data?.user?.email || email;
+      deps.queueEmail({
+        userId,
+        kind: "auth_recovery",
+        dedupeKey: `auth_recovery:${(deps.newId ?? newUuid)()}`,
+        dailyMax: ACCESS_DAILY_MAX,
+        to,
+        render: () => renderAccessEmail("recovery", { url, email: to }, { baseUrl: deps.siteUrl, lang: deps.lang }),
+      });
+    } else if (r.error?.code !== "user_not_found") {
+      log("auth_access_error", { kind: "auth_recovery", code: String(r.error?.code ?? "response").slice(0, 40), httpStatus: r.error?.status });
     }
+  } catch {
+    log("auth_access_error", { kind: "auth_recovery", reason: "network" });
   }
   await padTo(deps, started);
   return { ok: true };

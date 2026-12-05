@@ -8,6 +8,9 @@ import type { LimitScope } from "./email-access";
  */
 const WINDOW_15_MIN = 15 * 60_000;
 
+/** Fracción del tope global por hora que puede gastar una sola IP: 1/5. */
+const IP_SHARE_OF_GLOBAL = 5;
+
 /** Tope global por hora de correos de acceso (todas las personas). Se lee en cada llamada: sin variable, 100. */
 function globalPerHour(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.RATE_LIMIT_AUTH_EMAIL_PER_HOUR);
@@ -17,11 +20,16 @@ function globalPerHour(env: NodeJS.ProcessEnv = process.env): number {
 const LIMITS: Record<LimitScope, (env: NodeJS.ProcessEnv) => { max: number; windowMs: number }> = {
   /** Por IP (IPv6 por /48): 10 cada 15 min. */
   ip: () => ({ max: 10, windowMs: WINDOW_15_MIN }),
+  /**
+   * Por IP (IPv6 por /48) y hora: una quinta parte del tope global (mínimo 1). Una sola IP no puede agotar el presupuesto de
+   * todos (auditoría S3); el tope global sigue protegiendo frente a muchas IP.
+   */
+  ip_hour: (env) => ({ max: Math.max(1, Math.floor(globalPerHour(env) / IP_SHARE_OF_GLOBAL)), windowMs: 60 * 60_000 }),
   /** Por operación y correo normalizado (sin +alias; Gmail sin puntos): 5 cada 15 min. */
   email: () => ({ max: 5, windowMs: WINDOW_15_MIN }),
   /** Sin IP fiable (sin X-Forwarded-For): solo por correo y más estricto, 3 cada 15 min. */
   email_strict: () => ({ max: 3, windowMs: WINDOW_15_MIN }),
-  /** Global: 100 por hora; si se supera, no se envía (falla cerrado). */
+  /** Global: 100 por hora; si se supera, no se envía (falla cerrado) y el formulario dice «no disponible ahora». */
   global: (env) => ({ max: globalPerHour(env), windowMs: 60 * 60_000 }),
 };
 

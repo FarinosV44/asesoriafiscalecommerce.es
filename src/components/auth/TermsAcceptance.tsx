@@ -13,7 +13,7 @@ const LINK = "text-coral-600 underline underline-offset-2";
  * existe en español; la política, en el idioma de la persona. Las condiciones de uso propias de la plataforma siguen
  * pendientes de revisión jurídica (docs/LEGAL-REVIEW.md).
  */
-export function TermsAcceptance({ lang, checked, onChange, error, inputRef }: { lang: PlatformLang; checked: boolean; onChange: (v: boolean) => void; error?: string | null; inputRef?: (el: HTMLInputElement | null) => void }) {
+export function TermsAcceptance({ lang, checked, onChange, error, inputRef, name, value }: { lang: PlatformLang; checked: boolean; onChange: (v: boolean) => void; error?: string | null; inputRef?: (el: HTMLInputElement | null) => void; name?: string; value?: string }) {
   const copy = authCopy(lang);
   const ext = (href: string, text: string, hrefLang?: string) => (
     <a className={LINK} href={href} hrefLang={hrefLang} target="_blank" rel="noopener noreferrer">
@@ -28,6 +28,8 @@ export function TermsAcceptance({ lang, checked, onChange, error, inputRef }: { 
       onChange={onChange}
       error={error}
       inputRef={inputRef}
+      name={name}
+      value={value}
       label={
         <>
           {a}

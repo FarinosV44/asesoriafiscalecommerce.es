@@ -3,6 +3,9 @@
  * esté abierta, las portadas (/ y /en/) la presentan «En preparación» y la llamada a la acción es «Avísame cuando abra»
  * (formulario propio, `funnel: "notify"`, sin urgencia ni promesa de llamada), no /registro/.
  * Se enciende con NEXT_PUBLIC_PLATFORM_OPEN=true en el entorno de compilación, sin tocar código.
+ *
+ * NO encenderlo antes de que exista el área privada (/app/, unidad U6): abierto, las portadas enlazan a /registro/ y /acceso/,
+ * y quien se registra o entra acaba en /app/bienvenida/ o /app/, que daría 404. Hasta U6, apagado.
  */
 export function parsePlatformOpen(value: string | undefined): boolean {
   return value === "true";
