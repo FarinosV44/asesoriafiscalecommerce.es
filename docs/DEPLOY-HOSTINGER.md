@@ -32,7 +32,7 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 | `NEXT_PUBLIC_SISTER_LIVE` | `false` | `false` hasta que asesoriafiscaldigital.es responda; entonces `true` y recompilar (es de compilación). Enciende la derivación a Asesoría Fiscal Digital (D-044) |
 | `TRUSTED_PROXY_HOPS` | `1` (un dígito de 0 a 5): proxies de confianza delante de la app. Se usa la entrada de `X-Forwarded-For` que está a esa distancia desde la derecha; `0` = solo `X-Real-IP`. **Verifica la cadena de Hostinger en staging antes de producción** (ver debajo) | igual, tras verificarlo |
 | `MCP_ALLOWED_ORIGINS` | vacío (solo desarrollo: orígenes de navegador, separados por comas, que pueden llamar a `/api/mcp/` además del propio sitio) | vacío |
-| `NEXT_PUBLIC_GA_ID` | vacío | ID de GA4 cuando se autorice la analítica |
+| `NEXT_PUBLIC_GA_ID` | `off` | vacío: usa G-LGXYJQYT6K (D-055). `off` la desactiva |
 
 5. SSL: activa el certificado gratuito. La web envía HSTS, así que no la sirvas por HTTP.
 
