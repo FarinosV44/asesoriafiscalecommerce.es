@@ -60,6 +60,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const displayPlan: PlanId = view.live ? view.subscriptionPlan : plan;
   const cancelling = view.cancelAtPeriodEnd;
   const periodEnd = view.periodEnd ? longDate(view.periodEnd, lang) : null;
+  // Fin programado más allá del periodo pagado (fijado por el equipo): la fecha real en la que acaba el plan (R3).
+  const scheduledEnd = view.cancelAt ? longDate(view.cancelAt, lang) : null;
   const tier = planTiers.find((p) => p.id === displayPlan);
   const limits = open && ent ? ent.limits : null;
 
@@ -76,7 +78,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const errorKey = first(sp.error);
   const error = errorKey ? (pick(c.errors, errorKey) ?? c.errors["1"]) : null;
   const result = agreedResult(first(sp.r), view);
-  const changedLate = first(sp.r) === "changed" && first(sp.sync) === "late" && result === null;
+  // Cambio de periodo aceptado pero aún sin reflejar: texto neutro (no afirma que esté hecho ni cobrado), y solo con suscripción viva.
+  const changePending = view.live && first(sp.r) === "changed" && first(sp.sync) === "late" && result === null;
   // Un valor nuevo por pintado: va en el formulario y entra en la clave de idempotencia de Stripe (un doble envío es una sola operación).
   const nonce = randomBytes(16).toString("hex");
   const planName = c.yourPlan[displayPlan];
@@ -103,9 +106,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           {c.results.reactivated}
         </Alert>
       )}
-      {(result === "changed" || changedLate) && (
+      {result === "changed" && (
         <Alert tone="success" title={c.results.changedTitle} testId="plan-result-changed">
-          {changedLate ? c.results.changedLate : c.results.changed}
+          {c.results.changed}
+        </Alert>
+      )}
+      {changePending && (
+        <Alert tone="info" title={c.results.pendingTitle} testId="plan-result-pending">
+          {c.results.pending}
         </Alert>
       )}
       {view.status === "past_due" && view.live && <Alert tone="error" title={c.yourPlan.statusPastDue}>{c.yourPlan.pastDue}</Alert>}
@@ -135,7 +143,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                   <p className="text-ink-700">{c.yourPlan.endsHelp}</p>
                 </>
               ) : (
-                <p>{c.yourPlan.renews(periodEnd)}</p>
+                <>
+                  <p>{c.yourPlan.renews(periodEnd)}</p>
+                  {scheduledEnd && <p className="font-medium mt-1" data-testid="plan-scheduled-end">{c.yourPlan.scheduledEnd(scheduledEnd)}</p>}
+                </>
               )}
             </div>
           )}

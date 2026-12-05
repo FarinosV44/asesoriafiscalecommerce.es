@@ -137,11 +137,10 @@ describe("cancelSubscription", () => {
 
 describe("reactivateSubscription", () => {
   it("deshace la baja programada y vuelve con ?r=reactivated; sin baja es un no-op con el mismo destino", async () => {
-    seed({ cancel_at_period_end: true, cancel_at: 1_800_000_000 });
-    db.seed("subscription_events", [{ id: 1, user_id: U, kind: "cancel_requested", stripe_subscription_id: "sub_1", period_end: new Date(1_800_000_000 * 1000).toISOString(), reason: "other" }]);
+    seed({ cancel_at_period_end: true, cancel_at: 1_800_000_000, metadata: { ecc_cancel: "app", ecc_prior_cancel_at: "" } });
     const { reactivateSubscription } = await actions();
     expect(await dest(() => reactivateSubscription())).toBe("/app/plan/?r=reactivated");
-    expect(f.mock.subscriptions.update.mock.calls[0]![1]).toEqual({ cancel_at_period_end: false });
+    expect(f.mock.subscriptions.update.mock.calls[0]![1]).toEqual({ cancel_at_period_end: false, metadata: { ecc_cancel: "", ecc_prior_cancel_at: "" } });
     expect(await dest(() => reactivateSubscription())).toBe("/app/plan/?r=reactivated");
     expect(f.mock.subscriptions.update).toHaveBeenCalledTimes(1);
   });

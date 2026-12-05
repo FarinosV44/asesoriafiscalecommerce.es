@@ -46,6 +46,8 @@ export interface LocalRow {
   stripe_subscription_id: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  /** Opcional: las filas anteriores a la migración de PLANUI no lo traen y no se comparan. */
+  cancel_at?: string | null;
   billing_interval: string | null;
 }
 
@@ -59,6 +61,7 @@ export function diffState(local: LocalRow, expected: ExpectedState): { field: st
   if (local.stripe_subscription_id !== expected.stripe_subscription_id) out.push({ field: "subscription_id", local: local.stripe_subscription_id, stripe: expected.stripe_subscription_id });
   if (ts(local.current_period_end) !== ts(expected.current_period_end)) out.push({ field: "current_period_end", local: local.current_period_end, stripe: expected.current_period_end });
   if (local.cancel_at_period_end !== expected.cancel_at_period_end) out.push({ field: "cancel_at_period_end", local: local.cancel_at_period_end, stripe: expected.cancel_at_period_end });
+  if (local.cancel_at !== undefined && ts(local.cancel_at) !== ts(expected.cancel_at)) out.push({ field: "cancel_at", local: local.cancel_at, stripe: expected.cancel_at });
   // Una fila sin periodo de cobro conocido no se considera desajuste.
   if (local.billing_interval !== null && local.billing_interval !== expected.billing_interval) out.push({ field: "billing_interval", local: local.billing_interval, stripe: expected.billing_interval });
   return out;
@@ -85,7 +88,7 @@ export interface ReconcileReport {
   events: RetryReport | null;
 }
 
-const COLUMNS = "user_id,plan,status,stripe_customer_id,stripe_subscription_id,current_period_end,cancel_at_period_end,billing_interval";
+const COLUMNS = "user_id,plan,status,stripe_customer_id,stripe_subscription_id,current_period_end,cancel_at_period_end,cancel_at,billing_interval";
 
 interface RowCheck {
   found: Discrepancy | null;
@@ -181,7 +184,7 @@ export async function reconcileSubscriptions(deps: BillingDeps, opts: ReconcileO
               // Si otra suscripción viva ocupa la fila, la sincronización no la pisa (duplicate_live): no cuenta como reparado.
               fixed = (await syncSubscription(db, r.remote, now, deps.stripe)) === "synced";
             } else {
-              const { error: closeErr } = await db.from("subscriptions").update({ plan: "free", status: "canceled", stripe_subscription_id: null, current_period_end: null, cancel_at_period_end: false, billing_interval: null, stripe_schedule_id: null, pending_plan: null, pending_interval: null, pending_change_at: null, reconciled_at: now.toISOString() }).eq("user_id", row.user_id);
+              const { error: closeErr } = await db.from("subscriptions").update({ plan: "free", status: "canceled", stripe_subscription_id: null, current_period_end: null, cancel_at_period_end: false, cancel_at: null, billing_interval: null, stripe_schedule_id: null, pending_plan: null, pending_interval: null, pending_change_at: null, reconciled_at: now.toISOString() }).eq("user_id", row.user_id);
               if (closeErr) throw new Error(`subscriptions close: ${closeErr.message}`);
               fixed = true;
             }

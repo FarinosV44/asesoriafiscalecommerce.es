@@ -16,6 +16,10 @@
 -- Reversión: supabase/rollback/20261205140000_subscription_events.down.sql
 -- =====================================================================
 
+-- Fin programado de la suscripción (`cancel_at` de Stripe), el que sea. `cancel_at_period_end` solo es cierto cuando ese fin no pasa del periodo
+-- pagado; un fin posterior (fijado por el equipo) se guarda aquí y la pantalla enseña su fecha real. Lo escribe solo el webhook.
+alter table public.subscriptions add column cancel_at timestamptz;
+
 create table public.subscription_events (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,

@@ -219,8 +219,10 @@ export async function createControlCheckout(deps: CheckoutDeps, input: { userId:
  * aplicación (src/server/billing/subscription.ts) y las cuotas de ofertas solo las da de baja ECC. Lo que el portal permite se
  * configura en Stripe (STRIPE_PORTAL_CONFIGURATION, scripts/stripe-setup.mjs, docs/BILLING.md).
  */
-/** Configuraciones del portal ya comprobadas en este proceso (id → true): no se vuelve a consultar a Stripe en cada apertura. */
-const checkedPortalConfigs = new Set<string>();
+/** Cuánto vale una comprobación de la configuración del portal (R4): pasado el plazo se vuelve a leer, así que un cambio en el Dashboard se nota. */
+const PORTAL_CHECK_TTL_MS = 5 * 60_000;
+/** Configuraciones del portal comprobadas en este proceso (id → caduca): no se consulta a Stripe en cada apertura, pero sí cada pocos minutos. */
+const checkedPortalConfigs = new Map<string, number>();
 /** Solo para las pruebas. */
 export const resetPortalConfigCheck = () => checkedPortalConfigs.clear();
 
@@ -229,7 +231,8 @@ export const resetPortalConfigCheck = () => checkedPortalConfigs.clear();
  * baja ECC. Si alguien activa una de esas funciones en el Dashboard, no se abre el portal (y el operador lo ve en el registro).
  */
 async function assertPortalConfiguration(stripe: Stripe, id: string): Promise<void> {
-  if (checkedPortalConfigs.has(id)) return;
+  const until = checkedPortalConfigs.get(id);
+  if (until !== undefined && until > Date.now()) return;
   const cfg = await stripe.billingPortal.configurations.retrieve(id);
   const features = (cfg.features ?? {}) as unknown as Record<string, { enabled?: boolean } | undefined>;
   const open = ["subscription_cancel", "subscription_update", "subscription_pause"].filter((f) => features[f]?.enabled !== false);
@@ -237,7 +240,7 @@ async function assertPortalConfiguration(stripe: Stripe, id: string): Promise<vo
     console.error(`[portal:config] OPERATOR: the portal configuration ${id} allows ${open.join(", ")}; it must not (re-run scripts/stripe-setup.mjs). The portal stays closed.`);
     throw new BillingConfigError(`Stripe portal configuration allows: ${open.join(", ")}`);
   }
-  checkedPortalConfigs.add(id);
+  checkedPortalConfigs.set(id, Date.now() + PORTAL_CHECK_TTL_MS);
 }
 
 export async function createPortal(deps: CheckoutDeps, userId: string, locale: CheckoutLocale): Promise<string> {

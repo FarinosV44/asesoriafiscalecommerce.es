@@ -194,6 +194,20 @@ export function fakeStripe(opts: FakeStripeOptions = {}) {
             s.cancel_at_period_end = params.cancel_at_period_end;
             s.cancel_at = params.cancel_at_period_end ? s.items.data[0]!.current_period_end : null;
           }
+          // Como Stripe: poner `cancel_at` (fecha) deja `cancel_at_period_end` en falso.
+          if (typeof params.cancel_at === "number") {
+            s.cancel_at = params.cancel_at;
+            s.cancel_at_period_end = false;
+          }
+          // Metadatos: se fusionan con los que hay y un valor vacío borra la clave (también como Stripe).
+          if (params.metadata) {
+            const m: Record<string, string> = { ...((s.metadata as Record<string, string> | undefined) ?? {}) };
+            for (const [k, v] of Object.entries(params.metadata as Record<string, string>)) {
+              if (v === "") delete m[k];
+              else m[k] = v;
+            }
+            s.metadata = m;
+          }
           if (params.cancellation_details) s.cancellation_details = params.cancellation_details;
           const items = params.items as Array<{ price: string }> | undefined;
           if (items?.[0]) s.items.data[0]!.price = priceObj({ id: items[0].price, ...(opts.price ?? {}) });

@@ -270,6 +270,31 @@ test.describe(OPEN ? "cobro abierto" : "cobro cerrado", () => {
     await expect(page.getByTestId("plan-result-reactivated")).toHaveCount(0);
   });
 
+  test("R5: sin suscripción viva ningún aviso ?r= se enseña (reactivated, changed ni cambio por confirmar)", async ({ page, context }) => {
+    await setup(context, { sub: null });
+    for (const q of ["r=reactivated", "r=changed", "r=changed&sync=late", "r=cancelled"]) {
+      await gotoReady(page, `/app/plan/?${q}`);
+      for (const id of ["plan-result-reactivated", "plan-result-changed", "plan-result-pending", "plan-result-cancelled"]) await expect(page.getByTestId(id), `${q} ${id}`).toHaveCount(0);
+    }
+  });
+
+  test("R5: con suscripción viva, el cambio por confirmar enseña un aviso neutro (no dice que se cobró)", async ({ page, context }) => {
+    await setup(context, { sub: sub() });
+    await gotoReady(page, "/app/plan/?r=changed&sync=late");
+    const pending = page.getByTestId("plan-result-pending");
+    await expect(pending).toBeVisible();
+    await expect(pending).toContainText("still confirming");
+    await expect(pending).not.toContainText(/charged|cobrado/i);
+    await expect(page.getByTestId("plan-result-changed")).toHaveCount(0);
+  });
+
+  test("R3: un fin fijado por el equipo más allá del periodo se enseña con su fecha real y no se ofrece Reactivar", async ({ page, context }) => {
+    await setup(context, { sub: sub({ cancel_at_period_end: false, cancel_at: "2031-06-14T00:00:00Z" }) });
+    await gotoReady(page, "/app/plan/");
+    await expect(page.getByTestId("plan-scheduled-end")).toContainText("14 June 2031");
+    await expect(page.getByTestId("reactivate")).toHaveCount(0);
+  });
+
   test("la baja en 375 px: «Back» centrado y los botones apilados con el mismo ancho", async ({ page, context }) => {
     await setup(context, { sub: sub() });
     await page.setViewportSize({ width: 375, height: 900 });

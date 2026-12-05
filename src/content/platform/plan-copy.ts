@@ -20,7 +20,8 @@ export interface PlanCopy {
     reactivated: string;
     changedTitle: string;
     changed: string;
-    changedLate: string;
+    pendingTitle: string;
+    pending: string;
   };
   yourPlan: {
     title: string;
@@ -37,6 +38,7 @@ export interface PlanCopy {
     vatNote: string;
     renews: (date: string) => string;
     endsOn: (date: string) => string;
+    scheduledEnd: (date: string) => string;
     endsHelp: string;
     freeLead: string;
     sourceOverride: string;
@@ -161,8 +163,9 @@ const en: PlanCopy = {
     price: "The price of this plan is being updated and we cannot charge it right now. Please try later or write to us.",
     unavailable: "This is not available right now. Please try later or write to us.",
     portal: "We could not open the Stripe portal. Please try again in a few minutes.",
-    cancel: "We could not cancel the subscription. Nothing has changed: try again or write to us.",
-    reactivate: "We could not reactivate the subscription. Try again or write to us.",
+    cancel: "We could not cancel the subscription. Check Your plan, then try again or write to us.",
+    reactivate: "We could not reactivate the subscription. Check Your plan, then try again or write to us.",
+    unconfirmed: "We could not confirm the change. Refresh this page in a moment to see how your subscription stands; please do not repeat it.",
     not_subscribed: "There is no active subscription to change.",
     not_cancellable: "This subscription cannot be managed from here. Write to us and we will sort it out.",
     staff_scheduled: "The end of this subscription was scheduled by our team, so it cannot be undone from here. Write to us and we will help.",
@@ -181,7 +184,8 @@ const en: PlanCopy = {
     reactivated: "It will keep renewing as usual.",
     changedTitle: "Billing period changed",
     changed: "Your plan is now billed yearly. Stripe confirms the payment in a few seconds; reload if you do not see it yet.",
-    changedLate: "The change is done at Stripe, but your account takes a moment to show it. Please do not repeat it: it will appear shortly.",
+    pendingTitle: "Change being confirmed",
+    pending: "We are still confirming the change. Refresh this page in a moment to see how your plan stands, and please do not repeat it.",
   },
   yourPlan: {
     title: "Your plan",
@@ -198,6 +202,7 @@ const en: PlanCopy = {
     vatNote: "excluding VAT; VAT is added at checkout from your billing details",
     renews: (d) => `Renews on ${d}.`,
     endsOn: (d) => `Your plan stays active until ${d}, then moves to Free.`,
+    scheduledEnd: (d) => `An end date is set for your plan: ${d}. Until then it stays active, then it moves to Free. Write to us if you want to change it.`,
     endsHelp: "You keep your data. You can reactivate any time before that date.",
     freeLead: "No cost and no card. You can subscribe to Control whenever it suits you, without a lock-in.",
     sourceOverride: "This plan is included in your account by European Commerce Compliance. It is not a paid subscription: you are not charged for it.",
@@ -341,8 +346,9 @@ const es: PlanCopy = {
     price: "El precio de este plan se está actualizando y no podemos cobrarlo ahora. Inténtalo más tarde o escríbenos.",
     unavailable: "Ahora mismo no está disponible. Inténtalo más tarde o escríbenos.",
     portal: "No hemos podido abrir el portal de Stripe. Inténtalo de nuevo en unos minutos.",
-    cancel: "No hemos podido cancelar la suscripción. No ha cambiado nada: inténtalo de nuevo o escríbenos.",
-    reactivate: "No hemos podido reactivar la suscripción. Inténtalo de nuevo o escríbenos.",
+    cancel: "No hemos podido cancelar la suscripción. Mira Tu plan y vuelve a intentarlo o escríbenos.",
+    reactivate: "No hemos podido reactivar la suscripción. Mira Tu plan y vuelve a intentarlo o escríbenos.",
+    unconfirmed: "No hemos podido confirmar el cambio. Actualiza esta página en un momento para ver cómo está tu suscripción y no lo repitas.",
     not_subscribed: "No hay ninguna suscripción activa que cambiar.",
     not_cancellable: "Esta suscripción no se puede gestionar desde aquí. Escríbenos y lo resolvemos.",
     staff_scheduled: "El fin de esta suscripción lo programó nuestro equipo, así que no se puede deshacer desde aquí. Escríbenos y te ayudamos.",
@@ -361,7 +367,8 @@ const es: PlanCopy = {
     reactivated: "Seguirá renovándose con normalidad.",
     changedTitle: "Periodo de pago cambiado",
     changed: "Tu plan se paga ahora por años. Stripe confirma el pago en unos segundos; recarga la página si aún no lo ves.",
-    changedLate: "El cambio está hecho en Stripe, pero tu cuenta tarda un momento en reflejarlo. No lo repitas: aparecerá enseguida.",
+    pendingTitle: "Cambio por confirmar",
+    pending: "Aún estamos confirmando el cambio. Actualiza esta página en un momento para ver cómo está tu plan y no lo repitas.",
   },
   yourPlan: {
     title: "Tu plan",
@@ -378,6 +385,7 @@ const es: PlanCopy = {
     vatNote: "sin IVA; el IVA se suma al pagar, según tus datos de facturación",
     renews: (d) => `Se renueva el ${d}.`,
     endsOn: (d) => `Tu plan sigue activo hasta el ${d} y después pasa a Gratis.`,
+    scheduledEnd: (d) => `Tu plan tiene una fecha de fin: el ${d}. Hasta entonces sigue activo y después pasa a Gratis. Escríbenos si quieres cambiarla.`,
     endsHelp: "Conservas tus datos. Puedes reactivarlo cuando quieras antes de esa fecha.",
     freeLead: "Sin coste y sin tarjeta. Puedes contratar Control cuando te convenga, sin permanencia.",
     sourceOverride: "Este plan está incluido en tu cuenta por European Commerce Compliance. No es una suscripción de pago: no se te cobra nada por él.",

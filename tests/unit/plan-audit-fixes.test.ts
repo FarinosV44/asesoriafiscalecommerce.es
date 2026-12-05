@@ -147,11 +147,11 @@ describe("F2 reactivar solo lo pedido en la app", () => {
     expect(f.mock.subscriptions.update).not.toHaveBeenCalled();
     expect(stripeSide(f).cancel_at_period_end).toBe(true);
   });
-  it("una baja que pidió la persona en este periodo sí se reactiva; una de otro periodo no cuenta", async () => {
+  it("una baja con la marca de la app en Stripe sí se reactiva; sin marca (aunque haya una fila antigua en la base) no", async () => {
     const { f, db, deps } = setup({ cancel_at_period_end: true, cancel_at: PERIOD_END });
-    db.seed("subscription_events", [{ id: 1, user_id: U, kind: "cancel_requested", stripe_subscription_id: "sub_1", period_end: new Date((PERIOD_END - 86400 * 400) * 1000).toISOString(), reason: "other" }]);
-    await expect(reactivate(deps, U)).rejects.toBeInstanceOf(SubscriptionError);
     db.seed("subscription_events", [{ id: 2, user_id: U, kind: "cancel_requested", stripe_subscription_id: "sub_1", period_end: new Date(PERIOD_END * 1000).toISOString(), reason: "other" }]);
+    await expect(reactivate(deps, U)).rejects.toBeInstanceOf(SubscriptionError); // la fila de la base ya no es prueba (R1)
+    (f.subscriptions.sub_1 as unknown as { metadata: Record<string, string> }).metadata = { ecc_cancel: "app", ecc_prior_cancel_at: "" };
     await expect(reactivate(deps, U)).resolves.toEqual({ reactivated: true });
     expect(stripeSide(f).cancel_at_period_end).toBe(false);
   });
@@ -297,7 +297,7 @@ describe("F9 búsquedas sin prototipo y avisos que coinciden con el estado", () 
     }
   });
   it("agreedResult: cada aviso solo si el estado guardado lo respalda", () => {
-    const base = { cancelAtPeriodEnd: false, interval: "month" as const };
+    const base = { cancelAtPeriodEnd: false, interval: "month" as const, live: true };
     expect(agreedResult("cancelled", { ...base, cancelAtPeriodEnd: true })).toBe("cancelled");
     expect(agreedResult("cancelled", base)).toBeNull();
     expect(agreedResult("reactivated", base)).toBe("reactivated");

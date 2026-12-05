@@ -9,3 +9,4 @@
 
 drop function if exists public.admin_list_cancellations(integer);
 drop table if exists public.subscription_events;
+alter table public.subscriptions drop column if exists cancel_at;

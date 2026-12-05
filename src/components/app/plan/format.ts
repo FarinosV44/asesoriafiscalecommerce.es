@@ -33,7 +33,9 @@ export const yearlySaving = (monthly: number, yearly: number): number => Math.ma
  * el estado no confirma (la sincronización va por detrás del webhook, o alguien tocó la URL), no se pinta: la pantalla no promete lo
  * que no ve.
  */
-export function agreedResult(r: string | undefined, view: { cancelAtPeriodEnd: boolean; interval: "month" | "year" | null }): "cancelled" | "reactivated" | "changed" | null {
+export function agreedResult(r: string | undefined, view: { cancelAtPeriodEnd: boolean; interval: "month" | "year" | null; live: boolean }): "cancelled" | "reactivated" | "changed" | null {
+  // Todos exigen una suscripción viva: sin ella no hay nada cancelado, reactivado ni cambiado (R5).
+  if (!view.live) return null;
   if (r === "cancelled") return view.cancelAtPeriodEnd ? "cancelled" : null;
   if (r === "reactivated") return view.cancelAtPeriodEnd ? null : "reactivated";
   if (r === "changed") return view.interval === "year" ? "changed" : null;

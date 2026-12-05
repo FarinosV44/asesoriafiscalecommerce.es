@@ -26,8 +26,8 @@ function setup(subOver: Record<string, unknown> = {}, priceOver: Record<string, 
   return { f, db, deps: { stripe: f.stripe, db: db as never, now: () => NOW } };
 }
 const events = (db: FakeDb) => db.table("subscription_events");
-/** La baja que la persona pidió en la app en este periodo (sin ella, reactivar no deshace nada: F2). */
-const inAppCancel = (db: FakeDb) => db.seed("subscription_events", [{ id: 99, user_id: U, kind: "cancel_requested", stripe_subscription_id: "sub_1", period_end: new Date(PERIOD_END * 1000).toISOString(), reason: "other" }]);
+/** Marca de Stripe de una baja pedida en la app (R1): sin ella, reactivar no deshace nada. */
+const APP_MARK = { ecc_cancel: "app", ecc_prior_cancel_at: "" };
 const rowOf = (db: FakeDb) => db.table("subscriptions")[0]!;
 
 describe("parseCancelInput: motivo obligatorio, comentario opcional", () => {
@@ -69,7 +69,7 @@ describe("cancelAtPeriodEnd", () => {
     const [id, params] = f.mock.subscriptions.update.mock.calls[0] as [string, Record<string, unknown>];
     expect(id).toBe("sub_1");
     // A Stripe solo va el código del motivo; el comentario libre (puede llevar datos personales) se queda en nuestra tabla.
-    expect(params).toEqual({ cancel_at_period_end: true, cancellation_details: { feedback: "too_expensive" } });
+    expect(params).toEqual({ cancel_at_period_end: true, metadata: APP_MARK, cancellation_details: { feedback: "too_expensive" } });
     expect(params).not.toHaveProperty("cancel_at");
     expect(f.mock.subscriptions.update.mock.calls).toHaveLength(1);
     expect(events(db)).toHaveLength(1);
@@ -80,7 +80,7 @@ describe("cancelAtPeriodEnd", () => {
   it("sin comentario no manda comentario a Stripe", async () => {
     const { f, deps } = setup();
     await cancelAtPeriodEnd(deps, U, { reason: "technical", comment: null });
-    expect(f.mock.subscriptions.update.mock.calls.at(-1)![1]).toEqual({ cancel_at_period_end: true, cancellation_details: { feedback: "low_quality" } });
+    expect(f.mock.subscriptions.update.mock.calls.at(-1)![1]).toEqual({ cancel_at_period_end: true, metadata: APP_MARK, cancellation_details: { feedback: "low_quality" } });
   });
   it("idempotente: repetir la baja no llama otra vez a Stripe ni duplica la fila; solo se queda el último motivo", async () => {
     const { f, db, deps } = setup();
@@ -156,21 +156,21 @@ describe("cancelAtPeriodEnd", () => {
 
 describe("reactivate", () => {
   it("deshace la baja programada y lo anota; sin baja programada no hace nada", async () => {
-    const { f, db, deps } = setup({ cancel_at_period_end: true, cancel_at: PERIOD_END }, {}, { cancel_at_period_end: true });
-    inAppCancel(db);
+    const { f, db, deps } = setup({ cancel_at_period_end: true, cancel_at: PERIOD_END, metadata: APP_MARK }, {}, { cancel_at_period_end: true });
+    db.seed("subscription_events", [{ id: 99, user_id: U, kind: "cancel_requested", stripe_subscription_id: "sub_1", period_end: new Date(PERIOD_END * 1000).toISOString(), reason: "other" }]);
     expect(await reactivate(deps, U)).toEqual({ reactivated: true });
-    expect(f.mock.subscriptions.update.mock.calls.at(-1)![1]).toEqual({ cancel_at_period_end: false });
+    // Se quita la baja y la marca en la MISMA actualización.
+    expect(f.mock.subscriptions.update.mock.calls.at(-1)![1]).toEqual({ cancel_at_period_end: false, metadata: { ecc_cancel: "", ecc_prior_cancel_at: "" } });
     expect(rowOf(db).cancel_at_period_end).toBe(false);
     expect(events(db).map((e) => e.kind)).toEqual(["cancel_requested", "reactivated"]);
     expect(await reactivate(deps, U)).toEqual({ reactivated: false });
     expect(f.mock.subscriptions.update).toHaveBeenCalledTimes(1);
   });
   it("no promete una reactivación si el equipo dejó un fin programado (cancel_at) fuera de la aplicación", async () => {
-    const { deps, db } = setup({ cancel_at_period_end: false, cancel_at: PERIOD_END });
-    inAppCancel(db);
+    const { deps } = setup({ cancel_at_period_end: false, cancel_at: PERIOD_END, metadata: APP_MARK });
     // isCancelling es cierto por cancel_at; tras poner cancel_at_period_end=false, cancel_at sigue fijado: el doble no lo borra,
     // como Stripe cuando el fin no es de periodo. Se simula dejando el valor.
-    const f = fakeStripe({ subscriptions: { sub_1: subscriptionObj({ cancel_at_period_end: false, cancel_at: PERIOD_END }) } });
+    const f = fakeStripe({ subscriptions: { sub_1: subscriptionObj({ cancel_at_period_end: false, cancel_at: PERIOD_END, metadata: APP_MARK }) } });
     const real = f.mock.subscriptions.update.getMockImplementation()!;
     f.mock.subscriptions.update.mockImplementation(async (id: string, p: Record<string, unknown>, o?: { idempotencyKey?: string }) => {
       const s = await real(id, p, o);

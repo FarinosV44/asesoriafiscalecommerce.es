@@ -98,9 +98,19 @@ describe("migración subscription_events (PLANUI)", () => {
     expect((await t.one<{ n: number }>(`select count(*)::int as n from public.subscription_events where user_id = $1`, [gone])).n).toBe(0);
   });
 
+  it("subscriptions.cancel_at (R3): la persona lee el suyo y no puede escribirlo; nulo por defecto", async () => {
+    await t.db.query(`insert into public.subscriptions (user_id) values ($1) on conflict (user_id) do nothing`, [ANA]);
+    const row = (await t.as<{ cancel_at: string | null }>(ANA, "aal1", `select cancel_at from public.subscriptions`))[0];
+    expect(row?.cancel_at).toBeNull();
+    await t.asService(`update public.subscriptions set cancel_at = '2027-03-01T00:00:00Z' where user_id = $1`, [ANA]);
+    expect((await t.as<{ cancel_at: string | null }>(ANA, "aal1", `select cancel_at from public.subscriptions`))[0]?.cancel_at).not.toBeNull();
+    await expect(t.as(ANA, "aal1", `update public.subscriptions set cancel_at = null`)).rejects.toThrow(/permission denied/);
+  });
+
   it("la reversión borra la tabla y la función, y se puede volver a aplicar la migración", async () => {
     const down = readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`));
     await t.db.exec(down);
+    expect((await t.one<{ n: number }>(`select count(*)::int as n from information_schema.columns where table_name = 'subscriptions' and column_name = 'cancel_at'`)).n).toBe(0);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from pg_tables where schemaname = 'public' and tablename = 'subscription_events'`)).n).toBe(0);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from pg_proc where proname = 'admin_list_cancellations'`)).n).toBe(0);
     await t.db.exec(readSql(path.join(path.dirname(migrationFiles()[0]!), `${MIGRATION}.sql`)));

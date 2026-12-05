@@ -19,7 +19,7 @@ import { syncSubscription } from "./sync";
  * salir siempre. Lo que cambia en Stripe se refleja con `syncSubscription` (el mismo código que el webhook, idempotente) y se anota
  * en `subscription_events` (motivo y comentario para el admin).
  */
-export type SubscriptionErrorCode = "not_subscribed" | "not_cancellable" | "staff_scheduled" | "unavailable";
+export type SubscriptionErrorCode = "not_subscribed" | "not_cancellable" | "staff_scheduled" | "unconfirmed" | "unavailable";
 
 export class SubscriptionError extends Error {
   constructor(
@@ -41,13 +41,15 @@ export interface PlanView {
   /** ISO, fin del periodo pagado (null sin suscripción viva). */
   periodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  /** ISO: fin programado (`cancel_at`) cuando es POSTERIOR al fin del periodo (p. ej. fijado por el equipo): la fecha real en la que acaba el plan. */
+  cancelAt: string | null;
   /** Suscripción de Stripe viva (activa, en prueba o impagada): se puede dar de baja, gestionar en el portal… */
   live: boolean;
   /** Tiene cliente en Stripe: el portal (método de pago, facturas) está disponible. */
   hasCustomer: boolean;
 }
 
-export const FREE_VIEW: PlanView = { plan: "free", subscriptionPlan: "free", status: "active", interval: null, periodEnd: null, cancelAtPeriodEnd: false, live: false, hasCustomer: false };
+export const FREE_VIEW: PlanView = { plan: "free", subscriptionPlan: "free", status: "active", interval: null, periodEnd: null, cancelAtPeriodEnd: false, cancelAt: null, live: false, hasCustomer: false };
 
 const LIVE_FOR_USER = new Set(["active", "trialing", "past_due", "unpaid"]);
 
@@ -55,12 +57,12 @@ const LIVE_FOR_USER = new Set(["active", "trialing", "past_due", "unpaid"]);
 export async function loadPlanView(supabase: SupabaseClient, userId: string): Promise<PlanView> {
   const { data, error } = await supabase
     .from("subscriptions")
-    .select("plan,status,billing_interval,current_period_end,cancel_at_period_end,stripe_customer_id,stripe_subscription_id")
+    .select("plan,status,billing_interval,current_period_end,cancel_at_period_end,cancel_at,stripe_customer_id,stripe_subscription_id")
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw new Error(`subscriptions lookup: ${error.message}`);
   if (!data) return FREE_VIEW;
-  const row = data as { plan: string; status: string; billing_interval: string | null; current_period_end: string | null; cancel_at_period_end: boolean; stripe_customer_id: string | null; stripe_subscription_id: string | null };
+  const row = data as { plan: string; status: string; billing_interval: string | null; current_period_end: string | null; cancel_at_period_end: boolean; cancel_at?: string | null; stripe_customer_id: string | null; stripe_subscription_id: string | null };
   const live = Boolean(row.stripe_subscription_id && LIVE_FOR_USER.has(row.status));
   return {
     plan: effectivePlan(row.plan, row.status),
@@ -69,6 +71,8 @@ export async function loadPlanView(supabase: SupabaseClient, userId: string): Pr
     interval: row.billing_interval === "month" || row.billing_interval === "year" ? row.billing_interval : null,
     periodEnd: live ? row.current_period_end : null,
     cancelAtPeriodEnd: live && row.cancel_at_period_end,
+    // Un fin programado más allá del periodo pagado (no es «baja al final del periodo»): se enseña su fecha real.
+    cancelAt: live && !row.cancel_at_period_end && row.cancel_at && row.current_period_end && new Date(row.cancel_at) > new Date(row.current_period_end) ? row.cancel_at : null,
     live,
     hasCustomer: Boolean(row.stripe_customer_id),
   };
@@ -112,6 +116,10 @@ const iso = (sec: number) => new Date(sec * 1000).toISOString();
 const NONCE = /^[a-f0-9]{16,64}$/;
 const nonceOf = (n: string | null | undefined) => (n && NONCE.test(n) ? n : "0");
 
+/** Marca, en los metadatos de la suscripción de Stripe, de que la baja la pidió la persona en la app, y el fin del equipo que había antes. */
+const CANCEL_MARK = "ecc_cancel";
+const PRIOR_KEY = "ecc_prior_cancel_at";
+
 const isIdempotencyError = (e: unknown) => (e as { code?: string } | null)?.code === "idempotency_error" || (e as { type?: string } | null)?.type === "StripeIdempotencyError";
 
 /**
@@ -128,7 +136,14 @@ async function updateVerified(deps: BillingDeps, own: Own, params: Stripe.Subscr
       if (attempt === 0 && isIdempotencyError(e)) continue;
       throw e;
     }
-    const fresh = await deps.stripe.subscriptions.retrieve(own.sub.id);
+    // La actualización ya se hizo: si no se puede releer, no se sabe cómo quedó (R6). No es «no ha cambiado nada».
+    let fresh: Stripe.Subscription;
+    try {
+      fresh = await deps.stripe.subscriptions.retrieve(own.sub.id);
+    } catch (e) {
+      console.error("[subscription:reread]", e instanceof Error ? e.message : e);
+      throw new SubscriptionError("unconfirmed", "Updated, but the subscription could not be re-read");
+    }
     if (applied(fresh)) return fresh;
   }
   throw new SubscriptionError("unavailable", "Stripe did not apply the change");
@@ -150,7 +165,7 @@ async function record(db: SupabaseClient, row: Record<string, unknown>): Promise
 }
 
 /** Guarda el motivo de la baja: una fila por suscripción y periodo (la repetición la actualiza, no la duplica). */
-async function recordCancel(db: SupabaseClient, userId: string, own: Own, input: CancelInput): Promise<void> {
+async function recordCancel(db: SupabaseClient, userId: string, own: Own, input: CancelInput, opts: { insert: boolean }): Promise<void> {
   const price = own.item.price;
   const row = {
     user_id: userId,
@@ -169,7 +184,8 @@ async function recordCancel(db: SupabaseClient, userId: string, own: Own, input:
     if (error) console.error("[subscription:audit]", error.message.slice(0, 160));
     return;
   }
-  await record(db, row);
+  // La rama «ya se estaba dando de baja» solo actualiza una fila que ya existe: la baja no es de la app, no se le fabrica un rastro (R1).
+  if (opts.insert) await record(db, row);
 }
 const nowIso = () => new Date().toISOString();
 
@@ -189,38 +205,43 @@ export interface CancelResult {
 export async function cancelAtPeriodEnd(deps: BillingDeps, userId: string, input: CancelInput, nonce?: string | null): Promise<CancelResult> {
   const own = await loadOwnSubscription(deps, userId);
   if (isCancelling(own.sub, own.periodEnd)) {
-    await recordCancel(deps.db, userId, own, input);
+    // Ya programada (por la persona antes, o por el equipo): no se escribe la marca de la app ni se inserta fila de auditoría (R1).
+    await recordCancel(deps.db, userId, own, input, { insert: false });
     return { periodEnd: iso(own.periodEnd), alreadyCancelling: true };
   }
   const fresh = await updateVerified(
     deps,
     own,
-    { cancel_at_period_end: true, cancellation_details: { feedback: STRIPE_FEEDBACK[input.reason] } },
+    // La prueba de que ESTA baja es de la app va en Stripe, en la misma actualización (R1): reactivar solo la deshace si la marca sigue ahí.
+    // `ecc_prior_cancel_at` guarda el fin que el equipo hubiera fijado (cancel_at) para restaurarlo al reactivar; vacío = ninguno.
+    {
+      cancel_at_period_end: true,
+      metadata: { [CANCEL_MARK]: "app", [PRIOR_KEY]: own.sub.cancel_at ? String(own.sub.cancel_at) : "" },
+      cancellation_details: { feedback: STRIPE_FEEDBACK[input.reason] },
+    },
     `ecc-cancel-${own.sub.id}-${own.periodEnd}-${nonceOf(nonce)}`,
-    (s) => isCancelling(s, own.periodEnd),
+    (s) => isCancelling(s, own.periodEnd) && s.metadata?.[CANCEL_MARK] === "app",
   );
   await reflect(deps, fresh);
-  await recordCancel(deps.db, userId, own, input);
+  await recordCancel(deps.db, userId, own, input, { insert: true });
   return { periodEnd: iso(own.periodEnd), alreadyCancelling: false };
-}
-
-/** ¿Pidió la persona, en la app, la baja de ESTE periodo? Solo esa se puede deshacer desde la app (F2). */
-async function requestedInApp(db: SupabaseClient, subId: string, periodEnd: number): Promise<boolean> {
-  const { data, error } = await db.from("subscription_events").select("id").eq("stripe_subscription_id", subId).eq("kind", "cancel_requested").eq("period_end", iso(periodEnd)).limit(1);
-  if (error) throw new Error(`subscription_events lookup: ${error.message}`);
-  return (data ?? []).length > 0;
 }
 
 /**
  * Deshace la baja programada mientras el periodo pagado siga vigente. Idempotente: sin baja programada no hace nada. Solo deshace una
- * baja pedida en la app: la programada por el equipo (p. ej. tras una disputa) se queda y se pide contactar con ECC (F2).
+ * baja pedida en la app: la prueba es la marca `ecc_cancel` de los metadatos de la suscripción en Stripe (R1); sin ella (baja
+ * programada por el equipo, p. ej. tras una disputa) no se toca nada y se pide contactar con ECC. Al reactivar se quita la marca en
+ * la misma actualización y, si el equipo había fijado un fin (`ecc_prior_cancel_at`), se restaura en vez de dejar renovar sin fin.
  */
 export async function reactivate(deps: BillingDeps, userId: string, nonce?: string | null): Promise<{ reactivated: boolean }> {
   const own = await loadOwnSubscription(deps, userId);
   if (!isCancelling(own.sub, own.periodEnd)) return { reactivated: false };
-  if (!(await requestedInApp(deps.db, own.sub.id, own.periodEnd))) throw new SubscriptionError("staff_scheduled", "The scheduled end was not requested in the app");
-  // Si tras quitar la baja queda un `cancel_at` fijado desde fuera, no se promete una reactivación que no es (updateVerified falla).
-  const fresh = await updateVerified(deps, own, { cancel_at_period_end: false }, `ecc-reactivate-${own.sub.id}-${own.periodEnd}-${nonceOf(nonce)}`, (s) => !s.cancel_at_period_end && !s.cancel_at);
+  if (own.sub.metadata?.[CANCEL_MARK] !== "app") throw new SubscriptionError("staff_scheduled", "The scheduled end was not requested in the app");
+  const prior = Number(own.sub.metadata?.[PRIOR_KEY]);
+  const restore = Number.isInteger(prior) && prior > own.periodEnd ? prior : null;
+  // Con un fin previo se restaura `cancel_at` (que ya deja cancel_at_period_end en falso); sin él se quita la baja. Se envía solo uno.
+  const params: Stripe.SubscriptionUpdateParams = { ...(restore ? { cancel_at: restore } : { cancel_at_period_end: false }), metadata: { [CANCEL_MARK]: "", [PRIOR_KEY]: "" } };
+  const fresh = await updateVerified(deps, own, params, `ecc-reactivate-${own.sub.id}-${own.periodEnd}-${nonceOf(nonce)}`, (s) => (restore ? s.cancel_at === restore && !s.cancel_at_period_end : !s.cancel_at_period_end && !s.cancel_at) && !s.metadata?.[CANCEL_MARK]);
   await reflect(deps, fresh);
   await record(deps.db, { user_id: userId, kind: "reactivated", stripe_subscription_id: own.sub.id, plan: planOfPrice(own.item.price), billing_interval: own.item.price.recurring?.interval === "year" ? "year" : "month", period_end: iso(own.periodEnd) });
   return { reactivated: true };
