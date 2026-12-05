@@ -570,7 +570,7 @@ export const services = [
     navLabel: "GPSR y seguridad de productos",
     metaTitle: "Normativa GPSR: qué exige para vender online y en Amazon",
     metaDescription:
-      "Qué exige el Reglamento (UE) 2023/988 para vender online y en Amazon. Revisamos fichas y etiquetas y, tras evaluarlo, somos persona responsable en la UE.",
+      "Qué exige el Reglamento (UE) 2023/988 para vender online y en Amazon. Revisamos fichas y etiquetas y, previa evaluación, podemos ser persona responsable.",
     eyebrow: "Cumplimiento de productos",
     h1: "Cumplimiento GPSR y representante autorizado en la UE",
     intro:

@@ -9,7 +9,7 @@ export const marketplaces = [
     navLabel: "Amazon FBA",
     metaTitle: "Gestoría y asesoría fiscal para vendedores de Amazon FBA",
     metaDescription:
-      "Asesoría fiscal y jurídica para vendedores de Amazon FBA: IVA de las ventas, informes de transacciones, stock en otros países, EPR, GPSR e incidencias.",
+      "Asesoría fiscal y jurídica para vendedores de Amazon FBA: IVA, informes de transacciones, stock en otros países, EPR, GPSR e incidencias de cuenta.",
     eyebrow: "Marketplace · Amazon FBA",
     h1: "Asesoría fiscal y legal para vendedores de Amazon FBA",
     intro:

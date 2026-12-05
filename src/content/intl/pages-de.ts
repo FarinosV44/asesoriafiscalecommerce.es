@@ -208,7 +208,7 @@ export const pagesDe: IntlPageInput[] = [
     keyword: "Umsatzsteuer-ID Spanien / Umsatzsteuerregistrierung Spanien",
     metaTitle: "Umsatzsteuer-ID in Spanien für ausländische Unternehmen",
     metaDescription:
-      "Wann ein ausländisches Unternehmen eine spanische Umsatzsteuer-ID braucht, was OSS abdeckt und wie wir Registrierung und Meldungen übernehmen.",
+      "Wann ausländische Unternehmen eine spanische Umsatzsteuer-ID brauchen, was das OSS-Verfahren abdeckt und wie wir Registrierung und Meldungen übernehmen.",
     eyebrow: "Spanien · Umsatzsteuer",
     h1: "Umsatzsteuerregistrierung in Spanien für Unternehmen aus dem Ausland",
     intro:

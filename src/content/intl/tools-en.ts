@@ -314,7 +314,7 @@ export function esToolOf(t: Pick<ToolEn, "esSlug">): Tool {
 
 export const hubEn = {
   metaTitle: "Free EU e-commerce compliance tools for foreign sellers",
-  metaDescription: "Free checkers for selling into Spain and the EU: EPR and packaging, OSS and IOSS, fiscal representative, GPSR, Amazon FBA, CE marking and a VAT calendar.",
+  metaDescription: "Free checkers for selling into Spain and the EU: EPR, packaging, OSS and IOSS, fiscal representative, GPSR, Amazon FBA, CE marking and a deadline calendar.",
   eyebrow: "Free and no sign-up",
   h1: "Free tools to find out what you need to sell in Spain and the EU",
   intro:

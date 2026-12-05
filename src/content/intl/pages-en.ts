@@ -114,7 +114,7 @@ export const pagesEn: IntlPageInput[] = [
     keyword: "packaging registration Spain",
     metaTitle: "Packaging registration in Spain for foreign online sellers",
     metaDescription:
-      "Packaging registration in Spain's Producer Register, joining a collective scheme and annual declarations, for companies selling into Spain from abroad.",
+      "Packaging registration in Spain's Producer Register, scheme membership and annual declarations, for companies selling into Spain from abroad.",
     eyebrow: "Spain · Packaging",
     h1: "Packaging registration in Spain for companies selling from abroad",
     intro:

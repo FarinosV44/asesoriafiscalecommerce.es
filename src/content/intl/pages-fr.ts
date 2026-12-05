@@ -208,7 +208,7 @@ export const pagesFr: IntlPageInput[] = [
     keyword: "numéro de TVA espagnol / immatriculation TVA Espagne",
     metaTitle: "Numéro de TVA espagnol : immatriculation pour entreprises étrangères",
     metaDescription:
-      "Quand une entreprise étrangère doit obtenir un numéro de TVA espagnol, ce que couvre le guichet OSS et comment nous gérons immatriculation et déclarations.",
+      "Quand une entreprise étrangère doit obtenir un numéro de TVA espagnol, ce que couvre le guichet unique OSS et comment nous gérons les déclarations.",
     eyebrow: "Espagne · TVA",
     h1: "Obtenir un numéro de TVA espagnol quand on vend en Espagne depuis l'étranger",
     intro:

@@ -9,7 +9,7 @@ import { tools } from "@/content/tools";
 import { hubEn, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { site } from "@/content/site";
 
-/** Google corta la meta description hacia los 155–160 caracteres; por encima de 160 se pierde el final. */
+/** Google corta la meta description hacia los 155–160 caracteres; por encima de 160 se pierde el final. Las reescritas en 0.12.x quedan en 155 o menos. */
 const MAX = 160;
 
 const root = path.resolve(import.meta.dirname, "../..");

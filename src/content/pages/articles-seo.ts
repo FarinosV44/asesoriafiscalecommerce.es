@@ -101,7 +101,7 @@ export const seoArticles = [
     navLabel: "Qué es el IOSS",
     metaTitle: "Qué es el IOSS y cuándo le conviene a tu tienda online",
     metaDescription:
-      "IOSS para envíos de hasta 150 € de fuera de la UE: IVA en la compra, declaración mensual, intermediario y derecho de aduana de 3 € desde julio de 2026.",
+      "IOSS en envíos de hasta 150 € de fuera de la UE: IVA cobrado al comprar, declaración mensual, intermediario y derecho de aduana de 3 € desde julio de 2026.",
     eyebrow: "Fiscalidad e IVA",
     h1: "Qué es el IOSS y cuándo le conviene a tu tienda online",
     intro:

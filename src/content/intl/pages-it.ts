@@ -518,7 +518,7 @@ export const pagesIt: IntlPageInput[] = [
     keyword: "conformità GPSR Spagna / persona responsabile UE",
     metaTitle: "Conformità GPSR per vendere in Spagna e nell'UE",
     metaDescription:
-      "Revisione legale GPSR di schede ed etichette, coordinamento tecnico e, previa valutazione, persona responsabile nell'UE per prodotti venduti in Spagna.",
+      "Revisione legale GPSR di schede ed etichette, coordinamento tecnico e, previa valutazione, ruolo di persona responsabile nell'UE per chi vende in Spagna.",
     eyebrow: "UE · Sicurezza dei prodotti",
     h1: "Conformità GPSR e persona responsabile nell'UE",
     intro:
