@@ -110,13 +110,13 @@ describe("upgrade-insecure-requests", () => {
 });
 
 describe("isStrictCspPath", () => {
-  it.each(["/app/", "/app", "/app/paises/", "/admin/", "/admin/solicitudes/", "/interno/solicitudes/", "/%69nterno/", "/acceso/", "/acceso/mfa/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/auth/confirm/", "/planes/", "/planes"])(
+  it.each(["/app/", "/app", "/app/paises/", "/admin/", "/admin/solicitudes/", "/interno/solicitudes/", "/%69nterno/", "/acceso/", "/acceso/mfa/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/auth/confirm/", "/planes/", "/planes", "/en/plans/", "/en/plans", "/EN/Plans/", "/en/%70lans/"])(
     "%s es estricta",
     (p) => expect(isStrictCspPath(p)).toBe(true),
   );
   it.each([
     "/", "/herramientas/", "/tarifas/", "/presupuesto/", "/embed/calendario-fiscal-ecommerce/", "/api/leads/",
-    "/applet/", "/application/", "/administracion/", "/acceso-denegado/", "/planes-de-precios/", "/auth/callback/", "/x/app/", "/nf-404/",
+    "/applet/", "/application/", "/administracion/", "/acceso-denegado/", "/planes-de-precios/", "/auth/callback/", "/x/app/", "/nf-404/", "/en/", "/en/plansx/", "/fr/plans/", "/en/tools/",
   ])("%s es laxa", (p) => expect(isStrictCspPath(p)).toBe(false));
 });
 

@@ -66,15 +66,25 @@ const FACTOR = "11111111-2222-4333-8444-555555555555";
 const OTHER = "99999999-2222-4333-8444-555555555555";
 
 function session(factors: unknown[] = []) {
+  // Reglas de GoTrue: verify ata la sesión al factor (aal2); retirar un factor verificado exige aal2; retirar el factor al que está
+  // atada la sesión la baja a aal1 (y con aal1 ya no se puede retirar ninguno más).
+  const gt = { aal: "aal1", bound: null as string | null };
   const mfa = {
     challengeAndVerify: async (p: unknown) => {
       h.mfaCalls.push({ op: "verify", arg: p });
       if (h.badFactors.includes((p as { factorId: string }).factorId)) return { error: { message: "Invalid TOTP code entered" } };
-      return { error: h.mfaError ? { message: h.mfaError } : null };
+      if (h.mfaError) return { error: { message: h.mfaError } };
+      gt.aal = "aal2";
+      gt.bound = (p as { factorId: string }).factorId;
+      return { error: null };
     },
     unenroll: async (p: unknown) => {
+      const id = (p as { factorId: string }).factorId;
       h.mfaCalls.push({ op: "unenroll", arg: p });
-      return { error: h.unenrollError && (p as { factorId: string }).factorId === h.unenrollError ? { message: "boom" } : null };
+      if (h.unenrollError && id === h.unenrollError) return { error: { message: "boom" } };
+      if (gt.aal !== "aal2") return { error: { message: "AAL2 required to unenroll verified factor" } };
+      if (gt.bound === id) Object.assign(gt, { aal: "aal1", bound: null });
+      return { error: null };
     },
   };
   return {
@@ -162,7 +172,7 @@ describe("disableTwoFactor (acción)", () => {
     h.lang = "es";
     h.session = session([...verified(FACTOR, SECOND), { id: OTHER, factor_type: "totp", status: "unverified" }]);
     expect(await disableTwoFactor("123456")).toEqual({ ok: true });
-    expect(ops()).toEqual([`verify:${FACTOR}`, `unenroll:${FACTOR}`, `unenroll:${SECOND}`]);
+    expect(ops()).toEqual([`verify:${FACTOR}`, `unenroll:${SECOND}`, `unenroll:${FACTOR}`]);
     expect(h.mailed).toEqual([FACTOR]);
     expect(h.mailedLang).toEqual(["es"]);
   });
@@ -170,7 +180,7 @@ describe("disableTwoFactor (acción)", () => {
     h.session = session(verified(FACTOR, SECOND));
     h.badFactors = [FACTOR];
     expect(await disableTwoFactor("123456")).toEqual({ ok: true });
-    expect(ops()).toEqual([`verify:${FACTOR}`, `verify:${SECOND}`, `unenroll:${SECOND}`, `unenroll:${FACTOR}`]);
+    expect(ops()).toEqual([`verify:${FACTOR}`, `verify:${SECOND}`, `unenroll:${FACTOR}`, `unenroll:${SECOND}`]);
     expect(h.mailed).toEqual([SECOND]);
   });
   it("R1: si el código no coincide con ninguno, no se retira nada, no hay correo y el error va traducido", async () => {
@@ -180,13 +190,20 @@ describe("disableTwoFactor (acción)", () => {
     expect(ops()).toEqual([`verify:${FACTOR}`, `verify:${SECOND}`]);
     expect(h.mailed).toEqual([]);
   });
-  it("R1: los intentos están acotados por el número de factores del titular según Auth (nunca ids del navegador)", async () => {
+  it("G3: los intentos están acotados (3 factores como mucho) y salen de los factores del titular según Auth (nunca ids del navegador)", async () => {
     const many = Array.from({ length: 14 }, (_, i) => `aaaaaaaa-2222-4333-8444-${String(i).padStart(12, "0")}`);
     h.session = session(verified(...many));
     h.badFactors = many;
     await disableTwoFactor("123456");
-    expect(h.mfaCalls).toHaveLength(10);
+    expect(h.mfaCalls).toHaveLength(3);
     expect(disableTwoFactor.length).toBe(1);
+  });
+  it("G3: un error que no es «código incorrecto» (límite de Auth) corta la búsqueda en el primer factor", async () => {
+    h.session = session(verified(FACTOR, SECOND));
+    h.mfaError = "Too many requests: over_request_rate_limit";
+    expect(await disableTwoFactor("123456")).toEqual({ ok: false, message: expect.stringContaining("Too many") });
+    expect(ops()).toEqual([`verify:${FACTOR}`]);
+    expect(h.mailed).toEqual([]);
   });
   it("R3: si falla el retiro de cualquier factor no sale el aviso de «2FA desactivada» y el error va en el idioma de la persona", async () => {
     h.lang = "es";

@@ -13,6 +13,8 @@ export class FakeDb {
   calls: { rpc: string; args: Row }[] = [];
   /** Tablas cuyas consultas fallan (simula una migración sin aplicar). */
   failing = new Set<string>();
+  /** Tablas cuyas ESCRITURAS (insert, update, upsert, delete) fallan; las lecturas siguen funcionando. */
+  failingWrites = new Set<string>();
 
   table(name: string): Row[] {
     if (!this.tables.has(name)) this.tables.set(name, []);
@@ -94,6 +96,34 @@ class Query implements PromiseLike<Result> {
     this.filters.push((r) => r[c] !== v);
     return this;
   }
+  /** `is` solo con null (PostgREST: col IS NULL), que es lo único que usa el código. */
+  is(c: string, v: null) {
+    this.filters.push((r) => (r[c] ?? null) === v);
+    return this;
+  }
+  /** Subconjunto de `.or("a.neq.x,b.lt.3")`: eq, neq, lt, lte, gt y gte. Los valores numéricos se comparan como números. */
+  or(expr: string) {
+    const terms = expr.split(",").map((t) => {
+      const [col, op, ...rest] = t.split(".");
+      return { col, op, val: rest.join(".") };
+    });
+    this.filters.push((r) =>
+      terms.some(({ col, op, val }) => {
+        const a = r[col];
+        const b = typeof a === "number" ? Number(val) : val;
+        switch (op) {
+          case "eq": return a === b;
+          case "neq": return a !== b;
+          case "lt": return a != null && cmp(a, b) < 0;
+          case "lte": return a != null && cmp(a, b) <= 0;
+          case "gt": return a != null && cmp(a, b) > 0;
+          case "gte": return a != null && cmp(a, b) >= 0;
+          default: throw new Error(`or(): operador no soportado en el doble: ${op}`);
+        }
+      }),
+    );
+    return this;
+  }
   in(c: string, v: unknown[]) {
     this.filters.push((r) => v.includes(r[c]));
     return this;
@@ -137,6 +167,7 @@ class Query implements PromiseLike<Result> {
 
   private run(): Result {
     if (this.db.failing.has(this.name)) return { data: null, error: { message: `tabla no disponible: ${this.name}` } };
+    if (this.op !== "select" && this.db.failingWrites.has(this.name)) return { data: null, error: { message: `escritura no disponible: ${this.name}` } };
     const table = this.db.table(this.name);
     let out: Row[] = [];
     if (this.op === "insert" || this.op === "upsert") {

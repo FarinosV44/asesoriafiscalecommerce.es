@@ -113,6 +113,8 @@ describe("honorarios orientativos (D-037)", () => {
     const { formatFee, feesByIntent, feesByEsSlug } = await import("@/content/fees");
     expect(formatFee({ from: 350, to: 490, unit: "year" }, "es")).toMatch(/^350\s?–490\s?€\/año \+ IVA$/);
     expect(formatFee({ from: 90, unit: "each", startingAt: true }, "en")).toBe("from €90 per return + VAT");
+    // El espacio entre la cifra y «€» es duro (U+00A0): la cifra y el símbolo no se separan en dos líneas.
+    expect(formatFee({ from: 119, unit: "month", startingAt: true }, "es")).toBe("desde 119 €/mes + IVA");
     expect(formatFee(null, "de")).toBe("Individuelles Angebot");
     // Cada lista de honorarios tiene tantas entradas como modalidades en todas las lenguas.
     for (const p of intlPages) {

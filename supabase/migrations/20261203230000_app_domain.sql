@@ -266,7 +266,7 @@ create table public.engagements (
   countries text[] not null default '{}' check (cardinality(countries) <= 30 and app_private.valid_countries(countries)),
   mode text not null check (mode in ('direct', 'collaborator', 'mixed')),
   collaborator_names text[] not null default '{}' check (cardinality(collaborator_names) <= 10 and app_private.valid_names(collaborator_names)),
-  -- Gestión incluye Control para TODA la cuenta del propietario (D-057; app_private.account_has_app_engagement). Por
+  -- Gestión incluye Control para TODA la cuenta del propietario (D-065; app_private.account_has_app_engagement). Por
   -- defecto NO: un encargo puntual (p. ej. 'legal') no debe dar Control sin que el admin lo decida
   -- (admin_engagement_create exige el valor explícito).
   includes_app boolean not null default false,
@@ -358,7 +358,7 @@ create trigger engagements_guard before insert or update on public.engagements
   for each row execute function app_private.engagements_guard();
 
 -- Regla 3 de §3.4 (contrato para D3): ¿tiene el propietario un encargo ACTIVO con la app incluida y vigente hoy (Madrid)
--- en cualquiera de sus entidades? Si es así, la cuenta entera sube a Control (D-057). Fechas nulas = sin límite.
+-- en cualquiera de sus entidades? Si es así, la cuenta entera sube a Control (D-065). Fechas nulas = sin límite.
 create or replace function app_private.account_has_app_engagement(p_owner uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select exists (
@@ -854,7 +854,7 @@ create table public.documents (
   storage_path text not null unique
     check (storage_path ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png|webp)$'),
   title text not null check (length(btrim(title)) between 1 and 160),
-  -- Sin 'kyc' en Fase 1 (D-057: KYC fuera de la app; no se suben documentos de identidad).
+  -- Sin 'kyc' en Fase 1 (D-065: KYC fuera de la app; no se suben documentos de identidad).
   category text not null check (category in ('registration_certificate', 'vat_certificate', 'tax_residence_certificate',
     'power_of_attorney', 'mandate', 'engagement_letter', 'filing_receipt', 'payment_receipt', 'authority_letter',
     'product_technical', 'declaration_of_conformity', 'contract', 'other')),
@@ -987,7 +987,7 @@ create policy entity_documents_select_guard on storage.objects as restrictive fo
          or exists (select 1 from public.documents d where d.storage_path = objects.name));
 
 -- =====================================================================
--- 8. Cobro de servicios de precio cerrado (D-045, D-057): el pago no activa el servicio.
+-- 8. Cobro de servicios de precio cerrado (D-045, D-065): el pago no activa el servicio.
 -- =====================================================================
 create table public.service_payments (
   id uuid primary key default gen_random_uuid(),

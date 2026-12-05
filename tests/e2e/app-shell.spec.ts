@@ -41,6 +41,8 @@ interface Mock {
   creates: Array<Record<string, unknown>>;
   /** Con un valor, `create_entity` falla con `plan_limit:entities` al llegar a ese número de empresas propias. */
   entityLimit: number | null;
+  /** Factor al que está atada la sesión tras un `verify` (regla de GoTrue: retirarlo baja la sesión a aal1). */
+  boundFactor: string | null;
 }
 
 interface MockEntity {
@@ -108,7 +110,7 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], members: [], entityPatches: [], creates: [], entityLimit: null };
+const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null };
 
 function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null } = {}) {
   mock.user = over.user ?? baseUser();
@@ -128,6 +130,7 @@ function reset(over: { user?: Record<string, unknown>; profile?: Record<string, 
   mock.factorCalls = [];
   mock.userRequests = 0;
   mock.badFactors = [];
+  mock.boundFactor = null;
 }
 
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -180,10 +183,18 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const already = (mock.user.factors as Array<{ status: string }>).some((x) => x.status === "verified");
     if (!already) mock.user = { ...mock.user, factors: [{ id: FACTOR_ID, factor_type: "totp", status: "verified", friendly_name: "x", created_at: "2026-12-05T10:00:00Z", updated_at: "2026-12-05T10:00:00Z" }] };
     mock.aal = "aal2";
+    mock.boundFactor = f[1]!;
     return send(res, 200, { access_token: jwt("aal2"), token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "refresco", user: mock.user });
   }
   if (f && req.method === "DELETE") {
     mock.factorCalls.push("unenroll");
+    // Reglas de GoTrue: retirar un factor verificado exige una sesión aal2, y retirar el factor al que está atada la sesión la baja a aal1.
+    const target = (mock.user.factors as Array<{ id: string; status: string }>).find((x) => x.id === f[1]);
+    if (target?.status === "verified" && mock.aal !== "aal2") return send(res, 400, { code: 400, error_code: "insufficient_aal", msg: "AAL2 required to unenroll verified factor" });
+    if (mock.boundFactor === f[1]) {
+      mock.aal = "aal1";
+      mock.boundFactor = null;
+    }
     mock.user = { ...mock.user, factors: (mock.user.factors as Array<{ id: string }>).filter((x) => x.id !== f[1]) };
     return send(res, 200, { id: f[1] });
   }
@@ -837,6 +848,55 @@ test.describe("maquetación medida", () => {
       await gotoReady(page, "/acceso/");
       expect(await wrapped(), `/acceso/ @${width}`).toEqual([]);
     });
+  }
+
+  test("Los botones de píldora no pasan de 2 líneas a 320 px, en español (Seguridad, Ajustes, Inicio, incorporación)", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const lines = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("a[data-variant], button[data-variant]")]
+          .filter((e) => e.getBoundingClientRect().width > 0)
+          .map((e) => {
+            const cs = getComputedStyle(e);
+            const inner = e.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+            return { t: (e.textContent ?? "").trim().slice(0, 50), lines: Math.round(inner / (parseFloat(cs.lineHeight) || 24)) };
+          })
+          .filter((x) => x.lines > 2),
+      );
+    for (const lang of ["es", "en"] as const) {
+      for (const path of ["/app/", "/app/ajustes/", "/app/seguridad/"]) {
+        await setup(context, { user: baseUser({ factors: [{ id: FACTOR_ID, factor_type: "totp", status: "verified", friendly_name: "x", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" }] }), aal: "aal2" }, lang);
+        await gotoReady(page, path);
+        expect(await lines(), `${lang} ${path}`).toEqual([]);
+      }
+    }
+  });
+
+  for (const lang of ["es", "en"] as const) {
+  test(`Los botones de píldora no pasan de 2 líneas a 320 px en la inscripción del segundo factor (${lang})`, async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const lines = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("a[data-variant], button[data-variant]")]
+          .filter((e) => e.getBoundingClientRect().width > 0)
+          .map((e) => {
+            const cs = getComputedStyle(e);
+            const inner = e.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+            return { t: (e.textContent ?? "").trim().slice(0, 50), lines: Math.round(inner / (parseFloat(cs.lineHeight) || 24)) };
+          })
+          .filter((x) => x.lines > 2),
+      );
+    {
+      await setup(context, {}, lang);
+      await gotoReady(page, "/app/seguridad/");
+      await expect(page.getByTestId("mfa-state")).toBeVisible();
+      await page.getByTestId("mfa-enable").click();
+      await page.getByTestId("mfa-enrol").waitFor();
+      expect(await lines(), `${lang} inscripción`).toEqual([]);
+    }
+  });
   }
 
   test("D2: el texto de los botones va centrado (text-center) y la CTA de Inicio ocupa todo el ancho en móvil", async ({ page, context }) => {
