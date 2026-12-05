@@ -32,12 +32,12 @@ export async function saveCompanyProfile(input: { fullName?: string; companyName
 
 /**
  * «Cerrar sesión en todos los dispositivos»: `scope: "global"` revoca todas las sesiones del titular en Supabase Auth (las
- * demás dejan de renovarse; su JWT sigue siendo válido hasta que caduque, como máximo una hora por defecto). Vuelve a /acceso/; si Auth devuelve un error, vuelve a /app/seguridad/ con un aviso (las sesiones siguen abiertas).
+ * demás dejan de renovarse; su JWT sigue siendo válido hasta que caduque, como máximo una hora por defecto). Vuelve a /acceso/; si Auth devuelve un error, vuelve a /app/seguridad/ con un aviso (las sesiones siguen abiertas); el ancla `#actividad` lleva la vista a la tarjeta donde está el aviso, que si no queda fuera de pantalla.
  */
 export async function signOutEverywhere(): Promise<void> {
   const supabase = await createSessionClient();
   // Si Auth falla (5xx, red), supabase-js devuelve { error } y NO revoca nada: volver a /acceso/ haría creer que todo se cerró.
   const res = await supabase?.auth.signOut({ scope: "global" });
-  if (res?.error) redirect(`/app/seguridad/?${SIGN_OUT_FAILED_QUERY}`);
+  if (res?.error) redirect(`/app/seguridad/?${SIGN_OUT_FAILED_QUERY}#actividad`);
   redirect("/acceso/");
 }

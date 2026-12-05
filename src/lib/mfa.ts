@@ -100,7 +100,7 @@ export async function verifyCode(mfa: MfaApi, factorId: string, code: string): P
   if (error) throw new Error(error.message);
 }
 
-/** Retira un factor verificado ya en aal2 (tras `disableTotp` del primero, o con la sesión ya aal2). */
+/** Retira un factor verificado ya en aal2 (con la sesión ya aal2 tras comprobar un código). */
 export async function unenrollFactor(mfa: MfaApi, factorId: string): Promise<void> {
   const { error } = await mfa.unenroll({ factorId });
   if (error) throw new Error(error.message);

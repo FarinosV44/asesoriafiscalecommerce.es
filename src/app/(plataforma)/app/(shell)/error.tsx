@@ -19,7 +19,7 @@ export default function AppError({ retry }: { error: Error & { digest?: string }
   const lang = useSyncExternalStore(subscribe, clientLang, serverLang);
   const c = appCopy(lang).error;
   return (
-    <div role="alert" className="mx-auto max-w-xl px-4 py-16 text-center">
+    <div role="alert" className="mx-auto flex min-h-[calc(100dvh-7rem)] max-w-xl flex-col items-center justify-center px-4 py-8 text-center sm:min-h-[calc(100dvh-8rem)] lg:min-h-[calc(100dvh-5rem)]">
       <h1 className="font-display text-3xl font-semibold">{c.title}</h1>
       <p className="text-ink-700 mt-3">{c.text}</p>
       <button type="button" onClick={() => retry()} className={buttonClasses({ size: "lg", className: "mt-8" })}>

@@ -45,7 +45,7 @@ describe("nav-config: contrato del menú", () => {
     expect(existsSync(path.join(APP_DIR, "(shell)/layout.tsx"))).toBe(true);
   });
 
-  it("la pestaña Plan (U7) está en la configuración pero oculta tras una constante hasta que exista su página", () => {
+  it("la pestaña Plan (PLANUI) está en la configuración pero oculta tras una constante hasta que exista su página", () => {
     const plan = APP_NAV.find((n) => n.id === "plan");
     expect(plan).toBeDefined();
     expect(PLAN_TAB_ENABLED).toBe(false);

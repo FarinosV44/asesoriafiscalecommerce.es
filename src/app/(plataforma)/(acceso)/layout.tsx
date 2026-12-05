@@ -18,7 +18,7 @@ export default async function AccessLayout({ children }: { children: React.React
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-5 sm:px-6">
         {/* Enlace normal, no <Link>: sale de la raíz de la plataforma a la de la web pública (carga completa). */}
         <a href={lang === "en" ? "/en/" : "/"} aria-label={c.backToSite} className="rounded-md">
-          <Logo className="h-7 min-[400px]:h-9 sm:h-10" />
+          <Logo className="h-6 min-[360px]:h-7 min-[400px]:h-9 sm:h-10" />
         </a>
         <LanguageSwitcher lang={lang} />
       </header>

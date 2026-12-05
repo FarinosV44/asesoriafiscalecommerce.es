@@ -64,3 +64,17 @@ describe("AccountCard", () => {
     expect(html).toContain("Sign out");
   });
 });
+
+describe("AppNav, dos instancias en la misma página (barra lateral y panel móvil)", () => {
+  it("los ids de los títulos de grupo y los aria-labelledby son únicos y apuntan a su propio título", () => {
+    nav.path = "/app/";
+    const html = render(createElement("div", null, createElement(AppNav, { lang: "en" }), createElement(AppNav, { lang: "en" })));
+    const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(ids).size).toBe(ids.length);
+    const labelledBy = [...html.matchAll(/aria-labelledby="([^"]+)"/g)].map((m) => m[1]!);
+    expect(labelledBy.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(labelledBy).size).toBe(labelledBy.length);
+    for (const l of labelledBy) expect(ids).toContain(l);
+  });
+});

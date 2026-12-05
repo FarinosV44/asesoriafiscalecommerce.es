@@ -207,36 +207,53 @@ describe("avisos de seguridad: solo si la operación del servidor sale bien", ()
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("desactivar 2FA: solo un factor TOTP verificado del titular, con código correcto y retirada correcta", async () => {
+  it("desactivar 2FA: se prueba el código contra cada TOTP verificado del titular, se retiran todos y el aviso sale al final", async () => {
     const F = "44444444-4444-4444-8444-444444444444";
+    const G = "55555555-5555-4555-8555-555555555555";
     const factors = [
       { id: F, factor_type: "totp", status: "verified" },
+      { id: G, factor_type: "totp", status: "verified" },
       { id: "66666666-6666-4666-8666-666666666666", factor_type: "totp", status: "unverified" },
     ];
     const onDisabled = vi.fn();
-    const remove = vi.fn(async () => {});
-    const base = { factors, validateCode, translateError, onDisabled };
-    // Un id que no es un factor verificado suyo (ajeno, sin verificar o no UUID): rechazado sin llamar a Auth.
-    for (const id of ["55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666", "no-uuid", 7]) {
-      expect((await disableTwoFactorCore({ ...base, removeFactor: remove }, id, "123456")).ok).toBe(false);
-    }
+    const calls: string[] = [];
+    const mk = (over: { badVerify?: string[]; badRemove?: string[] } = {}) => ({
+      factors,
+      validateCode,
+      translateError,
+      onDisabled,
+      verifyCode: async (id: string) => {
+        calls.push(`verify:${id}`);
+        if (over.badVerify?.includes(id)) throw new Error("Invalid TOTP code entered");
+      },
+      removeFactor: async (id: string) => {
+        calls.push(`remove:${id}`);
+        if (over.badRemove?.includes(id)) throw new Error("x");
+      },
+    });
     // Código con formato incorrecto: ni se intenta.
-    expect((await disableTwoFactorCore({ ...base, removeFactor: remove }, F, "12ab")).ok).toBe(false);
-    expect(remove).not.toHaveBeenCalled();
-    // Código incorrecto o retirada que falla: no se avisa y el mensaje es el traducido, no el de Auth.
-    const bad = vi.fn(async () => {
-      throw new Error("Invalid TOTP code entered");
-    });
-    expect(await disableTwoFactorCore({ ...base, removeFactor: bad }, F, "123456")).toEqual({ ok: false, message: "Código incorrecto." });
-    const unenrollFails = vi.fn(async () => {
-      throw new Error("x");
-    });
-    expect((await disableTwoFactorCore({ ...base, removeFactor: unenrollFails }, F, "123456")).ok).toBe(false);
+    expect((await disableTwoFactorCore(mk(), "12ab")).ok).toBe(false);
+    expect((await disableTwoFactorCore(mk(), 7)).ok).toBe(false);
+    expect(calls).toEqual([]);
+    // Sin ningún TOTP verificado: nada que retirar.
+    expect((await disableTwoFactorCore({ ...mk(), factors: [factors[2]!] }, "123456")).ok).toBe(false);
+    expect(calls).toEqual([]);
+    // El código no coincide con ninguno: se prueban todos, no se retira nada, no se avisa y el mensaje es el traducido, no el de Auth.
+    expect(await disableTwoFactorCore(mk({ badVerify: [F, G] }), "123456")).toEqual({ ok: false, message: "Código incorrecto." });
+    expect(calls).toEqual([`verify:${F}`, `verify:${G}`]);
     expect(onDisabled).not.toHaveBeenCalled();
-    // Todo bien: se avisa con el id del factor comprobado.
-    expect(await disableTwoFactorCore({ ...base, removeFactor: remove }, F, "123 456")).toEqual({ ok: true });
-    expect(remove).toHaveBeenCalledWith(F, "123 456");
-    expect(onDisabled).toHaveBeenCalledWith(F);
+    // El código es del segundo: el primero falla, el segundo coincide; se retiran los dos, primero el que coincidió.
+    calls.length = 0;
+    expect(await disableTwoFactorCore(mk({ badVerify: [F] }), "123 456")).toEqual({ ok: true });
+    expect(calls).toEqual([`verify:${F}`, `verify:${G}`, `remove:${G}`, `remove:${F}`]);
+    expect(onDisabled).toHaveBeenCalledTimes(1);
+    expect(onDisabled).toHaveBeenCalledWith(G);
+    // Una retirada que falla (la del primero o la de otro): no se avisa.
+    onDisabled.mockClear();
+    for (const bad of [F, G]) {
+      expect((await disableTwoFactorCore(mk({ badRemove: [bad] }), "123456")).ok).toBe(false);
+    }
+    expect(onDisabled).not.toHaveBeenCalled();
   });
 
   it("envíos: contraseña y 2FA desactivada, una vez por evento y con la fecha de la reserva", async () => {

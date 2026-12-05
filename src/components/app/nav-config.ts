@@ -43,7 +43,7 @@ export interface AppNavItem {
 }
 
 /**
- * La pestaña «Plan» (U7: suscripciones y facturas) aún no existe. Cuando U7 aporte `/app/plan/`, basta poner esta constante a
+ * La pestaña «Plan» (unidad PLANUI: plan y suscripción, docs/LAUNCH-PLAN.md) aún no existe. Cuando PLANUI aporte `/app/plan/`, basta poner esta constante a
  * `true`: la entrada ya está en el menú. Una prueba exige que toda entrada habilitada tenga su `page.tsx`.
  */
 export const PLAN_TAB_ENABLED = false;

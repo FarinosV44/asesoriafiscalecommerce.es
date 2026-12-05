@@ -4,23 +4,23 @@ import { authCopy } from "@/content/platform/auth-copy";
 import { site } from "@/content/site";
 import { translateMfaError } from "@/lib/auth/errors";
 import { validateTotp } from "@/lib/auth/validate";
-import { disableTotp, unenrollFactor, type MfaApi } from "@/lib/mfa";
+import { unenrollFactor, verifyCode, type MfaApi } from "@/lib/mfa";
 import { platformLang } from "@/lib/platform-i18n";
 import { allowAccountSecurity } from "@/server/auth/limiters";
 import { accessEmailMode, liveAccessDeps } from "@/server/auth/access-live";
-import { callbackLink, RECOVERY_NEXT, requestPasswordResetCore } from "@/server/auth/email-access";
+import { callbackLink, RECOVERY_NEXT, requestOwnPasswordLinkCore } from "@/server/auth/email-access";
 import { verifiedAcceptedSession } from "@/server/app/guard";
 import { queueMfaDisabledEmail } from "@/server/email/account-emails";
 import { disableTwoFactorCore, type SecurityResult } from "@/server/email/security-ops";
 
 /**
- * Retirada del segundo factor desde la pestaña Seguridad. Se hace AQUÍ, con el cliente de sesión del titular: el factor debe ser un
- * TOTP verificado suyo según Auth (no según el navegador), se exige un código vigente (Supabase pide aal2 para retirarlo) y el
- * aviso por correo solo sale si Auth confirma el cambio. «Desactivar» retira TODOS los TOTP verificados con ese único código: tras
- * comprobarlo la sesión es aal2, que es lo que Auth exige para retirar el resto, y dejar uno activo contradiría el botón. La
- * activación la completa el navegador (`notifyMfaEnabled` en `/acceso/mfa/activar/actions.ts`).
+ * Retirada del segundo factor desde la pestaña Seguridad. Se hace AQUÍ, con el cliente de sesión del titular: los factores son los
+ * TOTP verificados suyos según Auth (no según el navegador) y se exige un código vigente (Supabase pide aal2 para retirarlos).
+ * El código se prueba contra cada TOTP verificado hasta que uno coincide (la persona no sabe cuál de sus aplicaciones lo genera);
+ * entonces se retiran TODOS, y el aviso por correo solo sale si Auth confirma todas las retiradas. La activación la completa el
+ * navegador (`notifyMfaEnabled` en `/acceso/mfa/activar/actions.ts`). Solo recibe el código: ningún id llega del navegador.
  */
-export async function disableTwoFactor(factorId: string, code: string): Promise<SecurityResult> {
+export async function disableTwoFactor(code: string): Promise<SecurityResult> {
   const lang = await platformLang();
   const copy = authCopy(lang);
   const s = await verifiedAcceptedSession();
@@ -32,14 +32,11 @@ export async function disableTwoFactor(factorId: string, code: string): Promise<
       factors: s.user.factors,
       messages: { factorFailed: copy.server.failed },
       validateCode: (c) => validateTotp(c, copy.validation),
-      removeFactor: (id, c) => disableTotp(mfa, id, c),
-      removeOthers: async (ids) => {
-        for (const id of ids) await unenrollFactor(mfa, id);
-      },
+      verifyCode: (id, c) => verifyCode(mfa, id, c),
+      removeFactor: (id) => unenrollFactor(mfa, id),
       translateError: (m) => translateMfaError(m, copy.errors),
       onDisabled: (id) => queueMfaDisabledEmail(s.user, id, lang),
     },
-    factorId,
     code,
   );
 }
@@ -47,7 +44,8 @@ export async function disableTwoFactor(factorId: string, code: string): Promise<
 /**
  * «Enviarme un enlace para poner una contraseña nueva». El cambio de contraseña NO se hace desde la sesión abierta: sin la
  * contraseña actual, una sesión robada la cambiaría y dejaría fuera al titular. En su lugar se manda, SOLO al correo de la cuenta
- * según Auth (nunca uno que llegue del navegador), el mismo enlace de recuperación de `/recuperar/`; la página de destino
+ * según Auth (nunca uno que llegue del navegador), el mismo enlace de recuperación de `/recuperar/` pero por una vía propia
+ * (`requestOwnPasswordLinkCore`: presupuesto por titular y día, y fallos reales en vez del «enviado» anónimo); la página de destino
  * (`/recuperar/nueva/`) exige que la sesión nazca de ese enlace, cierra las demás sesiones y avisa por correo. Sirve también a
  * quien entró con Google y quiere añadir una contraseña. Límite por titular además de los de IP y correo de la recuperación.
  */
@@ -59,7 +57,7 @@ export async function emailPasswordLink(): Promise<SecurityResult> {
   if (!s || !email) return { ok: false, message: copy.server.signInAgain };
   if (!allowAccountSecurity(s.user.id, "pw-link")) return { ok: false, message: copy.server.tooMany };
   if (accessEmailMode() === "app") {
-    const r = await requestPasswordResetCore(await liveAccessDeps(), { email });
+    const r = await requestOwnPasswordLinkCore(await liveAccessDeps(), { userId: s.user.id, email });
     return r.ok ? { ok: true } : { ok: false, message: r.message };
   }
   // Sin Resend ni service role (desarrollo, entornos de prueba): Supabase envía el correo con su plantilla, con el cliente de sesión.

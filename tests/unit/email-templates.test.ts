@@ -42,7 +42,7 @@ describe("plantillas de correo", () => {
     expect(e.text).toContain("1 de julio de 2026, 12:05 (hora de Madrid)");
     expect(e.text).toContain("Google");
     expect(e.text).toContain("Chrome en Android (aproximado)");
-    expect(e.text).toContain("https://asesoriafiscalecommerce.es/app/ajustes/seguridad/");
+    expect(e.text).toContain("https://asesoriafiscalecommerce.es/app/seguridad/");
     expect(e.text).toContain("https://asesoriafiscalecommerce.es/recuperar/");
     expect(e.text).toMatch(/no has sido tú/i);
     expect(e.text).not.toMatch(/\bIP\b|\d+\.\d+\.\d+\.\d+/);

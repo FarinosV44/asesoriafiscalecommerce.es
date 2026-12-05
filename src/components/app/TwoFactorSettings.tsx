@@ -29,7 +29,7 @@ class DisableError extends Error {}
  * Activar o desactivar la verificación en dos pasos (TOTP) desde la pestaña Seguridad. El QR lo genera Supabase como SVG en un
  * data URL (img-src de la CSP admite data:); junto al QR se da la clave para teclearla a mano. Activar se hace en el navegador
  * (el desafío sube la sesión a aal2 en su propio cliente) y el servidor solo avisa por correo si Auth lo refleja; desactivar
- * pasa por una acción de servidor que comprueba el factor y el código y avisa por correo. Sin scripts en línea.
+ * pasa por una acción de servidor que prueba el código contra cada factor, retira todos y avisa por correo. Sin scripts en línea.
  */
 export function TwoFactorSettings({ lang }: { lang: PlatformLang }) {
   const copy = authCopy(lang);
@@ -96,7 +96,7 @@ export function TwoFactorSettings({ lang }: { lang: PlatformLang }) {
     try {
       if (mode === "confirm") await verifyCode(supabase.auth.mfa, factorId, code);
       else {
-        const r = await disableTwoFactor(factorId, code);
+        const r = await disableTwoFactor(code);
         if (!r.ok) throw new DisableError(r.message);
       }
     } catch (x) {
@@ -173,51 +173,56 @@ export function TwoFactorSettings({ lang }: { lang: PlatformLang }) {
 
   const { status, notice } = view;
   return (
-    <div className="max-w-xl space-y-5" data-testid="mfa-settings">
+    <div className="max-w-2xl" data-testid="mfa-settings">
+      {/* Fuera del `space-y`: un hermano `sr-only` (posición absoluta) dejaría un hueco de margen antes del primer elemento visible. */}
       <h3 ref={headingEl} tabIndex={-1} className="sr-only outline-none">
         {app.mfaTitle}
       </h3>
-      {notice && (
-        <p role="status" className="border-success-700/30 bg-success-50 text-success-700 rounded-card border p-3.5 font-medium" data-testid="mfa-notice">
-          {notice}
-        </p>
-      )}
-      {status.kind === "off" ? (
-        <>
-          <p className="text-ink-700">{app.mfaOffLead}</p>
-          <p>
-            {app.mfaStatus} <strong data-testid="mfa-state">{app.mfaOff}</strong>
+      <div className="space-y-5">
+        {notice && (
+          <p role="status" className="border-success-700/30 bg-success-50 text-success-700 rounded-card border p-3.5 font-medium" data-testid="mfa-notice">
+            {notice}
           </p>
-          {failed && <FormAlert>{failed}</FormAlert>}
-          <button type="button" className={buttonClasses({ size: "lg" })} disabled={busy} aria-busy={busy} onClick={enable} data-testid="mfa-enable">
-            {busy ? copy.mfa.starting : app.mfaEnable}
-          </button>
-        </>
-      ) : (
-        <form className="space-y-5" noValidate onSubmit={(e) => submit(e, "disable", status.factorId)}>
-          <p>
-            {app.mfaStatus} <strong data-testid="mfa-state">{app.mfaOn}</strong>. {app.mfaOnLead}
-          </p>
-          <div>
-            <p className="text-ink-700 text-sm font-semibold" id="mfa-factors-title">
-              {app.mfaFactorsTitle}
+        )}
+        {status.kind === "off" ? (
+          <>
+            <p className="text-ink-700">{app.mfaOffLead}</p>
+            <p>
+              {app.mfaStatus} <strong data-testid="mfa-state">{app.mfaOff}</strong>
             </p>
-            <ul aria-labelledby="mfa-factors-title" className="mt-2 space-y-1" data-testid="mfa-factors">
-              {status.factors.map((f) => (
-                <li key={f.id} className="wrap-anywhere">
-                  {app.mfaFactorName}
-                  {addedOn(f.created_at, lang) && <span className="text-ink-700"> ({app.mfaFactorAdded(addedOn(f.created_at, lang)!)})</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <TextField label={app.mfaDisableLabel} value={code} onChange={setCode} error={codeError} inputMode="numeric" autoComplete="one-time-code" maxLength={7} hint={app.mfaDisableHint} inputRef={(x) => void (codeEl.current = x)} />
-          {failed && <FormAlert>{failed}</FormAlert>}
-          <button type="submit" className={buttonClasses({ variant: "ghost", size: "lg" })} disabled={busy} aria-busy={busy}>
-            {busy ? copy.mfa.checking : app.mfaDisable}
-          </button>
-        </form>
-      )}
+            {failed && <FormAlert>{failed}</FormAlert>}
+            <button type="button" className={buttonClasses({ size: "lg" })} disabled={busy} aria-busy={busy} onClick={enable} data-testid="mfa-enable">
+              {busy ? copy.mfa.starting : app.mfaEnable}
+            </button>
+          </>
+        ) : (
+          <form className="space-y-5" noValidate onSubmit={(e) => submit(e, "disable", status.factorId)}>
+            <p>
+              {app.mfaStatus} <strong data-testid="mfa-state">{app.mfaOn}</strong>. {app.mfaOnLead}
+            </p>
+            <div>
+              <p className="text-ink-700 text-sm font-semibold" id="mfa-factors-title">
+                {app.mfaFactorsTitle}
+              </p>
+              <ul aria-labelledby="mfa-factors-title" className="mt-2 space-y-1" data-testid="mfa-factors">
+                {status.factors.map((f) => (
+                  <li key={f.id} className="wrap-anywhere">
+                    {app.mfaFactorName}
+                    {addedOn(f.created_at, lang) && <span className="text-ink-700"> ({app.mfaFactorAdded(addedOn(f.created_at, lang)!)})</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="max-w-xl">
+              <TextField label={app.mfaDisableLabel} value={code} onChange={setCode} error={codeError} inputMode="numeric" autoComplete="one-time-code" maxLength={7} hint={app.mfaDisableHint} inputRef={(x) => void (codeEl.current = x)} />
+            </div>
+            {failed && <FormAlert>{failed}</FormAlert>}
+            <button type="submit" className={buttonClasses({ variant: "ghost", size: "lg" })} disabled={busy} aria-busy={busy}>
+              {busy ? copy.mfa.checking : app.mfaDisable}
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   );
 }

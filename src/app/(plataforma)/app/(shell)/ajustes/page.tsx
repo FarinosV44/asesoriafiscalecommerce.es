@@ -28,20 +28,22 @@ export default async function Page() {
         />
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card id="cuenta" title={c.accountTitle}>
+        <Card id="cuenta" title={c.accountTitle} fill>
           <p className="text-ink-700 text-sm font-semibold">{c.accountEmail}</p>
           <p className="wrap-anywhere" data-testid="settings-email">
             {user.email}
           </p>
-          <p className="mt-4">
-            <AppLink href="/app/seguridad/" className="text-coral-600 hover:text-coral-700 inline-flex items-center gap-2 font-semibold underline underline-offset-2">
+          <p className="mt-auto pt-4">
+            <AppLink href="/app/seguridad/" className="text-coral-600 hover:text-coral-700 inline-flex items-center gap-2 py-1 font-semibold underline underline-offset-2">
               <AppIcon name="shield" className="size-4" />
               {c.accountSecurityLink}
             </AppLink>
           </p>
         </Card>
-        <Card id="idioma" title={c.languageTitle} description={c.languageLead}>
-          <LanguageSwitcher lang={lang} />
+        <Card id="idioma" title={c.languageTitle} description={c.languageLead} fill>
+          <div className="mt-auto pt-4">
+            <LanguageSwitcher lang={lang} />
+          </div>
         </Card>
       </div>
     </div>

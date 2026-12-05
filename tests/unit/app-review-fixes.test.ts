@@ -7,16 +7,12 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const read = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
 const SHELL = "src/app/(plataforma)/app/(shell)";
 
-/** Correcciones de la revisión de U6 que se fijan sobre el código fuente (sin servidor de Next). */
+/**
+ * Correcciones de la revisión de U6 que se fijan sobre el código fuente (sin servidor de Next). Las que tienen comportamiento se
+ * prueban de verdad: el idioma del layout en `app-layout.test.ts`, el del aviso del 2FA en `app-actions.test.ts` y los ids de
+ * `AppNav` en `app-shell-render.test.ts`.
+ */
 describe("revisión de U6", () => {
-  it("el layout pasa el idioma a los correos de sesión (bienvenida y aviso de inicio de sesión)", () => {
-    expect(read(`${SHELL}/layout.tsx`)).toMatch(/queueSessionEmails\(\{ lang,/);
-  });
-  it("la acción de desactivar el 2FA pasa el idioma al aviso por correo y el mensaje del factor al núcleo", () => {
-    const src = read(`${SHELL}/seguridad/actions.ts`);
-    expect(src).toMatch(/queueMfaDisabledEmail\(s\.user, id, lang\)/);
-    expect(src).toContain("messages: { factorFailed: copy.server.failed }");
-  });
   it("las acciones de servidor exigen también las condiciones aceptadas, como las páginas", () => {
     for (const f of ["src/app/(plataforma)/app/actions.ts", `${SHELL}/seguridad/actions.ts`]) {
       const src = read(f);
@@ -31,10 +27,8 @@ describe("revisión de U6", () => {
     expect(src).not.toContain("useEffect");
     expect(src).toContain("useSyncExternalStore");
   });
-  it("AppNav no fija ids de grupo (se pinta dos veces) y el botón del menú móvil lleva su texto visible en el nombre accesible", () => {
+  it("el botón del menú móvil lleva su texto visible en el nombre accesible (los ids únicos de AppNav se prueban en app-shell-render.test.ts)", () => {
     const src = read("src/components/app/AppNav.tsx");
-    expect(src).not.toContain("`nav-group-");
-    expect(src).toContain("useId()");
     expect(src).toMatch(/aria-label=\{open \? copy\.closeMenu : `\$\{copy\.openMenu\}: \$\{label\}`\}/);
     expect(src).not.toMatch(/<span aria-hidden className="max-w-\[10rem\]/);
   });

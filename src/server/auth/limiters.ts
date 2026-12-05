@@ -34,6 +34,8 @@ const LIMITS: Record<LimitScope, (env: NodeJS.ProcessEnv) => { max: number; wind
    * comprueba antes de generateLink (que rota el token de una cuenta existente): ver auditoría S1.
    */
   email_day: () => ({ max: 10, windowMs: 24 * 60 * 60_000 }),
+  /** Enlace de contraseña pedido desde la sesión abierta, por titular (id) y día: 5. Presupuesto propio, aparte de `email_day` de la recuperación pública. */
+  user_day: () => ({ max: 5, windowMs: 24 * 60 * 60_000 }),
   /** Global: 100 por hora; si se supera, no se envía (falla cerrado) y el formulario dice «no disponible ahora». */
   global: (env) => ({ max: globalPerHour(env), windowMs: 60 * 60_000 }),
 };

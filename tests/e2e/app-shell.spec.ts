@@ -11,8 +11,9 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
  * Servidor: compilado con NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399, NEXT_PUBLIC_SUPABASE_ANON_KEY=cualquier-valor y
  * NEXT_PUBLIC_AUTH_GOOGLE_ENABLED=true; puerto 3241 (E2E_BASE_URL=http://localhost:3241).
  */
-const ORIGIN = "http://localhost:3241";
-const PORT = 54399;
+// Puertos por defecto; con E2E_BASE_URL y E2E_MOCK_PORT se usan otros libres (el servidor se compila con el mismo puerto del simulado).
+const ORIGIN = (process.env.E2E_BASE_URL ?? "http://localhost:3241").replace(/[/]$/, "");
+const PORT = Number(process.env.E2E_MOCK_PORT ?? 54399);
 const FACTOR_ID = "11111111-2222-4333-8444-555555555555";
 const USER_ID = "00000000-0000-4000-8000-0000000000a1";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
@@ -32,6 +33,8 @@ interface Mock {
   logouts: string[];
   factorCalls: string[];
   userRequests: number;
+  /** Factores cuyo `verify` falla aunque el código sea el bueno (el código es de otro factor). */
+  badFactors: string[];
 }
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -70,7 +73,7 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0 };
+const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [] };
 
 function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2" } = {}) {
   mock.user = over.user ?? baseUser();
@@ -83,6 +86,7 @@ function reset(over: { user?: Record<string, unknown>; profile?: Record<string, 
   mock.logouts = [];
   mock.factorCalls = [];
   mock.userRequests = 0;
+  mock.badFactors = [];
 }
 
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -130,7 +134,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (f && req.method === "POST" && f[2] === "verify") {
     const b = await body(req);
-    if (b.code !== "123456") return send(res, 400, { code: 400, error_code: "mfa_verification_failed", msg: "Invalid TOTP code entered" });
+    if (b.code !== "123456" || mock.badFactors.includes(f[1]!)) return send(res, 400, { code: 400, error_code: "mfa_verification_failed", msg: "Invalid TOTP code entered" });
     mock.factorCalls.push("verify");
     const already = (mock.user.factors as Array<{ status: string }>).some((x) => x.status === "verified");
     if (!already) mock.user = { ...mock.user, factors: [{ id: FACTOR_ID, factor_type: "totp", status: "verified", friendly_name: "x", created_at: "2026-12-05T10:00:00Z", updated_at: "2026-12-05T10:00:00Z" }] };
@@ -545,6 +549,9 @@ test.describe("Seguridad", () => {
     await page.getByTestId("sign-out-everywhere").click();
     await expect(page.getByTestId("sign-out-failed")).toContainText("could not sign you out of all devices");
     expect(new URL(page.url()).pathname).toBe("/app/seguridad/");
+    // El ancla lleva la vista a la tarjeta del aviso (no queda fuera de pantalla bajo el contenido largo).
+    expect(new URL(page.url()).hash).toBe("#actividad");
+    await expect(page.getByTestId("sign-out-failed")).toBeInViewport();
     expect(mock.logouts).toEqual(["global"]);
     // La sesión sigue abierta: la página se sirve sin pasar por /acceso/.
     await gotoReady(page, "/app/seguridad/?signout=failed");
@@ -563,6 +570,19 @@ test.describe("Seguridad", () => {
     expect(mock.factorCalls.filter((c) => c === "unenroll")).toHaveLength(2);
     expect(mock.user.factors).toEqual([]);
     await expect(page.getByTestId("mfa-state")).toHaveText("off");
+  });
+
+  test("R1: el código es del segundo factor: se prueba contra cada uno y se retiran todos", async ({ page, context }) => {
+    const SECOND_ID = "33333333-2222-4333-8444-555555555555";
+    const f = (id: string, created: string) => ({ id, factor_type: "totp", status: "verified", friendly_name: "x", created_at: created, updated_at: created });
+    await setup(context, { user: baseUser({ factors: [f(FACTOR_ID, "2026-12-01T00:00:00Z"), f(SECOND_ID, "2026-12-03T00:00:00Z")] }), aal: "aal2" });
+    mock.badFactors = [FACTOR_ID];
+    await gotoReady(page, "/app/seguridad/");
+    await page.getByLabel("6-digit code to turn it off").fill("123456");
+    await page.getByRole("button", { name: "Turn off two-step verification" }).click();
+    await expect(page.getByTestId("mfa-notice")).toHaveText("Two-step verification is off.");
+    expect(mock.factorCalls.filter((c) => c === "unenroll")).toHaveLength(2);
+    expect(mock.user.factors).toEqual([]);
   });
 
   test("con el segundo factor pendiente (aal1 y factor verificado), el proxy lleva al desafío en cada pestaña", async ({ request, context }) => {
@@ -641,6 +661,162 @@ test.describe("sin desbordes horizontales", () => {
     await gotoReady(page, "/app/ajustes/");
     const heights = await Promise.all(["#cuenta", "#idioma"].map(async (sel) => (await page.locator(sel).boundingBox())!.height));
     expect(Math.abs(heights[0]! - heights[1]!)).toBeLessThanOrEqual(1);
+  });
+});
+
+/** Medidas del propietario (05/12/2026): nada se sale, lo centrado está centrado, las tarjetas de una fila miden lo mismo y sus acciones quedan alineadas abajo. */
+test.describe("maquetación medida", () => {
+  const rectOf = (page: Page, sel: string) => page.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; });
+
+  test("D3: Ajustes (1280 px): #cuenta e #idioma miden lo mismo y sus acciones (enlace y selector) acaban en la misma línea", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context);
+    await gotoReady(page, "/app/ajustes/");
+    const [a, b] = await Promise.all([rectOf(page, "#cuenta"), rectOf(page, "#idioma")]);
+    expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1);
+    const link = await rectOf(page, "#cuenta a[href='/app/seguridad/']");
+    const sw = await rectOf(page, "#idioma [data-testid='lang-switch']");
+    expect(Math.abs(link.bottom - sw.bottom), "acciones al pie").toBeLessThanOrEqual(14);
+    // Pegadas al pie de la tarjeta: lo que queda debajo es el relleno de la tarjeta (24 px) y no más.
+    expect(a.bottom - link.bottom).toBeLessThanOrEqual(30);
+    expect(b.bottom - sw.bottom).toBeLessThanOrEqual(30);
+  });
+
+  test("D3: Inicio (1280 px): las dos tarjetas miden lo mismo y «Editar» queda al pie de la tarjeta de empresa", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context);
+    await gotoReady(page, "/app/");
+    const [a, b] = await Promise.all([rectOf(page, "#empresa"), rectOf(page, "#siguientes")]);
+    expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1);
+    const edit = await rectOf(page, "#empresa a[href='/app/ajustes/']");
+    expect(a.bottom - edit.bottom).toBeLessThanOrEqual(30);
+  });
+
+  for (const width of [320, 375, 1280]) {
+    test(`D2: ningún botón de Inicio, Ajustes, Seguridad y acceso envuelve su texto (${width} px)`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const wrapped = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll("a[data-variant], button[data-variant]")]
+            .filter((e) => e.getBoundingClientRect().width > 0)
+            .map((e) => {
+              const r = e.getBoundingClientRect();
+              const lh = parseFloat(getComputedStyle(e).lineHeight) || 24;
+              return { t: (e.textContent ?? "").trim().slice(0, 40), lines: Math.round((r.height - 2 * 10) / lh), h: Math.round(r.height) };
+            })
+            .filter((x) => x.lines > 1),
+        );
+      for (const path of ["/app/", "/app/ajustes/", "/app/seguridad/"]) {
+        await setup(context);
+        await gotoReady(page, path);
+        expect(await wrapped(), `${path} @${width}`).toEqual([]);
+      }
+      await context.clearCookies();
+      await gotoReady(page, "/acceso/");
+      expect(await wrapped(), `/acceso/ @${width}`).toEqual([]);
+    });
+  }
+
+  test("D2: el texto de los botones va centrado (text-center) y la CTA de Inicio ocupa todo el ancho en móvil", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await setup(context);
+    await gotoReady(page, "/app/");
+    const cta = page.locator("#siguientes a[href='/app/seguridad/']");
+    expect(await cta.evaluate((e) => getComputedStyle(e).textAlign)).toBe("center");
+    const box = await cta.boundingBox();
+    const card = await rectOf(page, "#siguientes");
+    expect(box!.width).toBeGreaterThan(card.width - 2 * 24);
+  });
+
+  test("D1: el selector de idioma no recorta el anillo de foco (sin overflow oculto, extremos redondeados) y se ve en ambos fondos", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context);
+    await gotoReady(page, "/app/ajustes/");
+    const group = page.locator("#idioma [role='group']");
+    expect(await group.evaluate((e) => getComputedStyle(e).overflow)).toBe("visible");
+    const radii = await group.locator("button").evaluateAll((bs) => bs.map((b) => { const s = getComputedStyle(b); return [s.borderTopLeftRadius, s.borderTopRightRadius]; }));
+    expect(parseFloat(radii[0]![0]!)).toBeGreaterThan(10);
+    expect(parseFloat(radii[1]![1]!)).toBeGreaterThan(10);
+    for (const i of [0, 1]) {
+      await group.locator("button").nth(i).focus();
+      const o = await group.locator("button").nth(i).evaluate((e) => { const s = getComputedStyle(e); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) }; });
+      expect(o.style).toBe("solid");
+      expect(o.width).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  test("D5: en el marco de acceso a 320 px el selector de idioma cabe entero junto al logotipo", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await context.clearCookies();
+    await gotoReady(page, "/acceso/");
+    const sw = await rectOf(page, "[data-testid='lang-switch']");
+    expect(sw.right).toBeLessThanOrEqual(320 - 15);
+    const logo = await rectOf(page, "header a[aria-label]");
+    expect(logo.right).toBeLessThanOrEqual(sw.left);
+  });
+
+  test("D6: el correo del aviso de datos y «Has entrado como» no se parten a mitad de palabra si caben", async ({ page, context }) => {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await setup(context, { profile: completeProfile({ onboarding_step: "start", company_name: null, country_of_establishment: null }) });
+    await gotoReady(page, "/app/bienvenida/");
+    const strong = page.getByTestId("signed-in-as").locator("strong");
+    const lines = await strong.evaluate((e) => e.getClientRects().length);
+    expect(lines).toBe(1);
+    expect(await strong.evaluate((e) => getComputedStyle(e).wordBreak)).not.toBe("break-all");
+    // Aviso de protección de datos de /acceso/ a 320 px: el correo de contacto (D-067) se pinta entero en una línea, sin partirse.
+    await page.setViewportSize({ width: 320, height: 900 });
+    await context.clearCookies();
+    await gotoReady(page, "/acceso/");
+    const mail = page.getByTestId("data-protection-notice").locator("a[href^='mailto:']");
+    await expect(mail).toHaveText("comercial@asesoriafiscalecommerce.es");
+    expect(await mail.evaluate((e) => e.getClientRects().length)).toBe(1);
+    expect(await mail.evaluate((e) => getComputedStyle(e).wordBreak)).not.toBe("break-all");
+  });
+
+  test("D8: el 404 del marco queda centrado en horizontal y en vertical en el área visible de la página", async ({ page, context }) => {
+    for (const [w, h] of [[375, 800], [1280, 800]]) {
+      await page.setViewportSize({ width: w!, height: h! });
+      await setup(context);
+      await gotoReady(page, "/app/no-existe/");
+      const block = await page.locator("main h1").evaluate((e) => { const p = e.parentElement!; const r = p.getBoundingClientRect(); const m = document.querySelector("main")!.getBoundingClientRect(); const kids = [...p.children].map((c) => c.getBoundingClientRect()); const top = Math.min(...kids.map((k) => k.top)); const bottom = Math.max(...kids.map((k) => k.bottom)); return { cx: r.left + r.width / 2, mcx: m.left + m.width / 2, top, bottom, mainTop: m.top, mainBottom: m.bottom, ta: getComputedStyle(p).textAlign, vh: innerHeight }; });
+      expect(Math.abs(block.cx - block.mcx), `@${w}`).toBeLessThanOrEqual(1);
+      expect(block.ta).toBe("center");
+      // Vertical: el centro del contenido es el centro del área visible de <main> (bajo la cabecera móvil).
+      const mid = (block.top + block.bottom) / 2;
+      const visibleMid = block.mainTop + (block.vh - block.mainTop) / 2;
+      expect(Math.abs(mid - visibleMid), `@${w}`).toBeLessThanOrEqual(40);
+    }
+  });
+
+  test("Objetivos táctiles: los enlaces de texto sueltos pasan de 24 px de alto en acceso, registro y recuperación (WCAG 2.5.8)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await context.clearCookies();
+    for (const path of ["/acceso/", "/registro/", "/recuperar/"]) {
+      await gotoReady(page, path);
+      const small = await page.evaluate(() => [...document.querySelectorAll("main a[href^='/']")].filter((a) => a.getBoundingClientRect().height < 24 && getComputedStyle(a).display !== "inline").map((a) => (a.textContent ?? "").trim()));
+      expect(small, path).toEqual([]);
+      // Los enlaces de pie y de texto de acceso (AUTH_LINK) son inline-block con relleno: al menos 24 px de alto (el aviso legal en letra pequeña va dentro de una frase y queda exento).
+      const own = await page.evaluate(() => [...document.querySelectorAll("main a[href^='/']")].filter((a) => getComputedStyle(a).display === "inline-block").map((a) => a.getBoundingClientRect().height));
+      expect(own.length, path).toBeGreaterThan(0);
+      for (const h of own) expect(h, path).toBeGreaterThanOrEqual(24);
+    }
+  });
+
+  test("D4: en Seguridad el hueco antes del primer elemento de la tarjeta de dos pasos es el normal (el h3 oculto no mete margen)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context);
+    await gotoReady(page, "/app/seguridad/");
+    await expect(page.getByTestId("mfa-state")).toBeVisible();
+    const gap = await page.evaluate(() => {
+      const head = document.querySelector("#dos-pasos-h")!.getBoundingClientRect();
+      const first = document.querySelector("#dos-pasos [data-testid='mfa-settings'] p")!.getBoundingClientRect();
+      return first.top - head.bottom;
+    });
+    expect(gap).toBeLessThanOrEqual(24);
+    // Mismo ancho máximo de texto de presentación en las tarjetas de Seguridad (max-w-2xl = 672 px).
+    const maxW = await page.evaluate(() => ["#contrasena > div p", "#dos-pasos [data-testid=mfa-settings]", "#actividad h3 + p", "#actividad > div p"].map((s) => getComputedStyle(document.querySelector(s)!).maxWidth));
+    expect(new Set(maxW).size, JSON.stringify(maxW)).toBe(1);
+    expect(maxW[0]).toBe("672px");
   });
 });
 

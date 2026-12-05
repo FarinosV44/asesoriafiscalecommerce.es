@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   allowSecurity: true,
   mfaCalls: [] as Array<{ op: string; arg: unknown }>,
   mfaError: null as null | string,
+  badFactors: [] as string[],
   unenrollError: null as null | string,
   mailed: [] as string[],
   revalidated: [] as unknown[],
@@ -50,7 +51,7 @@ vi.mock("@/server/app/guard", () => ({ verifiedAcceptedSession: async () => h.se
 vi.mock("@/server/auth/access-live", () => ({ accessEmailMode: () => h.mode, liveAccessDeps: async () => ({ marker: "live-deps" }) }));
 vi.mock("@/server/auth/email-access", async (orig) => ({
   ...(await orig<typeof import("@/server/auth/email-access")>()),
-  requestPasswordResetCore: async (deps: unknown, raw: unknown) => {
+  requestOwnPasswordLinkCore: async (deps: unknown, raw: unknown) => {
     h.coreCalls.push({ deps, raw });
     return h.coreResult;
   },
@@ -68,6 +69,7 @@ function session(factors: unknown[] = []) {
   const mfa = {
     challengeAndVerify: async (p: unknown) => {
       h.mfaCalls.push({ op: "verify", arg: p });
+      if (h.badFactors.includes((p as { factorId: string }).factorId)) return { error: { message: "Invalid TOTP code entered" } };
       return { error: h.mfaError ? { message: h.mfaError } : null };
     },
     unenroll: async (p: unknown) => {
@@ -100,7 +102,7 @@ function session(factors: unknown[] = []) {
 }
 
 beforeEach(() => {
-  Object.assign(h, { session: session(), lang: "en", updates: [], updateError: null, updateRows: [{ id: "u1" }], allowProfile: true, allowSecurity: true, mfaCalls: [], mfaError: null, unenrollError: null, mailed: [], revalidated: [], signOutArgs: [], signOutError: null, mailedLang: [], mode: "app", coreCalls: [], coreResult: { ok: true }, recoverCalls: [], recoverError: null });
+  Object.assign(h, { session: session(), lang: "en", updates: [], updateError: null, updateRows: [{ id: "u1" }], allowProfile: true, allowSecurity: true, mfaCalls: [], mfaError: null, badFactors: [], unenrollError: null, mailed: [], revalidated: [], signOutArgs: [], signOutError: null, mailedLang: [], mode: "app", coreCalls: [], coreResult: { ok: true }, recoverCalls: [], recoverError: null });
 });
 
 const input = { companyName: "Acme", country: "KR", vatNumber: "KR1234567890", fullName: "" };
@@ -146,77 +148,93 @@ describe("signOutEverywhere", () => {
   });
   it("si Auth devuelve un error no finge que se cerró todo: vuelve a /app/seguridad/ con el aviso", async () => {
     h.signOutError = { name: "AuthRetryableFetchError", status: 503, message: "upstream" };
-    await expect(signOutEverywhere()).rejects.toMatchObject({ to: "/app/seguridad/?signout=failed" });
+    await expect(signOutEverywhere()).rejects.toMatchObject({ to: "/app/seguridad/?signout=failed#actividad" });
     expect(h.signOutArgs).toEqual([{ scope: "global" }]);
   });
 });
 
 describe("disableTwoFactor (acción)", () => {
   const SECOND = "77777777-2222-4333-8444-555555555555";
+  const verified = (...ids: string[]) => ids.map((id) => ({ id, factor_type: "totp", status: "verified" }));
+  const ops = () => h.mfaCalls.map((c) => `${c.op}:${(c.arg as { factorId: string }).factorId}`);
+
   it("«desactivar» retira TODOS los TOTP verificados con un solo código y avisa una vez, en el idioma de la persona", async () => {
     h.lang = "es";
-    h.session = session([{ id: FACTOR, factor_type: "totp", status: "verified" }, { id: SECOND, factor_type: "totp", status: "verified" }, { id: OTHER, factor_type: "totp", status: "unverified" }]);
-    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: true });
-    expect(h.mfaCalls.map((c) => c.op)).toEqual(["verify", "unenroll", "unenroll"]);
-    expect(h.mfaCalls.map((c) => (c.arg as { factorId: string }).factorId)).toEqual([FACTOR, FACTOR, SECOND]);
+    h.session = session([...verified(FACTOR, SECOND), { id: OTHER, factor_type: "totp", status: "unverified" }]);
+    expect(await disableTwoFactor("123456")).toEqual({ ok: true });
+    expect(ops()).toEqual([`verify:${FACTOR}`, `unenroll:${FACTOR}`, `unenroll:${SECOND}`]);
     expect(h.mailed).toEqual([FACTOR]);
     expect(h.mailedLang).toEqual(["es"]);
   });
-  it("si falla el retiro de otro factor, avisa del primero ya retirado y devuelve un error en el idioma de la persona", async () => {
+  it("R1: el código es del segundo factor: se prueba contra cada TOTP verificado hasta que uno coincide y se retiran todos", async () => {
+    h.session = session(verified(FACTOR, SECOND));
+    h.badFactors = [FACTOR];
+    expect(await disableTwoFactor("123456")).toEqual({ ok: true });
+    expect(ops()).toEqual([`verify:${FACTOR}`, `verify:${SECOND}`, `unenroll:${SECOND}`, `unenroll:${FACTOR}`]);
+    expect(h.mailed).toEqual([SECOND]);
+  });
+  it("R1: si el código no coincide con ninguno, no se retira nada, no hay correo y el error va traducido", async () => {
+    h.session = session(verified(FACTOR, SECOND));
+    h.badFactors = [FACTOR, SECOND];
+    expect(await disableTwoFactor("123456")).toEqual({ ok: false, message: "The code is not correct or has expired. Wait for the next one and try again." });
+    expect(ops()).toEqual([`verify:${FACTOR}`, `verify:${SECOND}`]);
+    expect(h.mailed).toEqual([]);
+  });
+  it("R1: los intentos están acotados por el número de factores del titular según Auth (nunca ids del navegador)", async () => {
+    const many = Array.from({ length: 14 }, (_, i) => `aaaaaaaa-2222-4333-8444-${String(i).padStart(12, "0")}`);
+    h.session = session(verified(...many));
+    h.badFactors = many;
+    await disableTwoFactor("123456");
+    expect(h.mfaCalls).toHaveLength(10);
+    expect(disableTwoFactor.length).toBe(1);
+  });
+  it("R3: si falla el retiro de cualquier factor no sale el aviso de «2FA desactivada» y el error va en el idioma de la persona", async () => {
     h.lang = "es";
     h.unenrollError = SECOND;
-    h.session = session([{ id: FACTOR, factor_type: "totp", status: "verified" }, { id: SECOND, factor_type: "totp", status: "verified" }]);
-    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: false, message: "No se ha podido completar. Inténtalo de nuevo." });
-    expect(h.mailed).toEqual([FACTOR]);
+    h.session = session(verified(FACTOR, SECOND));
+    expect(await disableTwoFactor("123456")).toEqual({ ok: false, message: "No se ha podido completar. Inténtalo de nuevo." });
+    expect(h.mailed).toEqual([]);
   });
-  it("un factor que no es del titular se rechaza con el mensaje del idioma (no el fijo en español)", async () => {
-    h.session = session([]);
-    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: false, message: "We could not complete that. Please try again." });
+  it("sin ningún TOTP verificado según Auth no hay nada que retirar (mensaje del idioma)", async () => {
+    h.session = session([{ id: FACTOR, factor_type: "totp", status: "unverified" }]);
+    expect(await disableTwoFactor("123456")).toEqual({ ok: false, message: "We could not complete that. Please try again." });
     h.lang = "es";
-    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: false, message: "No se ha podido completar. Inténtalo de nuevo." });
+    h.session = session([]);
+    expect(await disableTwoFactor("123456")).toEqual({ ok: false, message: "No se ha podido completar. Inténtalo de nuevo." });
+    expect(h.mfaCalls).toEqual([]);
+    expect(h.mailed).toEqual([]);
   });
-  const verified = (id = FACTOR) => [{ id, factor_type: "totp", status: "verified" }];
-
-  it("con un código válido comprueba el código, retira el factor y avisa por correo", async () => {
-    h.session = session(verified());
-    expect(await disableTwoFactor(FACTOR, "123 456")).toEqual({ ok: true });
+  it("con un código válido (con espacios) comprueba el código, retira el factor y avisa por correo", async () => {
+    h.session = session(verified(FACTOR));
+    expect(await disableTwoFactor("123 456")).toEqual({ ok: true });
     expect(h.mfaCalls.map((c) => c.op)).toEqual(["verify", "unenroll"]);
     expect(h.mfaCalls[0]!.arg).toEqual({ factorId: FACTOR, code: "123456" });
     expect(h.mailed).toEqual([FACTOR]);
   });
   it("sin sesión verificada no hace nada", async () => {
     h.session = null;
-    expect(await disableTwoFactor(FACTOR, "123456")).toMatchObject({ ok: false });
-    expect(h.mfaCalls).toEqual([]);
-    expect(h.mailed).toEqual([]);
-  });
-  it("el factor debe ser un TOTP verificado del titular según Auth, no el que diga el navegador", async () => {
-    h.session = session(verified(OTHER));
-    expect(await disableTwoFactor(FACTOR, "123456")).toMatchObject({ ok: false });
-    h.session = session([{ id: FACTOR, factor_type: "totp", status: "unverified" }]);
-    expect(await disableTwoFactor(FACTOR, "123456")).toMatchObject({ ok: false });
-    expect(await disableTwoFactor("no-es-uuid", "123456")).toMatchObject({ ok: false });
+    expect(await disableTwoFactor("123456")).toMatchObject({ ok: false });
     expect(h.mfaCalls).toEqual([]);
     expect(h.mailed).toEqual([]);
   });
   it("un código mal formado se rechaza con el mensaje del idioma, sin llamar a Auth", async () => {
-    h.session = session(verified());
-    expect(await disableTwoFactor(FACTOR, "abc")).toEqual({ ok: false, message: "The code has 6 digits, no letters." });
+    h.session = session(verified(FACTOR));
+    expect(await disableTwoFactor("abc")).toEqual({ ok: false, message: "The code has 6 digits, no letters." });
     h.lang = "es";
-    expect(await disableTwoFactor(FACTOR, "")).toEqual({ ok: false, message: "Escribe el código de 6 dígitos de tu aplicación." });
+    expect(await disableTwoFactor("")).toEqual({ ok: false, message: "Escribe el código de 6 dígitos de tu aplicación." });
     expect(h.mfaCalls).toEqual([]);
   });
   it("si Auth rechaza el código, el factor sigue y no sale ningún correo; el error va traducido", async () => {
-    h.session = session(verified());
+    h.session = session(verified(FACTOR));
     h.mfaError = "Invalid TOTP code entered";
-    expect(await disableTwoFactor(FACTOR, "123456")).toEqual({ ok: false, message: "The code is not correct or has expired. Wait for the next one and try again." });
+    expect(await disableTwoFactor("123456")).toEqual({ ok: false, message: "The code is not correct or has expired. Wait for the next one and try again." });
     expect(h.mfaCalls.map((c) => c.op)).toEqual(["verify"]);
     expect(h.mailed).toEqual([]);
   });
   it("el límite por titular corta antes de llamar a Auth", async () => {
-    h.session = session(verified());
+    h.session = session(verified(FACTOR));
     h.allowSecurity = false;
-    expect(await disableTwoFactor(FACTOR, "123456")).toMatchObject({ ok: false, message: expect.stringContaining("Too many") });
+    expect(await disableTwoFactor("123456")).toMatchObject({ ok: false, message: expect.stringContaining("Too many") });
     expect(h.mfaCalls).toEqual([]);
   });
 });
@@ -224,7 +242,7 @@ describe("disableTwoFactor (acción)", () => {
 describe("emailPasswordLink (acción: enlace para poner una contraseña nueva)", () => {
   it("manda el enlace de recuperación SOLO al correo de la cuenta según Auth, con los datos de acceso reales", async () => {
     expect(await emailPasswordLink()).toEqual({ ok: true });
-    expect(h.coreCalls).toEqual([{ deps: { marker: "live-deps" }, raw: { email: "ana@acme.example" } }]);
+    expect(h.coreCalls).toEqual([{ deps: { marker: "live-deps" }, raw: { userId: "u1", email: "ana@acme.example" } }]);
     expect(h.recoverCalls).toEqual([]);
   });
   it("la acción no acepta ningún argumento del navegador (ni correo ni contraseña)", () => {

@@ -1,4 +1,4 @@
-import { isUuid, verifiedTotps, type AuthUserLike } from "./session-events";
+import { verifiedTotps, type AuthUserLike } from "./session-events";
 
 /**
  * Cambios de seguridad hechos EN EL SERVIDOR con el cliente de sesión del titular, que avisan por correo solo si la operación
@@ -41,45 +41,53 @@ export interface DisableOpsDeps {
   factors: AuthUserLike["factors"];
   /** Validación del código TOTP: mensaje de error o null si tiene el formato correcto. */
   validateCode(code: string): string | null;
-  /** Comprueba el código y retira el factor; lanza si algo falla (el mensaje se pasa a `translateError`). */
-  removeFactor(factorId: string, code: string): Promise<void>;
+  /** Comprueba el código contra UN factor (sube la sesión a aal2); lanza si no coincide o falla (el mensaje va a `translateError`). */
+  verifyCode(factorId: string, code: string): Promise<void>;
+  /** Retira un factor verificado (la sesión ya es aal2 tras `verifyCode`); lanza si falla. */
+  removeFactor(factorId: string): Promise<void>;
   /** Traduce el error de Auth a un texto para la persona, sin filtrar el original. */
   translateError(message: string): string;
+  /** Se llama UNA vez y solo cuando todos los factores se han retirado; recibe el factor que coincidió con el código. */
   onDisabled(factorId: string): void;
-  /** Mensaje en el idioma de quien llama para «no es un factor suyo» y «no se ha podido retirar el resto» (por defecto, el español de arriba). */
+  /** Mensaje en el idioma de quien llama para «no hay factor» y «no se ha podido retirar todo» (por defecto, el español de arriba). */
   messages?: { factorFailed: string };
-  /**
-   * Otros TOTP verificados del titular: «desactivar» los retira todos. Tras la comprobación del código el factor ya es aal2, así que
-   * basta ese código para retirarlos; no hace falta pedir uno por factor. Lanza si alguno falla.
-   */
-  removeOthers?(factorIds: string[]): Promise<void>;
 }
 
 /**
- * Desactiva el 2FA con un código vigente: el factor debe ser un TOTP verificado del titular. Con `removeOthers`, retira también los
- * demás factores verificados (un solo código; ver `DisableOpsDeps.removeOthers`).
+ * Tope de factores contra los que se prueba el código en una sola petición: cada intento cuenta para el límite de verificaciones
+ * de Auth, así que el coste de equivocarse está acotado (Supabase admite unos pocos factores por persona).
  */
-export async function disableTwoFactorCore(deps: DisableOpsDeps, factorId: unknown, code: unknown): Promise<SecurityResult> {
+export const MAX_FACTORS_TRIED = 10;
+
+/**
+ * Desactiva el 2FA con un código vigente. Quien tiene varios TOTP no sabe cuál de ellos genera el código que teclea, así que se
+ * prueba contra cada TOTP verificado del titular (según Auth, no según el navegador) hasta que uno coincide; con esa comprobación
+ * la sesión es aal2 y se retiran TODOS los verificados (dejar uno activo contradiría el botón). El aviso por correo sale solo si
+ * todas las retiradas han salido bien; si alguna falla, la pantalla recarga la lista y la persona puede repetirlo.
+ */
+export async function disableTwoFactorCore(deps: DisableOpsDeps, code: unknown): Promise<SecurityResult> {
   const codeText = typeof code === "string" ? code : "";
   const invalid = deps.validateCode(codeText);
   if (invalid) return { ok: false, message: invalid };
-  if (!isUuid(factorId) || !verifiedTotps({ id: "", factors: deps.factors }).some((f) => f.id === factorId)) {
-    return { ok: false, message: deps.messages?.factorFailed ?? FACTOR_FAILED };
-  }
-  try {
-    await deps.removeFactor(factorId, codeText);
-  } catch (e) {
-    return { ok: false, message: deps.translateError(e instanceof Error ? e.message : "") };
-  }
-  deps.onDisabled(factorId);
-  const others = verifiedTotps({ id: "", factors: deps.factors }).map((f) => f.id).filter((id) => id !== factorId);
-  if (others.length > 0 && deps.removeOthers) {
+  const ids = verifiedTotps({ id: "", factors: deps.factors }).map((f) => f.id);
+  if (ids.length === 0) return { ok: false, message: deps.messages?.factorFailed ?? FACTOR_FAILED };
+  let matched: string | null = null;
+  let firstError = "";
+  for (const id of ids.slice(0, MAX_FACTORS_TRIED)) {
     try {
-      await deps.removeOthers(others);
-    } catch {
-      // El primer factor ya está retirado y el aviso enviado: la pantalla recarga la lista y la persona puede repetirlo.
-      return { ok: false, message: deps.messages?.factorFailed ?? FACTOR_FAILED };
+      await deps.verifyCode(id, codeText);
+      matched = id;
+      break;
+    } catch (e) {
+      if (!firstError) firstError = e instanceof Error ? e.message : "";
     }
   }
+  if (!matched) return { ok: false, message: deps.translateError(firstError) };
+  try {
+    for (const id of [matched, ...ids.filter((x) => x !== matched)]) await deps.removeFactor(id);
+  } catch {
+    return { ok: false, message: deps.messages?.factorFailed ?? FACTOR_FAILED };
+  }
+  deps.onDisabled(matched);
   return { ok: true };
 }

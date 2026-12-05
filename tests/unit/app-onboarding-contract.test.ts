@@ -39,13 +39,15 @@ describe("contrato de la incorporación entre U4 y U6", () => {
     expect(await resolveAuthCallback(params, deps("start"))).toBe(ONBOARDING_PATH);
     expect(await resolveAuthCallback(params, deps(ONBOARDING_DONE))).toBe("/app/");
   });
-  it("los enlaces de los correos de cuenta apuntan a páginas que existen (la ruta de seguridad de los correos reenvía a la pestaña)", () => {
+  it("los enlaces de los correos de cuenta apuntan a páginas que existen; el de seguridad va directo a la pestaña y la ruta antigua sigue reenviando", () => {
     for (const p of [ACCOUNT_PATHS.security, ACCOUNT_PATHS.home]) {
       const rel = p.replace(/^\/app\/?/, "").replace(/\/$/, "");
       const page = path.join(ROOT, "src/app/(plataforma)/app/(shell)", rel, "page.tsx");
       expect(() => readFileSync(page), p).not.toThrow();
     }
-    const redirectPage = readFileSync(path.join(ROOT, "src/app/(plataforma)/app/(shell)", ACCOUNT_PATHS.security.replace(/^\/app\//, ""), "page.tsx"), "utf8");
+    expect(ACCOUNT_PATHS.security).toBe("/app/seguridad/");
+    // Los avisos ya enviados llevan /app/ajustes/seguridad/: esa página queda solo como redirección.
+    const redirectPage = readFileSync(path.join(ROOT, "src/app/(plataforma)/app/(shell)/ajustes/seguridad/page.tsx"), "utf8");
     expect(redirectPage).toContain('redirect("/app/seguridad/")');
   });
 });
