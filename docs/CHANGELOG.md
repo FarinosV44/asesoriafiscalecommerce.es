@@ -1,6 +1,7 @@
 # Changelog
 
 ## Sin publicar — plataforma (D-054)
+- Acceso a la plataforma (U4, sin abrir): `/acceso/`, `/registro/` (con empresa, país y NIF-IVA), `/recuperar/`, `/aceptar-condiciones/`, segundo factor, `/auth/confirm/`, `/auth/callback/` y Google (apagado por defecto), en inglés y español (D-058), con raíz de layout propia, noindex y CSP con nonce. Correos de confirmación y recuperación también en inglés. `REGISTER_ROUTE_READY = true`; `NEXT_PUBLIC_PLATFORM_OPEN` sigue apagado. Instrucciones de Google y Supabase en `docs/AUTH-GOOGLE.md`.
 - Diseño (D-058): se mantienen los colores y el aspecto del sitio (coral, crema y tinta; Outfit e Inter; botones en píldora). La paleta azul tinta y cobre de D-056 se probó y se retiró antes de publicarse. El panel /admin conserva su aspecto.
 - Kit de interfaz de la plataforma (`src/components/app/ui/*`, `src/components/ui/form.tsx`) con pruebas de contraste de la paleta (`tests/unit/design-tokens.test.ts`).
 - Correo de la plataforma (U5): `src/server/email/` con plantilla base de ECC con los colores de marca, correos de cuenta (bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada), plantillas de Supabase Auth en `supabase/templates/` y envío con registro idempotente (`email_log_claim`). Un solo emisor: `src/lib/email/send.ts` delega en `src/server/email/resend.ts` sin cambiar su contrato. Sin `EMAIL_FROM` no hay remitente por defecto. Ver docs/EMAIL.md.
