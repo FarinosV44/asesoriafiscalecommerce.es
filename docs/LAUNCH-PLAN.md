@@ -131,3 +131,9 @@ Unidad AUTHHARD, sobre `feat/plataforma` tras integrar U4 y U6:
 - R5: medir en staging el tiempo de cada rama y subir el mínimo de 1,2 s si hace falta.
 - R6: los avisos de seguridad de Supabase solo llegan con el SMTP propio y salen con su plantilla; decidir cuáles se activan para no duplicar los de la app.
 - R7: prueba de la nota de reenvío.
+
+## 8. Lanzamiento comercial (indicación del propietario, 05/12/2026)
+Al final, cuando la plataforma esté integrada, revisada y en `main`:
+- MARKETING: reforzar la propuesta de la plataforma en la portada (es y en primero, luego el resto de idiomas), con argumentos verificables y sin cifras, clientes ni testimonios inventados; auditoría visual y de conversión.
+- PLANS2: página de planes nueva y más comercial (comparativa, preguntas frecuentes, llamadas claras), con las funciones de las tarjetas ya construidas (D-069: la puerta de lanzamiento debe estar en verde) y precios desde `src/content/plans.ts`.
+- Tras el despliegue: reenviar el sitemap en Search Console y usar el cupo diario de unas 10 solicitudes de indexación (Inspección de URLs) con las URL nuevas o cambiadas más importantes (portada es/en, planes es/en, condiciones y encargo si ya están aprobadas). La solicitud de indexación se hace a mano en Search Console o con la cuenta del propietario; la API de indexación de Google no sirve para estas páginas.
