@@ -1,6 +1,7 @@
 // Paridad de la 404 de /admin (tests/e2e/admin-404-parity.spec.ts) contra un servidor compilado y un Supabase simulado.
 // Uso: npm run build && npm run test:e2e:admin404   (puertos libres propios; no toca ningún otro proceso)
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import net from "node:net";
 
 const freePort = () =>
@@ -24,8 +25,9 @@ const env = {
   E2E_MOCK_SUPABASE_PORT: String(mockPort),
   E2E_BASE_URL: `http://localhost:${appPort}`,
 };
-const npx = process.platform === "win32" ? "npx.cmd" : "npx";
-const server = spawn(npx, ["next", "start", "-p", String(appPort)], { env, stdio: "inherit", shell: process.platform === "win32" });
+// Se lanzan los ficheros de node directamente (sin npx ni shell): así el proceso del servidor es el nuestro y se puede cerrar sin dejar huérfanos.
+const require = createRequire(import.meta.url);
+const server = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "start", "-p", String(appPort)], { env, stdio: "inherit" });
 
 const ready = async () => {
   for (let i = 0; i < 60; i++) {
@@ -43,11 +45,10 @@ const ready = async () => {
 let code = 1;
 try {
   if (!(await ready())) throw new Error("el servidor no arrancó (¿falta npm run build?)");
-  code = await new Promise((resolve) => spawn(npx, ["playwright", "test", "tests/e2e/admin-404-parity.spec.ts"], { env, stdio: "inherit", shell: process.platform === "win32" }).on("exit", (c) => resolve(c ?? 1)));
+  code = await new Promise((resolve) => spawn(process.execPath, [require.resolve("@playwright/test/cli"), "test", "tests/e2e/admin-404-parity.spec.ts"], { env, stdio: "inherit" }).on("exit", (c) => resolve(c ?? 1)));
 } catch (e) {
   console.error(String(e instanceof Error ? e.message : e));
 } finally {
-  if (process.platform === "win32") spawn("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" });
-  else server.kill("SIGTERM");
+  server.kill();
 }
 process.exit(code);
