@@ -13,6 +13,7 @@ import { toolEnForEsSlug, toolEnPath } from "@/content/intl/tools-en";
 import { htmlLang, intlLocales, isIntlLocale, ogLocale, privacySlug, type IntlLocale } from "@/content/intl/types";
 import { ui } from "@/content/intl/ui";
 import { legalPaths } from "@/content/legal/paths";
+import { legalDocsPublished } from "@/content/legal/visibility";
 import { feesByIntent, formatFee } from "@/content/fees";
 import { site } from "@/content/site";
 import { tools } from "@/content/tools";
@@ -69,18 +70,25 @@ function Privacy({ locale }: { locale: IntlLocale }) {
         ))}
         {locale === "en" ? (
           <section>
-            <h2 className="font-display text-xl font-semibold">Platform, terms and data processing</h2>
-            <p className="text-ink-700 mt-3 leading-relaxed">
-              If you use the platform, the{" "}
-              <Link href={legalPaths.terms.en} className="text-coral-700 underline">
-                terms of use and contracting
-              </Link>{" "}
-              apply. Personal data about third parties that you upload (imported sales, documents) is processed on behalf of your business under the{" "}
-              <Link href={legalPaths.dpa.en} className="text-coral-700 underline">
-                data processing agreement
-              </Link>
-              , which includes the list of sub-processors.
-            </p>
+            <h2 className="font-display text-xl font-semibold">Terms and data processing agreement</h2>
+            {/* Borradores del letrado: solo se enlazan con la plataforma abierta o el texto aprobado (B1). */}
+            {legalDocsPublished() ? (
+              <p className="text-ink-700 mt-3 leading-relaxed">
+                If you use the platform, the{" "}
+                <Link href={legalPaths.terms.en} className="text-coral-700 underline">
+                  terms of use and contracting
+                </Link>{" "}
+                apply. Personal data about third parties that you upload (imported sales, documents) is processed on behalf of your business under the{" "}
+                <Link href={legalPaths.dpa.en} className="text-coral-700 underline">
+                  data processing agreement
+                </Link>
+                , which includes the list of sub-processors.
+              </p>
+            ) : (
+              <p className="text-ink-700 mt-3 leading-relaxed">
+                When the platform opens, terms of use and contracting will apply, and personal data about third parties that you upload (imported sales, documents) will be processed on behalf of your business under a data processing agreement that lists the sub-processors. We will link them here when it opens.
+              </p>
+            )}
           </section>
         ) : null}
       </div>

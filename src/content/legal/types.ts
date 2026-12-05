@@ -45,6 +45,8 @@ type LegalUi = {
   contents: string;
   pendingNotice: string;
   chip: string;
+  /** Marca corta junto a cada sección pendiente en el índice. */
+  tocPending: string;
   processorFields: { purpose: string; data: string; region: string; status: string };
   otherLanguage: string;
 };
@@ -58,6 +60,7 @@ export const legalUi: Record<LegalLocale, LegalUi> = {
     contents: "Contenido",
     pendingNotice: "Documento pendiente de revisión jurídica. Las cláusulas marcadas están pendientes del letrado y pueden cambiar antes de que la plataforma abra al público.",
     chip: "Pendiente de revisión jurídica",
+    tocPending: "pendiente de revisión",
     processorFields: { purpose: "Finalidad", data: "Datos", region: "Región", status: "Estado" },
     otherLanguage: "English version",
   },
@@ -68,6 +71,7 @@ export const legalUi: Record<LegalLocale, LegalUi> = {
     contents: "Contents",
     pendingNotice: "This document is awaiting legal review. Marked clauses are with our lawyer and may change before the platform opens to the public.",
     chip: "Awaiting legal review",
+    tocPending: "awaiting review",
     processorFields: { purpose: "Purpose", data: "Data", region: "Region", status: "Status" },
     otherLanguage: "Versión en español",
   },

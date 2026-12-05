@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LegalDocument } from "@/components/layout/legal-document";
 import { legalAlternates, legalPaths } from "@/content/legal/paths";
+import { legalDocsPublished } from "@/content/legal/visibility";
 import { ogLocale } from "@/content/intl/types";
 import { meta } from "@/lib/seo";
 
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: "Terms of use and contracting | European Commerce Compliance",
     description: "Terms of the ECC platform: account, plans, Control subscription and cancellation, personalised offers, and what the software estimates and does not cover.",
     path: legalPaths.terms.en,
-    index: true,
+    index: legalDocsPublished(),
     languages: legalAlternates("terms"),
     ogLocale: ogLocale.en,
   });

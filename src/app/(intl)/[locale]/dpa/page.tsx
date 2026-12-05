@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LegalDocument } from "@/components/layout/legal-document";
 import { legalAlternates, legalPaths } from "@/content/legal/paths";
+import { legalDocsPublished } from "@/content/legal/visibility";
 import { ogLocale } from "@/content/intl/types";
 import { meta } from "@/lib/seo";
 
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: "Data processing agreement | European Commerce Compliance",
     description: "Data processing agreement (Article 28 GDPR) for business customers of the ECC platform: data covered, duties, sub-processors and the end of the engagement.",
     path: legalPaths.dpa.en,
-    index: true,
+    index: legalDocsPublished(),
     languages: legalAlternates("dpa"),
     ogLocale: ogLocale.en,
   });

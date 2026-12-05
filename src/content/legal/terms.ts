@@ -1,4 +1,4 @@
-import { CONTROL_PRICE } from "../plans";
+import { plansHref } from "../../lib/platform";
 import { site, TERMS_VERSION } from "../site";
 import { legalPaths } from "./paths";
 import type { LegalDoc, LegalLocale } from "./types";
@@ -7,17 +7,17 @@ import type { LegalDoc, LegalLocale } from "./types";
  * Condiciones de uso y contratación de la plataforma (ES) y terms of use and contracting (EN). Estructura de AFD
  * (condiciones de contratación) como referencia; identidad, planes, ofertas y reglas son los de ECC. Cada cláusula con
  * `lawyer` necesita al letrado antes de abrir la plataforma (docs/LEGAL-REVIEW.md, «Condiciones y encargo de tratamiento»).
- * Los importes salen de `CONTROL_PRICE`; nunca se escriben a mano.
+ * Ningún importe va escrito aquí (F4): el precio de Control está en la página de planes y en el importe que muestra Stripe
+ * Checkout; un test comprueba que el texto renderizado no lleva cifras de dinero. Texto y versión van atados por un hash
+ * (tests/unit/legal-docs.test.ts): cambiar el texto obliga a subir `TERMS_VERSION`.
  */
-const money = (n: number, l: LegalLocale) => new Intl.NumberFormat(l === "en" ? "en-IE" : "es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
+const plansUrl = (l: LegalLocale) => `${site.url}${plansHref(l)}`;
 
 const registryEs = () => (site.provider.registry ? ` Datos registrales: ${site.provider.registry}.` : "");
 const registryEn = () => (site.provider.registry ? ` Commercial registry details: ${site.provider.registry}.` : "");
 
 function es(): LegalDoc {
   const p = site.provider;
-  const m = money(CONTROL_PRICE.monthly, "es");
-  const y = money(CONTROL_PRICE.yearly, "es");
   return {
     title: "Condiciones de uso y contratación de la plataforma",
     lead: "Estas condiciones regulan el uso de la plataforma de European Commerce Compliance (ECC) y la contratación de sus planes y de las ofertas personalizadas. Léelas antes de crear la cuenta o de pagar.",
@@ -26,10 +26,10 @@ function es(): LegalDoc {
         id: "prestador",
         h2: "Quién presta el servicio",
         p: [
-          `La plataforma la presta ${p.legalName} (${p.tradeName}), con NIF ${p.taxId} y domicilio en ${p.address}, bajo la marca ${p.brand}. Contacto: ${site.email}.${registryEs()}`,
-          `Los servicios jurídicos y fiscales profesionales los presta ${site.legalBacking}. Los datos de la profesión regulada y del seguro de responsabilidad civil están en el aviso legal (${site.url}/aviso-legal/).`,
+          `La plataforma la presta ${p.legalName} (${p.tradeName}), con NIF ${p.taxId} y domicilio en ${p.address}, bajo la marca ${p.brand}. En estas condiciones, «ECC» es esa marca: designa a ${p.legalName} como prestadora de la plataforma. Contacto: ${site.email}.${registryEs()}`,
+          `Los servicios jurídicos y fiscales profesionales los presta ${site.legalBacking}, bajo la responsabilidad profesional de ${p.lawyer}, abogado colegiado n.º ${p.barNumber} del ${p.bar}, como figura en el aviso legal (${site.url}/aviso-legal/), donde constan también los datos del seguro de responsabilidad civil. [Quién es la parte contratante de cada encargo profesional lo fija la hoja de encargo: pendiente del letrado.]`,
         ],
-        lawyer: "Datos de inscripción registral pendientes (no constan en el aviso legal de praetoriaabogados.es). Confirmar también si el prestador del software y el del servicio profesional deben identificarse por separado.",
+        lawyer: "Datos de inscripción registral pendientes (no constan en el aviso legal de praetoriaabogados.es). Confirmar la definición de «ECC» como marca de PRAETORIA SL y quién es la contraparte del encargo profesional: PRAETORIA SL o el letrado a título individual (la póliza vigente es la individual del letrado; la de la sociedad está en negociación). Los datos del letrado son los del aviso legal.",
       },
       {
         id: "destinatarios",
@@ -44,7 +44,7 @@ function es(): LegalDoc {
         h2: "La cuenta",
         p: [
           "Para usar la plataforma hace falta una cuenta, que se crea con correo y contraseña o con Google. Los datos que das al registrarte deben ser veraces y actuales.",
-          "Eres responsable de las credenciales y de lo que se haga desde la cuenta, también por los usuarios que añadas dentro del límite de tu plan. Si sospechas un acceso no autorizado, escríbenos de inmediato a " + site.email + ".",
+          "Eres responsable de las credenciales y de lo que se haga desde la cuenta, también por los usuarios que añadas dentro del límite de tu plan, salvo que se deba a un fallo de seguridad de ECC. Si sospechas un acceso no autorizado, escríbenos de inmediato a " + site.email + ".",
           `Al registrarte aceptas estas condiciones en su versión vigente (${TERMS_VERSION}) y el contrato de encargo de tratamiento que las acompaña. Guardamos la versión aceptada y la fecha.`,
           "Podemos suspender la cuenta si se incumplen estas condiciones o si es necesario para proteger la seguridad de la plataforma o de otros clientes. Cuando sea posible, te avisaremos antes y te diremos el motivo.",
         ],
@@ -54,13 +54,13 @@ function es(): LegalDoc {
         id: "planes",
         h2: "Planes",
         bullets: [
-          "Gratis: sin coste. Incluye las funciones que la página de planes marca como disponibles.",
-          `Control: autoservicio por ${m} al mes o ${y} al año, sin IVA. Incluye las funciones del plan que la página de planes marca como disponibles en el momento de contratar.`,
+          `Gratis: sin coste. Incluye las funciones que la página de planes (${plansUrl("es")}) indica para este plan.`,
+          `Control: autoservicio, con suscripción mensual o anual y sin IVA. Su precio vigente figura en la página de planes (${plansUrl("es")}) y, antes de pagar, en el importe que muestra Stripe Checkout. Incluye las funciones que la página de planes indica para este plan.`,
           "Gestión: servicio con asesor. No es una suscripción de autoservicio: se contrata mediante una oferta personalizada o una hoja de encargo, con los honorarios que figuren en ella. Incluye el plan Control mientras dure el encargo.",
           "Empresa: a medida (varias sociedades, usuarios y límites propios). Se contrata mediante una oferta personalizada.",
         ],
         p: [
-          "Lo que una función todavía no ofrece no forma parte de lo contratado hasta que se publique. Los importes se muestran sin IVA. El IVA aplicable, o su inversión del sujeto pasivo cuando proceda, se determina con el país y el NIF-IVA que indiques al pagar y aparece en la factura.",
+          "Los importes se muestran sin IVA. El IVA aplicable, o su inversión del sujeto pasivo cuando proceda, se determina con el país y el NIF-IVA que indiques al pagar y aparece en la factura.",
         ],
         lawyer: "Tratamiento del IVA de los honorarios y del plan Control (decisión D-065: lo calcula Stripe Tax con país y NIF-IVA del cliente). Pendiente de consulta fiscal sobre inversión del sujeto pasivo y facturación electrónica antes del cobro real.",
       },
@@ -102,6 +102,7 @@ function es(): LegalDoc {
           "Ver y aceptar. Cualquiera que tenga el enlace puede ver la oferta, así que no lo compartas. Para aceptarla y pagar hace falta una cuenta; si no la tienes, puedes crearla en el mismo proceso.",
           "Validez. Cada oferta indica hasta cuándo puede aceptarse. Pasada esa fecha, o si ECC la cancela o la sustituye por otra, ya no se puede aceptar. Si te la reenviamos, el enlace anterior deja de funcionar.",
           "Contenido. La oferta detalla las partidas, el importe sin IVA, si el pago es único o recurrente (mensual, trimestral o anual), las condiciones particulares y la versión de estas condiciones que se le aplica. Lo que figura en una oferta enviada no cambia: cualquier modificación exige una oferta nueva.",
+          "Versión aplicable. Antes de aceptar, la plataforma te muestra la versión de estas condiciones que rige la oferta y, al aceptar, ECC registra esa versión y la fecha de aceptación.",
           "Pago. Se paga con Stripe desde tu cuenta. La plataforma muestra el importe que fija ECC; no puede modificarlo quien paga.",
         ],
         lawyer: "Formación del contrato por aceptación de una oferta en línea, validez y caducidad, y que el contenido enviado sea inalterable.",
@@ -111,10 +112,11 @@ function es(): LegalDoc {
         h2: "Pagar no inicia el encargo profesional",
         p: [
           "Cuando la oferta incluye un servicio profesional (por ejemplo, un registro de IVA, una representación fiscal o un asesoramiento jurídico), pagar no inicia por sí solo el encargo. El encargo empieza cuando ECC lo acepta, después de sus comprobaciones previas: conflicto de intereses, identificación del cliente y, cuando proceda, hoja de encargo y mandato firmados y seguro que cubra la actividad.",
-          "Si ECC no acepta el encargo, devuelve íntegro lo que hayas pagado por él.",
-          "Hasta que ECC acepte el encargo, no presta el servicio profesional ni actúa en tu nombre ante ninguna administración.",
+          "ECC acepta o rechaza el encargo en un máximo de [X] días hábiles desde el pago y te lo comunica por correo. [Consecuencia de que pase ese plazo sin respuesta: pendiente del letrado.]",
+          "Si ECC no acepta el encargo, devuelve íntegro lo que hayas pagado por él, en un máximo de [X] días hábiles desde que te comunique que no lo acepta. Si la oferta incluía una cuota recurrente, esa suscripción se cancela y no se te vuelve a cobrar.",
+          "Hasta que ECC acepte el encargo, no presta el servicio profesional ni actúa en tu nombre ante ninguna administración. Por eso, hasta esa aceptación, los plazos de presentación de declaraciones y de otras obligaciones ante las administraciones siguen siendo responsabilidad tuya: si un plazo se acerca, no esperes a nuestra respuesta.",
         ],
-        lawyer: "Redacción de la reserva de aceptación del encargo y de la devolución íntegra (decisión D-045), encaje con el Estatuto General de la Abogacía y plazo en que ECC debe aceptar o rechazar el encargo.",
+        lawyer: "Redacción de la reserva de aceptación del encargo y de la devolución íntegra (decisión D-045), encaje con el Estatuto General de la Abogacía, y plazos (marcados [X]) en que ECC debe aceptar o rechazar el encargo y devolver el importe, con la consecuencia de no responder en plazo.",
       },
       {
         id: "cuotas",
@@ -122,9 +124,9 @@ function es(): LegalDoc {
         p: [
           "Las cuotas recurrentes de una oferta (por ejemplo, la gestión periódica de un país) no se cancelan desde el portal de Stripe. Se dan de baja solo a través de ECC: escríbenos a " + site.email + " y ECC cierra el encargo y la cuota a la vez.",
           "Mientras dure el encargo, tu cuenta incluye el plan Control. Al cerrarse, vuelve al plan que corresponda.",
-          "La baja de una cuota recurrente surte efecto [al final del periodo ya pagado, con un preaviso de [30] días]. Los plazos de conservación y de acceso a tus datos tras el cierre se indican en el contrato de encargo de tratamiento.",
+          "La baja de una cuota recurrente surte efecto desde la fecha en que nos la pides y no se cobra ninguna cuota que empiece después de esa fecha; te confirmaremos esa fecha por escrito. [Tratamiento de la parte ya pagada del periodo en curso y preaviso, si lo hubiera: pendiente del letrado.] Los plazos de conservación y de acceso a tus datos tras el cierre se indican en el contrato de encargo de tratamiento.",
         ],
-        lawyer: "Preaviso, efecto de la baja y periodo de gracia al terminar un encargo (pregunta abierta del propietario: plazos aún sin decidir). Revisar que reservar la baja a ECC sea válido frente a clientes que contraten en línea.",
+        lawyer: "Efecto de la baja desde la fecha de la solicitud (criterio del propietario para la redacción), parte ya pagada del periodo, preaviso y periodo de gracia al terminar un encargo (pregunta abierta del propietario: plazos aún sin decidir). Revisar que reservar la baja a ECC sea válido frente a clientes que contraten en línea.",
       },
       {
         id: "servicio-profesional",
@@ -197,7 +199,7 @@ function es(): LegalDoc {
         h2: "Duración y fin del contrato",
         p: [
           "El contrato dura mientras tengas la cuenta. Puedes darla de baja cuando quieras escribiéndonos a " + site.email + ", sin perjuicio de lo dicho sobre las suscripciones y las cuotas recurrentes.",
-          "ECC puede resolver el contrato con [30] días de preaviso, y de inmediato si incumples gravemente estas condiciones. Al terminar, te daremos [un plazo para exportar tus datos] antes de borrarlos, salvo lo que debamos conservar por ley.",
+          "ECC puede resolver el contrato con [30] días de preaviso, y de inmediato si incumples gravemente estas condiciones. Si ECC lo resuelve sin que haya un incumplimiento tuyo, te devuelve la parte proporcional del periodo ya pagado y no disfrutado. Al terminar, te daremos [un plazo para exportar tus datos] antes de borrarlos, salvo lo que debamos conservar por ley.",
         ],
         lawyer: "Preaviso, plazo de exportación y de conservación tras la baja: depende del periodo de gracia y de los plazos de conservación, preguntas abiertas del propietario.",
       },
@@ -205,10 +207,10 @@ function es(): LegalDoc {
         id: "cambios",
         h2: "Cambios de estas condiciones",
         p: [
-          `Cada versión lleva su fecha. La vigente es la ${TERMS_VERSION}. Si las modificamos, te avisaremos por correo o en la plataforma con al menos [30] días de antelación y, si el cambio es relevante, te pediremos que aceptes la nueva versión para seguir usando la plataforma.`,
+          `Cada versión lleva su fecha. La vigente es la ${TERMS_VERSION}. Si las modificamos, te avisaremos por correo o en la plataforma con al menos [30] días de antelación y, si el cambio es relevante, te pediremos que aceptes la nueva versión para seguir usando la plataforma. Si no la aceptas, puedes dar de baja la cuenta y la suscripción y te devolvemos la parte proporcional del periodo ya pagado y no disfrutado.`,
           "A cada oferta personalizada se le aplica la versión de estas condiciones vigente cuando ECC la envía.",
         ],
-        lawyer: "Preaviso para modificar condiciones con clientes empresa y efecto de no aceptar la nueva versión.",
+        lawyer: "Preaviso para modificar condiciones con clientes empresa y reembolso proporcional si no se acepta la nueva versión (también si ECC resuelve sin causa).",
       },
       {
         id: "comunicaciones",
@@ -220,9 +222,9 @@ function es(): LegalDoc {
         h2: "Ley aplicable, idiomas y jurisdicción",
         p: [
           "Estas condiciones se rigen por la ley española.",
-          "Hay versión en español y en inglés. Si difieren, prevalece la española. [Tribunales competentes: pendiente de confirmar por el letrado.]",
+          "Hay versión en español y en inglés. [Versión que prevalece si difieren y tribunales competentes: pendiente de decidir por el letrado.]",
         ],
-        lawyer: "Jurisdicción y fuero aplicables (cliente empresa de otro país) y qué versión prevalece, dado que el inglés es el primer idioma de la plataforma (D-066).",
+        lawyer: "Jurisdicción y fuero aplicables (cliente empresa de otro país) y qué versión prevalece: el texto no lo decide, porque el inglés es el primer idioma de la plataforma (D-066) y la decisión es del letrado y del propietario.",
       },
     ],
   };
@@ -230,8 +232,6 @@ function es(): LegalDoc {
 
 function en(): LegalDoc {
   const p = site.provider;
-  const m = money(CONTROL_PRICE.monthly, "en");
-  const y = money(CONTROL_PRICE.yearly, "en");
   return {
     title: "Terms of use and contracting for the platform",
     lead: "These terms govern the use of the European Commerce Compliance (ECC) platform and the purchase of its plans and personalised offers. Please read them before you create an account or pay.",
@@ -240,10 +240,10 @@ function en(): LegalDoc {
         id: "prestador",
         h2: "Who provides the service",
         p: [
-          `The platform is provided by ${p.legalName} (${p.tradeName}), tax ID ${p.taxId}, ${p.address}, under the brand ${p.brand}. Contact: ${site.email}.${registryEn()}`,
-          `Professional legal and tax services are provided by ${site.legalBacking}. Details of the regulated profession and the professional indemnity insurance are in the legal notice (${site.url}/aviso-legal/, in Spanish).`,
+          `The platform is provided by ${p.legalName} (${p.tradeName}), tax ID ${p.taxId}, ${p.address}, under the brand ${p.brand}. In these terms, "ECC" means that brand: it refers to ${p.legalName} as the provider of the platform. Contact: ${site.email}.${registryEn()}`,
+          `Professional legal and tax services are provided by ${site.legalBacking}, under the professional responsibility of ${p.lawyer}, a lawyer registered with the ${p.bar} (member no. ${p.barNumber}), as stated in the legal notice (${site.url}/aviso-legal/, in Spanish), which also gives the professional indemnity insurance details. [Who is the contracting party for each professional engagement is set by the engagement letter: pending the lawyer.]`,
         ],
-        lawyer: "Commercial registry details are pending (they are not in the legal notice of praetoriaabogados.es either). Also confirm whether the software provider and the professional services provider must be identified separately.",
+        lawyer: "Commercial registry details are pending (they are not in the legal notice of praetoriaabogados.es either). Confirm the definition of \"ECC\" as the brand of PRAETORIA SL and who the counterparty to the professional engagement is: PRAETORIA SL or the lawyer individually (the current policy is the lawyer's individual one; the company's is being negotiated). The lawyer's details are those of the legal notice.",
       },
       {
         id: "destinatarios",
@@ -258,7 +258,7 @@ function en(): LegalDoc {
         h2: "Your account",
         p: [
           "You need an account to use the platform. You create it with an email and password or with Google. The details you give when you register must be accurate and up to date.",
-          `You are responsible for your credentials and for everything done from your account, including by the users you add within your plan's limit. If you suspect unauthorised access, write to us straight away at ${site.email}.`,
+          `You are responsible for your credentials and for everything done from your account, including by the users you add within your plan's limit, unless it results from a security failure on ECC's side. If you suspect unauthorised access, write to us straight away at ${site.email}.`,
           `By registering you accept these terms in their current version (${TERMS_VERSION}) and the data processing agreement that goes with them. We keep the version you accepted and the date.`,
           "We may suspend an account if these terms are breached or if it is necessary to protect the security of the platform or of other customers. Where possible we will warn you first and tell you why.",
         ],
@@ -268,13 +268,13 @@ function en(): LegalDoc {
         id: "planes",
         h2: "Plans",
         bullets: [
-          "Free: no charge. It includes the features the plans page marks as available.",
-          `Control: self-service at ${m} per month or ${y} per year, excluding VAT. It includes the features of the plan that the plans page marks as available when you subscribe.`,
+          `Free: no charge. It includes the features that the plans page (${plansUrl("en")}) lists for this plan.`,
+          `Control: self-service, on a monthly or yearly subscription, excluding VAT. Its current price is on the plans page (${plansUrl("en")}) and, before you pay, in the amount shown by Stripe Checkout. It includes the features that the plans page lists for this plan.`,
           "Managed (Gestión): a service with an adviser. It is not a self-service subscription: it is bought through a personalised offer or an engagement letter, at the fees stated there. It includes the Control plan for as long as the engagement lasts.",
           "Enterprise (Empresa): tailored (several companies, your own users and limits). It is bought through a personalised offer.",
         ],
         p: [
-          "A feature that is not yet available is not part of what you buy until it is released. Amounts are shown excluding VAT. The VAT that applies, or the reverse charge where it applies, is determined from the country and VAT number you give at payment and appears on the invoice.",
+          "Amounts are shown excluding VAT. The VAT that applies, or the reverse charge where it applies, is determined from the country and VAT number you give at payment and appears on the invoice.",
         ],
         lawyer: "VAT treatment of fees and of the Control plan (decision D-065: Stripe Tax calculates it from the customer's country and VAT number). A tax opinion on the reverse charge and e-invoicing is pending before real payments start.",
       },
@@ -316,6 +316,7 @@ function en(): LegalDoc {
           "Viewing and accepting. Anyone with the link can view the offer, so do not share it. You need an account to accept and pay; if you do not have one, you can create it in the same process.",
           "Validity. Each offer states the date until which it can be accepted. After that date, or if ECC cancels it or replaces it with another, it can no longer be accepted. If we resend it, the previous link stops working.",
           "Content. The offer sets out the items, the amount excluding VAT, whether payment is one-off or recurring (monthly, quarterly or yearly), the specific conditions and the version of these terms that applies to it. What an offer says once sent does not change: any change needs a new offer.",
+          "Version that applies. Before you accept, the platform shows you the version of these terms that governs the offer and, when you accept, ECC records that version and the date of acceptance.",
           "Payment. You pay with Stripe from your account. The platform shows the amount ECC has set; the person paying cannot alter it.",
         ],
         lawyer: "Formation of a contract by accepting an online offer, validity and expiry, and the immutability of the content once sent.",
@@ -325,10 +326,11 @@ function en(): LegalDoc {
         h2: "Paying does not start the professional engagement",
         p: [
           "When an offer includes a professional service (for example a VAT registration, tax representation or legal advice), paying does not by itself start the engagement. The engagement starts when ECC accepts it, after its prior checks: conflict of interest, identification of the client and, where relevant, a signed engagement letter and mandate and insurance that covers the activity.",
-          "If ECC does not accept the engagement, it refunds in full what you paid for it.",
-          "Until ECC accepts the engagement, it does not provide the professional service or act on your behalf before any authority.",
+          "ECC accepts or declines the engagement within [X] working days of payment and tells you by email. [Consequence of that period passing without an answer: pending the lawyer.]",
+          "If ECC does not accept the engagement, it refunds in full what you paid for it, within [X] working days of telling you that it does not accept. If the offer included a recurring fee, that subscription is cancelled and you are not charged again.",
+          "Until ECC accepts the engagement, it does not provide the professional service or act on your behalf before any authority. For that reason, until it accepts, the deadlines for filing returns and for other obligations before the authorities remain your responsibility: if a deadline is near, do not wait for our answer.",
         ],
-        lawyer: "Wording of the reservation of acceptance and of the full refund (decision D-045), fit with the General Statute of the Spanish Legal Profession, and the time within which ECC must accept or decline an engagement.",
+        lawyer: "Wording of the reservation of acceptance and of the full refund (decision D-045), fit with the General Statute of the Spanish Legal Profession, and the periods (marked [X]) within which ECC must accept or decline the engagement and refund the amount, with the consequence of not answering in time.",
       },
       {
         id: "cuotas",
@@ -336,9 +338,9 @@ function en(): LegalDoc {
         p: [
           `Recurring fees from an offer (for example periodic management of a country) cannot be cancelled from the Stripe portal. They are cancelled only through ECC: write to ${site.email} and ECC closes the engagement and the fee at the same time.`,
           "While the engagement lasts, your account includes the Control plan. When it closes, the account returns to the plan that applies.",
-          "Cancelling a recurring fee takes effect [at the end of the period already paid, with [30] days' notice]. Retention periods and access to your data after closure are set out in the data processing agreement.",
+          "Cancelling a recurring fee takes effect from the date you ask for it and no fee that starts after that date is charged; we will confirm that date in writing. [Treatment of the part of the current period already paid, and notice, if any: pending the lawyer.] Retention periods and access to your data after closure are set out in the data processing agreement.",
         ],
-        lawyer: "Notice, effect of cancellation and grace period when an engagement ends (open question for the owner: periods not yet decided). Check that reserving cancellation to ECC is valid against customers who buy online.",
+        lawyer: "Effect of cancellation from the date of the request (drafting assumption), the part of the period already paid, notice, and grace period when an engagement ends (open question for the owner: periods not yet decided). Check that reserving cancellation to ECC is valid against customers who buy online.",
       },
       {
         id: "servicio-profesional",
@@ -411,7 +413,7 @@ function en(): LegalDoc {
         h2: "Term and ending the contract",
         p: [
           `The contract lasts as long as you have the account. You can close it whenever you like by writing to ${site.email}, without prejudice to what is said about subscriptions and recurring fees.`,
-          "ECC may terminate the contract on [30] days' notice, and immediately if you seriously breach these terms. When it ends, we will give you [a period to export your data] before deleting it, except for what we must keep by law.",
+          "ECC may terminate the contract on [30] days' notice, and immediately if you seriously breach these terms. If ECC terminates it without any breach on your part, it refunds the proportionate part of the period you have already paid for and not used. When it ends, we will give you [a period to export your data] before deleting it, except for what we must keep by law.",
         ],
         lawyer: "Notice, export period and retention after closure: depends on the grace period and retention periods, open questions for the owner.",
       },
@@ -419,10 +421,10 @@ function en(): LegalDoc {
         id: "cambios",
         h2: "Changes to these terms",
         p: [
-          `Each version carries its date. The current one is ${TERMS_VERSION}. If we change the terms, we will tell you by email or on the platform at least [30] days beforehand and, if the change is significant, we will ask you to accept the new version to keep using the platform.`,
+          `Each version carries its date. The current one is ${TERMS_VERSION}. If we change the terms, we will tell you by email or on the platform at least [30] days beforehand and, if the change is significant, we will ask you to accept the new version to keep using the platform. If you do not accept it, you can close the account and the subscription and we refund the proportionate part of the period you have already paid for and not used.`,
           "Each personalised offer is subject to the version of these terms in force when ECC sends it.",
         ],
-        lawyer: "Notice for amending terms with business customers and the effect of not accepting the new version.",
+        lawyer: "Notice for amending terms with business customers and the proportionate refund if the new version is not accepted (also if ECC terminates without cause).",
       },
       {
         id: "comunicaciones",
@@ -434,9 +436,9 @@ function en(): LegalDoc {
         h2: "Governing law, languages and jurisdiction",
         p: [
           "These terms are governed by Spanish law.",
-          "There is a Spanish and an English version. If they differ, the Spanish one prevails. [Competent courts: to be confirmed by the lawyer.]",
+          "There is a Spanish and an English version. [Which version prevails if they differ, and the competent courts: to be decided by the lawyer.]",
         ],
-        lawyer: "Jurisdiction and venue (business customer in another country) and which version prevails, given that English is the platform's first language (D-066).",
+        lawyer: "Jurisdiction and venue (business customer in another country) and which version prevails: the text does not decide it, because English is the platform's first language (D-066) and the decision is for the lawyer and the owner.",
       },
     ],
   };

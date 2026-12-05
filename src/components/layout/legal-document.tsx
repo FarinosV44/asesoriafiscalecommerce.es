@@ -11,7 +11,7 @@ export const legalDocFor = (key: LegalDocKey, locale: LegalLocale) => (key === "
 /**
  * Página de un documento contractual de la plataforma (condiciones o encargo de tratamiento), en español o en inglés.
  * Sale dentro de `LegalPage` como el aviso legal. Con `LEGAL_DOCS_REVIEW_STATUS = "pending"` avisa arriba de que el texto
- * está pendiente del letrado y marca cada cláusula que lo necesita; con `approved` desaparecen los avisos.
+ * está pendiente del letrado y marca cada cláusula que lo necesita (también en el índice); con `approved` desaparecen los avisos.
  * `overflow-wrap:anywhere` evita que una URL larga ensanche la página a 320 px.
  */
 export function LegalDocument({ docKey, locale }: { docKey: LegalDocKey; locale: LegalLocale }) {
@@ -44,6 +44,7 @@ export function LegalDocument({ docKey, locale }: { docKey: LegalDocKey; locale:
                 <a href={`#${s.id}`} className="hover:text-ink-900 underline-offset-4 hover:underline">
                   {s.h2}
                 </a>
+                {pending && s.lawyer ? <span className="text-ink-500"> · {ui.tocPending}</span> : null}
               </li>
             ))}
           </ol>
@@ -58,20 +59,20 @@ export function LegalDocument({ docKey, locale }: { docKey: LegalDocKey; locale:
                 <span className="border-sand-300 bg-cream-50 text-ink-700 inline-block rounded-full border px-3 py-1 text-xs font-semibold">{ui.chip}</span>
               </p>
             ) : null}
-            {s.p?.map((x) => (
-              <p key={x.slice(0, 48)}>{x}</p>
+            {s.p?.map((x, j) => (
+              <p key={j}>{x}</p>
             ))}
             {s.bullets ? (
               <ul className="grid gap-2">
-                {s.bullets.map((x) => (
-                  <li key={x.slice(0, 48)}>{x}</li>
+                {s.bullets.map((x, j) => (
+                  <li key={j}>{x}</li>
                 ))}
               </ul>
             ) : null}
             {s.processors ? (
               <div role="list" className="grid gap-4">
-                {s.processors.map((pr) => (
-                  <div key={pr.name} role="listitem" className="border-sand-300 bg-cream-50 rounded-2xl border p-4">
+                {s.processors.map((pr, j) => (
+                  <div key={j} role="listitem" className="border-sand-300 bg-cream-50 rounded-2xl border p-4">
                     <h3 className="font-display text-ink-900 text-lg font-semibold">{pr.name}</h3>
                     <dl className="mt-3 grid gap-3 text-sm">
                       {(["purpose", "data", "region", "status"] as const).map((f) => (
