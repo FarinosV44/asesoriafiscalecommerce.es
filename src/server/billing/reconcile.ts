@@ -15,7 +15,7 @@ import { expectedState, syncSubscription, type ExpectedState } from "./sync";
  *      que Stripe tiene vivas y aquí no constan.
  *   3. Con `repair`, las corrige con la misma sincronización del webhook; sin él, solo informa. Queda en
  *      billing_reconciliation_runs / billing_discrepancies para el informe del admin.
- * Lo dispara el cron (POST /api/stripe/reconcile) y el botón de /admin/suscripciones/.
+ * Lo dispara el cron (POST /api/stripe/reconcile) y la comprobación en seco de /admin/planes/ (U8b, sin corregir nada).
  */
 export class ReconcileBusyError extends Error {}
 

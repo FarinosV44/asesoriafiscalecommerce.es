@@ -1,6 +1,10 @@
 # Progreso
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Plataforma, U8b `/admin/planes/` (05/12/2026, rama `u8b` sobre feat/plataforma, sin integrar)
+- Hecho: la sección deja de ser un marcador. Límites propios por plan (`plan_config`: empresas, usuarios, almacenamiento, importaciones al mes, API privada; todo vacío restablece), cortesías por cuenta (`user_plan_overrides`: plan o límites, motivo obligatorio, caducidad opcional al fin del día de Madrid, retirar), interruptor `enforce_limits` (encender con el cobro apagado exige confirmación expresa y la página avisa del desajuste con el cobro) y «Desajustes con Stripe» (estado de la facturación, comprobación en seco con `reconcileSubscriptions(repair: false, retryEvents: false)`, eventos fallidos con reprocesado por id o todos). Código en `src/app/admin/(panel)/planes/`, `src/server/admin/{plans,plans-form,billing-ops}.ts`; sin migración nueva (las funciones `admin_*` de `20261204100000_billing.sql` ya auditan en su transacción); nuevas acciones de auditoría `billing.reconcile` y `billing.events_retry` (logAdmin ANTES de actuar). Pruebas: `admin-plans-form`, `admin-plans-actions`, `admin-plans-page`, y las redes de `admin-guard`, `admin-coverage` y `admin-surface` ampliadas.
+- Pendiente: el listado de cancelaciones desde la app (`admin_list_cancellations` llega con PLANUI, no está en esta rama); comprobar la pantalla en un navegador con sesión de personal y Stripe de prueba (no verificado); los importes no se editan aquí (salen de `plans.ts` y del Price de Stripe).
+
 
 ## Plataforma, IMPORTS núcleo de lectura (05/12/2026, rama `imports` sobre feat/plataforma)
 - Hecho: `src/lib/import/` con lector CSV por flujo (30 MB y 300.000 filas aplicados al leer, BOM, separador detectado, comillas, CRLF), lectores de Amazon (informe de transacciones de IVA) y Shopify (pedidos) por lista blanca de columnas, detección de formato por cabeceras y salida `SalesAggregate` idéntica a la de VATEST. Pruebas con fixtures sintéticos (inyección de fórmulas, columnas personales descartadas, límites). Detalle en docs/APP-DESIGN.md §5.4 bis.

@@ -148,7 +148,7 @@ describe("cada acción de servidor: origen propio, requireAdmin() y solo despué
         expect(awaits[0], "primero la comprobación de origen").toBe("assertSameOrigin");
         expect(awaits[1], "después requireAdmin()").toBe("requireAdmin");
         // Nada que dependa de la persona o escriba puede ir antes: el resto de llamadas están después en el texto.
-        const work = body.search(/\b(replyToCase|setCaseStatus|assignCase|markMessageEmailed|updateAdvisoryRequest|updateStatus|listLeads|getLead|updateNotification|logAdmin)\(/);
+        const work = body.search(/\b(replyToCase|setCaseStatus|assignCase|markMessageEmailed|updateAdvisoryRequest|updateStatus|listLeads|getLead|updateNotification|setPlanConfig|resetPlanConfig|setOverride|deleteOverride|setEnforcement|runDryReconcile|reprocessEvents|logAdmin)\(/);
         if (work >= 0) expect(body.indexOf("requireAdmin()")).toBeLessThan(work);
       });
     }

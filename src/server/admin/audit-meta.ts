@@ -43,6 +43,9 @@ export const AUDIT_ACTIONS = [
   "plans.view",
   "system.view",
   "audit.view",
+  // Escritas por logAdmin desde /admin/planes/ (U8b): comprobación en seco contra Stripe y reprocesado de eventos fallidos.
+  "billing.reconcile",
+  "billing.events_retry",
   // Escritas por las funciones SQL de los dominios (U1 encargos y documentos, U7 planes): se listan para poder filtrarlas.
   "capability.set",
   "registration.hand_back",
