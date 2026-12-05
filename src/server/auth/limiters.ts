@@ -1,4 +1,4 @@
-import { allow } from "@/lib/leads/rate-limit";
+import { allow, exhausted } from "@/lib/leads/rate-limit";
 import type { LimitScope } from "./email-access";
 
 /**
@@ -58,4 +58,38 @@ export function allowProfileUpdate(userId: string, now = Date.now()): boolean {
 /** Cambios de empresa activa (selector y lista): 60 por minuto y titular; protege las lecturas de pertenencia de quien repite la acción. */
 export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);
+}
+
+/** Acciones del calendario (marcar, plazos propios, recordatorios): 60 por minuto y titular. */
+export function allowCalendarAction(userId: string, now = Date.now()): boolean {
+  return allow(`calendar-action:${userId}`, 60, 60_000, now);
+}
+
+/**
+ * Crear, sustituir o desactivar el enlace .ics: 10 por hora y titular (cada rotación invalida el enlace en uso).
+ * `RATE_LIMIT_CALENDAR_FEED_PER_HOUR` lo sube solo para las pruebas de navegador (un entero positivo; otro valor vuelve a 10).
+ */
+export function allowCalendarFeedChange(userId: string, now = Date.now(), env: NodeJS.ProcessEnv = process.env): boolean {
+  const n = Number(env.RATE_LIMIT_CALENDAR_FEED_PER_HOUR);
+  return allow(`calendar-feed-change:${userId}`, Number.isInteger(n) && n > 0 ? n : 10, 60 * 60_000, now);
+}
+
+/**
+ * Descargas del .ics por secreto (la clave es el resumen del secreto, nunca el secreto): 120 por hora. Un cliente de calendario
+ * consulta cada pocas horas; Google Calendar comparte direcciones, así que las descargas válidas no se limitan por IP.
+ */
+export function allowCalendarFeedFetch(tokenHash: string, now = Date.now()): boolean {
+  return allow(`calendar-feed:${tokenHash}`, 120, 60 * 60_000, now);
+}
+
+/** Intentos con un secreto desconocido, por IP (IPv6 por /48): 30 por hora. Frena el sondeo del espacio de secretos. */
+export function allowCalendarFeedMiss(ipKey: string, now = Date.now()): boolean {
+  return allow(`calendar-feed-miss:${ipKey}`, CALENDAR_FEED_MISS_MAX, 60 * 60_000, now);
+}
+
+const CALENDAR_FEED_MISS_MAX = 30;
+
+/** ¿Agotó esta IP sus intentos fallidos? (solo consulta: no cuenta como uso). */
+export function calendarFeedMissesExhausted(ipKey: string, now = Date.now()): boolean {
+  return exhausted(`calendar-feed-miss:${ipKey}`, CALENDAR_FEED_MISS_MAX, now);
 }

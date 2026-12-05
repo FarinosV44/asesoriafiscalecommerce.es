@@ -39,6 +39,7 @@ Las dos rutas comparten reglas: solo `POST` (un `GET` responde 405), `Authorizat
 |---|---|
 | `email_log_purge` | Filas de `email_log` de más de 12 meses. |
 | `advisory_requests_purge` | Solicitudes de encargo cerradas o descartadas hace más de 12 meses, y abiertas (`nueva`, `contactada`, `encargo_enviado`) sin movimiento en 12 meses. |
+| `deadline_reminders` | No borra: envía el recordatorio por correo de los plazos del calendario (D6) a quien lo activó, un correo por persona y empresa, con `email_log_claim` por (empresa, plazo, fecha, persona) para no repetir. Sin `RESEND_API_KEY` y `EMAIL_FROM` no hace nada y no falla. Presupuesto propio de 70 s (tiempo máximo del trabajo 85 s); con él la suma de plazos sigue por debajo de la concesión de 360 s. |
 
 Las dos funciones SQL exigen el rol `service_role` en el JWT, por eso se llaman por PostgREST con la clave de servicio desde el servidor; un `pg_cron` dentro de la base no lleva JWT y fallaría (`docs/PLATFORM-PORT.md`, U2).
 

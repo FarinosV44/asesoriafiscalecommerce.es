@@ -44,7 +44,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | LEGAL | `/condiciones/`, `/en/terms/`, `/encargo-tratamiento/`, `/en/dpa/`, privacidad y cookies de la plataforma, `TERMS_VERSION`, enlace en Checkout. Todo pendiente de letrado | INT | M |
 | LEGAL-2 | Aceptación de condiciones y declaración de uso empresarial en el alta y al aceptar una oferta, guardadas con `TERMS_VERSION` (migración `20261206090000_terms`); enlace en Stripe Checkout (`custom_text`); `TermsAcceptance`/`aceptar-condiciones`. Ver 2.7 | INT (U4 y U6), LEGAL | M |
 | D5 | Inicio (estado por país, plazos a 45 días, umbral) y Países y registros; `EstimateNote` | D4 | L |
-| D6 | Calendario, marcas, recordatorios y `.ics` personal | D4 | M |
+| D6 | Calendario, marcas, recordatorios y `.ics` personal. **Hecho en la rama `d6` (06/12/2026), pendiente de integrar**: `/app/calendario/`, migración `20261207100000_calendar`, trabajo `deadline_reminders`, `GET /api/calendar/[token]` | D4 | M |
 | D7 | Contador manual, CSV genérico, plantilla y `/api/app/upload/ventas/` | D4 | M–L |
 | D9 | `/app/servicios/`: encargos, expedientes, catálogo de precio cerrado, pagos, ofertas recibidas | D4 | L |
 | D11 | Backoffice: empresas, encargos (alta y ciclo con conflicto, KYC, hoja de encargo, mandato), capacidades, pagos; migración `backoffice` | INT | L |

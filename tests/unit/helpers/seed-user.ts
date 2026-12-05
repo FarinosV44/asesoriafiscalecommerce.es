@@ -33,6 +33,8 @@ export async function seedUserData(db: PGlite, u: string, vatNumber: string): Pr
   );
   await db.query("insert into public.service_payments (entity_id, payer_id, item_id, price_ref, amount_cents) values ($1, $2, 'alta-oss', 'prices:oss-ioss#0@D-047', 15000)", [e, u]);
   await db.query("insert into public.deadline_alert_prefs (entity_id, user_id, topic, days_before) values ($1, $2, 'oss', 7)", [e, u]);
+  // Calendario (D6): enlace .ics personal (solo el resumen del secreto).
+  await db.query("insert into public.calendar_feed_tokens (entity_id, user_id, token_hash) values ($1, $2, $3)", [e, u, "d".repeat(64)]);
   // Unidades EPR y GPSR: cantidades por periodo y un producto con su registro de persona responsable.
   await db.query("insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity, created_by) values ($1, 'ES', 'packaging', 'plastic', 2026, 'Q1', 'kg', 1250.5, $2)", [e, u]);
   const rp = (await db.query<{ id: string }>("insert into public.country_registrations (entity_id, country, kind, created_by) values ($1, 'FR', 'gpsr_rp', $2) returning id", [e, u])).rows[0].id;

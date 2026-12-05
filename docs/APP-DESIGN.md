@@ -853,6 +853,13 @@ Las claves de `Deadline.key` pasan a ser contrato: una prueba fija su formato. P
 
 ---
 
+### 4.9 Calendario implementado (D6, `/app/calendario/`)
+- Datos: `calendar_bundle` (empresa, registros, marcas y plazos propios) alimenta `personalCalendar`; `src/server/calendar/items.ts` valida la salida con zod y mezcla plazos de modelo y propios en un único modelo con estado (`overdue`, `soon`, `upcoming`, `filed`, `not_applicable`, `done`). Los plazos vencidos hace más de `OVERDUE_LOOKBACK_DAYS` siguen apareciendo como «Vencido sin confirmar».
+- Marcas: borrar y volver a insertar (no es atómico; el caso de error deja el plazo abierto). La clave se valida contra los plazos calculados. Los plazos propios admiten título recortado de 1 a 120 caracteres, fecha real entre 2020 y 2100 y país opcional.
+- Recordatorios: temas de plazos de `deadline_alert_prefs` más «mis plazos propios», antelación elegible; guardar temas exige `avisos_correo` en servidor (Control); quitar todos los temas borra solo los de plazos.
+- `.ics`: `GET /api/calendar/<secreto>.ics`, secreto de 256 bits en base64url mostrado una sola vez; solo se guarda el resumen sha256 (`calendar_feed_tokens`). Respuesta `text/calendar` con escape y plegado por octetos de RFC 5545, `noindex`, `Cache-Control: private, no-cache`, `Referrer-Policy: no-referrer`; 404 idéntico para secreto desconocido, desactivado o mal formado, límites por resumen (120/h) y por IP en fallos (30/h). Sustituir o desactivar invalida el anterior. Cada evento lleva la nota de estimación y nunca asesoramiento.
+- Interfaz: tarjeta con vista de lista o mes (tabla accesible), filtro de país, «mostrar cerrados», acciones por plazo alineadas, y tres tarjetas de herramientas de igual altura con el botón al pie (alta, recordatorios, enlace).
+
 ## 5. Importación CSV
 
 ### 5.1 Común

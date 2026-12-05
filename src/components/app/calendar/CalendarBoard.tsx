@@ -1,0 +1,337 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { deleteOwnDeadline, markDeadline, setOwnDeadlineDone, type CalendarActionResult } from "@/app/(plataforma)/app/(shell)/calendario/actions";
+import { AppIcon, Card, EmptyState, Pill, type PillTone } from "@/components/app/ui";
+import { buttonClasses } from "@/components/ui/button";
+import { calendarCopy, type CalendarCopy } from "@/content/platform/calendar-copy";
+import { countryName } from "@/lib/auth/company";
+import type { PlatformLang } from "@/lib/platform-lang";
+import type { CalendarItem, ItemState } from "@/server/calendar/items";
+import { cap, daysInMonth, firstWeekdayOffset, formatDay, formatMonth, pad2, relativeLabel } from "./format";
+
+type View = "list" | "month";
+
+const OPEN: readonly ItemState[] = ["open", "due_soon", "overdue"];
+const isOpenState = (s: ItemState) => OPEN.includes(s);
+const TONE: Record<ItemState, PillTone> = { open: "neutral", due_soon: "warn", overdue: "stop", filed: "ok", not_applicable: "neutral", done: "ok" };
+
+/** Acciones por plazo (mismo ancho, misma altura, alineadas): botones de 44 px que ocupan la fila en móvil. */
+const ACT = "w-full sm:w-auto";
+
+interface Status {
+  ok: boolean;
+  text: string;
+}
+
+/**
+ * Tablero del calendario (unidad D6): vista de lista agrupada por mes y vista de mes, filtro de país, «mostrar cerrados» y las
+ * acciones de cada plazo (presentado, no aplica, hecho, borrar un plazo propio). Los plazos llegan ya calculados del servidor
+ * (`buildItems`); aquí solo se filtran y se pintan. Cada acción es una acción de servidor con `entityId` explícito: el servidor
+ * vuelve a comprobar sesión, pertenencia y rol, así que ocultar los botones a quien no puede editar es solo comodidad.
+ * Tras guardar se refresca la página (los datos vuelven del servidor, nada se da por bueno en el navegador).
+ */
+export function CalendarBoard({ lang, entityId, today, items, canEdit }: { lang: PlatformLang; entityId: string; today: string; items: CalendarItem[]; canEdit: boolean }) {
+  const c = calendarCopy(lang);
+  const router = useRouter();
+  const uid = useId();
+  const [view, setView] = useState<View>("list");
+  const [country, setCountry] = useState("");
+  const [showClosed, setShowClosed] = useState(false);
+  const [cursor, setCursor] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 }));
+  const [day, setDay] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
+
+  const countries = useMemo(() => [...new Set(items.map((i) => i.country).filter((x): x is string => Boolean(x)))].map((v) => ({ value: v, label: countryName(v, lang) })).sort((a, b) => a.label.localeCompare(b.label, lang)), [items, lang]);
+  const visible = useMemo(() => items.filter((i) => (showClosed || isOpenState(i.state)) && (!country || i.country === country)), [items, showClosed, country]);
+
+  const todayY = Number(today.slice(0, 4));
+  const minMonth = (todayY - 1) * 12;
+  const maxMonth = (todayY + 1) * 12 + 11;
+  const cursorIndex = cursor.y * 12 + cursor.m;
+  const goMonth = (delta: number) => {
+    const n = Math.min(maxMonth, Math.max(minMonth, cursorIndex + delta));
+    setCursor({ y: Math.floor(n / 12), m: n % 12 });
+    setDay(null);
+  };
+
+  async function run(id: string, call: () => Promise<CalendarActionResult>, ok: string) {
+    setBusy(id);
+    setStatus(null);
+    const r = await call().catch(() => null);
+    setBusy(null);
+    setConfirm(null);
+    if (r?.ok) {
+      setStatus({ ok: true, text: ok });
+      router.refresh();
+    } else {
+      setStatus({ ok: false, text: r?.message ?? c.actions.failed });
+    }
+  }
+
+  const act = {
+    filed: (i: CalendarItem) => run(i.id, () => markDeadline({ entityId, key: i.key, state: "filed" }), c.actions.markedFiled),
+    notApplicable: (i: CalendarItem) => run(i.id, () => markDeadline({ entityId, key: i.key, state: "not_applicable" }), c.actions.markedNotApplicable),
+    undo: (i: CalendarItem) => run(i.id, () => markDeadline({ entityId, key: i.key, state: "open" }), c.actions.markedOpen),
+    done: (i: CalendarItem) => run(i.id, () => setOwnDeadlineDone({ entityId, id: i.key, done: true }), c.actions.markedDone),
+    reopen: (i: CalendarItem) => run(i.id, () => setOwnDeadlineDone({ entityId, id: i.key, done: false }), c.actions.markedOpen),
+    remove: (i: CalendarItem) => run(i.id, () => deleteOwnDeadline({ entityId, id: i.key }), c.actions.deleted),
+  };
+
+  const rows = (list: CalendarItem[]) => (
+    <ul className="space-y-3" data-testid="deadline-list">
+      {list.map((i) => (
+        <ItemRow key={i.id} item={i} lang={lang} c={c} canEdit={canEdit} busy={busy === i.id} anyBusy={busy !== null} confirming={confirm === i.id} onConfirm={(on) => setConfirm(on ? i.id : null)} act={act} />
+      ))}
+    </ul>
+  );
+
+  const monthItems = visible.filter((i) => i.date.startsWith(`${cursor.y}-${pad2(cursor.m + 1)}-`));
+  const dayItems = day ? monthItems.filter((i) => i.date === day) : monthItems;
+  const monthLabel = formatMonth(cursor.y, cursor.m, lang);
+
+  // Lista agrupada por mes (los plazos ya vienen ordenados por fecha).
+  const groups = useMemo(() => {
+    const out: Array<{ key: string; y: number; m: number; list: CalendarItem[] }> = [];
+    for (const i of visible) {
+      const key = i.date.slice(0, 7);
+      const last = out[out.length - 1];
+      if (last && last.key === key) last.list.push(i);
+      else out.push({ key, y: Number(key.slice(0, 4)), m: Number(key.slice(5, 7)) - 1, list: [i] });
+    }
+    return out;
+  }, [visible]);
+
+  const viewBtn = (v: View, label: string) => (
+    <button type="button" aria-pressed={view === v} onClick={() => setView(v)} data-testid={`view-${v}`} className={buttonClasses({ variant: view === v ? "secondary" : "ghost", className: "min-w-24 flex-1 sm:flex-none" })}>
+      {label}
+    </button>
+  );
+
+  return (
+    <Card id="calendario" title={c.page.title} testId="calendar-board" headingLevel={2} actions={<p className="text-ink-700 text-sm" data-testid="result-count">{c.toolbar.resultsLabel(visible.length)}</p>}>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between" data-testid="calendar-toolbar">
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+          <div role="group" aria-label={c.toolbar.viewLabel} className="flex gap-2">
+            {viewBtn("list", c.toolbar.list)}
+            {viewBtn("month", c.toolbar.month)}
+          </div>
+          <div className="sm:w-56">
+            <label htmlFor={`${uid}-country`} className="form-label">
+              {c.toolbar.countryLabel}
+            </label>
+            <select id={`${uid}-country`} className="form-input" value={country} onChange={(e) => setCountry(e.target.value)} data-testid="country-filter">
+              <option value="">{c.toolbar.allCountries}</option>
+              {countries.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <label htmlFor={`${uid}-closed`} className="flex min-h-11 cursor-pointer items-center gap-3 text-[0.95rem]">
+          <input id={`${uid}-closed`} type="checkbox" className="size-5 shrink-0 accent-ink-900" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} data-testid="show-closed" />
+          <span>{c.toolbar.showClosed}</span>
+        </label>
+      </div>
+
+      <div role="status" aria-live="polite" className="mt-4 min-h-0" data-testid="calendar-status">
+        {status && (
+          <p className={status.ok ? "text-success-700 font-semibold" : "text-danger-700 font-semibold"} data-ok={status.ok ? "true" : "false"}>
+            {status.text}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4">
+        {view === "list" ? (
+          visible.length === 0 ? (
+            <EmptyState icon="calendar" title={c.empty.title}>
+              {items.length === 0 ? `${c.empty.text}${canEdit ? "" : ` ${c.empty.viewerAdd}`}` : c.empty.filtered}
+            </EmptyState>
+          ) : (
+            <div className="space-y-8">
+              {groups.map((g) => (
+                <section key={g.key} aria-labelledby={`${uid}-${g.key}`}>
+                  <h3 id={`${uid}-${g.key}`} className="mb-3 text-lg font-semibold">
+                    {cap(formatMonth(g.y, g.m, lang))}
+                  </h3>
+                  {rows(g.list)}
+                </section>
+              ))}
+            </div>
+          )
+        ) : (
+          <div className="space-y-6" data-testid="month-view">
+            <div className="flex items-center justify-between gap-3">
+              <button type="button" onClick={() => goMonth(-1)} disabled={cursorIndex <= minMonth} aria-label={c.month.prev} className={buttonClasses({ variant: "ghost", className: "size-11 shrink-0 !px-0" })} data-testid="month-prev">
+                <AppIcon name="arrowLeft" className="size-5" />
+              </button>
+              <h3 className="text-center text-lg font-semibold" data-testid="month-title">
+                {cap(monthLabel)}
+              </h3>
+              <button type="button" onClick={() => goMonth(1)} disabled={cursorIndex >= maxMonth} aria-label={c.month.next} className={buttonClasses({ variant: "ghost", className: "size-11 shrink-0 !px-0" })} data-testid="month-next">
+                <AppIcon name="arrowRight" className="size-5" />
+              </button>
+            </div>
+            <MonthGrid y={cursor.y} m={cursor.m} items={monthItems} today={today} selected={day} onSelect={(d) => setDay(d === day ? null : d)} c={c} label={c.month.gridLabel(monthLabel)} />
+            <p className="text-ink-700 text-sm">{c.month.rangeNote}</p>
+            <section aria-labelledby={`${uid}-month-list`}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h4 id={`${uid}-month-list`} className="text-base font-semibold">
+                  {day ? formatDay(day, lang) : c.month.listFor(monthLabel)}
+                </h4>
+                {day && (
+                  <button type="button" className="text-coral-700 min-h-11 text-[0.95rem] font-semibold underline underline-offset-4" onClick={() => setDay(null)}>
+                    {c.month.clearDay}
+                  </button>
+                )}
+              </div>
+              {dayItems.length === 0 ? <p className="text-ink-700">{c.month.none}</p> : rows(dayItems)}
+            </section>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function MonthGrid({ y, m, items, today, selected, onSelect, c, label }: { y: number; m: number; items: CalendarItem[]; today: string; selected: string | null; onSelect: (d: string) => void; c: CalendarCopy; label: string }) {
+  const lead = firstWeekdayOffset(y, m);
+  const total = daysInMonth(y, m);
+  const counts = new Map<string, { n: number; worst: ItemState }>();
+  const rank: Record<ItemState, number> = { overdue: 3, due_soon: 2, open: 1, filed: 0, not_applicable: 0, done: 0 };
+  for (const i of items) {
+    const cur = counts.get(i.date);
+    counts.set(i.date, { n: (cur?.n ?? 0) + 1, worst: !cur || rank[i.state] > rank[cur.worst] ? i.state : cur.worst });
+  }
+  const cells: Array<number | null> = [...Array<null>(lead).fill(null), ...Array.from({ length: total }, (_, k) => k + 1)];
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
+  return (
+    <table className="w-full table-fixed border-separate border-spacing-1" aria-label={label} data-testid="month-grid">
+      <thead>
+        <tr>
+          {c.month.weekdays.map((d) => (
+            <th key={d} scope="col" className="text-ink-700 pb-1 text-center text-xs font-semibold">
+              {d}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {weeks.map((week, w) => (
+          <tr key={w}>
+            {week.map((d, k) => {
+              if (d === null) return <td key={k} />;
+              const iso = `${y}-${pad2(m + 1)}-${pad2(d)}`;
+              const info = counts.get(iso);
+              const isToday = iso === today;
+              const base = "relative grid h-11 w-full place-items-center rounded-lg text-sm";
+              if (!info) {
+                return (
+                  <td key={k} className="p-0">
+                    <span className={`${base} text-ink-700 ${isToday ? "ring-ink-900 ring-2 ring-inset font-semibold" : ""}`} aria-current={isToday ? "date" : undefined}>
+                      {d}
+                    </span>
+                  </td>
+                );
+              }
+              const tone = info.worst === "overdue" ? "bg-danger-50 border-danger-700/40" : info.worst === "due_soon" ? "bg-warning-50 border-warning-700/40" : "bg-cream-200 border-sand-500";
+              return (
+                <td key={k} className="p-0">
+                  <button type="button" aria-pressed={selected === iso} aria-label={c.month.dayLabel(d, info.n)} aria-current={isToday ? "date" : undefined} onClick={() => onSelect(iso)} data-testid="month-day" className={`${base} border font-semibold ${tone} ${selected === iso ? "ring-ink-900 ring-2" : ""} ${isToday ? "underline decoration-2 underline-offset-4" : ""}`}>
+                    {d}
+                    <span aria-hidden className="bg-ink-900 text-cream-50 absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full px-1 text-[0.65rem] leading-4">
+                      {info.n}
+                    </span>
+                  </button>
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+interface Acts {
+  filed: (i: CalendarItem) => void;
+  notApplicable: (i: CalendarItem) => void;
+  undo: (i: CalendarItem) => void;
+  done: (i: CalendarItem) => void;
+  reopen: (i: CalendarItem) => void;
+  remove: (i: CalendarItem) => void;
+}
+
+function ItemRow({ item, lang, c, canEdit, busy, anyBusy, confirming, onConfirm, act }: { item: CalendarItem; lang: PlatformLang; c: CalendarCopy; canEdit: boolean; busy: boolean; anyBusy: boolean; confirming: boolean; onConfirm: (on: boolean) => void; act: Acts }) {
+  const open = isOpenState(item.state);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirming) keepRef.current?.focus();
+  }, [confirming]);
+  const meta = item.kind === "model" && item.model && item.period ? c.item.modelLine(item.model, item.period) : c.item.own;
+  const btn = (label: string, onClick: () => void, variant: "ghost" | "secondary" = "ghost", testId?: string, aria?: string) => (
+    <button type="button" className={buttonClasses({ variant, className: ACT })} onClick={onClick} disabled={anyBusy} aria-label={aria} data-testid={testId}>
+      {busy ? c.actions.busy : label}
+    </button>
+  );
+  let actions: React.ReactNode = null;
+  if (canEdit) {
+    if (item.kind === "model") {
+      actions = open ? (
+        <>
+          {btn(c.actions.markFiled, () => act.filed(item), "secondary", "act-filed", `${c.actions.markFiled}: ${item.title}`)}
+          {btn(c.actions.markNotApplicable, () => act.notApplicable(item), "ghost", "act-na", `${c.actions.markNotApplicable}: ${item.title}`)}
+        </>
+      ) : (
+        btn(c.actions.undo, () => act.undo(item), "ghost", "act-undo", `${c.actions.undo}: ${item.title}`)
+      );
+    } else if (confirming) {
+      actions = (
+        <>
+          <button type="button" className={buttonClasses({ variant: "secondary", className: ACT })} onClick={() => act.remove(item)} disabled={anyBusy} aria-label={c.actions.deleteLabel(item.title)} data-testid="act-delete-yes">
+            {busy ? c.actions.busy : c.actions.deleteConfirm}
+          </button>
+          <button ref={keepRef} type="button" className={buttonClasses({ variant: "ghost", className: ACT })} onClick={() => onConfirm(false)} disabled={anyBusy} data-testid="act-delete-no">
+            {c.actions.deleteCancel}
+          </button>
+        </>
+      );
+    } else {
+      actions = (
+        <>
+          {open ? btn(c.actions.markDone, () => act.done(item), "secondary", "act-done", `${c.actions.markDone}: ${item.title}`) : btn(c.actions.reopen, () => act.reopen(item), "ghost", "act-reopen", `${c.actions.reopen}: ${item.title}`)}
+          {btn(c.actions.delete, () => onConfirm(true), "ghost", "act-delete", c.actions.deleteLabel(item.title))}
+        </>
+      );
+    }
+  }
+  return (
+    <li className="border-sand-300 bg-cream-50 min-w-0 rounded-card border p-4 sm:p-5" data-testid="deadline-item" data-state={item.state} data-kind={item.kind}>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+        <div className="min-w-0">
+          <p className="text-ink-700 text-sm font-semibold">
+            <time dateTime={item.date}>{formatDay(item.date, lang)}</time>
+          </p>
+          <p className="wrap-anywhere mt-0.5 text-base leading-snug font-semibold sm:text-lg">{item.title}</p>
+          <p className="text-ink-700 wrap-anywhere mt-1 text-sm">
+            {meta}
+            {" · "}
+            {item.country ? countryName(item.country, lang) : c.item.noCountry}
+          </p>
+          <p className="mt-2.5 flex flex-wrap items-center gap-2">
+            <Pill tone={TONE[item.state]}>{c.state[item.state]}</Pill>
+            {open && <span className="text-ink-700 text-sm">{relativeLabel(item.daysLeft, c.rel)}</span>}
+          </p>
+        </div>
+        {actions && <div className="flex flex-col gap-2 sm:w-52 sm:shrink-0">{actions}</div>}
+      </div>
+    </li>
+  );
+}

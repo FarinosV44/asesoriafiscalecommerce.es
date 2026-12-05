@@ -24,6 +24,8 @@ const MFA_TABLES = [
   "custom_deadlines", "sales_imports", "oss_sales", "documents", "service_payments", "deadline_alert_prefs",
   // Control EPR y GPSR (*_epr.sql, *_products.sql).
   "epr_quantities", "products",
+  // Calendario (D6, *_calendar.sql).
+  "calendar_feed_tokens",
 ];
 
 beforeAll(async () => {
