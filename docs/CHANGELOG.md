@@ -3,6 +3,9 @@
 ## 0.12.1 — 2026-12-04
 - Seguridad: el panel (/admin) y el listado interno (/interno) piden contraseña también con rutas codificadas (/%61dmin/, /%69nterno/), mayúsculas o barras repetidas. Antes Next enrutaba la ruta decodificada y el proxy solo miraba la ruta en bruto. Comprobado en local antes y después; sin datos expuestos en las pruebas.
 
+## 0.12.5 — 2026-12-05
+- Enlazado interno automático entre artículos y con los servicios; `nofollow` en enlaces con parámetros; meta de portada (D-057).
+
 ## 0.12.4 — 2026-12-05
 - Artículos: Intrastat (umbral y subida prevista para 2027) y ¿es rentable vender en Amazon? (D-056).
 

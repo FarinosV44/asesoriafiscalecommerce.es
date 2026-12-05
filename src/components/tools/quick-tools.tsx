@@ -63,7 +63,7 @@ function Findings({ items, quote, need = "vat", spain }: { items: QuickFinding[]
         })}
       </ul>
       <p className="text-ink-500 mt-5 text-sm leading-relaxed">{Q.disclaimer}</p>
-      <Link href={quoteHref} className="bg-ink-900 text-cream-50 rounded-pill mt-5 inline-flex items-center px-6 py-3 font-semibold print:hidden">
+      <Link href={quoteHref} rel="nofollow" className="bg-ink-900 text-cream-50 rounded-pill mt-5 inline-flex items-center px-6 py-3 font-semibold print:hidden">
         {Q.quoteCta}
       </Link>
     </div>
