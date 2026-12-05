@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  * E2E_STAGING=1: el servidor tiene STAGING_USER / STAGING_PASSWORD (el webhook y la conciliación quedan exentos).
  */
 const STAGING = !!process.env.E2E_STAGING;
-const publicAuth = STAGING ? { Authorization: "Basic " + Buffer.from(`${process.env.STAGING_USER ?? "s"}:${process.env.STAGING_PASSWORD ?? "s"}`).toString("base64") } : {};
+const publicAuth: Record<string, string> = STAGING ? { Authorization: "Basic " + Buffer.from(`${process.env.STAGING_USER ?? "s"}:${process.env.STAGING_PASSWORD ?? "s"}`).toString("base64") } : {};
 const PAGES = [
   { path: "/planes/", lang: "es" },
   { path: "/en/plans/", lang: "en" },
