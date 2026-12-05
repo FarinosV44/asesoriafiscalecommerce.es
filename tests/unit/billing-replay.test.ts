@@ -34,8 +34,33 @@ describe("retryPendingEvents: orden y hambruna", () => {
     const report = await retryPendingEvents({ stripe: f.stripe, db: asClient(db), now: () => NOW }, { force: true, limit: 50, newestFirst: true });
     const asked = f.mock.events.retrieve.mock.calls.map((c: unknown[]) => c[0]);
     expect(asked).toHaveLength(50);
-    expect(asked[0]).toBe("evt_newone12345678");
+    expect(asked).toContain("evt_newone12345678");
+    expect(asked).not.toContain("evt_old00000000"); // el más antiguo se queda fuera del lote
     expect(report.considered).toBe(50);
+  });
+
+  it("el lote de lo más reciente se procesa en orden de creación: el pago antes que su devolución (auditoría N1)", async () => {
+    const db = new FakeDb().seed("stripe_webhook_events", [
+      { event_id: "evt_refund0000001", type: "charge.refunded", status: "failed", attempts: 8, last_error: "service_payment_refund_before_paid", stripe_created_at: "2026-12-05T09:30:00Z", updated_at: "2026-12-05T09:30:00Z" },
+      { event_id: "evt_paid000000001", type: "checkout.session.completed", status: "failed", attempts: 8, last_error: "x", stripe_created_at: "2026-12-05T09:00:00Z", updated_at: "2026-12-05T09:00:00Z" },
+    ]);
+    const f = fakeStripe();
+    await retryPendingEvents({ stripe: f.stripe, db: asClient(db), now: () => NOW }, { force: true, newestFirst: true });
+    expect(f.mock.events.retrieve.mock.calls.map((c: unknown[]) => c[0])).toEqual(["evt_paid000000001", "evt_refund0000001"]);
+  });
+
+  it("un descarte del administrador no se deshace si falla la lectura del evento en Stripe (auditoría N3)", async () => {
+    const db = new FakeDb().seed("stripe_webhook_events", [
+      { event_id: "evt_gone000000001", type: "charge.refunded", status: "failed", attempts: 2, last_error: "x", stripe_created_at: "2026-12-05T09:00:00Z", updated_at: "2026-12-05T09:00:00Z" },
+    ]);
+    const f = fakeStripe();
+    f.mock.events.retrieve.mockImplementation(async () => {
+      // El administrador descarta el evento mientras el reproceso espera a Stripe.
+      db.table("stripe_webhook_events")[0].status = "processed";
+      throw Object.assign(new Error("No such event"), { code: "resource_missing" });
+    });
+    await retryPendingEvents({ stripe: f.stripe, db: asClient(db), now: () => NOW }, { force: true });
+    expect(db.table("stripe_webhook_events")[0].status).toBe("processed");
   });
 
   it("sin newestFirst (el cron y el reproceso automático) el orden sigue siendo el de creación en Stripe", async () => {

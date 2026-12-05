@@ -42,10 +42,12 @@ const KIND_LABEL: Record<string, string> = {
 const SUB_ID = /^sub_[A-Za-z0-9]{6,100}$/;
 /** Suscripciones de Stripe implicadas en un duplicate_live: solo ids con forma de sub_…, nunca texto libre del detalle. */
 function duplicateSubs(detail: Record<string, unknown>): { all: string[]; local: string | null } {
-  const raw = detail.subscriptions;
-  const all = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && SUB_ID.test(x)) : [];
-  const l = detail.local_subscription;
-  return { all, local: typeof l === "string" && SUB_ID.test(l) ? l : null };
+  // Dos formas: la de la conciliación (subscriptions + local_subscription) y la del webhook (kept_subscription + other_subscription).
+  const isSub = (x: unknown): x is string => typeof x === "string" && SUB_ID.test(x);
+  const raw = Array.isArray(detail.subscriptions) ? detail.subscriptions : [detail.kept_subscription, detail.other_subscription];
+  const all = [...new Set(raw.filter(isSub))];
+  const l = detail.local_subscription ?? detail.kept_subscription;
+  return { all, local: isSub(l) ? l : null };
 }
 /** Campos que difieren, sin volcar el JSON del detalle. */
 function detailFields(detail: Record<string, unknown>): string {

@@ -158,6 +158,17 @@ describe("/admin/planes/ tras la auditoría de seguridad", () => {
     expect(html).not.toContain("cus_notasub1234");
   });
 
+  it("un duplicate_live escrito por el webhook (kept_subscription / other_subscription) también enseña sus ids (auditoría N2)", async () => {
+    seed({ enforce: false });
+    h.db.seed("billing_discrepancies", [
+      { id: "d3", user_id: U1, stripe_customer_id: "cus_3", stripe_subscription_id: null, kind: "duplicate_live", detail: { kept_subscription: "sub_1KEPTKEPTKEPT", other_subscription: "<b>x</b>" }, status: "open", detected_at: "2026-12-05T10:00:00Z" },
+    ]);
+    const html = await render();
+    expect(html).toContain("sub_1KEPTKEPTKEPT");
+    expect(html).toContain("(la de la cuenta)");
+    expect(html).not.toContain("<b>x</b>");
+  });
+
   it("el último error de un evento nunca se pinta tal cual: solo una etiqueta cerrada", async () => {
     withRiskyData();
     const html = await render();
