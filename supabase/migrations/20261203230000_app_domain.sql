@@ -51,14 +51,34 @@ language sql immutable set search_path = '' as $$
      and not exists (select 1 from unnest(p) x where x is null or x !~ '^[A-Z]{2}$')
 $$;
 
--- ¿Es un nombre del propio despacho (ECC, European Commerce Compliance, PRAETORIA)? Sin distinguir mayúsculas ni acentos.
--- Un tercero declarado por el cliente no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'.
+-- ¿Es un nombre del propio despacho (ECC, European Commerce Compliance, PRAETORIA)? Un tercero declarado por el cliente
+-- no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'. Forma de comparación («esqueleto»):
+--  1. NFKD (letras de ancho completo, matemáticas, en círculo… pasan a su forma básica; los acentos se separan) y fuera
+--     las marcas combinantes y los caracteres invisibles o de formato (espacio de ancho cero, marcas de dirección,
+--     guion blando, selectores de variante, etiquetas).
+--  2. æ → ae, œ → oe, ß → ss; homoglifos cirílicos y griegos frecuentes y letras sin descomposición (ø, đ, ł, ı…) a su
+--     letra latina; 0 → o, 1 y l → i, 3 → e, 4 → a, 5 → s, 7 → t; minúsculas.
+-- Reglas sobre el esqueleto:
+--  * «european commerce compliance» o «praetoria» EN CUALQUIER PARTE, quitando todo lo que no sea letra o cifra (| y !
+--    se prueban de las dos maneras: como i y como separador).
+--  * «ecc» como PALABRA SUELTA, cuyas letras pueden ir separadas por espacios o signos («E C C», «E-C-C», «E / C / C»,
+--    «E.C.C. Spain SL», «Grupo ECC»). No cuenta dentro de otra palabra: «Ecco Shoes», «Deccan Ltd» o «Ecc1» se admiten.
 create or replace function app_private.is_reserved_provider_name(p text) returns boolean
 language sql immutable set search_path = '' as $$
+  with s as (
+    select lower(translate(
+             replace(replace(replace(replace(replace(replace(
+               regexp_replace(normalize(p, nfkd),
+                 '[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯­؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ\U000E0000-\U000E007F]',
+                 '', 'g'),
+               'Æ', 'ae'), 'æ', 'ae'), 'Œ', 'oe'), 'œ', 'oe'), 'ẞ', 'ss'), 'ß', 'ss'),
+             'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχϲϹØøĐđŁłıĦħŦŧ01lL3457',
+             'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxccooddiiihhttoiiieast')) as v
+  )
   select p is not null and (
-    regexp_replace(translate(lower(p), 'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc'), '[^a-z0-9]', '', 'g')
-      ~ '(praetoria|europeancommercecompliance)'
-    or translate(lower(p), 'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc') ~ '(^|[^a-z0-9])e\.?c\.?c\.?([^a-z0-9]|$)')
+    (select regexp_replace(translate(v, '|!', 'ii'), '[^a-z0-9]', '', 'g') || ' ' || regexp_replace(v, '[^a-z0-9]', '', 'g') from s)
+      ~ '(praetoria|europeancommercecompiiance)'
+    or (select regexp_replace(v, '[^a-z0-9]+', ' ', 'g') from s) ~ '(^| )e ?c ?c( |$)')
 $$;
 
 -- Nombres (colaboradores): de 1 a 160 caracteres, sin nulos.
@@ -270,6 +290,18 @@ begin
                   where r.engagement_id = new.id
                     and (r.managed_by in ('ecc', 'ecc_collaborator') or r.representative in ('ecc', 'ecc_collaborator'))) then
     raise exception 'engagement_has_ecc_registrations' using errcode = 'P0001';
+  end if;
+  -- El otro lado de country_registrations_guard: mientras un registro diga que ECC representa con este encargo, el
+  -- encargo no pierde el alcance de esa representación ni el mandato (en ningún estado). Antes, hand_back.
+  if tg_op = 'UPDATE'
+     and (new.scopes is distinct from old.scopes or new.mandate_signed_at is distinct from old.mandate_signed_at)
+     and exists (select 1 from public.country_registrations r
+                  where r.engagement_id = new.id and r.representative = 'ecc'
+                    and (new.mandate_signed_at is null
+                         or not coalesce((case r.kind when 'vat' then 'fiscal-representation'
+                                                      when 'epr' then 'epr-authorised-rep'
+                                                      when 'gpsr_rp' then 'gpsr-responsible-person' end) = any (new.scopes), false))) then
+    raise exception 'engagement_representation_in_use' using errcode = 'P0001';
   end if;
   return new;
 end $$;
@@ -540,8 +572,10 @@ declare
   v_scope text;
 begin
   if new.engagement_id is not null then
+    -- FOR SHARE: un cambio concurrente del encargo (alcances, mandato, cierre; engagements_guard mira los registros)
+    -- espera a esta transacción, y esta lee la última versión si el encargo se estaba cambiando.
     select e.entity_id, e.status, e.scopes, e.mandate_signed_at into v_eng_entity, v_eng_status, v_eng_scopes, v_eng_mandate
-      from public.engagements e where e.id = new.engagement_id;
+      from public.engagements e where e.id = new.engagement_id for share;
     if v_eng_entity is distinct from new.entity_id then
       raise exception 'cross_entity_reference:engagement_id' using errcode = 'P0001';
     end if;
@@ -859,10 +893,12 @@ end $$;
 create trigger documents_retention_lock before update of evidence, retain_until on public.documents
   for each row execute function app_private.documents_retention_lock();
 
--- Bucket privado (§2.6): 10 MB y PDF, JPEG, PNG o WebP.
+-- Bucket privado (§2.6): 10 MB y PDF, JPEG, PNG o WebP. Si ya existía uno con ese id (creado a mano en el panel, quizá
+-- público), se fuerza a privado y con estos límites: un bucket público sirve sus objetos por URL sin pasar por la RLS.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('entity-documents', 'entity-documents', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
-on conflict (id) do nothing;
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
 
 -- Lectura: un objeto se ve si su fila de documents se ve (la subconsulta aplica la RLS de documents, también los
 -- documentos reservados a owner y admin, y documents.storage_path siempre está dentro de su entidad). Objetos sin fila
@@ -880,6 +916,12 @@ create policy entity_documents_no_client_update on storage.objects as restrictiv
   using (bucket_id <> 'entity-documents') with check (bucket_id <> 'entity-documents');
 create policy entity_documents_no_client_delete on storage.objects as restrictive for delete to anon, authenticated
   using (bucket_id <> 'entity-documents');
+-- Y la lectura, igual: aunque otra migración añada una política permisiva de SELECT sin filtrar por bucket (p. ej.
+-- `using (true)` o «cada usuario en su carpeta»), en este bucket solo se ve lo que entity_documents_select deja ver.
+create policy entity_documents_no_anon_select on storage.objects as restrictive for select to anon
+  using (bucket_id <> 'entity-documents');
+create policy entity_documents_select_guard on storage.objects as restrictive for select to authenticated
+  using (bucket_id <> 'entity-documents' or name = any (array(select d.storage_path from public.documents d)));
 
 -- =====================================================================
 -- 8. Cobro de servicios de precio cerrado (D-045, D-057): el pago no activa el servicio.
@@ -1273,7 +1315,9 @@ begin
   return v;
 end $$;
 
--- Encargos cerrados: 6 años desde el fin, si ningún registro los cita todavía (RESTRICT).
+-- Encargos cerrados: 6 años desde el fin, si ningún registro los cita todavía (RESTRICT) y sin documentos enlazados: con
+-- documents.engagement_id a null, un documento reservado a owner y admin (documents_select) pasaría a verlo cualquier
+-- miembro. Esos documentos se borran o se conservan antes por su propia vía (servidor y admin_document_retention_set).
 create or replace function public.engagements_purge() returns integer
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -1283,7 +1327,8 @@ begin
   delete from public.engagements e
    where e.status in ('ended', 'declined', 'cancelled')
      and coalesce(e.ended_at, e.updated_at) < now() - interval '6 years'
-     and not exists (select 1 from public.country_registrations r where r.engagement_id = e.id);
+     and not exists (select 1 from public.country_registrations r where r.engagement_id = e.id)
+     and not exists (select 1 from public.documents d where d.engagement_id = e.id);
   get diagnostics v = row_count;
   return v;
 end $$;

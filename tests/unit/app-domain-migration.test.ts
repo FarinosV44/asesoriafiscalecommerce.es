@@ -82,10 +82,12 @@ describe("estructura y privilegios", () => {
     )).rows;
     expect(storage).toEqual([
       { policyname: "entity_documents_mfa_required", permissive: "RESTRICTIVE", cmd: "ALL" },
+      { policyname: "entity_documents_no_anon_select", permissive: "RESTRICTIVE", cmd: "SELECT" },
       { policyname: "entity_documents_no_client_delete", permissive: "RESTRICTIVE", cmd: "DELETE" },
       { policyname: "entity_documents_no_client_insert", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_no_client_update", permissive: "RESTRICTIVE", cmd: "UPDATE" },
       { policyname: "entity_documents_select", permissive: "PERMISSIVE", cmd: "SELECT" },
+      { policyname: "entity_documents_select_guard", permissive: "RESTRICTIVE", cmd: "SELECT" },
     ]);
   });
 
@@ -697,10 +699,13 @@ describe("auditoría de seguridad de 13548f4", () => {
     await rep("vat", null, fiscal);
     // Tampoco se pasa después a un encargo sin el alcance.
     await expect(svc(`update public.country_registrations set engagement_id = $2 where entity_id = $1 and kind = 'vat'`, [E2, onlyReturns])).rejects.toThrow(/registration_engagement_scope_missing/);
-    // El mandato lo garantiza además eng_rep_mandate: un encargo vigente con representación no puede perderlo.
-    await expect(t.db.query(`update public.engagements set mandate_signed_at = null where id = $1`, [fiscal])).rejects.toThrow(/eng_rep_mandate/);
-    await t.db.query(`update public.engagements set status = 'suspended' where id = $1`, [fiscal]);
-    await expect(t.db.query(`update public.engagements set mandate_signed_at = null where id = $1`, [fiscal])).rejects.toThrow(/eng_rep_mandate/);
+    // Con un registro que lo cita, el encargo no pierde el mandato (engagements_guard, antes que el check; F1).
+    await expect(t.db.query(`update public.engagements set mandate_signed_at = null where id = $1`, [fiscal])).rejects.toThrow(/engagement_representation_in_use/);
+    // Sin registros, lo garantiza eng_rep_mandate: un encargo vigente con representación no puede perderlo.
+    const fiscalBare = await activeEngagement(E2, ["fiscal-representation"]);
+    await expect(t.db.query(`update public.engagements set mandate_signed_at = null where id = $1`, [fiscalBare])).rejects.toThrow(/eng_rep_mandate/);
+    await t.db.query(`update public.engagements set status = 'suspended' where id = $1`, [fiscalBare]);
+    await expect(t.db.query(`update public.engagements set mandate_signed_at = null where id = $1`, [fiscalBare])).rejects.toThrow(/eng_rep_mandate/);
     await expect(
       t.db.query(
         `insert into public.engagements (entity_id, reference, status, scopes, mode, conflict_checked_at, kyc_completed_at, engagement_letter_signed_at, accepted_at, accepted_by) values ($1, 'ECC-E-2026-7777', 'suspended', '{gpsr-responsible-person}', 'direct', now(), now(), now(), now(), $2)`,
@@ -861,4 +866,98 @@ describe("auditoría de seguridad de 13548f4", () => {
     expect(await svc(`select public.service_payments_purge() as n`)).toEqual([{ n: 2 }]);
     expect((await t.db.query(`select status from public.service_payments where entity_id = $1`, [P])).rows).toEqual([{ status: "refunded" }]);
   });
+});
+
+describe("segunda auditoría de D1 (F1–F4)", () => {
+  let t: TestDb;
+  let E: string;
+  const svc = <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => t.asService<T>(sql, params);
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    await t.users(U, W, ADMIN);
+    await t.db.query(`insert into public.staff (user_id, role, display_name) values ($1, 'admin', 'Admin')`, [ADMIN]);
+    await t.db.query(`update public.provider_capabilities set confirmed = true, insurance_confirmed_at = now(), confirmed_by = $1`, [ADMIN]);
+    E = await seedOwner(t, U, "DE");
+  }, 60_000);
+
+  it("F1 el encargo no pierde el alcance ni el mandato de una representación de ECC en uso; sí tras hand_back", async () => {
+    const eng = await acceptedEngagement(t, E, ["fiscal-representation", "gpsr-responsible-person", "vat-returns"]);
+    await t.db.query(`update public.engagements set mandate_signed_at = now() where id = $1`, [eng]);
+    await t.db.query(`update public.engagements set status = 'active' where id = $1`, [eng]);
+    await svc(`insert into public.country_registrations (entity_id, country, kind, representative, engagement_id) values ($1, 'ES', 'vat', 'ecc', $2)`, [E, eng]);
+    await svc(`insert into public.country_registrations (entity_id, country, kind, representative, engagement_id) values ($1, 'ES', 'gpsr_rp', 'ecc', $2)`, [E, eng]);
+    const patch = (p: object) => svc(`select public.admin_engagement_update($1, 'a@x.test', $2, $3) as ok`, [ADMIN, eng, JSON.stringify(p)]);
+    const state = () => t.one<{ scopes: string[]; mandate: boolean }>(`select scopes, mandate_signed_at is not null as mandate from public.engagements where id = $1`, [eng]);
+    const before = await state();
+    await expect(patch({ scopes: ["gpsr-responsible-person", "vat-returns"] })).rejects.toThrow(/engagement_representation_in_use/);
+    await expect(patch({ scopes: ["fiscal-representation", "vat-returns"] })).rejects.toThrow(/engagement_representation_in_use/);
+    await expect(patch({ mandate_signed_at: null })).rejects.toThrow(/engagement_representation_in_use/);
+    await expect(patch({ scopes: ["vat-returns"], mandate_signed_at: null })).rejects.toThrow(/engagement_representation_in_use/);
+    // También fuera de 'active' (no lo cubre eng_rep_mandate) y también para el servidor sin la función.
+    await expect(t.db.query(`update public.engagements set scopes = '{vat-returns}' where id = $1`, [eng])).rejects.toThrow(/engagement_representation_in_use/);
+    expect(await state()).toEqual(before);
+    // Añadir un alcance o cambiar la fecha del mandato (sin quitarlo) sí se puede.
+    expect(await patch({ scopes: ["fiscal-representation", "gpsr-responsible-person", "vat-returns", "oss-returns"] })).toEqual([{ ok: true }]);
+    expect(await patch({ mandate_signed_at: "2026-12-01T10:00:00Z" })).toEqual([{ ok: true }]);
+    // Devueltos los registros al cliente, el encargo ya puede perder la representación y el mandato.
+    expect(await svc(`select public.admin_registrations_hand_back($1, 'a@x.test', $2) as n`, [ADMIN, eng])).toEqual([{ n: 2 }]);
+    expect(await patch({ scopes: ["vat-returns"], mandate_signed_at: null })).toEqual([{ ok: true }]);
+    expect(await state()).toEqual({ scopes: ["vat-returns"], mandate: false });
+  });
+
+  it("F2 los nombres reservados no se saltan con separadores, invisibles, ancho completo, homoglifos ni cifras", async () => {
+    const reserved = (name: string) => t.one<{ r: boolean }>(`select app_private.is_reserved_provider_name($1) as r`, [name]).then((x) => x.r);
+    const blocked = [
+      "ECC", "ecc", "E.C.C.", "E.C.C. Spain SL", "Grupo ECC", "E C C", "E-C-C", "E_C_C", "E / C / C", "E CC",
+      "ECC​", "E​CC", "E⁠C­C", "﻿ECC", "E‎CC", "ＥＣＣ", "𝐄𝐂𝐂", "Ⓔⓒⓒ", "ÉCC",
+      "ЕСС" /* cirílico */, "EСC" /* C cirílica */, "ΕCC" /* E griega */,
+      "European Commerce Compliance", "EUROPEAN-COMMERCE-COMPLIANCE S.L.", "Eur0pean Commerce Compliance", "European Commerce Comp1iance",
+      "European Commerce Comp|iance", "Еurореаn Соmmеrсе Соmрliаnсе" /* cirílico */, "E u r o p e a n  Commerce  Compliance",
+      "Praetoria", "Praetória Consultores", "Grupo PRAETORIA", "Prætoria", "PRÆTORIA", "Praet0ria", "PRAETORlA", "Pr43t0r1a",
+      "PRAETOR|A", "Praetor!a", "praet|oria", "Prae‍toria", "Ρraetoria" /* P griega */, "ＰＲＡＥＴＯＲＩＡ",
+    ];
+    for (const name of blocked) expect(await reserved(name), JSON.stringify(name)).toBe(true);
+    // Regla de «ecc»: palabra suelta (sus letras pueden ir separadas), nunca dentro de otra palabra.
+    const allowed = [
+      "Ecco Shoes", "Deccan Ltd", "Ecco Rep GmbH", "Secco Srl", "Becc Advisors", "Rebecca Collins", "Ecc1", "E-Commerce Consulting SL",
+      "E C Consulting", "Accountancy Partners", "Pretoria Tax (Pty) Ltd", "Euro Commerce GmbH", "Steuerbüro Becker", "日本税理士法人",
+      "Компания Альфа", "TVA Conseil SARL",
+    ];
+    for (const name of allowed) expect(await reserved(name), JSON.stringify(name)).toBe(false);
+    expect(await reserved(null as unknown as string)).toBe(false);
+    // Y por el check, como cliente y como servidor.
+    await t.db.query(`update public.profiles set privacy_accepted_at = now() where id = $1`, [U]);
+    await expect(
+      t.as(U, "aal1", `insert into public.country_registrations (entity_id, country, kind, representative, representative_name) values ($1, 'PL', 'vat', 'third_party', $2)`, [E, "E / C / C"]),
+    ).rejects.toThrow(/reg_names_not_ecc/);
+    await expect(
+      svc(`insert into public.country_registrations (entity_id, country, kind, managed_by, managed_by_name) values ($1, 'PL', 'vat', 'third_party', $2)`, [E, "ЕСС"]),
+    ).rejects.toThrow(/reg_names_not_ecc/);
+    await t.as(U, "aal1", `insert into public.country_registrations (entity_id, country, kind, representative, representative_name) values ($1, 'PL', 'vat', 'third_party', $2)`, [E, "Ecco Shoes"]);
+  });
+
+  it("F3 la purga no borra un encargo con documentos enlazados (dejaría ver a cualquier miembro lo reservado)", async () => {
+    const eng = (await t.one<{ id: string }>(`insert into public.engagements (entity_id, reference, status, scopes, mode, ended_at) values ($1, 'ECC-E-2019-0101', 'cancelled', '{oss-returns}', 'direct', now() - interval '7 years') returning id`, [E])).id;
+    const bare = (await t.one<{ id: string }>(`insert into public.engagements (entity_id, reference, status, scopes, mode, ended_at) values ($1, 'ECC-E-2019-0102', 'cancelled', '{oss-returns}', 'direct', now() - interval '7 years') returning id`, [E])).id;
+    const [{ id: doc }] = await svc<{ id: string }>(
+      `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at, engagement_id, uploaded_by_staff) values ($1, $2, 'Informe interno', 'registration_certificate', 'application/pdf', 10, $3, now(), $4, true) returning id`,
+      [E, `${E}/${randomUUID()}.pdf`, "d".repeat(64), eng],
+    );
+    expect(await svc(`select public.engagements_purge() as n`)).toEqual([{ n: 1 }]);
+    expect((await t.db.query(`select id from public.engagements where id = any ($1) order by id`, [[eng, bare]])).rows).toEqual([{ id: eng }]);
+    expect(await t.one(`select engagement_id from public.documents where id = $1`, [doc])).toEqual({ engagement_id: eng });
+    // Sin el documento (borrado por su propia vía), el encargo ya se purga.
+    await svc(`delete from public.documents where id = $1`, [doc]);
+    expect(await svc(`select public.engagements_purge() as n`)).toEqual([{ n: 1 }]);
+  });
+
+  it("F4 un bucket entity-documents que ya existía (público, sin límites) queda privado y con los límites", async () => {
+    const pre = await createTestDb({ migrate: false });
+    await pre.db.query(`insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('entity-documents', 'entity-documents', true, null, null)`);
+    for (const f of migrationFiles()) await pre.db.exec(readSql(f));
+    expect(await pre.one(`select public, file_size_limit::int as size, allowed_mime_types as mimes from storage.buckets where id = 'entity-documents'`)).toEqual({
+      public: false, size: 10485760, mimes: ["application/pdf", "image/jpeg", "image/png", "image/webp"],
+    });
+  }, 60_000);
 });

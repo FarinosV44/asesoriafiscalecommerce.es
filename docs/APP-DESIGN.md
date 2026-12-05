@@ -474,6 +474,13 @@ U10 (derechos de datos) tiene que incluir todas estas tablas en la exportación 
 - **Reversión** en una sola transacción; se detiene si el bucket sigue existiendo (vaciarlo y borrarlo antes con la API de Storage).
 - **Acceso del profesional**: empieza cuando el expediente asignado está en `requested` (cualquier estado salvo `closed` y `cancelled`), antes de aceptar el encargo. Ver pregunta 18 de §8.
 
+**Tras la segunda auditoría de seguridad del commit 38d3d94** (misma migración, aún sin aplicar; cada punto con su prueba en PGlite, bloque «segunda auditoría de D1» de las dos pruebas):
+- **F1 · representación en uso**: `engagements_guard` impide, en cualquier estado del encargo, quitarle el alcance (`fiscal-representation`, `epr-authorised-rep`, `gpsr-responsible-person`) o vaciar `mandate_signed_at` mientras un registro con `representative = 'ecc'` lo cite (`engagement_representation_in_use`). Antes se devuelven los registros con `admin_registrations_hand_back`. `country_registrations_guard` lee el encargo con `FOR SHARE`, para que un cambio simultáneo del encargo espere (concurrencia **no verificada**: PGlite tiene una sola conexión).
+- **F2 · nombres reservados**: `is_reserved_provider_name` compara un esqueleto: NFKD sin marcas combinantes ni caracteres invisibles o de formato; æ/œ/ß desplegadas; homoglifos cirílicos y griegos frecuentes, ø/đ/ł/ı… a su letra latina; 0→o, 1 y l→i, 3→e, 4→a, 5→s, 7→t. «european commerce compliance» y «praetoria» se buscan en cualquier parte sin separadores (| y ! como i y como separador). **Regla de «ecc»**: solo como palabra suelta, con sus letras juntas o separadas por espacios o signos (`E C C`, `E-C-C`, `E / C / C`, `Grupo ECC`); dentro de otra palabra no cuenta (`Ecco Shoes`, `Deccan Ltd`, `Ecc1` se admiten). Sigue sin cubrir un nombre truncado («European Commerce Complianc»).
+- **F3 · purga**: `engagements_purge` no borra encargos con documentos enlazados (con `engagement_id` a null, un documento reservado a owner y admin pasaría a verlo cualquier miembro). Esos documentos se borran o conservan antes por su vía.
+- **F4 · bucket**: si `entity-documents` ya existía, la migración lo deja privado y con el límite y los tipos (`on conflict do update`). **No verificado**: que el rol `postgres` pueda hacer UPDATE en `storage.buckets` en el Supabase real.
+- **Lectura de storage**: políticas RESTRICTIVAS de SELECT en `entity-documents` (`anon`: nada; `authenticated`: solo rutas de filas de `documents` que ve), para que una política permisiva genérica posterior (`using (true)`) no exponga objetos de otra entidad, huérfanos ni reservados. La reversión las borra.
+
 ---
 
 ## 3. Planes y acceso por plan

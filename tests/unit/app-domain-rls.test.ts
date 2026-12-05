@@ -546,3 +546,38 @@ describe("auditoría de seguridad de 13548f4: RLS evaluada una vez y visibilidad
     }
   });
 });
+
+describe("segunda auditoría de D1: lectura de storage", () => {
+  it("una política permisiva de SELECT sin filtrar por bucket no abre entity-documents (ni a otra entidad, ni a anon, ni a un member lo reservado)", async () => {
+    const staffPath = (await one<{ p: string }>(`select storage_path as p from public.documents where id = $1`, [docStaff])).p;
+    await t.db.query(
+      `insert into storage.objects (bucket_id, name) select 'entity-documents', $1 where not exists (select 1 from storage.objects where name = $1)`,
+      [staffPath],
+    );
+    const orphan = `${EA}/${randomUUID()}.pdf`; // objeto sin fila en documents
+    await t.db.query(`insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [orphan]);
+    await t.db.query(`insert into storage.buckets (id, name, public) values ('avatars', 'avatars', false) on conflict do nothing`);
+    const avatar = `${B}/${randomUUID()}.png`;
+    await t.db.query(`insert into storage.objects (bucket_id, name) values ('avatars', $1)`, [avatar]);
+    await t.db.query(`create policy generic_read_auth on storage.objects for select to authenticated using (true)`);
+    await t.db.query(`create policy generic_read_anon on storage.objects for select to anon using (true)`);
+    const all = [objectName, staffPath, orphan];
+    const read = (who: string | null, aal: "aal1" | "aal2" = "aal2") =>
+      t.as<{ name: string }>(who, aal, `select name from storage.objects where bucket_id = 'entity-documents' and name = any ($1) order by name`, [all]).then((r) => r.map((x) => x.name));
+    try {
+      // La política genérica sí abre otros buckets (prueba de que la simulación funciona)…
+      expect(await t.as(A, "aal2", `select name from storage.objects where name = $1`, [avatar])).toEqual([{ name: avatar }]);
+      expect(await t.as(null, "aal1", `select name from storage.objects where name = $1`, [avatar])).toEqual([{ name: avatar }]);
+      // …pero en entity-documents cada uno sigue viendo solo lo suyo y lo que su rol le deja.
+      expect(await read(B)).toEqual([]);
+      expect(await read(null, "aal1")).toEqual([]);
+      expect(await read(M)).toEqual([objectName]);
+      expect(await read(A)).toEqual([objectName, staffPath].sort());
+      // El huérfano, nadie (ni el owner).
+      expect(await read(A)).not.toContain(orphan);
+    } finally {
+      await t.db.exec(`drop policy generic_read_auth on storage.objects; drop policy generic_read_anon on storage.objects`);
+      await t.db.query(`delete from storage.objects where name = any ($1)`, [[orphan, avatar]]);
+    }
+  });
+});

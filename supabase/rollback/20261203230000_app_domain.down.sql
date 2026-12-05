@@ -27,6 +27,8 @@ drop policy if exists entity_documents_mfa_required on storage.objects;
 drop policy if exists entity_documents_no_client_insert on storage.objects;
 drop policy if exists entity_documents_no_client_update on storage.objects;
 drop policy if exists entity_documents_no_client_delete on storage.objects;
+drop policy if exists entity_documents_no_anon_select on storage.objects;
+drop policy if exists entity_documents_select_guard on storage.objects;
 
 -- Correos y métricas que solo existen con el dominio.
 delete from public.email_log where kind in ('deadline_reminder', 'document_expiry', 'service_payment_received', 'service_payment_refunded');
