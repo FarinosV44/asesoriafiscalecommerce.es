@@ -53,7 +53,7 @@ Antes de aprobar, el propietario debe decidir:
 ## Herramientas rápidas (D-041)
 `src/rules/quick-tools.ts`, versión `2026.11-q1`, revisión pendiente. Puntos a confirmar: umbral DAC7 (30 ventas / 2.000 €) y exclusiones; excepción de representante fiscal por acuerdos de asistencia mutua (art. 164.Uno.7.º LIVA); fechas de aplicación del Reglamento de máquinas y de los requisitos de ciberseguridad de la RED.
 
-## Estado por país del área privada (D2, D-054)
+## Estado por país del área privada (D2, D-062)
 `src/rules/status.ts` y `src/rules/status-text.ts`, versión `STATUS_VERSION 2026.12-s1`, revisión pendiente (no se muestra, D-005). Criterio propio de la app, separado del motor (`RULES_VERSION` y `CALENDAR_VERSION` no cambian). Textos en inglés y español. Puntos a confirmar:
 1. Tabla hallazgo → registro (APP-DESIGN §4.3), incluido que `ppwr-ar` pida representante en cada mercado UE extranjero y que `weee` y `batt` pidan registro en cada mercado UE.
 2. Semáforo (§4.4): qué es rojo y qué es ámbar; «No necesario» marcado por el cliente cuenta como cubierto.

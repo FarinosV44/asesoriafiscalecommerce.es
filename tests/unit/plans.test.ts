@@ -10,7 +10,7 @@ import { PLANS_HREF, PLATFORM_NOTIFY_HREF, parsePlatformOpen, platformCta, plans
 /** Intl separa importe y símbolo con espacio duro. */
 const nbsp = (s: string) => s.replace(/ /g, " ");
 
-describe("planes de la plataforma (D-055)", () => {
+describe("planes de la plataforma (D-063)", () => {
   it("identificadores de plan de código y SQL: free, control, empresa; Gestión es nivel de servicio", () => {
     expect(PLAN_IDS).toEqual(["free", "control", "empresa"]);
     expect(plans.map((p) => p.id)).toEqual(["free", "control", "gestion", "empresa"]);
@@ -61,7 +61,7 @@ describe("planes de la plataforma (D-055)", () => {
     expect(planText(getPlan("gestion"), "en").name).toBe("Managed");
   });
 
-  it("ninguna cifra inventada: los números de los textos son límites de D-055 o el umbral OSS", () => {
+  it("ninguna cifra inventada: los números de los textos son límites de D-063 o el umbral OSS", () => {
     const allowed = new Set(["2", "3", "10.000"]);
     const texts = [
       ...plans.flatMap((p) => [p.name, p.audience, p.en.name, p.en.audience, ...p.features.flatMap((f) => [f.label, f.en])]),

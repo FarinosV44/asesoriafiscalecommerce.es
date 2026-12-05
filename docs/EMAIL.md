@@ -1,6 +1,6 @@
 # Correo de la plataforma
 
-Estado: código y pruebas hechos en la unidad U5 (D-054). **Nada está activado**: no hay clave de Resend en ningún entorno, la tabla `email_log` y la función `email_log_claim` los aporta la migración de cimientos (unidad U2) y los envíos de acceso y de cuenta se conectan en las unidades de acceso (U4) y del área privada (U6).
+Estado: código y pruebas hechos en la unidad U5 (D-062). **Nada está activado**: no hay clave de Resend en ningún entorno, la tabla `email_log` y la función `email_log_claim` los aporta la migración de cimientos (unidad U2) y los envíos de acceso y de cuenta se conectan en las unidades de acceso (U4) y del área privada (U6).
 
 ## Un solo emisor
 

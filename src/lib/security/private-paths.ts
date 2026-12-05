@@ -1,5 +1,5 @@
 /**
- * Clasificación de rutas para el proxy, la CSP, robots y la analítica (portado de AFD, D-054; ECC-U3).
+ * Clasificación de rutas para el proxy, la CSP, robots y la analítica (portado de AFD, D-062; ECC-U3).
  * Módulo puro, sin imports: lo usan `src/proxy.ts`, `src/lib/security/csp.ts`, `next.config.ts` (por ruta relativa),
  * robots.txt, el catálogo de agentes y el cargador de analítica del navegador.
  *

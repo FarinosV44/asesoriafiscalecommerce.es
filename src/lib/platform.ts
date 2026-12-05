@@ -1,5 +1,5 @@
 /**
- * Interruptor de apertura de la plataforma (área privada /app/, D-054). Apagado por defecto: mientras la plataforma no
+ * Interruptor de apertura de la plataforma (área privada /app/, D-062). Apagado por defecto: mientras la plataforma no
  * esté abierta, las portadas (/ y /en/) la presentan «En preparación» y la llamada a la acción es «Avísame cuando abra»
  * (formulario propio, `funnel: "notify"`, sin urgencia ni promesa de llamada), no /registro/.
  * Se enciende con NEXT_PUBLIC_PLATFORM_OPEN=true en el entorno de compilación, sin tocar código.

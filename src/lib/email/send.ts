@@ -4,7 +4,7 @@ export type EmailMessage = { subject: string; html?: string; text: string };
 
 /**
  * Sends one transactional email through Resend's REST API. The HTTP call itself lives in src/server/email/resend.ts, the single
- * sender of ECC (D-054); this module keeps the contract of D-013 (lead notifications): nothing is sent without an API key AND a
+ * sender of ECC (D-062); this module keeps the contract of D-013 (lead notifications): nothing is sent without an API key AND a
  * sender on a verified domain (`EMAIL_FROM`) — never a made-up sender. The `Idempotency-Key` makes a retry or a redrive deliver
  * once. 3 attempts with backoff on 5xx, 408 and 429. The result records the outcome and HTTP status only: never addresses or
  * bodies.

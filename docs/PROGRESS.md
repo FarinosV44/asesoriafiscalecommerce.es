@@ -2,6 +2,10 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Integración de main 0.12.2–0.12.9 en la plataforma (05/12/2026, rama feat/plataforma)
+- Hecho: la rama de la plataforma incorpora lo publicado en `main` (ajustes SEO, GA4 con consentimiento, artículos nuevos, enlazado interno automático, enlaces a Praetoria, menú móvil, `@id` del despacho). Versión de la rama: 0.13.0-plataforma.0. Las decisiones de la plataforma pasan de D-054…D-058 a D-062…D-066 (tabla en docs/DECISIONS.md y docs/PLATFORM-PORT.md); D-054…D-061 son las de `main`.
+- Pendiente: aplicar la misma tabla a las ramas de unidades abiertas antes de la integración.
+
 ## Plataforma, U1 diseño y kit de interfaz (03/12/2026, rama feat/plataforma)
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.
 - Pendiente: parámetro opcional de recorte en `Logo` si el propietario quiere eliminar el matiz del recorte en el pie; el resto de unidades de docs/PLATFORM-PORT.md.
@@ -17,7 +21,7 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
 
-## Plataforma D-054, unidad U5 (correo, sin integrar ni activar)
+## Plataforma D-062, unidad U5 (correo, sin integrar ni activar)
 - `src/server/email/` portado de AFD con la marca de ECC, plantillas de Supabase en `supabase/templates/` y docs/EMAIL.md. Pendiente de integrar: tabla `email_log` y `email_log_claim` (U2), rutas y acciones de acceso (U4) y de seguridad (U6); `EMAIL_FROM` y verificación del dominio en Resend (propietario).
 
 ## Hecho en 0.12.0 (02/12/2026)

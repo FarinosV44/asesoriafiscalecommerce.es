@@ -262,7 +262,7 @@ test("selector de idioma: equivalente real o portada del idioma, sin redirecció
   expect(res.status()).toBe(200);
 });
 
-// D-054 (doble guarda): /admin pide Basic Auth y, además, sesión de Supabase. Sin sesión, cada sección es la 404 fija
+// D-062 (doble guarda): /admin pide Basic Auth y, además, sesión de Supabase. Sin sesión, cada sección es la 404 fija
 // (tests/e2e/proxy-csp.spec.ts). Las secciones con sesión de personal se prueban con el entorno de Supabase de U8/U11.
 test("panel de superadmin: protegido por Basic Auth y sesión", async ({ request }) => {
   expect((await request.get("/admin/")).status()).toBe(401);

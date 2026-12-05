@@ -1,6 +1,6 @@
 # Competencia de la plataforma de ECC: funciones, precios y propuesta de área privada
 
-Investigación del 03/12/2026 (consultas web de ese día salvo indicación). Ámbito: empresas de ecommerce, sobre todo extranjeras, que venden en España y en Europa (IVA de no establecidos, representación fiscal, OSS/IOSS, 349/Intrastat, devolución de IVA, Amazon FBA, EPR, GPSR). Lo del autónomo en España es de Asesoría Fiscal Digital (D-044) y no entra. Complementa `docs/PRICING.md` (D-040, D-047) y `docs/LEGAL-MATRIX.md`. Sirve a D-054.
+Investigación del 03/12/2026 (consultas web de ese día salvo indicación). Ámbito: empresas de ecommerce, sobre todo extranjeras, que venden en España y en Europa (IVA de no establecidos, representación fiscal, OSS/IOSS, 349/Intrastat, devolución de IVA, Amazon FBA, EPR, GPSR). Lo del autónomo en España es de Asesoría Fiscal Digital (D-044) y no entra. Complementa `docs/PRICING.md` (D-040, D-047) y `docs/LEGAL-MATRIX.md`. Sirve a D-062.
 
 Leyenda: **[O]** página oficial leída · **[T]** tercero (a menudo competidor; recomprobar antes de publicar) · **[B]** extracto de buscador o página no abierta (evidencia más débil) · **n/m** no mencionado (no significa que no exista).
 

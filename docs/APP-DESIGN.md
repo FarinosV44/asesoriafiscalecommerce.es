@@ -2,7 +2,7 @@
 
 Fecha: 03/12/2026 · Rama: `feat/plataforma` · Estado: propuesta de arquitectura. El propietario tiene que decidir los puntos marcados como **[Pregunta]**. Las premisas sin confirmar van marcadas como **[Supuesto]**.
 
-He leído CLAUDE.md, docs/DECISIONS.md (D-029, D-044 a D-055), COMPETITIVE-FEATURES §4 y §5, PLATFORM-PORT, LEGAL-MATRIX, PROGRESS, LESSONS-LEARNED, `src/rules/{engine,dispatch,calendar,inputs,i18n/core,i18n/disclaimer}.ts`, `src/content/{fees,prices,site,catalog,tariffs,tools}.ts`. También la migración de cimientos de U2 (`20261203220000_foundations.sql`, worktree `agent-a59e5f00dfbd8e8f7`), el kit de UI de U1 (`agent-ae9d76c0f8fd86f45`, iconos) y, de AFD, `nav-config.ts`, `billing/{features,entitlements,limits}.ts`, `plan-matrix.ts`, `alerts.ts`, `lib/alerts.ts`, `documents/{upload,store}.ts`, `lib/import/csv-parse.ts` y las migraciones `core`, `plan_config` y `document_ai_hardening`.
+He leído CLAUDE.md, docs/DECISIONS.md (D-029, D-044 a D-053, D-062 y D-063), COMPETITIVE-FEATURES §4 y §5, PLATFORM-PORT, LEGAL-MATRIX, PROGRESS, LESSONS-LEARNED, `src/rules/{engine,dispatch,calendar,inputs,i18n/core,i18n/disclaimer}.ts`, `src/content/{fees,prices,site,catalog,tariffs,tools}.ts`. También la migración de cimientos de U2 (`20261203220000_foundations.sql`, worktree `agent-a59e5f00dfbd8e8f7`), el kit de UI de U1 (`agent-ae9d76c0f8fd86f45`, iconos) y, de AFD, `nav-config.ts`, `billing/{features,entitlements,limits}.ts`, `plan-matrix.ts`, `alerts.ts`, `lib/alerts.ts`, `documents/{upload,store}.ts`, `lib/import/csv-parse.ts` y las migraciones `core`, `plan_config` y `document_ai_hardening`.
 
 ---
 
@@ -10,7 +10,7 @@ He leído CLAUDE.md, docs/DECISIONS.md (D-029, D-044 a D-055), COMPETITIVE-FEATU
 
 | # | Decisión | Opciones | Recomendación |
 |---|---|---|---|
-| E1 | Tenencia (multiempresa) | **A.** La suscripción sigue siendo por usuario (`subscriptions.user_id`, como en U2). Las empresas (`entities`) cuelgan de un propietario de facturación (`billing_owner_id`) y los miembros acceden por `entity_members`. **B.** La suscripción pasa a ser por entidad: hay que cambiar U2, y «Control: 2 entidades» exigiría dos suscripciones. | **A.** No toca los cimientos y encaja con D-055: una cuota cubre 2 entidades y 3 usuarios. |
+| E1 | Tenencia (multiempresa) | **A.** La suscripción sigue siendo por usuario (`subscriptions.user_id`, como en U2). Las empresas (`entities`) cuelgan de un propietario de facturación (`billing_owner_id`) y los miembros acceden por `entity_members`. **B.** La suscripción pasa a ser por entidad: hay que cambiar U2, y «Control: 2 entidades» exigiría dos suscripciones. | **A.** No toca los cimientos y encaja con D-063: una cuota cubre 2 entidades y 3 usuarios. |
 | E2 | Entidad activa en la URL | **A.** Rutas de §4.1 (`/app/paises/`). La entidad activa va en una cookie validada contra la pertenencia y cada mutación lleva `entityId` explícito, que se comprueba. **B.** Segmento en la ruta (`/app/e/<id>/paises/`). | **A.** Las rutas y `nav-config` siguen siendo estáticas y la mayoría de cuentas tendrá una sola entidad. El riesgo de dos pestañas con entidades distintas se cubre porque la mutación no se fía de la cookie (lo comprueba una prueba). |
 | E3 | Gestión incluye Control | **A.** Un encargo activo con `includes_app` en cualquier entidad del propietario sube **la cuenta** a Control. **B.** Solo sube la entidad gestionada. | **A.** Es una sola regla, igual en SQL y en TS. Que un cliente de Gestión pueda abrir una segunda entidad con Control coincide con lo que Control ya da. **[Pregunta 5]** |
 | E4 | Encargos | **A.** Tabla `engagements` (relación contractual: alcance, requisitos de aceptación, cuota, vigencia), con `cases` como trabajo y conversación. **B.** Columnas nuevas en `cases`. | **A.** Los requisitos de LEGAL-MATRIX §3 (KYC, conflicto, hoja de encargo, mandato, seguro) y la subida a Control necesitan un registro contractual claro. Un encargo recurrente dura años y tiene muchos expedientes. |
@@ -21,7 +21,7 @@ He leído CLAUDE.md, docs/DECISIONS.md (D-029, D-044 a D-055), COMPETITIVE-FEATU
 1. Tenencia por entidad (E1). Pasar después de `owner_id` a `entity_id` sería una migración de datos, así que se decide ahora.
 2. Esquema de rutas del bucket `<entity_id>/<uuid>.<ext>`. Mover objetos después es caro.
 3. Claves que se guardan en la base de datos y pasan a ser contrato: `Deadline.key` de `calendar.ts` (en `deadline_marks`), alcances de encargo (`check` SQL), claves de `PlanLimits` (JSON de `plan_config` de U7) e ids del catálogo de cobro (Price de Stripe `ecc-svc-<id>`).
-4. Cobro real (Stripe live) y aceptación de mandatos: los decide solo el propietario (D-054, LEGAL-MATRIX §3.1).
+4. Cobro real (Stripe live) y aceptación de mandatos: los decide solo el propietario (D-062, LEGAL-MATRIX §3.1).
 
 ---
 
@@ -460,9 +460,9 @@ export const LIMIT_KEYS = ["entities", "seats", "storageMb", "importsPerMonth", 
 
 | | Gratis | Control | Gestión (encargo) | Empresa |
 |---|---|---|---|---|
-| Precio | 0 € | 19 €/mes o 190 €/año sin IVA (D-055) | Honorarios de `fees.ts`/`prices.ts`, sin cuota de app | Presupuesto |
-| entities | 1 | 2 (D-055) | = Control | sin límite (excepción por cliente) |
-| seats | 1 | 3 (D-055) | = Control | sin límite |
+| Precio | 0 € | 19 €/mes o 190 €/año sin IVA (D-063) | Honorarios de `fees.ts`/`prices.ts`, sin cuota de app | Presupuesto |
+| entities | 1 | 2 (D-063) | = Control | sin límite (excepción por cliente) |
+| seats | 1 | 3 (D-063) | = Control | sin límite |
 | storageMb | 100 (§5) | 2.048 **[Supuesto]** | = Control | 10.240 **[Supuesto]** |
 | importsPerMonth | 0 | 20 **[Supuesto]** | = Control | 200 **[Supuesto]** |
 | apiPrivate | no | no | no | sí (Fase 3) |
@@ -483,7 +483,7 @@ export const FEATURE_MIN_PLAN: Record<FeatureId, PlanId> = {
   api_privada: "empresa",
 };
 ```
-Las empresas y los usuarios no son funciones: los controlan los límites `entities` y `seats`. El asistente (Fase 3) queda sin plan hasta que se decida. `csv_generico` va en Control: D-055 solo pone en Gratis el contador manual **[Pregunta 2]**.
+Las empresas y los usuarios no son funciones: los controlan los límites `entities` y `seats`. El asistente (Fase 3) queda sin plan hasta que se decida. `csv_generico` va en Control: D-063 solo pone en Gratis el contador manual **[Pregunta 2]**.
 
 ### 3.3 Funciones de servicio (Gestión): no dependen del plan
 ```ts
@@ -622,7 +622,7 @@ export const versions: () => Versions;
 ```
 
 Implementación (D2, 2026.12-s1):
-- Ficheros en `src/rules/` (no en `src/content/app/`, porque son criterio y entran en la huella): `status.ts`, `status-text.ts` (textos visibles en inglés y español, D-058), `countries.ts` (UE-27, GB, CH, NO y los países de origen habituales de vendedores extranjeros, etiquetas fijas, D-025), `registrations.ts` (enumeraciones de la migración y etiquetas locales) y `today.ts` (`todayInMadrid(now)`, el único sitio que convierte un instante en el día de Madrid).
+- Ficheros en `src/rules/` (no en `src/content/app/`, porque son criterio y entran en la huella): `status.ts`, `status-text.ts` (textos visibles en inglés y español, D-066), `countries.ts` (UE-27, GB, CH, NO y los países de origen habituales de vendedores extranjeros, etiquetas fijas, D-025), `registrations.ts` (enumeraciones de la migración y etiquetas locales) y `today.ts` (`todayInMadrid(now)`, el único sitio que convierte un instante en el día de Madrid).
 - `status.ts` es puro pero solo de servidor: arrastra el catálogo inglés de reglas y el esquema de las herramientas. La interfaz recibe el resultado.
 - `ctx.markets` (mercados del perfil) hace falta para `ppwr-ar`, `weee` y `batt`, que se piden por mercado.
 - El perfil solo cuenta como completo si trae todas las respuestas del evaluador integral (salvo `establishment`, que sale del país). No se rellenan huecos con los valores por defecto de la herramienta, que suponen stock en España.

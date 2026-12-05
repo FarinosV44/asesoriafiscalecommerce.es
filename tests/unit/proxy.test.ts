@@ -39,7 +39,7 @@ describe("decideProxy: /interno (D-028, sin cambios)", () => {
   });
 });
 
-describe("decideProxy: /admin (doble guarda D-054: Basic Auth y después sesión)", () => {
+describe("decideProxy: /admin (doble guarda D-062: Basic Auth y después sesión)", () => {
   it("sin ADMIN_* configurado, la 404 fija (falla cerrado), también con la contraseña de staging", () => {
     expect(decideProxy(input("/admin/"), {})).toEqual({ action: "admin-not-found" });
     expect(decideProxy(input("/admin/", { authorization: basic("stg", "spw") }), STAGING)).toEqual({ action: "admin-not-found" });
