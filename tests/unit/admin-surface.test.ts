@@ -57,6 +57,13 @@ const SERVICE_CLIENT_ALLOWED = [
   // ejecución a la vez por concesión en la base de datos (409 busy) y salida sin datos personales. No lee ni escribe nada de
   // /admin ni de server/admin: usa service_role solo para las purgas del registro de correo y de solicitudes y la concesión.
   "app/api/cron/housekeeping/route.ts",
+  // Cobro (U7), revisadas en la fusión con U8 tras tres auditorías de seguridad de U7. Rutas de SERVIDOR sin sesión de visitante:
+  // el webhook solo actúa tras verificar la firma de Stripe (constructEvent) con el cuerpo crudo y tope de 512 KB; la conciliación
+  // exige Authorization: Bearer <BILLING_CRON_SECRET> (24+ caracteres, tiempo constante) antes de crear el cliente.
+  "app/api/stripe/webhook/route.ts",
+  "app/api/stripe/reconcile/route.ts",
+  // Dependencias de las acciones de cobro: el usuario sale siempre de la sesión (nunca del formulario) y solo escribe estado de cobro.
+  "server/billing/deps.ts",
 ];
 /**
  * Rutas de unidades que aún no están en esta rama (vistas en la rama de U7; la ruta del cron ya se integró y está revisada arriba). NO son una exención: ninguna
@@ -64,11 +71,7 @@ const SERVICE_CLIENT_ALLOWED = [
  * revísala y muévela a la lista revisada») y quien integra comprueba que es una ruta de servidor sin acceso de visitantes
  * y la pasa a SERVICE_CLIENT_ALLOWED con su justificación.
  */
-const SERVICE_CLIENT_PENDING_MERGE = [
-  "app/api/stripe/webhook/route.ts", // U7: webhook de Stripe (firma comprobada)
-  "app/api/stripe/reconcile/route.ts", // U7: conciliación (secreto de cron)
-  "server/billing/deps.ts", // U7: dependencias de cobro de servidor
-];
+const SERVICE_CLIENT_PENDING_MERGE: string[] = [];
 
 /** Quién puede importar @/server/admin/* además de app/admin/(panel), server/admin y components/admin. */
 const SERVER_ADMIN_EXCEPTIONS: { file: string; module: string }[] = [
@@ -103,9 +106,11 @@ const USE_SERVER_REVIEWED = [
   "app/admin/(panel)/actions.ts",
   "app/admin/(panel)/encargos/actions.ts",
   "app/admin/(panel)/expedientes/actions.ts",
+  // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
+  "server/billing/actions.ts",
 ];
 /** Idem (sin exención): «use server» de unidades aún no integradas en esta rama. */
-const USE_SERVER_PENDING_MERGE = ["server/billing/actions.ts"]; // U7: acciones de cobro (sesión del usuario, sin administración)
+const USE_SERVER_PENDING_MERGE: string[] = [];
 
 /**
  * Los únicos archivos que pueden importar un paquete de Supabase con algo más que tipos (fábrica de clientes). Quien cree su

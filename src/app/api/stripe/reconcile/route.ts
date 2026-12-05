@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const repair = new URL(req.url).searchParams.get("repair") !== "0";
   try {
     const r = await reconcileSubscriptions({ stripe: s, db }, { trigger: "cron", repair });
-    return Response.json({ ok: r.status !== "error", status: r.status, checked: r.checked, discrepancies: r.discrepancies, repaired: r.repaired, errors: r.errors, events: r.events });
+    return Response.json({ ok: r.status !== "error", status: r.status, checked: r.checked, discrepancies: r.discrepancies, repaired: r.repaired, errors: r.errors, events: r.events }, { status: r.status === "error" ? 500 : 200 });
   } catch (e) {
     if (e instanceof ReconcileBusyError) return Response.json({ error: "Reconciliation in progress" }, { status: 409 });
     console.error("[reconcile]", e instanceof Error ? e.message : e);
