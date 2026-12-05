@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseConfig } from "./config";
+import { supabaseCookieOptions } from "./cookie-options";
 import { sessionMfaState } from "./mfa-session";
 
 /**
@@ -37,6 +38,7 @@ export async function privateAreaProxy(request: NextRequest, opts: { redirectAno
 
   let response = NextResponse.next({ request });
   const supabase = createServerClient(config.url, config.anonKey, {
+    cookieOptions: supabaseCookieOptions(),
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (toSet, headers) => {

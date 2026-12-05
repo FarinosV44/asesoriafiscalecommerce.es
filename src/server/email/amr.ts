@@ -39,3 +39,23 @@ export function sessionAuthTimes(amr: unknown): { startedAt: number; lastAt: num
   if (primary.length === 0) return null;
   return { startedAt: Math.min(...primary.map((e) => e.at)), lastAt: Math.max(...primary.map((e) => e.at)) };
 }
+
+/**
+ * Métodos con los que GoTrue marca una sesión nacida de un enlace de un solo uso del correo (`verifyOtp` con token_hash): el
+ * de recuperación, el OTP genérico y la confirmación de alta (`email/signup`). Una sesión de contraseña (`password`) o de Google
+ * (`oauth`) NO es de enlace. https://supabase.com/docs/guides/auth/auth-password-reset (la sesión nace al canjear el enlace).
+ */
+const LINK_SESSION_METHODS: ReadonlySet<string> = new Set(["recovery", "otp", "email/signup"]);
+
+/** Ventana en la que una sesión de enlace sirve para elegir la contraseña nueva. */
+export const RECOVERY_SESSION_WINDOW_MS = 15 * 60_000;
+
+/**
+ * ¿La sesión nació hace poco de un enlace del correo (recuperación o confirmación)? Mira la autenticación primaria MÁS RECIENTE
+ * del amr verificado: quien entró con contraseña o con Google no puede cambiar la contraseña por la pantalla de recuperación
+ * (una sesión robada o abandonada bastaría para fijar una contraseña nueva sin saber la antigua).
+ */
+export function recentLinkSession(amr: unknown, now: number, windowMs = RECOVERY_SESSION_WINDOW_MS): boolean {
+  const last = lastPrimaryAuth(amr);
+  return Boolean(last && LINK_SESSION_METHODS.has(last.method) && now - last.at <= windowMs && last.at - now <= 60_000);
+}
