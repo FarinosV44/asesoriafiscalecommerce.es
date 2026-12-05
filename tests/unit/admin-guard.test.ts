@@ -68,6 +68,8 @@ const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
   ["enforcementAction", () => planActions.enforcementAction(form({ enabled: "off" }))],
   ["reconcileDryRunAction", () => planActions.reconcileDryRunAction()],
   ["retryEventsAction", () => planActions.retryEventsAction(form({ event_id: "evt_1Pabcdefghij" }))],
+  ["resolveDiscrepancyAction", () => planActions.resolveDiscrepancyAction(form({ id: ID, resolution: "ignored", reason: "motivo" }))],
+  ["discardEventAction", () => planActions.discardEventAction(form({ event_id: "evt_1Pabcdefghij", reason: "motivo" }))],
   ["GET /admin/usuarios/export/", async () => exportRoute.GET(new Request("https://ecc.test/admin/usuarios/export/", { headers: { "sec-fetch-site": "same-origin" } }))],
 ];
 

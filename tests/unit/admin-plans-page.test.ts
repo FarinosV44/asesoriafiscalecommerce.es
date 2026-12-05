@@ -117,7 +117,7 @@ describe("/admin/planes/", () => {
 
   it("el aviso de resultado solo pinta claves conocidas, con las cifras acotadas", async () => {
     seed({ enforce: false });
-    expect(await render({ r: "comprobado", n: "12", d: "2", e: "0" })).toContain("12 suscripciones revisadas, 2 desajustes y 0 errores. No se ha corregido nada.");
+    expect(await render({ r: "comprobado", n: "12", d: "2", e: "0" })).toContain("12 suscripciones revisadas, 2 desajustes y 0 errores. No se ha corregido ninguna suscripción");
     expect(await render({ r: "comprobado", n: "-5", d: "1e9", e: "x" })).toContain("0 suscripciones revisadas, 0 desajustes y 0 errores");
     const evil = await render({ r: "<script>alert(1)</script>" });
     expect(evil).not.toContain("<script>alert(1)");
@@ -132,5 +132,95 @@ describe("/admin/planes/", () => {
     expect(html).toContain("Ningún desajuste abierto.");
     expect(html).toContain("Ningún evento pendiente.");
     expect(html.match(/<table>/g)).toBeNull();
+  });
+});
+
+describe("/admin/planes/ tras la auditoría de seguridad", () => {
+  const withRiskyData = () => {
+    seed({ enforce: false });
+    h.db.seed("billing_discrepancies", [
+      { id: "d2", user_id: U1, stripe_customer_id: "cus_2", stripe_subscription_id: null, kind: "duplicate_live", detail: { subscriptions: ["sub_1AAAAAAAAAAA", "sub_1BBBBBBBBBBB", "<script>alert(1)</script>", "cus_notasub1234"], local_subscription: "sub_1AAAAAAAAAAA" }, status: "open", detected_at: "2026-12-05T10:00:00Z" },
+    ]);
+    h.db.seed("stripe_webhook_events", [
+      { event_id: "evt_2Pabcdefghij", type: "invoice.paid", status: "failed", attempts: 3, last_error: "connection refused: password=hunter2", received_at: "2026-12-04T11:00:00Z", updated_at: "2026-12-04T11:00:00Z" },
+      { event_id: "evt_3Pabcdefghij", type: "invoice.paid", status: "failed", attempts: 3, last_error: "No such customer 'ana@example.org' <b>x</b>", received_at: "2026-12-04T12:00:00Z", updated_at: "2026-12-04T12:00:00Z" },
+      { event_id: "evt_4Pabcdefghij", type: "checkout.session.completed", status: "failed", attempts: 8, last_error: "service_payment_amount_mismatch", received_at: "2026-12-04T13:00:00Z", updated_at: "2026-12-04T13:00:00Z" },
+    ]);
+  };
+
+  it("un duplicate_live enseña las suscripciones de Stripe implicadas (solo ids con forma de sub_…) y la local", async () => {
+    withRiskyData();
+    const html = await render();
+    expect(html).toContain("sub_1AAAAAAAAAAA");
+    expect(html).toContain("sub_1BBBBBBBBBBB");
+    expect(html).toContain("Dos suscripciones vivas");
+    expect(html).not.toContain("<script>alert(1)");
+    expect(html).not.toContain("cus_notasub1234");
+  });
+
+  it("el último error de un evento nunca se pinta tal cual: solo una etiqueta cerrada", async () => {
+    withRiskyData();
+    const html = await render();
+    expect(html).not.toContain("hunter2");
+    expect(html).not.toContain("ana@example.org'");
+    expect(html).not.toContain("No such customer");
+    expect(html).toContain("connection refused");
+    expect(html).toContain("service_payment_amount_mismatch");
+    expect(html).not.toMatch(/<b>x<\/b>/);
+  });
+
+  it("cada desajuste y cada evento tienen su formulario de resolver y de descartar, con motivo obligatorio y botones con nombre", async () => {
+    withRiskyData();
+    const html = await render();
+    expect(html.match(/<input type="hidden" name="id" value="(d1|d2)"/g)?.length ?? html.match(/name="id"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toMatch(/<button[^>]*name="resolution"[^>]*value="repaired"|<button[^>]*value="repaired"[^>]*name="resolution"/);
+    expect(html).toMatch(/<button[^>]*name="resolution"[^>]*value="ignored"|<button[^>]*value="ignored"[^>]*name="resolution"/);
+    expect(html.match(/<input(?=[^>]*required="")(?=[^>]*name="reason")/g)?.length).toBeGreaterThanOrEqual(5);
+    expect(html).toContain("Descartar<span class=\"sr-only\"> evt_2Pabcdefghij</span>");
+    expect(html).toMatch(/<label[^>]*><span class="sr-only">Motivo del descarte de evt_2Pabcdefghij<\/span>/);
+  });
+
+  it("el selector de fecha de una cortesía empieza HOY EN MADRID, no hoy en UTC", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-05T23:30:00Z"));
+      seed({ enforce: false });
+      expect(await render()).toMatch(/<input(?=[^>]*type="date")(?=[^>]*min="2026-12-06")/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("los avisos de «límites encendidos» y «apagados» solo salen si el estado real lo confirma", async () => {
+    seed({ enforce: false });
+    expect(await render({ r: "limites-on" })).not.toContain("Límites activados");
+    expect(await render({ r: "limites-off" })).toContain("Límites apagados");
+    h.db.on("admin_get_billing_enforcement", () => true);
+    expect(await render({ r: "limites-on" })).toContain("Límites activados");
+    expect(await render({ r: "limites-off" })).not.toContain("Límites apagados");
+  });
+
+  it("los avisos nuevos (cuenta propia, de personal, sin confirmar, resolver, descartar) tienen su texto", async () => {
+    seed({ enforce: false });
+    for (const [key, text] of [
+      ["cortesia-propia", "tu propia cuenta"],
+      ["cortesia-personal", "cuenta de personal"],
+      ["cortesia-sin-confirmar", "no ha confirmado"],
+      ["desajuste-resuelto", "Desajuste marcado como resuelto"],
+      ["desajuste-ignorado", "Desajuste ignorado"],
+      ["desajuste-sin-cambio", "ya no estaba abierto"],
+      ["evento-descartado", "Evento descartado"],
+      ["evento-sin-cambio", "ya no se puede descartar"],
+    ] as const) expect(await render({ r: key }), key).toContain(text);
+  });
+
+  it("la comprobación en seco dice lo que escribe de verdad", async () => {
+    seed({ enforce: false });
+    const html = await render({ r: "comprobado", n: "3", d: "1", e: "0" });
+    expect(html).toContain("No se ha corregido ninguna suscripción");
+    expect(html).toContain("marcas de última comprobación");
+    expect(html).not.toContain("No se ha corregido nada.");
+    // Y el panel lo explica antes de pulsar.
+    expect(html).toMatch(/No corrige ninguna suscripción[^<]*(marca|informe)/);
   });
 });

@@ -253,6 +253,126 @@ describe("desajustes con Stripe", () => {
   });
 });
 
+describe("cortesías: cuentas que la base de datos rechaza (auditoría U8b)", () => {
+  const ok = { email: "ana@example.org", plan_override: "empresa", note: "Piloto", expires: "2999-03-05" };
+  const failWith = (message: string) =>
+    h.db.on("admin_set_user_override", () => {
+      throw new Error(message);
+    });
+
+  it("la propia cuenta, una cuenta de personal y un correo sin confirmar tienen su aviso, sin filtrar el mensaje de la base de datos", async () => {
+    failWith("no se puede conceder una cortesía a tu propia cuenta");
+    expect(await digestOf(actions.saveOverrideAction(form(ok)))).toContain("r=cortesia-propia#cortesias");
+    failWith("no se puede conceder una cortesía a una cuenta de personal");
+    expect(await digestOf(actions.saveOverrideAction(form(ok)))).toContain("r=cortesia-personal#cortesias");
+    failWith("la cuenta no ha confirmado su correo");
+    expect(await digestOf(actions.saveOverrideAction(form(ok)))).toContain("r=cortesia-sin-confirmar#cortesias");
+  });
+
+  it("un motivo hecho solo de caracteres invisibles se rechaza antes de llamar a la base de datos", async () => {
+    expect(await digestOf(actions.saveOverrideAction(form({ ...ok, note: "​‍ ﻿" })))).toContain("r=motivo#cortesias");
+    expect(await digestOf(actions.saveOverrideAction(form({ ...ok, plan_override: "free" })))).toContain("r=sin-efecto#cortesias");
+    expect(h.db.calls).toEqual([]);
+  });
+});
+
+describe("desajustes: resolver y descartar (auditoría U8b)", () => {
+  const D = "33333333-3333-4333-8333-333333333333";
+  const EVT = "evt_1Pabcdefghij";
+  const ME = { p_admin: ADMIN, p_admin_email: "admin@example.test" };
+
+  describe("resolveDiscrepancyAction", () => {
+    it("llama a la función SQL con la identidad del administrador, el estado y el motivo limpio", async () => {
+      h.db.on("admin_resolve_discrepancy", () => true);
+      expect(await digestOf(actions.resolveDiscrepancyAction(form({ id: D, resolution: "ignored", reason: " ​ Reembolsado a mano " })))).toContain("r=desajuste-ignorado#desajustes");
+      expect(await digestOf(actions.resolveDiscrepancyAction(form({ id: D, resolution: "repaired", reason: "Cancelada la segunda" })))).toContain("r=desajuste-resuelto#desajustes");
+      expect(h.db.calls).toEqual([
+        { rpc: "admin_resolve_discrepancy", args: { ...ME, p_id: D, p_status: "ignored", p_reason: "Reembolsado a mano" } },
+        { rpc: "admin_resolve_discrepancy", args: { ...ME, p_id: D, p_status: "repaired", p_reason: "Cancelada la segunda" } },
+      ]);
+    });
+    it("sin cambio (ya estaba resuelto) lo dice; un error de la base de datos sale como clave sin su mensaje", async () => {
+      h.db.on("admin_resolve_discrepancy", () => false);
+      expect(await digestOf(actions.resolveDiscrepancyAction(form({ id: D, resolution: "ignored", reason: "x" })))).toContain("r=desajuste-sin-cambio#desajustes");
+      h.db.on("admin_resolve_discrepancy", () => {
+        throw new Error("secret_table exploded");
+      });
+      const d = await digestOf(actions.resolveDiscrepancyAction(form({ id: D, resolution: "ignored", reason: "x" })));
+      expect(d).toContain("r=error#desajustes");
+      expect(d).not.toContain("secret_table");
+    });
+    it("id que no es uuid o estado fuera de la lista: 404; motivo vacío o invisible: aviso; nada llega a la base de datos", async () => {
+      for (const bad of [{ id: "no-uuid", resolution: "ignored" }, { id: D, resolution: "open" }, { id: D, resolution: "deleted" }, { id: D, resolution: "" }, { id: "", resolution: "ignored" }]) {
+        expect(isNotFound(await digestOf(actions.resolveDiscrepancyAction(form({ ...bad, reason: "x" })))), JSON.stringify(bad)).toBe(true);
+      }
+      for (const reason of ["", "   ", "​‍", "x".repeat(501)]) {
+        expect(await digestOf(actions.resolveDiscrepancyAction(form({ id: D, resolution: "ignored", reason }))), JSON.stringify(reason)).toContain("r=motivo#desajustes");
+      }
+      expect(h.db.calls).toEqual([]);
+    });
+  });
+
+  describe("discardEventAction", () => {
+    it("descarta con la identidad del administrador y el motivo, sin tocar Stripe", async () => {
+      h.db.on("admin_discard_event", () => true);
+      const f = fakeStripe();
+      st.client = f.stripe;
+      expect(await digestOf(actions.discardEventAction(form({ event_id: EVT, reason: " Pago devuelto " })))).toContain("r=evento-descartado#desajustes");
+      expect(h.db.calls).toEqual([{ rpc: "admin_discard_event", args: { ...ME, p_event_id: EVT, p_reason: "Pago devuelto" } }]);
+      expect(f.mock.events.retrieve).not.toHaveBeenCalled();
+    });
+    it("un evento que ya no se puede descartar da «sin cambio»; un error, la clave «error»", async () => {
+      h.db.on("admin_discard_event", () => false);
+      expect(await digestOf(actions.discardEventAction(form({ event_id: EVT, reason: "x" })))).toContain("r=evento-sin-cambio#desajustes");
+      h.db.on("admin_discard_event", () => {
+        throw new Error("boom con datos");
+      });
+      const d = await digestOf(actions.discardEventAction(form({ event_id: EVT, reason: "x" })));
+      expect(d).toContain("r=error#desajustes");
+      expect(d).not.toContain("boom");
+    });
+    it("un id que no es de evento es la 404; motivo vacío o invisible, aviso; nada llega a la base de datos", async () => {
+      for (const bad of ["", "cus_1Pabcdefghij", "evt_corto", "evt_1Pabc;drop"]) expect(isNotFound(await digestOf(actions.discardEventAction(form({ event_id: bad, reason: "x" })))), bad).toBe(true);
+      for (const reason of ["", "​", "x".repeat(501)]) expect(await digestOf(actions.discardEventAction(form({ event_id: EVT, reason }))), JSON.stringify(reason)).toContain("r=motivo#desajustes");
+      expect(h.db.calls).toEqual([]);
+    });
+  });
+});
+
+describe("reprocesar todos: no se queda en los antiguos (auditoría U8b)", () => {
+  it("con 50 eventos antiguos imposibles de arreglar, el botón llega a un evento fallido nuevo", async () => {
+    const old = Array.from({ length: 50 }, (_, i) => ({
+      event_id: `evt_old${String(i).padStart(8, "0")}`, type: "checkout.session.completed", status: "failed", attempts: 8, last_error: "service_payment_amount_mismatch",
+      stripe_created_at: `2026-11-01T00:${String(i).padStart(2, "0")}:00Z`, updated_at: "2026-11-01T00:00:00Z", received_at: "2026-11-01T00:00:00Z",
+    }));
+    const fresh = { event_id: "evt_newone12345678", type: "invoice.paid", status: "failed", attempts: 1, last_error: "x", stripe_created_at: "2026-12-05T10:00:00Z", updated_at: "2026-12-05T10:00:00Z", received_at: "2026-12-05T10:00:00Z" };
+    h.db.seed("stripe_webhook_events", [...old, fresh]);
+    const f = fakeStripe();
+    st.client = f.stripe;
+    await digestOf(actions.retryEventsAction(new FormData()));
+    expect(f.mock.events.retrieve.mock.calls.map((c: unknown[]) => c[0])).toContain("evt_newone12345678");
+  });
+});
+
+describe("comprobación en seco: lo que escribe de verdad (auditoría U8b)", () => {
+  it("con una fila que cuadra: anota la última comprobación, cierra el desajuste que ya no difiere y toma el bloqueo; no corrige nada", async () => {
+    const PERIOD_END = new Date(1_800_000_000 * 1000).toISOString();
+    h.db.seed("subscriptions", [{ user_id: ID, plan: "control", status: "active", stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1", current_period_end: PERIOD_END, cancel_at_period_end: false, billing_interval: "month", reconciled_at: null }]);
+    h.db.seed("billing_discrepancies", [{ id: "d-old", user_id: ID, stripe_customer_id: "cus_1", kind: "state_mismatch", detail: {}, status: "open", detected_at: "2026-12-01T00:00:00Z" }]);
+    h.db.seed("billing_reconciliation_runs", [{ id: "run-old", status: "running", started_at: "2026-12-01T00:00:00Z" }]);
+    st.client = fakeStripe({ subscriptions: { sub_1: subscriptionObj() } }).stripe;
+    const d = await digestOf(actions.reconcileDryRunAction());
+    expect(d).toContain("r=comprobado&n=1&d=0&e=0#desajustes");
+    // Lo que escribe: marca de comprobación, desajuste resuelto, ejecución abandonada marcada y una ejecución nueva (el bloqueo).
+    expect(h.db.table("subscriptions")[0].reconciled_at).not.toBeNull();
+    expect(h.db.table("billing_discrepancies")[0].status).toBe("repaired");
+    expect(h.db.table("billing_reconciliation_runs").find((r) => r.id === "run-old")).toMatchObject({ status: "error", error: "abandonada" });
+    expect(h.db.table("billing_reconciliation_runs").some((r) => r.trigger === "admin" && r.repair === false)).toBe(true);
+    // Lo que NO escribe: ni plan ni estado ni suscripción de Stripe.
+    expect(h.db.table("subscriptions")[0]).toMatchObject({ plan: "control", status: "active", stripe_subscription_id: "sub_1" });
+  });
+});
+
 describe("auditoría y datos personales", () => {
   const actionsSrc = readFileSync(path.resolve(import.meta.dirname, "../../src/app/admin/(panel)/planes/actions.ts"), "utf8");
   const pageSrc = readFileSync(path.resolve(import.meta.dirname, "../../src/app/admin/(panel)/planes/page.tsx"), "utf8");

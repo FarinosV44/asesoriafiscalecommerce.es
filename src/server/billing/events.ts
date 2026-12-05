@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { expireOtherControlSessions } from "./checkout";
+import { closedErrorCode } from "./error-code";
 import { markServicePaymentExpired, markServicePaymentFailed, markServicePaymentPaid, markServicePaymentRefunded } from "./service-payments";
 import { subscriptionIdOfInvoice, syncSubscription } from "./sync";
 
@@ -47,12 +48,16 @@ export async function processStripeEvent(deps: BillingDeps, event: Stripe.Event)
     await db.from("stripe_webhook_events").update({ status: "processed", processed_at: now.toISOString(), last_error: null }).eq("event_id", event.id);
     return { outcome: "processed" };
   } catch (e) {
-    const message = e instanceof Error ? e.message.slice(0, 500) : "error";
+    // Código cerrado, no el mensaje: puede llevar texto de Stripe o de Postgres con valores (error-code.ts).
+    const message = closedErrorCode(e);
     await db.from("stripe_webhook_events").update({ status: "failed", last_error: message }).eq("event_id", event.id);
     console.error("[stripe-webhook]", event.type, event.id, message);
     return { outcome: "failed", error: message };
   }
 }
+
+/** Vida máxima de una sesión de Checkout abierta (Stripe: `expires_at` hasta 24 h). */
+const OTHER_SESSIONS_WINDOW_MS = 24 * 3_600_000;
 
 export function retrieveSubscription(s: Stripe, id: string): Promise<Stripe.Subscription> {
   return s.subscriptions.retrieve(id);
@@ -75,7 +80,10 @@ export async function handleEvent(deps: BillingDeps, event: Stripe.Event): Promi
       await syncSubscription(db, await retrieveSubscription(s, subId), now, s);
       // Ya hay suscripción: otro Checkout de Control abierto antes del webhook (otra pestaña) se cierra para que no cobre otra.
       const customer = typeof session.customer === "string" ? session.customer : session.customer?.id;
-      if (customer && session.client_reference_id) await expireOtherControlSessions(s, customer, session.client_reference_id, session.id);
+      // Solo si el evento es reciente: una sesión abierta no dura más de 24 h, así que en un reproceso tardío (botón del admin) ya no
+      // queda abierta ninguna de las que había al ocurrir el evento, y la que haya ahora es posterior y no hay que cerrarla.
+      const recent = now.getTime() - event.created * 1000 < OTHER_SESSIONS_WINDOW_MS;
+      if (recent && customer && session.client_reference_id) await expireOtherControlSessions(s, customer, session.client_reference_id, session.id);
       return;
     }
     case "checkout.session.expired": {
@@ -161,7 +169,7 @@ export interface RetryReport {
 const RECONCILED_EVENT_PREFIXES = ["customer.subscription.", "invoice."];
 
 /** Reprocesa los eventos pendientes (en orden de creación en Stripe). `force` ignora la espera y el tope de intentos (botón del admin). */
-export async function retryPendingEvents(deps: BillingDeps, opts: { limit?: number; force?: boolean; eventId?: string } = {}): Promise<RetryReport> {
+export async function retryPendingEvents(deps: BillingDeps, opts: { limit?: number; force?: boolean; eventId?: string; newestFirst?: boolean } = {}): Promise<RetryReport> {
   const { stripe: s, db } = deps;
   const now = (deps.now ?? (() => new Date()))();
   const report: RetryReport = { considered: 0, retried: 0, succeeded: 0, failed: 0, expired: 0 };
@@ -169,7 +177,7 @@ export async function retryPendingEvents(deps: BillingDeps, opts: { limit?: numb
   // Los fallidos que ya agotaron los intentos se quedan fuera EN SQL (no en el filtro de después del límite): si no, 50 eventos
   // agotados y antiguos ocuparían siempre todas las plazas y los nuevos no se reintentarían nunca. `force` (botón del admin) los incluye.
   if (!opts.force) q = q.or(`status.neq.failed,attempts.lt.${MAX_AUTO_ATTEMPTS}`);
-  q = q.order("stripe_created_at", { ascending: true, nullsFirst: true }).limit(Math.min(opts.limit ?? 50, 200));
+  q = q.order("stripe_created_at", { ascending: !opts.newestFirst, nullsFirst: !opts.newestFirst }).limit(Math.min(opts.limit ?? 50, 200));
   if (opts.eventId) q = q.eq("event_id", opts.eventId);
   const { data, error } = await q;
   if (error) throw new Error("Could not read the pending events");

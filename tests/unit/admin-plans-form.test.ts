@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { LIMIT_KEYS } from "@/content/plan-limits";
-import { EVENT_ID, endOfDayMadrid, parseExpiry, parseLimitField, parseLimitsForm, parseOverrideForm, PartialLimitsSchema } from "@/server/admin/plans-form";
+import { EVENT_ID, endOfDayMadrid, parseExpiry, parseLimitField, parseLimitsForm, parseOverrideForm, parseReason, PartialLimitsSchema, todayMadrid } from "@/server/admin/plans-form";
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -97,6 +97,38 @@ describe("parseOverrideForm (cortesía por usuario)", () => {
   });
   it("una cortesía sin plan ni límites no hace nada y se rechaza", () => {
     expect(parseOverrideForm(form({ email: "a@b.es", plan_override: "", note: "x" }), NOW)).toEqual({ ok: false, error: "sin-efecto" });
+  });
+});
+
+describe("auditoría U8b: motivo, cortesía sin efecto y fecha de Madrid", () => {
+  const ok = { email: "ana@example.org", plan_override: "control", note: "x" };
+
+  it("un motivo hecho solo de caracteres invisibles o de espacios especiales está vacío", () => {
+    for (const invisible of ["​", "​‍⁠﻿", " ​  ", "‮", "­"]) {
+      expect(parseOverrideForm(form({ ...ok, note: invisible }), NOW), JSON.stringify(invisible)).toEqual({ ok: false, error: "motivo" });
+      expect(parseReason(invisible), JSON.stringify(invisible)).toEqual({ ok: false, error: "motivo" });
+    }
+  });
+  it("el motivo se guarda sin invisibles ni espacios en los extremos y con tope de 500 caracteres ya limpios", () => {
+    expect(parseReason("​  Piloto‍ de tres meses ﻿")).toEqual({ ok: true, reason: "Piloto de tres meses" });
+    expect(parseReason("x".repeat(500)).ok).toBe(true);
+    expect(parseReason("x".repeat(501))).toEqual({ ok: false, error: "motivo" });
+    expect(parseReason(`${"​".repeat(300)}${"x".repeat(500)}`).ok).toBe(true);
+    expect(parseReason(null)).toEqual({ ok: false, error: "motivo" });
+  });
+  it("conceder «Gratis» sin límites no hace nada (Gratis no sube a nadie): se rechaza; con límites propios sí vale", () => {
+    expect(parseOverrideForm(form({ ...ok, plan_override: "free" }), NOW)).toEqual({ ok: false, error: "sin-efecto" });
+    expect(parseOverrideForm(form({ ...ok, plan_override: "free", limit_entities: "3" }), NOW).ok).toBe(true);
+    expect(parseOverrideForm(form({ ...ok, plan_override: "control" }), NOW).ok).toBe(true);
+  });
+  it("el mínimo del selector de fecha es el día de HOY EN MADRID, no el de UTC", () => {
+    expect(todayMadrid(new Date("2026-12-05T23:30:00Z"))).toBe("2026-12-06");
+    expect(todayMadrid(new Date("2026-12-05T10:00:00Z"))).toBe("2026-12-05");
+    expect(todayMadrid(new Date("2027-07-15T22:30:00Z"))).toBe("2027-07-16");
+    // Coherente con parseExpiry: el día que ofrece el selector es aceptado.
+    const now = new Date("2026-12-05T23:30:00Z");
+    expect(parseExpiry(todayMadrid(now), now).ok).toBe(true);
+    expect(parseExpiry("2026-12-05", now)).toEqual({ ok: false, error: "fecha" });
   });
 });
 

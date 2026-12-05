@@ -5,13 +5,14 @@ import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
 import { buttonNeutral, buttonPrimary, buttonSecondary, Disclosure, EmptyState, PageHeader, Panel, Pill, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
 import { LIMIT_KEYS, PLAN_LIMITS, type LimitKey, type PartialLimits, type PlanLimits } from "@/content/plan-limits";
 import { logAdmin } from "@/server/admin/audit";
+import { errorLabel } from "@/server/billing/error-code";
 import { loadHealth, stripeConfigured } from "@/server/admin/billing-ops";
 import { fmtDate, fmtDateTime } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 import { getEnforcement, listOverrides, listPlanConfig, type OverrideView, type PlanConfigView } from "@/server/admin/plans";
-import { LIMIT_LABEL, NOTE_MAX } from "@/server/admin/plans-form";
+import { LIMIT_LABEL, NOTE_MAX, todayMadrid } from "@/server/admin/plans-form";
 import { PLAN_IDS, PLAN_LABEL, type PlanId } from "@/server/admin/query";
-import { deleteOverrideAction, enforcementAction, reconcileDryRunAction, resetPlanLimitsAction, retryEventsAction, saveOverrideAction, savePlanLimitsAction } from "./actions";
+import { deleteOverrideAction, discardEventAction, enforcementAction, reconcileDryRunAction, resetPlanLimitsAction, resolveDiscrepancyAction, retryEventsAction, saveOverrideAction, savePlanLimitsAction } from "./actions";
 
 export const generateMetadata = adminMetadata("Planes y cortesías");
 
@@ -38,6 +39,14 @@ const KIND_LABEL: Record<string, string> = {
   duplicate_live: "Dos suscripciones vivas (cobro doble)",
   unlinked_customer: "Cliente de Stripe sin cuenta",
 };
+const SUB_ID = /^sub_[A-Za-z0-9]{6,100}$/;
+/** Suscripciones de Stripe implicadas en un duplicate_live: solo ids con forma de sub_…, nunca texto libre del detalle. */
+function duplicateSubs(detail: Record<string, unknown>): { all: string[]; local: string | null } {
+  const raw = detail.subscriptions;
+  const all = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && SUB_ID.test(x)) : [];
+  const l = detail.local_subscription;
+  return { all, local: typeof l === "string" && SUB_ID.test(l) ? l : null };
+}
 /** Campos que difieren, sin volcar el JSON del detalle. */
 function detailFields(detail: Record<string, unknown>): string {
   const f = detail.fields;
@@ -47,6 +56,23 @@ function detailFields(detail: Record<string, unknown>): string {
 }
 
 const EVENT_STATUS: Record<string, string> = { received: "recibido", processing: "en proceso", failed: "fallido" };
+
+function DuplicateSubs({ detail }: { detail: Record<string, unknown> }) {
+  const { all, local } = duplicateSubs(detail);
+  if (all.length === 0) return <>—</>;
+  return (
+    <>
+      <span>Suscripciones vivas en Stripe: </span>
+      {all.map((id, i) => (
+        <span key={id}>
+          {i > 0 ? ", " : ""}
+          <span className="font-mono [overflow-wrap:anywhere]">{id}</span>
+          {id === local ? " (la de la cuenta)" : ""}
+        </span>
+      ))}
+    </>
+  );
+}
 
 function LimitFields({ prefix, values, defaults }: { prefix: string; values: PartialLimits; defaults?: PlanLimits }) {
   return (
@@ -158,12 +184,12 @@ export default async function AdminPlans({ searchParams }: Props) {
   const configOf = new Map(configs.map((c) => [c.plan_id, c]));
   const stripeOn = stripeConfigured();
   const nowDate = new Date();
-  const today = nowDate.toISOString().slice(0, 10);
+  const today = todayMadrid(nowDate);
 
   const n = count(sp.n);
-  const messages = {
-    "limites-on": { tone: "ok", text: "Límites activados: la base de datos aplica los topes de cada plan." },
-    "limites-off": { tone: "ok", text: "Límites apagados: nada se limita." },
+  const messages: Record<string, { tone: "ok" | "error"; text: string }> = {
+    // Solo si el estado real lo confirma: un ?r= copiado o reenviado no debe afirmar algo que ya no es cierto.
+    ...(enforced ? { "limites-on": { tone: "ok", text: "Límites activados: la base de datos aplica los topes de cada plan." } } : { "limites-off": { tone: "ok", text: "Límites apagados: nada se limita." } }),
     "limites-sin-cobro": { tone: "error", text: "El cobro está apagado: encender los límites dejaría a todos con los topes de Gratis sin poder ampliar el plan. Marca la confirmación si de verdad quieres hacerlo." },
     guardado: { tone: "ok", text: "Límites guardados. Los topes numéricos se aplican cuando los límites están encendidos." },
     restablecido: { tone: "ok", text: "Plan restablecido a los valores del código." },
@@ -172,16 +198,24 @@ export default async function AdminPlans({ searchParams }: Props) {
     "cortesia-retirada": { tone: "ok", text: "Cortesía retirada." },
     correo: { tone: "error", text: "Escribe un correo válido." },
     usuario: { tone: "error", text: "No hay ninguna cuenta con ese correo." },
+    "cortesia-propia": { tone: "error", text: "No se puede conceder una cortesía a tu propia cuenta." },
+    "cortesia-personal": { tone: "error", text: "No se puede conceder una cortesía a una cuenta de personal." },
+    "cortesia-sin-confirmar": { tone: "error", text: "Esa cuenta no ha confirmado su correo: no se le puede conceder una cortesía hasta que lo haga." },
+    "desajuste-resuelto": { tone: "ok", text: "Desajuste marcado como resuelto." },
+    "desajuste-ignorado": { tone: "ok", text: "Desajuste ignorado." },
+    "desajuste-sin-cambio": { tone: "error", text: "Ese desajuste ya no estaba abierto: no se ha cambiado nada." },
+    "evento-descartado": { tone: "ok", text: "Evento descartado: no se volverá a procesar." },
+    "evento-sin-cambio": { tone: "error", text: "Ese evento ya no se puede descartar (ya estaba tratado, se está procesando o no existe)." },
     plan: { tone: "error", text: "El plan no es válido." },
     motivo: { tone: "error", text: `El motivo es obligatorio y no puede pasar de ${NOTE_MAX} caracteres.` },
     fecha: { tone: "error", text: "La fecha de caducidad no es válida o ya ha pasado." },
     "sin-efecto": { tone: "error", text: "Indica un plan o al menos un límite: una cortesía vacía no hace nada." },
-    comprobado: { tone: "ok", text: `Comprobación en seco terminada: ${n} suscripciones revisadas, ${count(sp.d)} desajustes y ${count(sp.e)} errores. No se ha corregido nada.` },
+    comprobado: { tone: "ok", text: `Comprobación en seco terminada: ${n} suscripciones revisadas, ${count(sp.d)} desajustes y ${count(sp.e)} errores. No se ha corregido ninguna suscripción: solo se han actualizado el informe y las marcas de última comprobación.` },
     reprocesado: { tone: "ok", text: `Eventos reprocesados: ${n} intentados, ${count(sp.ok)} correctos, ${count(sp.ko)} fallidos y ${count(sp.x)} caducados en Stripe (los cubre la conciliación).` },
     "sin-stripe": { tone: "error", text: "Stripe no está configurado en este entorno (STRIPE_SECRET_KEY)." },
     "en-curso": { tone: "error", text: "Ya hay una conciliación en curso: espera a que termine." },
     error: { tone: "error", text: "No se ha podido completar la operación. Inténtalo de nuevo; si persiste, mira el estado del sistema." },
-  } as const;
+  };
 
   return (
     <AdminShell current="plans">
@@ -267,7 +301,7 @@ export default async function AdminPlans({ searchParams }: Props) {
         <Panel
           id="desajustes"
           title="Desajustes con Stripe"
-          description="Suscripciones locales frente a Stripe y eventos del webhook sin procesar. La comprobación de aquí solo informa; corrigen el webhook y la conciliación periódica (POST /api/stripe/reconcile/)."
+          description="Suscripciones locales frente a Stripe y eventos del webhook sin procesar. Corrigen las suscripciones el webhook y la conciliación periódica (POST /api/stripe/reconcile/); desde aquí se comprueba, se cierran desajustes a mano y se reprocesan o descartan eventos."
         >
           <StatGrid columns={4} label="Estado de la facturación">
             <StatCard label="Eventos fallidos" value={health.failedEvents} tone={health.failedEvents > 0 ? "danger" : "neutral"} />
@@ -284,12 +318,15 @@ export default async function AdminPlans({ searchParams }: Props) {
           {!stripeOn ? <p role="status" className="text-ink-500 mt-1 text-sm">Stripe no está configurado en este entorno: las dos operaciones de abajo no pueden ejecutarse.</p> : null}
           <div className="mt-3 flex flex-wrap gap-2">
             <form action={reconcileDryRunAction}>
-              <button type="submit" disabled={!stripeOn} className={buttonPrimary}>Comprobar ahora (solo informe)</button>
+              <button type="submit" disabled={!stripeOn} className={buttonPrimary}>Comprobar ahora (sin corregir)</button>
             </form>
             <form action={retryEventsAction}>
               <button type="submit" disabled={!stripeOn || health.events.length === 0} className={buttonNeutral}>Reprocesar todos los eventos pendientes</button>
             </form>
           </div>
+          <p className="text-ink-500 mt-2 text-xs">
+            No corrige ninguna suscripción: anota el informe y las marcas de última comprobación, y cierra los desajustes que ya no difieren. Reprocesar todos empieza por los eventos más recientes (hasta 50).
+          </p>
 
           <h3 className="text-ink-900 mt-5 mb-2 text-sm font-bold">Desajustes abiertos</h3>
           {health.discrepancies.length === 0 ? (
@@ -304,6 +341,7 @@ export default async function AdminPlans({ searchParams }: Props) {
                     <th scope="col">Cliente de Stripe</th>
                     <th scope="col">Campos</th>
                     <th scope="col">Detectado</th>
+                    <th scope="col">Cerrar a mano</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -312,8 +350,21 @@ export default async function AdminPlans({ searchParams }: Props) {
                       <td>{KIND_LABEL[d.kind] ?? d.kind}</td>
                       <td>{d.user_id ? <Link href={`/admin/usuarios/${d.user_id}/`} className={tableLink}>Ver cuenta</Link> : "—"}</td>
                       <td className="font-mono text-xs [overflow-wrap:anywhere]">{d.stripe_customer_id ?? "—"}</td>
-                      <td className="text-xs">{detailFields(d.detail)}</td>
+                      <td className="text-xs">{d.kind === "duplicate_live" ? <DuplicateSubs detail={d.detail} /> : detailFields(d.detail)}</td>
                       <td className="tabular-nums">{fmtDateTime(d.detected_at)}</td>
+                      <td>
+                        <form action={resolveDiscrepancyAction} className="grid min-w-52 gap-1.5">
+                          <input type="hidden" name="id" value={d.id} />
+                          <label className="grid gap-1 text-xs">
+                            <span className="sr-only">Motivo para cerrar el desajuste «{KIND_LABEL[d.kind] ?? d.kind}» detectado {fmtDateTime(d.detected_at)}</span>
+                            <input name="reason" required maxLength={NOTE_MAX} autoComplete="off" placeholder="Motivo (interno)" className={inputClass} />
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            <button type="submit" name="resolution" value="repaired" className={buttonSecondary}>Ya resuelto<span className="sr-only"> ({KIND_LABEL[d.kind] ?? d.kind})</span></button>
+                            <button type="submit" name="resolution" value="ignored" className={buttonNeutral}>Ignorar<span className="sr-only"> ({KIND_LABEL[d.kind] ?? d.kind})</span></button>
+                          </div>
+                        </form>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -345,13 +396,23 @@ export default async function AdminPlans({ searchParams }: Props) {
                       <td className="text-xs [overflow-wrap:anywhere]">{e.type}</td>
                       <td><Pill tone={e.status === "failed" ? "danger" : "warning"}>{EVENT_STATUS[e.status] ?? e.status}</Pill></td>
                       <td className="tabular-nums">{e.attempts}</td>
-                      <td className="max-w-64 text-xs [overflow-wrap:anywhere]">{e.last_error ?? "—"}</td>
+                      <td className="max-w-64 text-xs [overflow-wrap:anywhere]">{errorLabel(e.last_error) || "—"}</td>
                       <td className="tabular-nums">{fmtDateTime(e.updated_at)}</td>
                       <td>
-                        <form action={retryEventsAction}>
-                          <input type="hidden" name="event_id" value={e.event_id} />
-                          <button type="submit" disabled={!stripeOn} className={buttonSecondary}>Reprocesar<span className="sr-only"> {e.event_id}</span></button>
-                        </form>
+                        <div className="grid min-w-52 gap-2">
+                          <form action={retryEventsAction}>
+                            <input type="hidden" name="event_id" value={e.event_id} />
+                            <button type="submit" disabled={!stripeOn} className={buttonSecondary}>Reprocesar<span className="sr-only"> {e.event_id}</span></button>
+                          </form>
+                          <form action={discardEventAction} className="grid gap-1.5">
+                            <input type="hidden" name="event_id" value={e.event_id} />
+                            <label className="grid gap-1 text-xs">
+                              <span className="sr-only">Motivo del descarte de {e.event_id}</span>
+                              <input name="reason" required maxLength={NOTE_MAX} autoComplete="off" placeholder="Motivo para descartarlo" className={inputClass} />
+                            </label>
+                            <div><button type="submit" className="adm-btn adm-btn-danger">Descartar<span className="sr-only"> {e.event_id}</span></button></div>
+                          </form>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -92,12 +92,29 @@ export function parseExpiry(raw: string, now: Date = new Date()): Parsed<{ iso: 
   return { ok: true, iso };
 }
 
+/** Día de hoy en Madrid (aaaa-mm-dd): el mínimo del selector de fecha, coherente con parseExpiry (fin de día de Madrid). */
+export function todayMadrid(now: Date = new Date()): string {
+  return TODAY.format(now);
+}
+const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
+
 export const NOTE_MAX = 500;
+
+/** Motivo limpio: sin caracteres invisibles (ancho cero, marcas de dirección, guion blando) ni espacios en los extremos. */
+export const cleanReason = (raw: string): string => raw.replace(/\p{Cf}/gu, "").trim();
+
+const Reason = z.string().transform(cleanReason).pipe(z.string().min(1).max(NOTE_MAX));
+
+/** Motivo obligatorio de una resolución, un descarte o una cortesía. Hecho solo de invisibles es vacío. */
+export function parseReason(raw: FormDataEntryValue | null | undefined): Parsed<{ reason: string }> {
+  const r = Reason.safeParse(typeof raw === "string" ? raw : "");
+  return r.success ? { ok: true, reason: r.data } : { ok: false, error: "motivo" };
+}
 
 const OverrideFields = z.object({
   email: z.string().trim().toLowerCase().max(320).email(),
   plan: z.enum(["", ...PLAN_IDS]),
-  note: z.string().trim().min(1).max(NOTE_MAX),
+  note: Reason,
 });
 
 export interface OverrideValues {
@@ -124,7 +141,8 @@ export function parseOverrideForm(form: FormData, now: Date = new Date()): Parse
   const expiry = parseExpiry(str(form.get("expires")), now);
   if (!expiry.ok) return expiry;
   const planOverride = f.data.plan === "" ? null : f.data.plan;
-  if (planOverride === null && Object.keys(limits.limits).length === 0) return { ok: false, error: "sin-efecto" };
+  // «Gratis» sin límites propios no cambia nada (Gratis no sube a nadie): igual que no indicar nada.
+  if ((planOverride === null || planOverride === "free") && Object.keys(limits.limits).length === 0) return { ok: false, error: "sin-efecto" };
   return { ok: true, value: { email: f.data.email, planOverride, limits: limits.limits, expiresAt: expiry.iso, note: f.data.note } };
 }
 

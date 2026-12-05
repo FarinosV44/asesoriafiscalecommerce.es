@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { logAdmin } from "@/server/admin/audit";
-import { reprocessEvents, runDryReconcile } from "@/server/admin/billing-ops";
+import { discardEvent, reprocessEvents, resolveDiscrepancy, runDryReconcile } from "@/server/admin/billing-ops";
 import { requireAdmin } from "@/server/admin/guard";
 import { deleteOverride, resetPlanConfig, setEnforcement, setOverride, setPlanConfig } from "@/server/admin/plans";
-import { EVENT_ID, parseLimitsForm, parseOverrideForm, PlanIdSchema } from "@/server/admin/plans-form";
+import { EVENT_ID, parseLimitsForm, parseOverrideForm, parseReason, PlanIdSchema } from "@/server/admin/plans-form";
 import { isUuid } from "@/server/admin/query";
 import { assertSameOrigin } from "@/server/admin/request-guard";
 import { billingEnabled } from "@/server/billing/stripe";
@@ -24,6 +24,9 @@ function back(result: string, anchor: string, extra = ""): never {
   revalidatePath("/admin/suscripciones/");
   redirect(`/admin/planes/?r=${result}${extra}#${anchor}`);
 }
+
+/** Aviso de la página (`?r=`) de cada rechazo posible al conceder una cortesía. */
+const OVERRIDE_NOTICE = { usuario: "usuario", propia: "cortesia-propia", personal: "cortesia-personal", "sin-confirmar": "cortesia-sin-confirmar", error: "error" } as const;
 
 const planOf = (form: FormData) => {
   const p = PlanIdSchema.safeParse(form.get("plan"));
@@ -62,7 +65,7 @@ export async function saveOverrideAction(form: FormData): Promise<void> {
   const parsed = parseOverrideForm(form);
   if (!parsed.ok) back(parsed.error, "cortesias");
   const res = await setOverride(admin, parsed.value);
-  if (!res.ok) back(res.reason === "usuario" ? "usuario" : "error", "cortesias");
+  if (!res.ok) back(OVERRIDE_NOTICE[res.reason], "cortesias");
   back("cortesia", "cortesias");
 }
 
@@ -101,6 +104,36 @@ export async function reconcileDryRunAction(): Promise<void> {
   if (!out.ok) back(out.reason, "desajustes");
   const r = out.report;
   back("comprobado", "desajustes", `&n=${r.checked}&d=${r.discrepancies}&e=${r.errors}`);
+}
+
+/** Cierra a mano un desajuste abierto («resuelto» o «ignorar»), con motivo obligatorio. La auditoría la escribe la función SQL. */
+export async function resolveDiscrepancyAction(form: FormData): Promise<void> {
+  await assertSameOrigin();
+  const admin = await requireAdmin();
+  const rawId = form.get("id");
+  const id = typeof rawId === "string" ? rawId : "";
+  if (!isUuid(id)) notFound();
+  const resolution = form.get("resolution");
+  if (resolution !== "repaired" && resolution !== "ignored") notFound();
+  const reason = parseReason(form.get("reason"));
+  if (!reason.ok) back("motivo", "desajustes");
+  const res = await resolveDiscrepancy(admin, id, resolution, reason.reason);
+  if (!res.ok) back("error", "desajustes");
+  back(!res.changed ? "desajuste-sin-cambio" : resolution === "ignored" ? "desajuste-ignorado" : "desajuste-resuelto", "desajustes");
+}
+
+/** Descarta un evento de Stripe fallido o atascado que no se puede arreglar (no se vuelve a procesar), con motivo obligatorio. */
+export async function discardEventAction(form: FormData): Promise<void> {
+  await assertSameOrigin();
+  const admin = await requireAdmin();
+  const raw = form.get("event_id");
+  const eventId = typeof raw === "string" ? raw : "";
+  if (!EVENT_ID.test(eventId)) notFound();
+  const reason = parseReason(form.get("reason"));
+  if (!reason.ok) back("motivo", "desajustes");
+  const res = await discardEvent(admin, eventId, reason.reason);
+  if (!res.ok) back("error", "desajustes");
+  back(res.changed ? "evento-descartado" : "evento-sin-cambio", "desajustes");
 }
 
 /** Reprocesa un evento fallido por su id, o todos los pendientes si no se indica ninguno. */

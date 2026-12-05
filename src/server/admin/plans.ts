@@ -56,7 +56,17 @@ export async function getEnforcement(admin: AdminContext): Promise<boolean> {
   return data === true;
 }
 
-export type WriteOutcome = { ok: true } | { ok: false; reason: "usuario" | "error" };
+/** `propia`, `personal` y `sin-confirmar` son los rechazos de la base de datos al conceder una cortesía (migración 20261206160000). */
+export type WriteOutcome = { ok: true } | { ok: false; reason: "usuario" | "propia" | "personal" | "sin-confirmar" | "error" };
+
+/** Del mensaje de la excepción SQL (texto propio de la función, nunca el del sistema) a la clave de resultado de la página. */
+function overrideReason(message: string): "usuario" | "propia" | "personal" | "sin-confirmar" | "error" {
+  if (/usuario no encontrado/.test(message)) return "usuario";
+  if (/tu propia cuenta/.test(message)) return "propia";
+  if (/cuenta de personal/.test(message)) return "personal";
+  if (/no ha confirmado su correo/.test(message)) return "sin-confirmar";
+  return "error";
+}
 
 /** Fija los límites propios de un plan (sustituye a los anteriores). Vacío = ninguno propio: se restablece. */
 export async function setPlanConfig(admin: AdminContext, plan: string, limits: PartialLimits): Promise<WriteOutcome> {
@@ -92,7 +102,7 @@ export async function setOverride(admin: AdminContext, v: OverrideValues): Promi
     p_note: v.note,
     p_expires: v.expiresAt,
   });
-  if (error) return { ok: false, reason: /usuario no encontrado/.test(error.message) ? "usuario" : "error" };
+  if (error) return { ok: false, reason: overrideReason(error.message) };
   return { ok: true };
 }
 
