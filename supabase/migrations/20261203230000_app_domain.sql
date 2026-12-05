@@ -52,42 +52,53 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- ¿Es un nombre del propio despacho (ECC, European Commerce Compliance, PRAETORIA)? Un tercero declarado por el cliente
--- no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'. Más de 200 caracteres: TRUE sin
--- calcular nada (falla del lado seguro; los nombres admiten 160 sin contar espacios de los extremos, así que solo lo
--- rechaza este check con relleno de espacios). Forma de comparación («esqueleto»):
+-- no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'. Más de 200 caracteres, o más de 480
+-- tras NFKD: TRUE sin calcular el resto (falla del lado seguro y acota el coste). En country_registrations no se llega
+-- ahí: managed_by_name admite de 1 a 120 caracteres y representative_name de 1 a 160, contados SIN recortar (y al menos
+-- uno que no sea espacio); la función también la puede llamar authenticated. Forma de comparación («esqueleto»):
+--  0. Los caracteres de compatibilidad cuya forma NFKD tiene letras, cifras o algo fuera de ASCII (™ ℠ Ⓡ ¹ ª º №, ligaduras,
+--     ancho completo…) se rodean de espacios antes de NFKD, para que «ECC™» no se convierta en la palabra «eccTM». Los que
+--     NFKD deja en signos o espacios ASCII (espacio duro, coma pequeña U+FE50, punto de ancho completo) no se tocan.
 --  1. ϲ y Ϲ (sigma lunada) a c ANTES de NFKD, que las convertiría en σ/Σ. NFKD (letras de ancho completo, matemáticas,
 --     en círculo… pasan a su forma básica; los acentos se separan) y fuera las marcas combinantes y los caracteres
 --     invisibles o de formato (espacio de ancho cero, marcas de dirección, guion blando, selectores de variante,
 --     etiquetas). Los caracteres de la izquierda del mapa no cambian con NFKD (lo comprueba una prueba).
---  2. Esqueleto de letras (w): æ → ae, œ → oe, ß → ss; homoglifos de las letras de los nombres reservados a su letra
---     latina: cirílicos y griegos frecuentes (también Є, г, η), versalitas latinas (ᴇ ᴄ ʀ ᴀ ᴘ…), cheroqui (Ꭼ Ꮯ…), lisu
---     (ꓰ ꓚ…), copto (Ⲉ Ⲥ…), armenios (օ ս), latinas sin descomposición (ɑ Ɑ Ɛ ɩ Ɩ ɇ ƈ ȼ ꞓ ɾ ø đ ł ı…), símbolos (℮ ⋿ ⍴),
---     letras en cuadrado o círculo negativos y regionales (🅴, 🅒, 🇪); barras verticales (│ ∣ ǀ ¦…) a |. Mapa, lower()
---     y mapa otra vez: la mayúscula de una letra del mapa que no esté en él se recoge en la segunda pasada si la
---     colación pasa a minúsculas fuera de ASCII (con la colación C solo cuentan las del mapa).
+--  2. Esqueleto de letras (w): en ASCII, A-Z a a-z con translate (sin depender de la colación); si no, æ → ae, œ → oe,
+--     ß → ss y homoglifos de las letras de los nombres reservados a su letra latina: cirílicos y griegos frecuentes
+--     (también Є, г, η, ͼ), versalitas latinas (ᴇ ᴄ ʀ ᴀ ᴘ Ɪ…), cheroqui (Ꭼ Ꮯ…), lisu (ꓰ ꓚ…), copto (Ⲉ Ⲥ…), armenios
+--     (օ Օ ս Ս), latinas sin descomposición (ɑ Ɑ Ɛ ɩ Ɩ ɇ ƈ ȼ ꞓ ɾ ø đ ł ı…), símbolos (℮ ⋿ ⍴), letras en cuadrado o círculo
+--     negativos y regionales (🅴, 🅒, 🇪); barras verticales (│ ∣ ǀ ¦…) a |. Mapa, lower() y mapa otra vez: la mayúscula
+--     de una letra del mapa que no esté en él se recoge en la segunda pasada si la colación pasa a minúsculas fuera de
+--     ASCII (C.UTF-8 y las de libc o ICU lo hacen; la colación C, no).
 --  3. Esqueleto con cifras (v): w con 0 → o, 1 y l → i, 3 → e, 4 → a, 5 → s, 7 → t.
--- Es una lista de los homoglifos más comunes, no la tabla completa de confusables de Unicode.
+-- Es una lista de los homoglifos más comunes, no la tabla completa de confusables de Unicode: el personal de ECC revisa
+-- todo registro que nombre a ECC como representante.
 -- Reglas:
 --  * «european commerce compliance» o «praetoria» EN CUALQUIER PARTE de v, quitando todo lo que no sea letra o cifra
 --    (| y ! se prueban de las dos maneras: como i y como separador; «rn» cuenta como «m»).
 --  * «ecc» como PALABRA SUELTA de w (sin cambiar cifras: «3CC Logistics» se admite), cuyas letras pueden ir separadas
 --    por espacios o signos («E C C», «E-C-C», «E_C_C», «E / C / C», «Grupo ECC»). La coma, el punto y coma y & seguidos
---    de espacio separan nombres y no unen letras («E, C & C Partners LLP», «E C, C» se admiten); pegados a la letra
---    siguiente valen como un punto («E,C,C», «E&C&C», «E,C.C.» se bloquean). No cuenta dentro de otra palabra: «Ecco
+--    de espacio (o al final) separan nombres y no unen letras («E, C & C Partners LLP», «E C, C» se admiten); si no,
+--    valen como un punto («E,C,C», «E&C&C», «E,C.C.», «E,⠀C.C.» se bloquean). No cuenta dentro de otra palabra: «Ecco
 --    Shoes», «Deccan Ltd» o «Ecc1» se admiten.
 --  * Iniciales: e, c y c sueltas (cada una sin letra ni cifra pegada; «E.C.C. S.L.», «E.C.C.S.L.», «E. C. C. S. L.»,
---    «E.C.C.1.») se bloquean SALVO que sean la cola de una serie de iniciales uniforme: justo antes, otra inicial de
---    UNA letra con punto y la misma separación que entre e., c. y c (sin espacio en «J.E.C.C.», con espacios en
---    «J. E. C. C. Holdings»), y, si van con espacios, esa inicial no pegada a un punto anterior. Así «A. E.C.C.»,
---    «S.L. E.C.C.», «S.L. E. C. C.», «J. E.C.C.» y «1.E.C.C.» se bloquean. Las iniciales que siguen a e.c.c. nunca lo
---    salvan: no se distinguen de una forma jurídica (S.L., S.A., B.V., S.p.A., G.m.b.H.…). Se mantiene la unión de
---    iniciales en una palabra para la regla anterior; esta regla mira la cadena sin unir.
+--    «E.C.C.1.») se bloquean SALVO que la entrada sea ASCII (los espacios Unicode cuentan como espacio) y sean la cola
+--    de una serie de iniciales con UNA sola inicial delante, con la misma separación: sin espacio, «J.E.C.C.» (la
+--    inicial precedida de espacio o al principio); con espacios ASCII, «J. E. C. C. Holdings» (y no «S. L. E. C. C.»).
+--    Así «A. E.C.C.», «S.L. E.C.C.», «S.L.E.C.C.», «J. E.C.C.», «1.E.C.C.», «ⓘ.E.C.C.», «J.\nE. C. C.» o una inicial
+--    con un invisible en medio se bloquean. Las iniciales que siguen a e.c.c. nunca lo salvan: no se distinguen de una
+--    forma jurídica (S.L., S.A., B.V., S.p.A., G.m.b.H.…). Se mantiene la unión de iniciales en una palabra para la
+--    regla anterior; esta regla mira la cadena sin unir.
 create or replace function app_private.is_reserved_provider_name(p text) returns boolean
 language sql immutable set search_path = '' as $$
-  select case when p is null then false when length(p) > 200 then true else (
+  select case when p is null then false when length(p) > 200 or length(normalize(p, nfkd)) > 480 then true else (
     with n as (
       select replace(replace(replace(replace(replace(replace(
-               regexp_replace(normalize(translate(p, 'ϲϹ', 'cc'), nfkd),
+               regexp_replace(normalize(translate(coalesce((select string_agg(case when octet_length(c) = 1 or normalize(c, nfkd) = normalize(c, nfd)
+                                              or (octet_length(normalize(c, nfkd)) = length(normalize(c, nfkd))
+                                                  and normalize(c, nfkd) !~ '[A-Za-z0-9]') then c
+                                         else ' ' || c || ' ' end, '' order by i)
+                         from regexp_split_to_table(p, '') with ordinality as t(c, i)), ''), 'ϲϹ', 'cc'), nfkd),
                  '[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯­؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ\U000E0000-\U000E007F]',
                  '', 'g'),
                'Æ', 'ae'), 'æ', 'ae'), 'Œ', 'oe'), 'œ', 'oe'), 'ẞ', 'ss'), 'ß', 'ss') as x
@@ -95,16 +106,16 @@ language sql immutable set search_path = '' as $$
       -- El mapa de homoglifos es largo y translate lo recorre por carácter: solo si queda algo fuera de ASCII. Dos
       -- pasadas con lower() en medio: la mayúscula de una letra del mapa que no esté en él (con una colación que pase
       -- a minúsculas fuera de ASCII) se recoge en la segunda.
-      select case when octet_length(x) = length(x) then lower(x) else translate(lower(translate(x,
-               'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχØøĐđŁłıĦħŦŧᎬꭼꓰⲈⲉᴇЄєƐɛᏟꮯꓚⲤⲥᴄʀƦгꓣᎡꭱɑ⍺ᴀꓮᎪꭺⲀⲁᴘꓑᏢꮲⲢⲣᴛꓔᎢꭲⲦⲧᴏꓳⲞⲟɩɪꓲⲒⲓʟꓡᏞꮮᴍꓟᎷꮇⲘⲙɴꓠⲚⲛᴜꓴ│┃∣ǀ¦❘⏐🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿ⴹ⋿℮ҽҼꬲɇɆᗴƈƇȼȻꞓꞒϾᑕօɾ⍴ηսƖⱭ',
-               'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxooddllihhtteeeeeeeeeeccccccrrrrrraaaaaaaappppppttttttooooiiiiillllmmmmmmnnnnuu|||||||abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzeeeeeeeeeccccccccorpnuia')),
-               'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχØøĐđŁłıĦħŦŧᎬꭼꓰⲈⲉᴇЄєƐɛᏟꮯꓚⲤⲥᴄʀƦгꓣᎡꭱɑ⍺ᴀꓮᎪꭺⲀⲁᴘꓑᏢꮲⲢⲣᴛꓔᎢꭲⲦⲧᴏꓳⲞⲟɩɪꓲⲒⲓʟꓡᏞꮮᴍꓟᎷꮇⲘⲙɴꓠⲚⲛᴜꓴ│┃∣ǀ¦❘⏐🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿ⴹ⋿℮ҽҼꬲɇɆᗴƈƇȼȻꞓꞒϾᑕօɾ⍴ηսƖⱭ',
-               'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxooddllihhtteeeeeeeeeeccccccrrrrrraaaaaaaappppppttttttooooiiiiillllmmmmmmnnnnuu|||||||abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzeeeeeeeeeccccccccorpnuia') end as w
+      select case when octet_length(x) = length(x) then translate(x, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') else translate(lower(translate(x,
+               'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχØøĐđŁłıĦħŦŧᎬꭼꓰⲈⲉᴇЄєƐɛᏟꮯꓚⲤⲥᴄʀƦгꓣᎡꭱɑ⍺ᴀꓮᎪꭺⲀⲁᴘꓑᏢꮲⲢⲣᴛꓔᎢꭲⲦⲧᴏꓳⲞⲟɩɪꓲⲒⲓʟꓡᏞꮮᴍꓟᎷꮇⲘⲙɴꓠⲚⲛᴜꓴ│┃∣ǀ¦❘⏐🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿ⴹ⋿℮ҽҼꬲɇɆᗴƈƇȼȻꞓꞒϾᑕօɾ⍴ηսƖⱭꞮՍՕͼ',
+               'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxooddllihhtteeeeeeeeeeccccccrrrrrraaaaaaaappppppttttttooooiiiiillllmmmmmmnnnnuu|||||||abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzeeeeeeeeeccccccccorpnuiaiuoc')),
+               'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχØøĐđŁłıĦħŦŧᎬꭼꓰⲈⲉᴇЄєƐɛᏟꮯꓚⲤⲥᴄʀƦгꓣᎡꭱɑ⍺ᴀꓮᎪꭺⲀⲁᴘꓑᏢꮲⲢⲣᴛꓔᎢꭲⲦⲧᴏꓳⲞⲟɩɪꓲⲒⲓʟꓡᏞꮮᴍꓟᎷꮇⲘⲙɴꓠⲚⲛᴜꓴ│┃∣ǀ¦❘⏐🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿ⴹ⋿℮ҽҼꬲɇɆᗴƈƇȼȻꞓꞒϾᑕօɾ⍴ηսƖⱭꞮՍՕͼ',
+               'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxooddllihhtteeeeeeeeeeccccccrrrrrraaaaaaaappppppttttttooooiiiiillllmmmmmmnnnnuu|||||||abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzeeeeeeeeeccccccccorpnuiaiuoc') end as w
         from n
     ), s as (
       select w, translate(w, '01l3457', 'oiieast') as v,
-             -- , ; & pegados a la letra siguiente no separan nombres: valen como un punto («E,C,C» = «E.C.C»).
-             ' ' || regexp_replace(w, '[,;&](?=[a-z0-9])', '.', 'g') as d
+             -- , ; & separan nombres solo seguidos de espacio (o al final); si no, valen como un punto («E,C,C»).
+             ' ' || regexp_replace(w, '[,;&](?! |$)', '.', 'g') as d
         from l
     )
     select
@@ -112,8 +123,10 @@ language sql immutable set search_path = '' as $$
         ~ '(praetoria|europeancommercecompiiance)'
       or (select regexp_replace(regexp_replace(d, '(?<![a-z0-9])([a-z0-9])\.\s*(?=[a-z0-9]\.)', '\1', 'g'), '[^a-z0-9,;&]+', ' ', 'g') from s)
         ~ '(^|[^a-z0-9])e ?c ?c($|[^a-z0-9])'
-      or (select d from s)
-        ~ '(?<![a-z0-9])(?!e\.c\.c(?![a-z0-9]))(?!e\.\s+c\.\s+c(?![a-z0-9]))e[^a-z0-9,;&]*c[^a-z0-9,;&]*c(?![a-z0-9])|(?<![^a-z0-9][a-z]\.)(?<![a-z0-9])e\.c\.c(?![a-z0-9])|(?<![^a-z0-9.][a-z]\.\s+)(?<![a-z0-9])e\.\s+c\.\s+c(?![a-z0-9])'
+      -- El rescate de una serie de iniciales solo vale si la entrada es ASCII (los espacios Unicode cuentan como espacio).
+      or (select d ~ case when octet_length(translate(p, '              　', '               ')) = length(p)
+                          then '(?<![a-z0-9])(?!e\.c\.c(?![a-z0-9]))(?!e\. +c\. +c(?![a-z0-9]))e[^a-z0-9,;&]*c[^a-z0-9,;&]*c(?![a-z0-9])|(?<! [a-z]\.)(?<![a-z0-9])e\.c\.c(?![a-z0-9])|(?<![a-z0-9])(?:(?<! [a-z]\. +)|(?<=[a-z]\. +[a-z]\. +))e\. +c\. +c(?![a-z0-9])'
+                          else '(?<![a-z0-9])(?!e\.c\.c(?![a-z0-9]))(?!e\. +c\. +c(?![a-z0-9]))e[^a-z0-9,;&]*c[^a-z0-9,;&]*c(?![a-z0-9])|(?<![a-z0-9])e\.c\.c(?![a-z0-9])|(?<![a-z0-9])e\. +c\. +c(?![a-z0-9])' end from s)
   ) end
 $$;
 
@@ -560,9 +573,9 @@ create table public.country_registrations (
   valid_until date,
   deregistered_on date,
   managed_by text not null default 'client' check (managed_by in ('client', 'third_party', 'ecc', 'ecc_collaborator')),
-  managed_by_name text check (length(managed_by_name) between 1 and 120),
+  managed_by_name text check (length(managed_by_name) between 1 and 120 and length(btrim(managed_by_name)) >= 1),
   representative text not null default 'none' check (representative in ('none', 'ecc', 'ecc_collaborator', 'third_party')),
-  representative_name text check (length(representative_name) between 1 and 160),
+  representative_name text check (length(representative_name) between 1 and 160 and length(btrim(representative_name)) >= 1),
   engagement_id uuid references public.engagements (id) on delete restrict,
   notes text check (length(notes) <= 1000),
   created_by uuid references public.profiles (id) on delete set null,
@@ -583,6 +596,11 @@ create table public.country_registrations (
   -- Un tercero no puede llevar el nombre del despacho (ECC, PRAETORIA): «lo gestiona ECC» solo con los valores 'ecc*'.
   constraint reg_names_not_ecc check (not app_private.is_reserved_provider_name(managed_by_name)
                                       and not app_private.is_reserved_provider_name(representative_name)),
+  -- Nombres de una línea: sin caracteres de control (C0, DEL, U+0085), separadores de línea o párrafo (U+2028/9) ni
+  -- caracteres por defecto ignorables (invisibles), salvo ZWNJ y ZWJ (U+200C/D), que necesitan el persa y las escrituras
+  -- índicas y que is_reserved_provider_name ya quita. Defensa en profundidad para la regla de iniciales.
+  constraint reg_names_single_line check (managed_by_name !~ '[\x01-\x1F\x7F\u0085  ­͏؜ᅟᅠ឴឵᠋-᠏​‎‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￸\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]'
+                                          and representative_name !~ '[\x01-\x1F\x7F\u0085  ­͏؜ᅟᅠ឴឵᠋-᠏​‎‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￸\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]'),
   constraint reg_not_required_reason check (status <> 'not_required' or not_required_reason is not null),
   constraint reg_dates check (granted_on is null or requested_on is null or granted_on >= requested_on),
   constraint reg_unique unique nulls not distinct (entity_id, country, kind, stream)

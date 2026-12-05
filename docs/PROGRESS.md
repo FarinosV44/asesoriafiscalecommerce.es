@@ -2,10 +2,16 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, unidad LEGAL condiciones y encargo de tratamiento (05/12/2026, ronda de correcciones)
+- Hecho: `/condiciones/`, `/en/terms/`, `/encargo-tratamiento/` y `/en/dpa/` (`TERMS_VERSION` 2026-12-05), borradores para el letrado: **noindex, fuera del sitemap y sin enlaces en el pie ni en la privacidad** mientras la plataforma esté cerrada y el texto sin aprobar (`legalDocsPublished()`, `src/content/legal/visibility.ts`); accesibles por URL. Política de privacidad (es) y aviso (en) ampliados con la plataforma (`src/content/legal/privacy-platform.ts`); `PRIVACY_POLICY_VERSION` sin subir. Encargo: subencargados reducidos a Supabase, Hostinger y Resend (Stripe y Google, en la privacidad), art. 28.3 completado, garantías del cliente, transferencias, bloqueo y copias. Condiciones: sin importes, ECC definida, plazos [X] para el encargo (D-045), reembolsos proporcionales, idioma sin decidir. Test que ata el hash del texto a `TERMS_VERSION`.
+- Pendiente (otras ramas): LEGAL-2 (docs/LAUNCH-PLAN.md §2.7): aceptación con `TERMS_VERSION` en el alta y en las ofertas, migración `terms`, enlace en Stripe Checkout; obligatorio antes de abrir.
+- Pendiente (propietario y letrado): región, entidad contratante y acuerdo de tratamiento de cada proveedor; plazos entre corchetes; reembolsos y responsabilidad; dato registral; contraparte del encargo profesional; prevalencia de idioma; Ley de Datos (cap. VI); plazo del registro de auditoría; subir `PRIVACY_POLICY_VERSION` (con la migración de aceptación). Detalle en docs/LEGAL-REVIEW.md.
+
 ## Plataforma, VATEST módulo de estimación de IVA (05/12/2026, rama de la unidad sobre feat/plataforma + D1)
 - Hecho: `src/rules/vat-estimate.ts` (puro, `VAT_ESTIMATE_VERSION 2026.12-v4`, con huella en `tests/unit/vat-estimate-fingerprint.test.ts` tras la revisión independiente) y `tests/unit/vat-estimate.test.ts`; contrato de entrada `SalesAggregate` para IMPORTS y descripción en docs/APP-DESIGN.md §4.8. Sin pantalla ni base de datos.
 - Pendiente: la pantalla (tras el marco `/app/` y IMPORTS); textos en fr, de, it y nl; preguntas de §4.8 ya anotadas en LEGAL-REVIEW (artículo del umbral en la LIVA, mes del cruce, stock en otro Estado, tipos reducidos, contraste de los 27 tipos con TEDB).
-- Nota de integración: con D1 fusionada sobre feat/plataforma falla `tests/unit/app-domain-migration.test.ts` (reversión: la instantánea del esquema incluye `cron_lease_acquire` de la migración de CRON); no depende de VATEST, lo resuelve quien integre D1.
+- Integración: fusionada con feat/plataforma (D1, LEGAL y CRON incluidas): typecheck limpio y 1682 pruebas unitarias en verde, incluida la reversión de D1.
+
 
 ## Correo de contacto único (05/12/2026, rama feat/plataforma, D-067)
 - Hecho: comercial@asesoriafiscalecommerce.es en todo el sitio, la plataforma, los correos y `.env.example`; los enlaces a la web de praetoriaabogados.es no cambian.
@@ -32,6 +38,13 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.
 - Pendiente: parámetro opcional de recorte en `Logo` si el propietario quiere eliminar el matiz del recorte en el pie; el resto de unidades de docs/PLATFORM-PORT.md.
 
+## Plataforma, D1 migración de dominio (03/12/2026, rama de la unidad sobre feat/plataforma)
+- Hecho: `supabase/migrations/20261203230000_app_domain.sql` y su reversión, con pruebas RLS y de migración en PGlite. Diferencias con el diseño en docs/APP-DESIGN.md §2.11. Sin aplicar en ningún proyecto.
+- Hecho: arreglos de la auditoría de seguridad de 13548f4 en la misma migración (APP-DESIGN §2.11, último bloque), cada uno con su prueba. Recomendación de `db-max-rows` en docs/PLATFORM-PORT.md. Pregunta nueva al propietario: APP-DESIGN §8.18 (acceso del profesional desde `requested`).
+- Hecho: arreglos F1–F4 y guarda de lectura del bucket de la segunda auditoría (sobre 38d3d94), en la misma migración y con su prueba (APP-DESIGN §2.11, último bloque).
+- Hecho: arreglos N1–N7 de la tercera auditoría (sobre 30c1084): lectura del bucket por índice en lugar de O(n²), confusables y falsos positivos de los nombres reservados, orden de bloqueo de `admin_registrations_hand_back`, `documents.engagement_id` RESTRICT (APP-DESIGN §2.11, bloque N1–N7).
+- Pendiente: D3 redefine `app_private.plan_limit`; D11 y D9, las funciones de registros y pagos del backoffice; U7, sus métricas de uso; U10, exportación y borrado de las tablas nuevas.
+
 ## Plataforma, U9 portadas / y /en/ (04/12/2026, rama feat/plataforma)
 - Hecho: el propietario pidió no cambiar mucho la portada; se descartó el rediseño y se mejoró la anterior: franja de confianza con datos comprobables, adelanto de plataforma y planes (`src/components/home/plans-teaser.tsx`, `src/content/plans.ts` con versión inglesa), formulario «Avísame cuando abra» (`funnel: "notify"`), «Lo que nunca hacemos» (`src/content/commitments.ts`), preguntas frecuentes nuevas y textos corregidos. Lo mismo en /en/ (adelanto y compromisos). Pruebas `tests/unit/plans.test.ts`, `tests/unit/home.test.ts` y E2E de las dos portadas (aviso y enlaces internos).
 - Pendiente: /planes/ y /registro/ (U7 y U4: cambiar `PLANS_PAGE` y `REGISTER_ROUTE_READY`; un test lo exige); encender `NEXT_PUBLIC_PLATFORM_OPEN` cuando abra la Fase 1; revisión jurídica de los textos nuevos (docs/LEGAL-REVIEW.md).
@@ -39,13 +52,6 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 ## Meta descriptions a 155 caracteres (05/12/2026, rama feat/plataforma)
 - Hecho: las 31 meta descriptions que pasaban de 160 caracteres (portadas /fr/, /de/, /it/ y /nl/ incluidas) quedan en 155 o menos en las seis lenguas; title, H1 y slug sin cambios. `tests/unit/meta-descriptions.test.ts` lo vigila. Comprobado también en el HTML generado por el build: 144 páginas con descripción, ninguna de más de 160.
 - Pendiente: revisión lingüística nativa de las descripciones fr/de/it/nl, junto con el resto de esas páginas.
-
-## Plataforma, D1 migración de dominio (03/12/2026, rama de la unidad sobre feat/plataforma)
-- Hecho: `supabase/migrations/20261203230000_app_domain.sql` y su reversión, con pruebas RLS y de migración en PGlite. Diferencias con el diseño en docs/APP-DESIGN.md §2.11. Sin aplicar en ningún proyecto.
-- Hecho: arreglos de la auditoría de seguridad de 13548f4 en la misma migración (APP-DESIGN §2.11, último bloque), cada uno con su prueba. Recomendación de `db-max-rows` en docs/PLATFORM-PORT.md. Pregunta nueva al propietario: APP-DESIGN §8.18 (acceso del profesional desde `requested`).
-- Hecho: arreglos F1–F4 y guarda de lectura del bucket de la segunda auditoría (sobre 38d3d94), en la misma migración y con su prueba (APP-DESIGN §2.11, último bloque).
-- Hecho: arreglos N1–N7 de la tercera auditoría (sobre 30c1084): lectura del bucket por índice en lugar de O(n²), confusables y falsos positivos de los nombres reservados, orden de bloqueo de `admin_registrations_hand_back`, `documents.engagement_id` RESTRICT (APP-DESIGN §2.11, bloque N1–N7).
-- Pendiente: D3 redefine `app_private.plan_limit`; D11 y D9, las funciones de registros y pagos del backoffice; U7, sus métricas de uso; U10, exportación y borrado de las tablas nuevas.
 
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
