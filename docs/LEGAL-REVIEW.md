@@ -53,6 +53,37 @@ Antes de aprobar, el propietario debe decidir:
 ## Herramientas rápidas (D-041)
 `src/rules/quick-tools.ts`, versión `2026.11-q1`, revisión pendiente. Puntos a confirmar: umbral DAC7 (30 ventas / 2.000 €) y exclusiones; excepción de representante fiscal por acuerdos de asistencia mutua (art. 164.Uno.7.º LIVA); fechas de aplicación del Reglamento de máquinas y de los requisitos de ciberseguridad de la RED.
 
+## Estado por país del área privada (D2, D-054)
+`src/rules/status.ts` y `src/rules/status-text.ts`, versión `STATUS_VERSION 2026.12-s1`, revisión pendiente (no se muestra, D-005). Criterio propio de la app, separado del motor (`RULES_VERSION` y `CALENDAR_VERSION` no cambian). Textos en inglés y español. Puntos a confirmar:
+1. Tabla hallazgo → registro (APP-DESIGN §4.3), incluido que `ppwr-ar` pida representante en cada mercado UE extranjero y que `weee` y `batt` pidan registro en cada mercado UE.
+2. Semáforo (§4.4): qué es rojo y qué es ámbar; «No necesario» marcado por el cliente cuenta como cubierto.
+3. Representación: un registro con `representative = 'none'` cuando el hallazgo pide representante (`rep-es`, `ppwr-ar`) sale como «sin representante designado» (rojo si es identificado, ámbar si es posible).
+4. Caducidad de mandatos y poderes en rojo; de otros documentos, ámbar.
+5. Vencidos sin confirmar: solo cuentan desde el más tardío de (hoy − 365 días, alta de la entidad en la app) y se agregan en un motivo por país.
+6. Umbral de 10.000 €: año en curso y anterior; «cerca» desde el 80 %; sin aviso si hay OSS solicitada, en trámite o concedida.
+7. OSS posible con ventas por debajo del 80 % del umbral: solo informativa (no pone el país en ámbar) si hay ventas de este año que cuentan, consta el año anterior y no hay stock en otros Estados. En cualquier otro caso sigue en ámbar.
+8. Ventas excluidas del umbral: al propio país y fuera de la UE (por año); un total anual sustituye a los meses del mismo país y año.
+9. Aviso de que el umbral no se aplica con stock en otros Estados.
+10. Calendario: 303 y 390 solo para no establecidos con IVA español (D-044); 349 e Intrastat españoles solo con IVA español (desviación de §4.5); periodos anteriores a la concesión del registro, fuera.
+11. Empresa española con NIF-IVA de forma española en la ficha (prefijo ES opcional; NIF, NIE o persona jurídica): cuenta como IVA español si no hay fila de registro. Una fila planificada, suspendida o de baja manda sobre la ficha.
+12. Textos visibles en inglés y español: «estimación según tus datos, no declaración ni certificado», nota IOSS neutral («normalmente necesitarás un intermediario establecido en la UE; nosotros no actuamos como tal», D-029) y nota de RAEE y pilas sin representación directa.
+
+Revisión final de D2, puntos añadidos para el letrado (todos pendientes):
+- Umbral de 10.000 €: Irlanda del Norte (`XI`) cuenta como destino de la UE (Marco de Windsor, solo entregas de bienes; los servicios a Irlanda del Norte no entran) y Mónaco (`MC`) se suma a Francia (art. 7 de la Directiva 2006/112/CE; hoy una venta a Mónaco desde una empresa francesa es venta interior y no cuenta). Abierto: Canarias, Ceuta y Melilla están fuera del territorio del IVA de la UE, pero el selector de destino los agrupa en `ES`; una venta allí, desde otro Estado miembro, entra en el umbral como si fuera a la península (sobrecuenta, por el lado seguro). Decidir si se añaden destinos propios (`IC`, `EA`) y cómo tratan el umbral. Las ventas de Ceuta y Melilla desde España son interiores y se excluyen igual que el resto del propio país.
+- IOSS para vendedores de fuera de la UE: el requisito `ioss` (`engine.ts:222`, `status.ts` `requirementsFromFindings`) sale como requisito identificado para el vendedor no europeo, aunque el art. 14 bis.1 de la Directiva (proveedor presunto) traslada la obligación de IVA a la plataforma cuando es ella quien factura al consumidor. Confirmar si debe rebajarse a «posible» o condicionarse a vender fuera de un marketplace.
+- NIF-IVA de la ficha como cobertura del IVA en el país de establecimiento de la UE (no solo España): solo se comprueba el prefijo del país (`EL` para Grecia) y la forma, sin dígito de control ni VIES. Confirmar que basta para dar el requisito por cubierto sin fila de registro.
+
+Para el letrado, además:
+- Alcance del umbral: vendedor establecido en un solo Estado, inclusión de los servicios TBE y la opción por tributar en destino.
+- Exclusión del umbral de las ventas en que la plataforma es proveedor presunto: art. 14 bis.1 de la Directiva (ventas a distancia de bienes importados de hasta 150 € facilitadas por plataformas) y art. 14 bis.2 (entregas dentro de la UE de vendedores no establecidos en la UE a través de plataformas). Confirmar que ninguna de las dos cuenta para el umbral del vendedor.
+- Inicio de la OSS (art. 57 quinquies del Reglamento 282/2011): implementado leyendo `granted_on` como fecha de efecto y partiendo del trimestre que la contiene, sea o no su primer día (revisión final de D2: lado seguro; por la regla general solo obligaría desde el trimestre siguiente, pero un plazo de más el cliente lo marca «no aplica» y uno oculto no se ve). **Pendiente de confirmación jurídica**: decidir si basta el trimestre siguiente. Confirmar si el dato que introducirá el cliente es la fecha de solicitud o la de efecto, y si se modela el inicio anticipado (primera entrega antes de la solicitud, comunicada antes del día 10 del mes siguiente).
+- RAEE y pilas: representante autorizado en otros Estados cuando el productor no está establecido allí.
+- Francia (AGEC): representante para envases y textiles de productores extranjeros.
+- `gpsr-operator` para importadores establecidos en la UE (hoy pide persona responsable a nivel UE).
+- EORI británico para vendedores de la UE al Reino Unido.
+- IOSS de empresas del Reino Unido y de Noruega: hoy reciben el requisito IOSS a nivel UE con la nota del intermediario, como cualquier empresa de fuera de la UE. Confirmar si Noruega (acuerdo de asistencia mutua con la UE) queda exenta del intermediario y si el Reino Unido no.
+- Último 303 tras la baja del registro de IVA en España (hoy no se genera nada después de la baja).
+
 ## Canales (D-042)
 Amazon FBM, Etsy, eBay, dropshipping y productos digitales: notas de revisión en cada página (`src/content/pages/channels.ts`).
 
