@@ -100,7 +100,8 @@ describe("estado y flujo", () => {
     expect(await loadMfaStatus(fake([]))).toEqual({ kind: "off" });
     expect(await loadMfaStatus(fake([f("a", "unverified")]))).toEqual({ kind: "off" });
     expect(await loadMfaStatus(fake([f("a", "verified", "phone")]))).toEqual({ kind: "off" });
-    expect(await loadMfaStatus(fake([f("a", "verified")]))).toEqual({ kind: "on", factorId: "a" });
+    expect(await loadMfaStatus(fake([f("a", "verified")]))).toEqual({ kind: "on", factorId: "a", factors: [f("a", "verified")] });
+    expect(await loadMfaStatus(fake([f("a", "verified"), f("b", "unverified"), f("c", "verified")]))).toEqual({ kind: "on", factorId: "a", factors: [f("a", "verified"), f("c", "verified")] });
   });
 
   it("startEnrollment retira intentos a medias, nunca un factor activo, y devuelve QR y clave", async () => {

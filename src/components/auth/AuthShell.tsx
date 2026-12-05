@@ -39,5 +39,5 @@ export function AuthShell({ lang, title, lead, children, footer, testId }: { lan
   );
 }
 
-/** Enlace de pie y de texto de las pantallas de acceso: subrayado, coral oscuro sobre crema (4,88:1). */
-export const AUTH_LINK = "text-coral-600 hover:text-coral-700 font-semibold underline underline-offset-2";
+/** Enlace de pie y de texto de las pantallas de acceso: subrayado, coral oscuro sobre crema (4,88:1). `inline-block py-1`: objetivo táctil de al menos 24 px (WCAG 2.2, 2.5.8). */
+export const AUTH_LINK = "inline-block py-1 text-coral-600 hover:text-coral-700 font-semibold underline underline-offset-2";

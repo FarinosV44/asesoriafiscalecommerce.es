@@ -81,7 +81,7 @@ export function VerifyEmailScreen({
       </h2>
       <p className="text-ink-700 mt-2">
         {before}
-        <strong className="text-ink-900 break-all">{email}</strong>
+        <strong className="text-ink-900 [overflow-wrap:anywhere]">{email}</strong>
         {after}
       </p>
 

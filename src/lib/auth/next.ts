@@ -1,7 +1,8 @@
 import { safeNext } from "@/lib/safe-next";
+import { ONBOARDING_PATH } from "./onboarding";
 
 /** Destino tras el alta cuando nadie pide otro: la bienvenida (el área privada la llevará U6). */
-export const SIGNUP_DEFAULT_NEXT = "/app/bienvenida/";
+export const SIGNUP_DEFAULT_NEXT = ONBOARDING_PATH;
 
 /**
  * Enlace entre /acceso/ y /registro/ que conserva el destino pedido (`?next=`), validado con safeNext: quien llega a /registro/
