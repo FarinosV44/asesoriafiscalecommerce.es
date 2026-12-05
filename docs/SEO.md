@@ -225,3 +225,7 @@ Todos en `noindex` hasta revisión. Clics de artículo a servicio marcados con `
 - GSC (30/11 a 2/12): 10 impresiones, 0 clics; la primera consulta con posición útil es «consultoría fiscal ecommerce internacional» (21,5) y «partita iva in spagnolo» (26).
 - Auditoría on page: 100 URL, 100 % 2XX, 0 lentas; duplicados solo en URL con parámetros con canonical correcto.
 - Nuevas oportunidades de DinoRANK: «vender en amazon españa» 880, «como vender en amazon desde españa» 880, «es rentable vender en amazon» 390 + 480, «cuanto cuesta vender en amazon» 140 + 140, «el iva ha sido declarado por amazon en el país de entrega» 90, «factura amazon iva» 70, «amazon iva intracomunitario» 50.
+
+## Search Console a 05/12/2026 (D-054)
+- 1-3/12: 5 clics, ~100 impresiones al día, posición media 41-52. Tracking DinoRANK: las 30 palabras siguen fuera del top 100 (web de cinco días).
+- Mejores posiciones: «p iva spagnola» 7, «cuanto cuesta en sacar numero epr» 8, «partita iva spagnola» 10,8, «vender en amazon alemania desde españa» 11, «representante autorizado en portugal» 16, «amazon seller central spain» 18,6, «gemachtigd vertegenwoordiger epr» 21,7.

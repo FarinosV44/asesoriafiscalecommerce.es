@@ -109,7 +109,7 @@ export const countries = [
       },
     ],
     sources: [S.bzst, S.lucid, S.ivaDirective],
-    related: ["/soluciones/registro-lucid-alemania/", "/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/"],
+    related: ["/blog/requisitos-vender-amazon-alemania/", "/soluciones/registro-lucid-alemania/", "/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/"],
     tools: ["evaluador-epr-envases", "evaluador-obligaciones-ecommerce"],
     quote: { services: ["vat", "epr"], markets: ["DE"] },
     review: pending("Alemania", "Verificar oficina competente para empresas españolas y periodicidad vigente."),

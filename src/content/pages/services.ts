@@ -546,7 +546,7 @@ export const services = [
         a: "Las plataformas no son productoras. Deben comprobar que estás inscrito y pedirte una autocertificación, pero la obligación es tuya.",
       },
       {
-        q: "¿Cuánto cuesta?",
+        q: "¿Cuánto cuesta sacar el número EPR con representante autorizado?",
         a: `Como referencia, el alta cuesta ${eprFee(0)}, la representación anual ${eprFee(1)}, cada declaración ${eprFee(2)} y el paquete integral del primer año ${eprFee(3)}, siempre más IVA. El presupuesto final depende de productos, materiales y canales, y separa nuestros honorarios de las contribuciones del SCRAP y de cualquier tasa.`,
       },
       {
