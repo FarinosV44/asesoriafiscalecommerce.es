@@ -230,8 +230,8 @@ test.describe("marco del área privada", () => {
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Security" })).toBeVisible();
-    // La pestaña Plan (U7) no está en el menú.
-    await expect(nav.getByRole("link", { name: /plan/i })).toHaveCount(0);
+    // La pestaña Plan y facturas (PLANUI) está en el menú y lleva a /app/plan/.
+    await expect(nav.getByRole("link", { name: "Plan and invoices" })).toHaveAttribute("href", "/app/plan/");
     await expect(page.getByTestId("company-summary")).toContainText("Acme Co.");
     await expect(page.getByTestId("company-summary")).toContainText("South Korea");
     await expect(page.getByTestId("company-summary")).toContainText("KR1234567890");

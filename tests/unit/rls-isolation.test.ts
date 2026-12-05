@@ -27,6 +27,8 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   staff: () => [`select user_id from public.staff where user_id = $1`, [S1]],
   // Cobro (*_billing.sql): el titular lee su propia excepción de plan (sin la nota).
   user_plan_overrides: () => [`select user_id from public.user_plan_overrides where user_id = $1`, [A]],
+  // Cambios de suscripción (PLANUI, *_subscription_events.sql): la persona lee sus filas, sin el comentario.
+  subscription_events: () => [`select id from public.subscription_events where user_id = $1`, [A]],
   // Dominio (*_app_domain.sql): todo cuelga de la entidad de A.
   entities: () => [`select id from public.entities where id = $1`, [entityA]],
   entity_members: () => [`select user_id from public.entity_members where entity_id = $1`, [entityA]],
@@ -58,6 +60,7 @@ beforeAll(async () => {
   await t.db.query(`insert into public.admin_backup_attempts (user_id) values ($1)`, [S1]);
   await t.db.query(`insert into public.user_plan_overrides (user_id, plan_override, note) values ($1, 'control', 'acuerdo')`, [A]);
   await t.db.query(`insert into public.plan_config (plan_id, limits) values ('control', '{"storageMb": 4096}')`);
+  await t.db.query(`insert into public.subscription_events (user_id, kind, stripe_subscription_id, plan, period_end, reason, comment) values ($1, 'cancel_requested', 'sub_a', 'control', now() + interval '20 days', 'too_expensive', 'solo A lo ve')`, [A]);
   const run = (await t.one<{ id: string }>(`insert into public.billing_reconciliation_runs (trigger, status) values ('cron', 'ok') returning id`)).id;
   await t.db.query(`insert into public.billing_discrepancies (run_id, user_id, kind) values ($1, $2, 'state_mismatch')`, [run, A]);
   await t.asService(

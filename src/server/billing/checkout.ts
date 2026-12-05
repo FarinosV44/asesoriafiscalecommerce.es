@@ -206,16 +206,18 @@ export async function createControlCheckout(deps: CheckoutDeps, input: { userId:
     metadata: { ...meta, ecc_price: price.id },
     subscription_data: { metadata: meta },
     custom_text: { submit: { message: SUBMIT_TEXT[input.locale] } },
-    success_url: `${site.url}/app/plan/?pago=ok`,
-    cancel_url: `${site.url}/app/plan/?pago=cancelado`,
+    // Vuelta a /app/suscripcion/ (PLANUI): esa página solo lee, nunca escribe; el plan lo cambia el webhook.
+    success_url: `${site.url}/app/suscripcion/?pago=ok`,
+    cancel_url: `${site.url}/app/suscripcion/?pago=cancelado`,
     expires_at: expiresAt,
   }, `ecc-ctrl-${input.userId}-${input.interval}-${input.locale}-${bucket}-${closed}`);
   return session.url;
 }
 
 /**
- * Portal del cliente de Stripe: método de pago, facturas, datos de facturación y NIF-IVA, y baja al final del periodo. Lo que
- * el portal permite se configura en Stripe (STRIPE_PORTAL_CONFIGURATION, docs/BILLING.md).
+ * Portal del cliente de Stripe: método de pago, facturas, datos de facturación y NIF-IVA. SIN baja: la baja de Control se hace en la
+ * aplicación (src/server/billing/subscription.ts) y las cuotas de ofertas solo las da de baja ECC. Lo que el portal permite se
+ * configura en Stripe (STRIPE_PORTAL_CONFIGURATION, scripts/stripe-setup.mjs, docs/BILLING.md).
  */
 export async function createPortal(deps: CheckoutDeps, userId: string, locale: CheckoutLocale): Promise<string> {
   const { stripe, db } = deps;
@@ -229,7 +231,7 @@ export async function createPortal(deps: CheckoutDeps, userId: string, locale: C
   if (billingRequested() && !configuration) throw new BillingConfigError("STRIPE_PORTAL_CONFIGURATION is required when billing is enabled");
   const portal = await stripe.billingPortal.sessions.create({
     customer,
-    return_url: `${site.url}/app/plan/`,
+    return_url: `${site.url}/app/suscripcion/?portal=1`,
     locale,
     ...(configuration ? { configuration } : {}),
   });

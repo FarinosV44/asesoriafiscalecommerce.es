@@ -607,8 +607,10 @@ async function schemaSnapshot(db: PGlite) {
 
 describe("reversión", () => {
   it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
-    // Referencia: los cimientos y las demás migraciones (independientes de esta, p. ej. CRON), sin esta.
-    const others = migrationFiles().filter((f) => path.basename(f) !== `${MIGRATION}.sql`);
+    // Referencia: los cimientos y las migraciones independientes del dominio (p. ej. CRON), sin esta ni las que la exigen (cobro de U7 y
+    // eventos de suscripción de PLANUI, que cuelgan de ella).
+    const REVERTED = new Set([`${MIGRATION}.sql`, "20261204100000_billing.sql", "20261205130000_cron.sql", "20261205140000_subscription_events.sql"]);
+    const others = migrationFiles().filter((f) => !REVERTED.has(path.basename(f)));
     expect(others.map((f) => path.basename(f))).toContain("20261203220000_foundations.sql");
     const base = await createTestDb({ migrate: false });
     for (const f of others) await base.db.exec(readSql(f));
@@ -628,7 +630,8 @@ describe("reversión", () => {
     // Lo que haría la API de Storage: vaciar y borrar el bucket.
     await t.db.query(`delete from storage.objects where bucket_id = 'entity-documents'`);
     await t.db.query(`delete from storage.buckets where id = 'entity-documents'`);
-    // Las migraciones posteriores (cron, cobro de U7) se revierten antes del dominio, en orden inverso a como se aplicaron.
+    // Las migraciones posteriores (eventos de suscripción, cron, cobro de U7) se revierten antes del dominio, en orden inverso a como se aplicaron.
+    await t.db.exec(readSql(path.join(rollbackDir, "20261205140000_subscription_events.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, "20261205130000_cron.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, "20261204100000_billing.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
@@ -642,6 +645,7 @@ describe("reversión", () => {
     await t.db.exec(readSql(path.join(migrationsDir, `${MIGRATION}.sql`)));
     await t.db.exec(readSql(path.join(migrationsDir, "20261204100000_billing.sql")));
     await t.db.exec(readSql(path.join(migrationsDir, "20261205130000_cron.sql")));
+    await t.db.exec(readSql(path.join(migrationsDir, "20261205140000_subscription_events.sql")));
     const again = await createTestDb();
     expect(await schemaSnapshot(t.db)).toEqual(await schemaSnapshot(again.db));
   }, 120_000);

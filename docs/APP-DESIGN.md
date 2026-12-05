@@ -1040,3 +1040,9 @@ Antes de cada commit: `npm run typecheck && npm test && npm run build`, y E2E si
   - los cambios a `cases`, `open_client_case` y `email_log.kind` tocan objetos de U2 que siguen en revisión.
 
 ---
+
+## Anexo PLANUI: Plan y facturas (05/12/2026)
+- Rutas: `/app/plan/`, `/app/plan/cambiar/`, `/app/suscripcion/` (todas `force-dynamic`, `requireAppUser`, en inglés y español). Entrada «Plan y facturas» en el grupo Cuenta.
+- `/app/plan/`: dos tarjetas de igual altura (Tu plan: nombre, estado, precio, renovación o fin, funciones y acciones al pie; Uso: empresas, usuarios, almacenamiento e importaciones con `role="progressbar"`; sin barra si no hay tope). Con el cobro abierto, tarjeta «Planes» con Gratis y Control (mismo alto, acción alineada abajo, mensual o anual sin preseleccionar el anual). La baja es un enlace de texto subrayado bajo las tarjetas, nunca un botón relleno.
+- Baja en tres pasos sin salir de la página: abrir, motivo (radios, obligatorio, comentario opcional) y confirmar (aviso, alternativas, fecha exacta, «Mantener mi plan» tan visible como confirmar). El foco va al título al abrir y vuelve al enlace al cerrar. Sin urgencia ni culpa en los textos (prueba en `plan-copy.test.ts`).
+- Cobro cerrado: plan vigente sin ninguna acción de compra y sin «próximamente».

@@ -2,12 +2,15 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { parseCancelInput } from "@/content/cancel-reasons";
 import { billingDeps } from "@/server/billing/deps";
 import { AlreadySubscribedError, BillingConfigError, createControlCheckout, createPortal, hasLiveSubscription, PriceMismatchError } from "@/server/billing/checkout";
+import { applyPeriodChange, PeriodChangeError } from "@/server/billing/plan-change";
 import { INTERVALS } from "@/server/billing/plans";
 import { billingLimited } from "@/server/billing/rate-limits";
 import { createServiceCheckout, ServicePaymentError } from "@/server/billing/service-checkout";
 import { billingEnabled } from "@/server/billing/stripe";
+import { cancelAtPeriodEnd, reactivate, SubscriptionError } from "@/server/billing/subscription";
 import { requireSessionUser } from "@/server/session";
 
 /**
@@ -58,7 +61,7 @@ export async function startCheckout(form: FormData): Promise<void> {
   redirect(url);
 }
 
-/** Portal del cliente de Stripe: método de pago, facturas, datos de facturación y baja al final del periodo. */
+/** Portal del cliente de Stripe: método de pago, facturas y datos de facturación (la baja se hace en la aplicación, no aquí). */
 export async function openPortal(form?: FormData): Promise<void> {
   const { user } = await requireSessionUser(PLAN);
   const deps = billingDeps();
@@ -73,6 +76,70 @@ export async function openPortal(form?: FormData): Promise<void> {
     redirect(`${PLAN}?error=${e instanceof BillingConfigError ? "unavailable" : "portal"}`);
   }
   redirect(url);
+}
+
+/**
+ * Baja de Control (PLANUI): motivo obligatorio, comentario opcional, SIEMPRE al final del periodo pagado. No depende de la puerta de
+ * lanzamiento: quien tiene una suscripción viva puede salir siempre (solo hace falta Stripe configurado). Idempotente (subscription.ts).
+ */
+export async function cancelSubscription(form: FormData): Promise<void> {
+  const { user } = await requireSessionUser(PLAN);
+  const input = parseCancelInput({ reason: form.get("reason"), comment: form.get("comment") });
+  if (!input) redirect(`${PLAN}?error=reason`);
+  const deps = billingDeps();
+  if (!deps) redirect(`${PLAN}?error=unavailable`);
+  if (limited("cancel", user.id)) redirect(`${PLAN}?error=rate`);
+  try {
+    await cancelAtPeriodEnd(deps, user.id, input);
+  } catch (e) {
+    console.error("[cancel]", e instanceof Error ? e.message : e);
+    redirect(`${PLAN}?error=${e instanceof SubscriptionError && e.code !== "unavailable" ? e.code : "cancel"}`);
+  }
+  redirect(`${PLAN}?r=cancelled`);
+}
+
+/** Deshace la baja programada (mientras siga el periodo pagado). Idempotente. */
+export async function reactivateSubscription(): Promise<void> {
+  const { user } = await requireSessionUser(PLAN);
+  const deps = billingDeps();
+  if (!deps) redirect(`${PLAN}?error=unavailable`);
+  if (limited("cancel", user.id)) redirect(`${PLAN}?error=rate`);
+  try {
+    await reactivate(deps, user.id);
+  } catch (e) {
+    console.error("[reactivate]", e instanceof Error ? e.message : e);
+    redirect(`${PLAN}?error=${e instanceof SubscriptionError && e.code !== "unavailable" ? e.code : "reactivate"}`);
+  }
+  redirect(`${PLAN}?r=reactivated`);
+}
+
+const PeriodInput = z.object({ prorationDate: z.coerce.number().int().positive(), expectedCents: z.coerce.number().int().positive() });
+const CHANGE = "/app/plan/cambiar/";
+
+/**
+ * Confirma el cambio de Control de mensual a anual que se enseñó en /app/plan/cambiar/. El servidor vuelve a calcular el importe con
+ * la misma fecha de prorrateo; el que traiga el formulario solo se compara (plan-change.ts). Con el cobro cerrado no hace nada.
+ */
+export async function confirmPeriodChange(form: FormData): Promise<void> {
+  const { user } = await requireSessionUser(CHANGE);
+  const deps = billingDeps();
+  if (!billingEnabled() || !deps) redirect(PLAN);
+  const parsed = PeriodInput.safeParse({ prorationDate: form.get("prorationDate"), expectedCents: form.get("expectedCents") });
+  if (!parsed.success) redirect(PLAN);
+  if (limited("change", user.id)) redirect(`${PLAN}?error=rate`);
+  try {
+    await applyPeriodChange(deps, { userId: user.id, ...parsed.data });
+  } catch (e) {
+    if (e instanceof PeriodChangeError) {
+      // Estos tres se corrigen en la propia pantalla de confirmación; el resto vuelve al plan con su mensaje.
+      if (e.code === "amount_changed" || e.code === "expired" || e.code === "payment_failed") redirect(`${CHANGE}?error=${e.code}`);
+      if (e.code === "sync_failed") redirect(`${PLAN}?r=changed&sync=late`);
+      redirect(`${PLAN}?error=change-${e.code}`);
+    }
+    console.error("[period-change]", e instanceof Error ? e.message : e);
+    redirect(`${PLAN}?error=change-unavailable`);
+  }
+  redirect(`${PLAN}?r=changed`);
 }
 
 /** Abre el Checkout de un cobro de servicio ya creado por el servidor (D-045). Pagar no activa el servicio. */
