@@ -17,4 +17,6 @@ import { formatGate, legalBlockers, releaseGate } from "../src/lib/release-gate.
 const value = process.argv.includes("--open") ? "true" : process.env.NEXT_PUBLIC_PLATFORM_OPEN;
 const result = releaseGate(value, FEATURE_BUILT, legalBlockers(LEGAL_DOCS_REVIEW_STATUS));
 console.log(process.argv.includes("--quiet") && result.ok ? "release gate: OK" : formatGate(result));
-process.exit(result.ok ? 0 : 1);
+// exitCode y no process.exit(): en Windows con Node 24, salir a la fuerza con la salida aún en una tubería dispara una aserción de libuv
+// (UV_HANDLE_CLOSING, código 127) y rompía `prebuild` de forma intermitente.
+process.exitCode = result.ok ? 0 : 1;

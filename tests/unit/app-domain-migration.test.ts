@@ -607,8 +607,8 @@ async function schemaSnapshot(db: PGlite) {
 
 describe("reversión", () => {
   it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
-    // Referencia: los cimientos y las migraciones independientes del dominio (p. ej. CRON), sin esta ni las que la exigen (cobro de U7 y
-    // eventos de suscripción de PLANUI, que cuelgan de ella).
+    // Referencia: el esquema sin esta migración ni las que la prueba revierte antes (cobro de U7 y eventos de suscripción de PLANUI, que
+    // dependen de esta, y CRON).
     const REVERTED = new Set([`${MIGRATION}.sql`, "20261204100000_billing.sql", "20261205130000_cron.sql", "20261205140000_subscription_events.sql"]);
     const others = migrationFiles().filter((f) => !REVERTED.has(path.basename(f)));
     expect(others.map((f) => path.basename(f))).toContain("20261203220000_foundations.sql");

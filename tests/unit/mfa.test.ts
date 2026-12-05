@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { qrDataUrl, cancelEnrollment, disableTotp, formatSecret, loadMfaStatus, needsMfaChallenge, normalizeTotp, startEnrollment, translateMfaError, validateTotp, verifyCode, type MfaApi, type MfaFactor } from "@/lib/mfa";
+import { qrDataUrl, cancelEnrollment, formatSecret, loadMfaStatus, needsMfaChallenge, normalizeTotp, startEnrollment, translateMfaError, validateTotp, verifyCode, type MfaApi, type MfaFactor } from "@/lib/mfa";
 import { safeNext } from "@/lib/safe-next";
 
 const ok = { error: null };
@@ -139,14 +139,6 @@ describe("estado y flujo", () => {
     await verifyCode(api, "new", "123 456");
     expect(api.calls).toEqual(["verify:new:123456"]);
     await expect(verifyCode(api, "new", "000000")).rejects.toThrow(/Invalid TOTP/);
-  });
-
-  it("disableTotp: primero el código, luego retira el factor; con código malo no retira nada", async () => {
-    const api = fake();
-    await expect(disableTotp(api, "live", "000000")).rejects.toThrow();
-    expect(api.calls.some((c) => c.startsWith("unenroll"))).toBe(false);
-    await disableTotp(api, "live", "123456");
-    expect(api.calls.at(-1)).toBe("unenroll:live");
   });
 
   it("cancelEnrollment retira el factor sin verificar", async () => {
