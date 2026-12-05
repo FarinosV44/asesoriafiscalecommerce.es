@@ -115,3 +115,9 @@ Cada unidad: revisión independiente; auditoría de seguridad en OFFERS, TEAM, I
 - Documentos (D8): ¿se construye o se quita de la portada?
 - Periodo de gracia al terminar un encargo (APP-DESIGN §8 P5) y plazos de conservación.
 - Informes reales anonimizados de Amazon y Shopify para las importaciones.
+
+## 6. Respuestas del propietario (05/12/2026)
+- Documentos (D8): se construye.
+- Cuotas recurrentes de Gestión contratadas por oferta: la baja solo a través de ECC (el portal de Stripe no permite cancelarlas; ECC cierra el encargo y la cuota a la vez).
+- Ofertas personalizadas: para aceptar y pagar hace falta cuenta; ver la oferta basta con el enlace.
+- Siguen abiertas: periodo de gracia al terminar un encargo, plazos de conservación e informes reales anonimizados de Amazon y Shopify.
