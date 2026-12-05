@@ -119,6 +119,25 @@ describe("buildOfferCheckout: validaciones (nunca se cobra un importe que no cua
   it("rechaza un intervalo desconocido", () => {
     expect(code(offer({ billing_interval: "week" as never }))).toBe("interval");
   });
+  it("rechaza un importe unitario o un total por encima de los topes (99.999.999 por partida, 100.000.000 en total)", () => {
+    expect(code(offer({ items: [{ description: "x", quantity: 1, unit_amount_cents: 100_000_000 }], amount_cents: 100_000_000 }))).toBe("amount");
+    expect(code(offer({ items: [{ description: "x", quantity: 2, unit_amount_cents: 99_999_999 }], amount_cents: 199_999_998 }))).toBe("amount");
+    expect(code(offer({ items: [{ description: "x", quantity: 1, unit_amount_cents: 99_999_999 }], amount_cents: 99_999_999 }))).toBe("ok");
+  });
+  it("las URL de vuelta salen siempre del origen del sitio: no existe parámetro de origen (ni se acepta uno colado)", () => {
+    const { params } = buildOfferCheckout(input(offer(), { origin: "https://evil.example" }));
+    expect(String(params.success_url)).not.toContain("evil.example");
+    expect(String(params.cancel_url)).not.toContain("evil.example");
+  });
+  it("la clave de idempotencia no pasa de 255 caracteres aunque la sesión previa sea larga (se resume con sha256)", () => {
+    const long = `cs_live_${"a".repeat(200)}`;
+    const a = buildOfferCheckout(input(offer(), { previousSessionId: long })).idempotencyKey;
+    const b = buildOfferCheckout(input(offer(), { previousSessionId: `cs_live_${"a".repeat(199)}b` })).idempotencyKey;
+    expect(a.length).toBeLessThanOrEqual(255);
+    expect(a).not.toContain(long);
+    expect(a).not.toBe(b); // dos sesiones largas distintas no colisionan
+    expect(buildOfferCheckout(input(offer(), { previousSessionId: long })).idempotencyKey).toBe(a);
+  });
   it("es pura: la misma entrada da exactamente la misma salida y no toca el reloj", () => {
     expect(buildOfferCheckout(input())).toEqual(buildOfferCheckout(input()));
     const later = buildOfferCheckout(input(offer(), { now: new Date(NOW.getTime() + 3 * 3600_000) }));

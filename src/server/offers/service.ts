@@ -3,13 +3,16 @@ import { z } from "zod";
 import { generateLinkToken, hashLinkToken, isWellFormedLinkToken, type LinkToken } from "@/lib/security/link-token";
 import { site } from "@/content/site";
 import { OfferError, offerErrorFrom } from "./errors";
-import { createOfferSchema, OFFER_STATUSES, updateOfferSchema, type PublicOffer } from "./schema";
+import { createOfferSchema, OFFER_STATUSES, updateOfferSchema, type OfferInterval, type OfferItem, type PublicOffer, type PublicOfferOpen } from "./schema";
 
 /**
  * Operaciones de las ofertas personalizadas (docs/OFFERS.md). Todo pasa por funciones SQL que solo ejecuta service_role (la tabla
  * no tiene acceso directo): allí viven la máquina de estados, la inmutabilidad tras enviar y la auditoría (misma transacción que
  * cada acción del personal). Este módulo valida la entrada en la frontera, genera y hashea el token (en claro solo existe aquí y en
- * el correo), inyecta el reloj y traduce los errores.
+ * el correo) y traduce los errores.
+ *
+ * Reloj: ninguna función SQL acepta una hora del llamante; todo usa now() de la base. Por eso no hay reloj inyectable aquí (el
+ * único cálculo con hora en TypeScript, la ventana de la clave de idempotencia, lo hace `buildOfferCheckout`, que recibe `now`).
  *
  * No lleva ninguna comprobación de «quién es administrador»: el llamante (acción de /admin/) ya pasó por requireAdmin() y la base
  * lo vuelve a exigir con el id del administrador (app_private.require_admin_user). Nada de esto llama a Stripe.
@@ -24,8 +27,6 @@ export interface OfferDb {
 }
 export interface OfferDeps {
   db: OfferDb;
-  /** Reloj inyectable. Si falta, manda el reloj de la base de datos. */
-  now?: () => Date;
   /** Generador de tokens inyectable (pruebas). */
   newToken?: () => LinkToken;
 }
@@ -36,7 +37,9 @@ export interface Actor {
 }
 
 const uuid = z.uuid();
-const clock = (d: OfferDeps) => (d.now ? d.now().toISOString() : null);
+/** Id de sesión de Checkout de Stripe: solo letras y cifras tras el prefijo (la base lo comprueba igual). */
+const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]{1,200}$/;
+const REFUND_ID = /^re_[A-Za-z0-9]{1,200}$/;
 
 async function call<T = unknown>(deps: OfferDeps, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await deps.db.rpc(fn, args);
@@ -50,14 +53,22 @@ function parseId(id: unknown): string {
   return r.data;
 }
 
+function parseSession(id: unknown): string {
+  if (typeof id !== "string" || !SESSION_ID.test(id)) throw new OfferError("invalid", "session");
+  return id;
+}
+
 function parseActor(actor: Actor): Actor {
   if (!uuid.safeParse(actor?.id).success || typeof actor.email !== "string") throw new OfferError("forbidden");
   return { id: actor.id, email: actor.email.slice(0, 320) };
 }
 
-/** Ruta del enlace de una oferta (con barra final, como el resto de rutas). El token va en el camino, nunca en `?next=`. */
+/**
+ * Ruta del enlace de una oferta (con barra final, como el resto de rutas). El token va en el camino, nunca en `?next=`. El origen
+ * es siempre el del sitio (`site.url`, que en staging sale de NEXT_PUBLIC_SITE_URL): no se acepta otro origen.
+ */
 export const offerPath = (token: string) => `/oferta/${token}/`;
-export const offerUrl = (token: string, origin: string = site.url) => `${origin.replace(/\/$/, "")}${offerPath(token)}`;
+export const offerUrl = (token: string) => `${site.url}${offerPath(token)}`;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Personal
@@ -95,10 +106,10 @@ export interface SentOffer {
 
 /**
  * Envía (o reenvía) una oferta. En el primer envío congela el contenido y la versión de términos (`termsVersion`: la de
- * TERMS_VERSION vigente, la pone el llamante). Un reenvío rota el enlace (el anterior deja de valer) y renueva la caducidad.
- * Devuelve el enlace en claro: quien llama lo mete en el correo y lo descarta.
+ * TERMS_VERSION vigente, la pone el llamante). Un reenvío (solo con el enlace aún vigente) rota el enlace (el anterior deja de
+ * valer) y renueva la caducidad. Devuelve el enlace en claro: quien llama lo mete en el correo y lo descarta.
  */
-export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts: { termsVersion: string; origin?: string }): Promise<SentOffer> {
+export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts: { termsVersion: string }): Promise<SentOffer> {
   const a = parseActor(actor);
   const offerId = parseId(id);
   const { token, hash } = (deps.newToken ?? generateLinkToken)();
@@ -108,7 +119,6 @@ export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts:
     p_id: offerId,
     p_token_hash: hash,
     p_terms_version: opts.termsVersion,
-    p_now: clock(deps),
   });
   return {
     id: String(r.id),
@@ -121,19 +131,44 @@ export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts:
     contentSha256: String(r.content_sha256),
     resend: r.resend === true,
     token,
-    url: offerUrl(token, opts.origin),
+    url: offerUrl(token),
   };
 }
 
-/** Cancela (idempotente: false si ya estaba cancelada). Una oferta pagada no se cancela: se gestiona como devolución. */
-export async function cancelOffer(deps: OfferDeps, actor: Actor, id: string, reason: string | null): Promise<boolean> {
+export interface CancelResult {
+  /** false si ya estaba cancelada. */
+  changed: boolean;
+  /**
+   * Sesión de Checkout que la oferta aún tenía abierta: QUIEN CANCELA DEBE CADUCARLA en Stripe (`stripe.checkout.sessions.expire`) y
+   * registrarlo con `recordOfferSession(..., "expired")`. Si aun así se pagara, `markOfferPaid` devuelve `not_payable` y el webhook
+   * devuelve el importe.
+   */
+  openSessionId: string | null;
+}
+
+/** Cancela (idempotente). Una oferta pagada no se cancela: se rechaza con `declineOffer` o se devuelve. */
+export async function cancelOffer(deps: OfferDeps, actor: Actor, id: string, reason: string | null): Promise<CancelResult> {
   const a = parseActor(actor);
-  return call<boolean>(deps, "admin_offer_cancel", {
+  const r = await call<{ changed: boolean; open_session_id: string | null }>(deps, "admin_offer_cancel", {
     p_admin: a.id,
     p_admin_email: a.email,
     p_id: parseId(id),
     p_reason: reason === null ? null : String(reason).slice(0, 300),
-    p_now: clock(deps),
+  });
+  return { changed: r.changed === true, openSessionId: r.open_session_id ?? null };
+}
+
+/**
+ * ECC rechaza el encargo tras el pago (D-045): la oferta pasa a `declined` y hay que devolver el importe íntegro; cuando Stripe
+ * confirma la devolución, el webhook llama a `markOfferRefunded`. Idempotente (false si ya estaba declinada o devuelta).
+ */
+export async function declineOffer(deps: OfferDeps, actor: Actor, id: string, reason: string | null): Promise<boolean> {
+  const a = parseActor(actor);
+  return call<boolean>(deps, "admin_offer_decline", {
+    p_admin: a.id,
+    p_admin_email: a.email,
+    p_id: parseId(id),
+    p_reason: reason === null ? null : String(reason).slice(0, 300),
   });
 }
 
@@ -160,16 +195,19 @@ const listSchema = z.object({
   limit: z.number().int().min(1).max(200).optional(),
 });
 
-export async function listOffers(deps: OfferDeps, filters: z.input<typeof listSchema> = {}): Promise<OfferListRow[]> {
+/** Listado del backoffice: exige administrador y queda auditado (solo metadatos de los filtros). */
+export async function listOffers(deps: OfferDeps, actor: Actor, filters: z.input<typeof listSchema> = {}): Promise<OfferListRow[]> {
+  const a = parseActor(actor);
   const p = listSchema.safeParse(filters);
   if (!p.success) throw new OfferError("invalid");
   const data = await call<OfferListRow[] | null>(deps, "admin_offer_list", {
+    p_admin: a.id,
+    p_admin_email: a.email,
     p_status: p.data.status ?? null,
     p_search: p.data.search ?? null,
     p_after_created: p.data.afterCreated ?? null,
     p_after_id: p.data.afterId ?? null,
     p_limit: p.data.limit ?? 50,
-    p_now: clock(deps),
   });
   return data ?? [];
 }
@@ -177,13 +215,26 @@ export async function listOffers(deps: OfferDeps, filters: z.input<typeof listSc
 /** Ficha completa para el administrador (la lectura queda auditada). null si no existe. */
 export async function getOfferDetail(deps: OfferDeps, actor: Actor, id: string): Promise<Record<string, unknown> | null> {
   const a = parseActor(actor);
-  return call(deps, "admin_offer_detail", { p_admin: a.id, p_admin_email: a.email, p_id: parseId(id), p_now: clock(deps) });
+  return call(deps, "admin_offer_detail", { p_admin: a.id, p_admin_email: a.email, p_id: parseId(id) });
+}
+
+/**
+ * Anonimiza una oferta (derecho de supresión): correo, nombre, condiciones y motivos. Solo estados finales; con dinero, solo pasado el
+ * plazo de conservación (`not_erasable`). Idempotente (false si ya estaba).
+ */
+export async function anonymiseOffer(deps: OfferDeps, actor: Actor, id: string): Promise<boolean> {
+  const a = parseActor(actor);
+  return call<boolean>(deps, "admin_offer_anonymise", { p_admin: a.id, p_admin_email: a.email, p_id: parseId(id) });
 }
 
 /** Barrido de caducidad (tarea programada): cuántas ofertas pasaron a `expired`. */
 export async function expireDueOffers(deps: OfferDeps): Promise<number> {
-  const n = await call<number>(deps, "offers_expire_due", { p_now: clock(deps) });
-  return Number(n) || 0;
+  return Number(await call<number>(deps, "offers_expire_due", {})) || 0;
+}
+
+/** Purga (tarea programada, tras el barrido): cuántas ofertas se anonimizaron por plazo de conservación (docs/OFFERS.md). */
+export async function purgeDueOffers(deps: OfferDeps): Promise<number> {
+  return Number(await call<number>(deps, "offers_purge_due", {})) || 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -195,37 +246,47 @@ export function tokenHashOrNull(token: unknown): string | null {
   return isWellFormedLinkToken(token) ? hashLinkToken(token) : null;
 }
 
-/** Ver la oferta con el enlace. No escribe nada (el GET no marca «vista»). null = no existe, es un borrador o el token no vale. */
+/**
+ * Ver la oferta con el enlace. No escribe nada (el GET no marca «vista»). null = no existe, es un borrador o el token no vale. En
+ * estados finales solo trae referencia y estado; el correo viene enmascarado (usa `offerRecipientEmail` en el servidor para precargar).
+ */
 export async function lookupOfferByToken(deps: OfferDeps, token: unknown): Promise<PublicOffer | null> {
   const hash = tokenHashOrNull(token);
   if (!hash) return null;
-  return call<PublicOffer | null>(deps, "offer_lookup", { p_token_hash: hash, p_now: clock(deps) });
+  return call<PublicOffer | null>(deps, "offer_lookup", { p_token_hash: hash });
+}
+
+/** Correo completo del destinatario SOLO para precargar el alta o el acceso en el servidor. null si ya no procede. */
+export async function offerRecipientEmail(deps: OfferDeps, token: unknown): Promise<string | null> {
+  const hash = tokenHashOrNull(token);
+  if (!hash) return null;
+  return call<string | null>(deps, "offer_recipient_email", { p_token_hash: hash });
 }
 
 /** «Vista»: la marca el POST del navegador. Solo sent → viewed y una sola vez. Devuelve la oferta tras la marca. */
 export async function markOfferViewed(deps: OfferDeps, token: unknown): Promise<PublicOffer | null> {
   const hash = tokenHashOrNull(token);
   if (!hash) return null;
-  return call<PublicOffer | null>(deps, "offer_mark_viewed", { p_token_hash: hash, p_now: clock(deps) });
+  return call<PublicOffer | null>(deps, "offer_mark_viewed", { p_token_hash: hash });
 }
 
 /**
  * Aceptar: con cuenta (userId de la sesión del servidor, nunca del cliente). Un solo uso; correo verificado igual al del
  * destinatario, o administrador de la empresa de la oferta. NO activa nada (D-045): paga y espera la decisión del personal.
+ * EL LLAMANTE DEBE EXIGIR aal2 (segundo factor) antes de llamar si la cuenta lo tiene: la base no ve el JWT del usuario.
  */
-export async function acceptOffer(deps: OfferDeps, token: unknown, userId: string, entityId?: string | null): Promise<PublicOffer> {
+export async function acceptOffer(deps: OfferDeps, token: unknown, userId: string, entityId?: string | null): Promise<PublicOfferOpen> {
   const hash = tokenHashOrNull(token);
   if (!hash) throw new OfferError("not_found");
-  return call<PublicOffer>(deps, "offer_accept", {
+  return call<PublicOfferOpen>(deps, "offer_accept", {
     p_token_hash: hash,
     p_user: parseId(userId),
     p_entity: entityId == null ? null : parseId(entityId),
-    p_now: clock(deps),
   });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// Cobro (O3): datos para el Checkout y marca de pago desde el webhook firmado
+// Cobro (O3): datos para el Checkout y marcas del webhook firmado
 // ---------------------------------------------------------------------------------------------------------------------------
 
 export interface OfferCheckoutData {
@@ -233,14 +294,16 @@ export interface OfferCheckoutData {
   reference: string;
   status: "accepted";
   title: string;
-  items: PublicOffer["items"];
+  items: OfferItem[];
   amount_cents: number;
   currency: "eur";
-  billing_interval: PublicOffer["billing_interval"];
+  billing_interval: OfferInterval;
   terms_version: string;
   entity_id: string | null;
   grants_plan: "empresa" | null;
   stripe_checkout_session_id: string | null;
+  /** Alguna sesión de la oferta consta completada: no se abre otra (docs/OFFERS.md, reusableSession). */
+  has_completed_session: boolean;
 }
 
 /** Oferta ACEPTADA por este usuario, con el importe que fija el servidor; null si no existe, no es suya o no está aceptada. */
@@ -248,22 +311,55 @@ export async function loadOfferForCheckout(deps: OfferDeps, offerId: string, use
   return call<OfferCheckoutData | null>(deps, "offer_checkout_data", { p_id: parseId(offerId), p_user: parseId(userId) });
 }
 
-/** Comparar y cambiar la sesión de Checkout guardada. false = otra petición se adelantó (o la oferta ya no está aceptada). */
-export async function linkOfferCheckoutSession(deps: OfferDeps, offerId: string, sessionId: string, previous: string | null): Promise<boolean> {
-  return call<boolean>(deps, "offer_set_checkout_session", { p_id: parseId(offerId), p_session_id: sessionId, p_previous: previous });
+/**
+ * Comparar y cambiar la sesión de Checkout guardada, y apuntarla en el historial. Solo quien aceptó la oferta. false = otra petición se
+ * adelantó. Lanza `session_completed` si alguna sesión de la oferta ya está completada (no se abre otra).
+ */
+export async function linkOfferCheckoutSession(deps: OfferDeps, offerId: string, userId: string, sessionId: string, previous: string | null): Promise<boolean> {
+  return call<boolean>(deps, "offer_set_checkout_session", {
+    p_id: parseId(offerId),
+    p_user: parseId(userId),
+    p_session_id: parseSession(sessionId),
+    p_previous: previous === null ? null : parseSession(previous),
+  });
 }
 
-/** Pago confirmado por un evento FIRMADO de Stripe. Idempotente: 'already_paid' si ya constaba. Pagar no activa el encargo (D-045). */
+/** Estado de una sesión del historial según Stripe (`checkout.session.completed` o `.expired`). Una completada no vuelve atrás. */
+export async function recordOfferSession(deps: OfferDeps, offerId: string, sessionId: string, state: "completed" | "expired"): Promise<"open" | "completed" | "expired"> {
+  if (state !== "completed" && state !== "expired") throw new OfferError("invalid", "state");
+  return call(deps, "offer_record_session", { p_id: parseId(offerId), p_session_id: parseSession(sessionId), p_state: state });
+}
+
+export type PaidOutcome =
+  | "paid" // primer cobro correcto
+  | "already_paid" // reintento del mismo evento
+  | "duplicate" // segundo cobro de una oferta ya pagada: DEVOLVER
+  | "not_payable"; // oferta cancelada o no aceptada: DEVOLVER
+
+/**
+ * Pago confirmado por un evento FIRMADO de Stripe, con lo que dice Stripe de la sesión (subtotal sin IVA en céntimos, moneda y
+ * `client_reference_id`). Idempotente. `payment_mismatch` = importe, moneda o pagador no coinciden: el cobro hay que devolverlo.
+ * `duplicate` y `not_payable` también exigen devolver. Pagar NO activa el encargo (D-045).
+ */
 export async function markOfferPaid(
   deps: OfferDeps,
   offerId: string,
-  p: { sessionId: string; subscriptionId?: string | null; paymentIntentId?: string | null },
-): Promise<"paid" | "already_paid"> {
-  return call<"paid" | "already_paid">(deps, "offer_mark_paid", {
+  p: { sessionId: string; amountSubtotalCents: number; currency: string; payerId: string; subscriptionId?: string | null; paymentIntentId?: string | null },
+): Promise<PaidOutcome> {
+  if (!Number.isSafeInteger(p.amountSubtotalCents) || p.amountSubtotalCents < 0) throw new OfferError("invalid", "amount");
+  return call<PaidOutcome>(deps, "offer_mark_paid", {
     p_id: parseId(offerId),
-    p_session_id: p.sessionId,
+    p_session_id: parseSession(p.sessionId),
     p_subscription_id: p.subscriptionId ?? null,
     p_payment_intent_id: p.paymentIntentId ?? null,
-    p_now: clock(deps),
+    p_amount_subtotal: p.amountSubtotalCents,
+    p_currency: String(p.currency).slice(0, 10),
+    p_payer: parseId(p.payerId),
   });
+}
+
+/** Devolución confirmada por Stripe: paid | declined → refunded. Idempotente con el mismo id de devolución. */
+export async function markOfferRefunded(deps: OfferDeps, offerId: string, refundId: string): Promise<"refunded" | "already_refunded" | "refunded_other"> {
+  if (!REFUND_ID.test(refundId)) throw new OfferError("invalid", "refund");
+  return call(deps, "offer_mark_refunded", { p_id: parseId(offerId), p_refund_id: refundId });
 }

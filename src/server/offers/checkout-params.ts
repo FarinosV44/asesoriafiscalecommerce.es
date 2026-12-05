@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import type Stripe from "stripe";
 import { site } from "@/content/site";
 import { checkoutWindow, type CheckoutLocale } from "@/server/billing/checkout";
-import { offerTotalCents, type OfferInterval, type OfferItem } from "./schema";
+import { OFFER_MAX_AMOUNT_CENTS, OFFER_MAX_UNIT_CENTS, offerTotalCents, type OfferInterval, type OfferItem } from "./schema";
 
 /**
  * Parámetros de Stripe Checkout de una oferta aceptada (D-045, D-062, docs/OFFERS.md). FUNCIÓN PURA: no llama a Stripe, no lee la
@@ -41,8 +42,6 @@ export interface OfferCheckoutInput {
   now: Date;
   /** Sesión que la oferta ya tenía guardada (o null): forma parte de la clave. */
   previousSessionId: string | null;
-  /** Origen para las URL de vuelta (por defecto, el del sitio). */
-  origin?: string;
 }
 
 export class OfferCheckoutError extends Error {
@@ -71,8 +70,18 @@ const RECURRING: Record<Exclude<OfferInterval, "one_off">, { interval: "month" |
   year: { interval: "year", interval_count: 1 },
 };
 
+/**
+ * La sesión previa va en la clave tal cual si es corta (como en U7: `ecc-svc-…-<sesión previa>-…`) y con su sha256 si es larga:
+ * Stripe admite 255 caracteres como máximo y un id de sesión puede tener hasta 215.
+ */
+function previousPart(previous: string | null): string {
+  if (previous === null) return "first";
+  return previous.length <= 80 ? previous : `h${createHash("sha256").update(previous).digest("hex").slice(0, 40)}`;
+}
+
 export function buildOfferCheckout(input: OfferCheckoutInput): { params: Stripe.Checkout.SessionCreateParams; idempotencyKey: string } {
   const { offer, userId, customer, locale } = input;
+  if (offer.items.some((i) => i.unit_amount_cents > OFFER_MAX_UNIT_CENTS) || offer.amount_cents > OFFER_MAX_AMOUNT_CENTS) throw new OfferCheckoutError("amount");
   if (offer.currency !== "eur") throw new OfferCheckoutError("currency");
   if (offer.items.length < 1 || offer.items.some((i) => !Number.isInteger(i.quantity) || !Number.isInteger(i.unit_amount_cents) || i.quantity < 1 || i.unit_amount_cents < 1)) {
     throw new OfferCheckoutError("items");
@@ -82,7 +91,8 @@ export function buildOfferCheckout(input: OfferCheckoutInput): { params: Stripe.
   const recurring = offer.billing_interval === "one_off" ? null : RECURRING[offer.billing_interval];
   if (offer.billing_interval !== "one_off" && !recurring) throw new OfferCheckoutError("interval");
 
-  const origin = (input.origin ?? site.url).replace(/\/$/, "");
+  // Siempre el origen del sitio (en staging, NEXT_PUBLIC_SITE_URL): las URL de vuelta no se pueden elegir desde fuera.
+  const origin = site.url;
   const { bucket, expiresAt } = checkoutWindow(input.now);
   const meta = {
     [OFFER_METADATA_KEY]: offer.id,
@@ -124,5 +134,5 @@ export function buildOfferCheckout(input: OfferCheckoutInput): { params: Stripe.
         invoice_creation: { enabled: true, invoice_data: { description: name, metadata: meta } },
         custom_text: { submit: { message: TEXT[locale].pay } },
       };
-  return { params, idempotencyKey: `ecc-offer-${offer.id}-${input.previousSessionId ?? "first"}-${bucket}-${locale}` };
+  return { params, idempotencyKey: `ecc-offer-${offer.id}-${previousPart(input.previousSessionId)}-${bucket}-${locale}` };
 }
