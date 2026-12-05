@@ -29,7 +29,7 @@ Requisito visual permanente del propietario: nada se desborda, lo centrado queda
 | Gestión: cobro | `service-checkout.ts` sin catálogo; cuota recurrente con enlace pegado a mano | Catálogo `src/content/checkout.ts`; cuotas por ofertas | D9 + OFFERS |
 | Empresa: múltiples sociedades | `PLAN_LIMITS.empresa.entities=null`, trigger `entities_limits` | Alta de empresas y selector | D4 |
 | Empresa: integraciones personalizadas | — | Servicio presupuestado (D-069) | GATE + OFFERS |
-| Empresa: plan a medida | `user_plan_overrides`, `admin_set_user_override`; `/admin/planes/` es un marcador | Ofertas, planes y cortesías | OFFERS + U8b |
+| Empresa: plan a medida | `user_plan_overrides`, `admin_set_user_override`; `/admin/planes/` ya concede cortesías (U8b) | Ofertas, planes y cortesías | OFFERS + U8b |
 | Bloque de la portada | `platformModules` promete Documentos; fila `storageMb` | Construir D8 o quitarlo (decide el propietario) | D8 |
 
 ## 2. Unidades que quedan
@@ -48,7 +48,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | D7 | Contador manual, CSV genérico, plantilla y `/api/app/upload/ventas/` | D4 | M–L |
 | D9 | `/app/servicios/`: encargos, expedientes, catálogo de precio cerrado, pagos, ofertas recibidas | D4 | L |
 | D11 | Backoffice: empresas, encargos (alta y ciclo con conflicto, KYC, hoja de encargo, mandato), capacidades, pagos; migración `backoffice` | INT | L |
-| U8b | `/admin/planes/`: `plan_config`, cortesías, `enforce_limits`, desajustes y reprocesado | INT | M |
+| U8b | `/admin/planes/`: `plan_config`, cortesías, `enforce_limits`, desajustes y reprocesado | INT | M. Hecho (05/12/2026, rama `u8b`, sin integrar): límites por plan, cortesías con motivo y caducidad, interruptor con confirmación, comprobación en seco y reprocesado de eventos; el listado de cancelaciones de la app queda para cuando exista `admin_list_cancellations` (PLANUI) |
 | OFFERS | O1 (migración, `src/server/offers/*`, `src/lib/security/link-token.ts`) → O2 (admin y correo) ∥ O3 (página pública, checkout y webhook) | INT, D4, LEGAL | XL |
 | TEAM | `entity_invitations`, invitar, aceptar, roles, quitar, salir; `/invitacion/[token]/` | D4, `link-token.ts` | M–L |
 | IMPORTS | Informe de transacciones de IVA de Amazon y exportación de pedidos de Shopify por archivo (CSV), `stream-csv.ts`, `sales_aggregates` | D7 | L |
