@@ -748,6 +748,15 @@ describe("auditoría de seguridad de 13548f4", () => {
     expect((await t.one<{ status: string }>(`select status from public.engagements where id = $1`, [eng])).status).toBe("ended");
   });
 
+  it("N3 hand_back bloquea primero los registros (por id) y después el encargo, como country_registrations_guard", async () => {
+    // Concurrencia no verificable en PGlite (una conexión): se comprueba el orden de los bloqueos en el cuerpo.
+    const src = (await t.one<{ s: string }>(`select pg_get_functiondef('public.admin_registrations_hand_back(uuid, text, uuid)'::regprocedure) as s`)).s;
+    const regs = src.search(/from public\.country_registrations r where r\.engagement_id = p_engagement order by r\.id for update/);
+    const eng = src.search(/from public\.engagements e where e\.id = p_engagement for update/);
+    expect(regs).toBeGreaterThan(0);
+    expect(eng).toBeGreaterThan(regs);
+  });
+
   it("#4b retirar una capacidad con encargos o registros que dependen de ella exige forzarlo, y queda en la auditoría", async () => {
     const E5 = await seedOwner(t, W, "BE");
     const eng = await activeEngagement(E5, ["gpsr-responsible-person"]);
@@ -916,6 +925,18 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
       "European Commerce Comp|iance", "Еurореаn Соmmеrсе Соmрliаnсе" /* cirílico */, "E u r o p e a n  Commerce  Compliance",
       "Praetoria", "Praetória Consultores", "Grupo PRAETORIA", "Prætoria", "PRÆTORIA", "Praet0ria", "PRAETORlA", "Pr43t0r1a",
       "PRAETOR|A", "Praetor!a", "praet|oria", "Prae‍toria", "Ρraetoria" /* P griega */, "ＰＲＡＥＴＯＲＩＡ",
+      // Tercera auditoría (N2): confusables de Unicode de las letras reservadas.
+      "ᴇᴄᴄ" /* ᴇᴄᴄ versalitas */, "ꓰꓚꓚ" /* ꓰꓚꓚ lisu */, "ᎬᏟᏟ" /* ᎬᏟᏟ cheroqui */,
+      "ꭼꮯꮯ" /* cheroqui minúsculas */, "ⲈⲤⲤ" /* ⲈⲤⲤ copto */, "ЄСС" /* ЄСС */, "ƐCC" /* ƐCC */,
+      "ϵCC" /* ϵCC */, "ℇCC" /* ℇCC */, "\u{1F174}\u{1F172}\u{1F172}" /* 🅴🅲🅲 */, "\u{1F154}\u{1F152}\u{1F152}" /* 🅔🅒🅒 */,
+      "\u{1F1EA}\u{1F1E8}\u{1F1E8}" /* indicadores regionales */, "\u{1F134}\u{1F132}\u{1F132}" /* 🄴🄲🄲 */,
+      "Prɑetoria" /* ɑ */, "Pгaetoria" /* г */, "PʀAETORIA" /* ʀ */, "Praetorɩa" /* ɩ */,
+      "PRAETORǀA" /* ǀ */, "PRAETOR│A" /* │ */, "PRAETOR∣A" /* ∣ */, "PRAETOR￨A" /* ￨ */, "PRAETOR¦A" /* ¦ */,
+      "European Commerce Comp│iance", "ᴘʀᴀᴇᴛᴏʀɪᴀ" /* ᴘʀᴀᴇᴛᴏʀɪᴀ */,
+      "ꓑꓣꓮꓰꓔꓳꓣꓲꓮ" /* lisu */, "\u{1F17F}\u{1F181}\u{1F170}\u{1F174}\u{1F183}\u{1F17E}\u{1F181}\u{1F178}\u{1F170}",
+      "ᴇᴜʀᴏᴘᴇᴀɴ ᴄᴏᴍᴍᴇʀᴄᴇ ᴄᴏᴍᴘʟɪᴀɴᴄᴇ",
+      // N6: iniciales con punto que forman «ecc», y & o coma pegados a la palabra.
+      "E. C. C.", "E.C.C", "E.CC", "A. ECC", "Grupo ECC, S.L.", "ECC&Partners", "E#C#C",
     ];
     for (const name of blocked) expect(await reserved(name), JSON.stringify(name)).toBe(true);
     // Regla de «ecc»: palabra suelta (sus letras pueden ir separadas), nunca dentro de otra palabra.
@@ -923,9 +944,18 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
       "Ecco Shoes", "Deccan Ltd", "Ecco Rep GmbH", "Secco Srl", "Becc Advisors", "Rebecca Collins", "Ecc1", "E-Commerce Consulting SL",
       "E C Consulting", "Accountancy Partners", "Pretoria Tax (Pty) Ltd", "Euro Commerce GmbH", "Steuerbüro Becker", "日本税理士法人",
       "Компания Альфа", "TVA Conseil SARL",
+      // N6: sin cambiar cifras en la regla de «ecc», y la coma, & o las iniciales de otro nombre no unen letras.
+      "3CC Logistics", "Studio 3CC", "E, C & C Partners LLP", "J. E. C. C. Holdings", "E C, C", "E.C. Consult", "Steuerberatung E.C.",
+      "ECCO Sko A/S", "E C Collins & Co", "Lecce Servizi", "Cecco & Figli",
     ];
     for (const name of allowed) expect(await reserved(name), JSON.stringify(name)).toBe(false);
     expect(await reserved(null as unknown as string)).toBe(false);
+    // N7: más de 200 caracteres no se analiza (false sin coste); el check de longitud del nombre lo rechaza aparte.
+    expect(await reserved("ECC" + " ".repeat(197))).toBe(true);
+    expect(await reserved("ECC" + " ".repeat(198))).toBe(false);
+    const t0 = performance.now();
+    expect(await reserved("a" + "́".repeat(20000) + "̣".repeat(20000))).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(1000);
     // Y por el check, como cliente y como servidor.
     await t.db.query(`update public.profiles set privacy_accepted_at = now() where id = $1`, [U]);
     await expect(
@@ -947,6 +977,13 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
     expect(await svc(`select public.engagements_purge() as n`)).toEqual([{ n: 1 }]);
     expect((await t.db.query(`select id from public.engagements where id = any ($1) order by id`, [[eng, bare]])).rows).toEqual([{ id: eng }]);
     expect(await t.one(`select engagement_id from public.documents where id = $1`, [doc])).toEqual({ engagement_id: eng });
+    // N5: tampoco se borra por otra vía (documents.engagement_id es ON DELETE RESTRICT, no SET NULL). service_role no
+    // tiene DELETE en engagements; ni el propietario de las tablas lo consigue.
+    await expect(svc(`delete from public.engagements where id = $1`, [eng])).rejects.toThrow(/permission denied/);
+    await expect(t.db.query(`delete from public.engagements where id = $1`, [eng])).rejects.toThrow(/foreign key/);
+    expect(await t.one(`select engagement_id from public.documents where id = $1`, [doc])).toEqual({ engagement_id: eng });
+    expect(await t.one(`select confdeltype from pg_constraint where conrelid = 'public.documents'::regclass and contype = 'f' and conkey = array[(select attnum from pg_attribute where attrelid = 'public.documents'::regclass and attname = 'engagement_id')]`))
+      .toEqual({ confdeltype: "r" });
     // Sin el documento (borrado por su propia vía), el encargo ya se purga.
     await svc(`delete from public.documents where id = $1`, [doc]);
     expect(await svc(`select public.engagements_purge() as n`)).toEqual([{ n: 1 }]);

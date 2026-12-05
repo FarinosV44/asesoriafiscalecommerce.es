@@ -37,6 +37,36 @@ const DENIED_ECC = /row-level security|registration_engagement_not_active|reg_ec
 const one = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => t.one<T>(sql, params);
 const count = async (sql: string, params: unknown[] = []) => (await one<{ n: number }>(`select count(*)::int as n from (${sql}) q`, params)).n;
 
+/**
+ * Plan de una lectura de storage.objects (N1): los únicos SubPlan admitidos son el EXISTS de las políticas sobre
+ * documents, como búsqueda por fila en el índice único de storage_path (`SubPlan exists_N` con Index Scan) o como subplan
+ * hash calculado una vez (`hashed SubPlan exists_to_any_N`). Nunca un recorrido de documents por cada objeto, ni la
+ * comparación con el array entero de rutas visibles (`name = ANY ((InitPlan …))`, O(objetos × documentos)), ni funciones
+ * de app_private (SECURITY DEFINER) por fila.
+ */
+function expectStoragePlan(plan: string) {
+  expect(plan).not.toMatch(/app_private\./);
+  expect(plan).not.toMatch(/name = ANY \(\(InitPlan/);
+  const lines = plan.split("\n");
+  const headers = lines.map((l, i) => ({ i, m: l.match(/^(\s*)SubPlan (\w+)/) })).filter((x) => x.m);
+  expect(headers.length, plan).toBeGreaterThan(0);
+  for (const { i, m } of headers) {
+    const [, indent, name] = m!;
+    expect(name, plan).toMatch(/^exists(_to_any)?_\d+$/);
+    const end = lines.findIndex((l, j) => j > i && l.search(/\S/) <= indent.length);
+    const body = lines.slice(i + 1, end < 0 ? undefined : end).join("\n");
+    expect(body, plan).toMatch(/on documents d/);
+    if (name.startsWith("exists_to_any")) {
+      // Convertido a ANY: solo vale en forma hash (una pasada); un ANY sin hash recorrería documents por cada objeto.
+      expect(plan).toContain(`hashed SubPlan ${name}`);
+    } else {
+      // Por fila: tiene que ser la búsqueda por el índice de storage_path.
+      expect(body, plan).toMatch(/Index (Only )?Scan using documents_storage_path_key on documents d/);
+      expect(body, plan).not.toMatch(/Seq Scan on documents/);
+    }
+  }
+}
+
 /** Lectura de cada tabla del dominio filtrada a la entidad EA: si la RLS fallara, otro usuario vería filas. */
 const EA_READS: Record<string, string> = {
   entities: `select id from public.entities where id = $1`,
@@ -441,8 +471,11 @@ describe("auditoría de seguridad de 13548f4: RLS evaluada una vez y visibilidad
       const plan = (await t.as<{ "QUERY PLAN": string }>(A, "aal2", `explain ${sql}`, [EA])).map((r) => r["QUERY PLAN"]).join("\n");
       expect(plan, `${table}\n${plan}`).toMatch(/= ANY \(\(InitPlan array_\d+\)\.col1\)/);
       // cases es de los cimientos: su política conserva las funciones del cliente y del personal asignado.
-      if (table !== "cases") {
-        expect(plan, `${table}\n${plan}`).not.toMatch(/app_private\./);
+      if (table !== "cases") expect(plan, `${table}\n${plan}`).not.toMatch(/app_private\./);
+      if (table === "storage.objects") {
+        // storage.objects comprueba cada objeto con EXISTS sobre documents (con la RLS de documents en InitPlans).
+        expectStoragePlan(plan);
+      } else if (table !== "cases") {
         expect(plan, `${table}\n${plan}`).not.toMatch(/SubPlan/);
       }
     }
@@ -469,6 +502,50 @@ describe("auditoría de seguridad de 13548f4: RLS evaluada una vez y visibilidad
     const mine = (await one<{ n: number }>(`select count(*)::int as n from public.oss_sales where entity_id = $1`, [EA])).n;
     expect((await t.as<{ n: number }>(A, "aal2", `select count(*)::int as n from public.oss_sales`))[0].n).toBe(mine);
     await t.db.query(`delete from public.oss_sales where entity_id = $1`, [EB]);
+  }, 60_000);
+
+  it("N1 storage con miles de documentos: cada objeto se busca en el índice de documents.storage_path (sin O(n²))", async () => {
+    // 3.000 documentos y objetos de EB (carga directa sin los topes, solo para el plan) y un índice como el de Supabase
+    // (bucketid_objname) en storage.objects.
+    await t.db.exec(`alter table public.documents disable trigger user`);
+    try {
+      await t.db.query(
+        `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at)
+         select $1::uuid, $1::text || '/' || gen_random_uuid()::text || '.pdf', 'N1', 'other', 'application/pdf', 10, md5(g::text) || md5('n1' || g::text), now()
+           from generate_series(1, 3000) g`,
+        [EB],
+      );
+    } finally {
+      await t.db.exec(`alter table public.documents enable trigger user`);
+    }
+    await t.db.query(`insert into storage.objects (bucket_id, name) select 'entity-documents', storage_path from public.documents where entity_id = $1 and title = 'N1'`, [EB]);
+    await t.db.exec(`create unique index if not exists n1_objects_bucket_name on storage.objects (bucket_id, name); analyze`);
+    try {
+      const folder = `select name from storage.objects where bucket_id = 'entity-documents' and name like $1 || '/%'`;
+      const single = `select name from storage.objects where bucket_id = 'entity-documents' and name = $1`;
+      const some = (await one<{ p: string }>(`select storage_path as p from public.documents where entity_id = $1 and title = 'N1' limit 1`, [EB])).p;
+      const plan = async (who: string, sql: string, param: string) =>
+        (await t.as<{ "QUERY PLAN": string }>(who, "aal2", `explain (analyze, costs off, timing off, summary off) ${sql}`, [param]))
+          .map((r) => r["QUERY PLAN"]).join("\n");
+      // Un objeto: búsqueda por el índice único de documents.storage_path, por cada política (y nada más).
+      for (const who of [B, A]) {
+        const p = await plan(who, single, some);
+        expectStoragePlan(p);
+        expect(p).toMatch(/Index (Only )?Scan using documents_storage_path_key on documents d/);
+        expect(p).not.toMatch(/Seq Scan on documents/);
+      }
+      // Listado de 3.000 objetos: el planificador elige la búsqueda por índice o el subplan hash de una pasada; las dos
+      // son lineales. Lo que no puede salir es la comparación con el array entero (la forma O(n²) anterior).
+      expectStoragePlan(await plan(B, folder, EB));
+      expectStoragePlan(await plan(A, folder, EB));
+      const n = (who: string) => t.as<{ n: number }>(who, "aal2", `select count(*)::int as n from (${folder}) q`, [EB]).then((r) => r[0].n);
+      expect(await n(B)).toBe(3000);
+      expect(await n(A)).toBe(0);
+    } finally {
+      await t.db.query(`delete from storage.objects o using public.documents d where d.entity_id = $1 and d.title = 'N1' and o.name = d.storage_path`, [EB]);
+      await t.db.query(`delete from public.documents where entity_id = $1 and title = 'N1'`, [EB]);
+      await t.db.exec(`drop index if exists storage.n1_objects_bucket_name`);
+    }
   }, 60_000);
 
   it("#7 el cliente no edita los datos de un documento probatorio", async () => {

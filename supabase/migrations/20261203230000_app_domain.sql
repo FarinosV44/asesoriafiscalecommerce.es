@@ -52,33 +52,49 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- ¿Es un nombre del propio despacho (ECC, European Commerce Compliance, PRAETORIA)? Un tercero declarado por el cliente
--- no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'. Forma de comparación («esqueleto»):
+-- no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'. Más de 200 caracteres: false sin
+-- calcular nada (los nombres admiten 160; el check de longitud los rechaza aparte). Forma de comparación («esqueleto»):
 --  1. NFKD (letras de ancho completo, matemáticas, en círculo… pasan a su forma básica; los acentos se separan) y fuera
 --     las marcas combinantes y los caracteres invisibles o de formato (espacio de ancho cero, marcas de dirección,
 --     guion blando, selectores de variante, etiquetas).
---  2. æ → ae, œ → oe, ß → ss; homoglifos cirílicos y griegos frecuentes y letras sin descomposición (ø, đ, ł, ı…) a su
---     letra latina; 0 → o, 1 y l → i, 3 → e, 4 → a, 5 → s, 7 → t; minúsculas.
--- Reglas sobre el esqueleto:
---  * «european commerce compliance» o «praetoria» EN CUALQUIER PARTE, quitando todo lo que no sea letra o cifra (| y !
---    se prueban de las dos maneras: como i y como separador).
---  * «ecc» como PALABRA SUELTA, cuyas letras pueden ir separadas por espacios o signos («E C C», «E-C-C», «E / C / C»,
---    «E.C.C. Spain SL», «Grupo ECC»). No cuenta dentro de otra palabra: «Ecco Shoes», «Deccan Ltd» o «Ecc1» se admiten.
+--  2. Esqueleto de letras (w): æ → ae, œ → oe, ß → ss; homoglifos de las letras de los nombres reservados a su letra
+--     latina: cirílicos y griegos frecuentes (también Є, г), versalitas latinas (ᴇ ᴄ ʀ ᴀ ᴘ…), cheroqui (Ꭼ Ꮯ…), lisu (ꓰ ꓚ…),
+--     copto (Ⲉ Ⲥ…), latinas sin descomposición (ɑ Ɛ ɩ ø đ ł ı…), letras en cuadrado o círculo negativos y regionales
+--     (🅴, 🅒, 🇪); barras verticales (│ ∣ ￨ ǀ ¦…) a |; minúsculas.
+--  3. Esqueleto con cifras (v): w con 0 → o, 1 y l → i, 3 → e, 4 → a, 5 → s, 7 → t.
+-- Es una lista de los homoglifos más comunes, no la tabla completa de confusables de Unicode.
+-- Reglas:
+--  * «european commerce compliance» o «praetoria» EN CUALQUIER PARTE de v, quitando todo lo que no sea letra o cifra
+--    (| y ! se prueban de las dos maneras: como i y como separador).
+--  * «ecc» como PALABRA SUELTA de w (sin cambiar cifras: «3CC Logistics» se admite), cuyas letras pueden ir separadas
+--    por espacios o signos («E C C», «E-C-C», «E_C_C», «E / C / C», «Grupo ECC»). Las iniciales con punto forman una
+--    sola palabra: «E.C.C. Spain SL» y «E. C. C.» son «ecc», pero «J. E. C. C. Holdings» es «jecc» y se admite. La coma,
+--    el punto y coma y & separan nombres y no unen letras («E, C & C Partners LLP» se admite). No cuenta dentro de otra
+--    palabra: «Ecco Shoes», «Deccan Ltd» o «Ecc1» se admiten.
 create or replace function app_private.is_reserved_provider_name(p text) returns boolean
 language sql immutable set search_path = '' as $$
-  with s as (
-    select lower(translate(
-             replace(replace(replace(replace(replace(replace(
+  select case when p is null or length(p) > 200 then false else (
+    with n as (
+      select replace(replace(replace(replace(replace(replace(
                regexp_replace(normalize(p, nfkd),
                  '[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯­؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ\U000E0000-\U000E007F]',
                  '', 'g'),
-               'Æ', 'ae'), 'æ', 'ae'), 'Œ', 'oe'), 'œ', 'oe'), 'ẞ', 'ss'), 'ß', 'ss'),
-             'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχϲϹØøĐđŁłıĦħŦŧ01lL3457',
-             'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxccooddiiihhttoiiieast')) as v
-  )
-  select p is not null and (
-    (select regexp_replace(translate(v, '|!', 'ii'), '[^a-z0-9]', '', 'g') || ' ' || regexp_replace(v, '[^a-z0-9]', '', 'g') from s)
-      ~ '(praetoria|europeancommercecompiiance)'
-    or (select regexp_replace(v, '[^a-z0-9]+', ' ', 'g') from s) ~ '(^| )e ?c ?c( |$)')
+               'Æ', 'ae'), 'æ', 'ae'), 'Œ', 'oe'), 'œ', 'oe'), 'ẞ', 'ss'), 'ß', 'ss') as x
+    ), l as (
+      -- El mapa de homoglifos es largo y translate lo recorre por carácter: solo si queda algo fuera de ASCII.
+      select lower(case when octet_length(x) = length(x) then x else translate(x,
+               'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχϲϹØøĐđŁłıĦħŦŧᎬꭼꓰⲈⲉᴇЄєƐɛᏟꮯꓚⲤⲥᴄʀƦгꓣᎡꭱɑ⍺ᴀꓮᎪꭺⲀⲁᴘꓑᏢꮲⲢⲣᴛꓔᎢꭲⲦⲧᴏꓳⲞⲟɩɪꓲⲒⲓʟꓡᏞꮮᴍꓟᎷꮇⲘⲙɴꓠⲚⲛᴜꓴ│┃∣￨ǀ¦❘⏐🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿',
+               'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxccooddllihhtteeeeeeeeeeccccccrrrrrraaaaaaaappppppttttttooooiiiiillllmmmmmmnnnnuu||||||||abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz') end) as w
+        from n
+    ), s as (
+      select w, translate(w, '01l3457', 'oiieast') as v from l
+    )
+    select
+      (select regexp_replace(translate(v, '|!', 'ii'), '[^a-z0-9]', '', 'g') || ' ' || regexp_replace(v, '[^a-z0-9]', '', 'g') from s)
+        ~ '(praetoria|europeancommercecompiiance)'
+      or (select regexp_replace(regexp_replace(w, '(?<![a-z0-9])([a-z0-9])\.\s*(?=[a-z0-9]\.)', '\1', 'g'), '[^a-z0-9,;&]+', ' ', 'g') from s)
+        ~ '(^|[^a-z0-9])e ?c ?c($|[^a-z0-9])'
+  ) end
 $$;
 
 -- Nombres (colaboradores): de 1 a 160 caracteres, sin nulos.
@@ -573,7 +589,9 @@ declare
 begin
   if new.engagement_id is not null then
     -- FOR SHARE: un cambio concurrente del encargo (alcances, mandato, cierre; engagements_guard mira los registros)
-    -- espera a esta transacción, y esta lee la última versión si el encargo se estaba cambiando.
+    -- espera a esta transacción, y esta lee la última versión si el encargo se estaba cambiando (garantía de READ
+    -- COMMITTED, el nivel por defecto de Supabase y de PostgREST; con REPEATABLE READ o SERIALIZABLE el conflicto acaba
+    -- en error de serialización, que la aplicación tendría que reintentar).
     select e.entity_id, e.status, e.scopes, e.mandate_signed_at into v_eng_entity, v_eng_status, v_eng_scopes, v_eng_mandate
       from public.engagements e where e.id = new.engagement_id for share;
     if v_eng_entity is distinct from new.entity_id then
@@ -807,7 +825,9 @@ create table public.documents (
   sha256 text not null check (sha256 ~ '^[0-9a-f]{64}$'),
   country text check (country ~ '^[A-Z]{2}$'),
   registration_id uuid references public.country_registrations (id) on delete set null,
-  engagement_id uuid references public.engagements (id) on delete set null,
+  -- RESTRICT: con engagement_id a null, un documento reservado a owner y admin (documents_select) pasaría a verlo
+  -- cualquier miembro. El encargo no se borra mientras tenga documentos (también la purga, engagements_purge).
+  engagement_id uuid references public.engagements (id) on delete restrict,
   case_id uuid references public.cases (id) on delete set null,
   issued_on date,
   expires_on date,
@@ -902,9 +922,13 @@ on conflict (id) do update set public = false, file_size_limit = excluded.file_s
 
 -- Lectura: un objeto se ve si su fila de documents se ve (la subconsulta aplica la RLS de documents, también los
 -- documentos reservados a owner y admin, y documents.storage_path siempre está dentro de su entidad). Objetos sin fila
--- (huérfanos o rutas raras): nadie desde el cliente. La lista se calcula una vez por consulta (InitPlan).
+-- (huérfanos o rutas raras): nadie desde el cliente. Coste: una búsqueda por objeto en el índice único de
+-- documents.storage_path (documents_storage_path_key), con la RLS de documents en InitPlans que se calculan una vez por
+-- consulta; nada de SECURITY DEFINER por fila. NO usar `name = any (array(select …))`: compara cada objeto con el array
+-- entero de rutas visibles (O(objetos × documentos): 20.000 documentos, segundos por listado).
 create policy entity_documents_select on storage.objects for select to authenticated
-  using (bucket_id = 'entity-documents' and name = any (array(select d.storage_path from public.documents d)));
+  using (bucket_id = 'entity-documents'
+         and exists (select 1 from public.documents d where d.storage_path = objects.name));
 create policy entity_documents_mfa_required on storage.objects as restrictive for all to authenticated
   using (bucket_id <> 'entity-documents' or ((select app_private.mfa_ok()) and (select app_private.not_anonymous())))
   with check (bucket_id <> 'entity-documents' or ((select app_private.mfa_ok()) and (select app_private.not_anonymous())));
@@ -921,7 +945,8 @@ create policy entity_documents_no_client_delete on storage.objects as restrictiv
 create policy entity_documents_no_anon_select on storage.objects as restrictive for select to anon
   using (bucket_id <> 'entity-documents');
 create policy entity_documents_select_guard on storage.objects as restrictive for select to authenticated
-  using (bucket_id <> 'entity-documents' or name = any (array(select d.storage_path from public.documents d)));
+  using (bucket_id <> 'entity-documents'
+         or exists (select 1 from public.documents d where d.storage_path = objects.name));
 
 -- =====================================================================
 -- 8. Cobro de servicios de precio cerrado (D-045, D-057): el pago no activa el servicio.
@@ -1130,6 +1155,11 @@ declare
 begin
   perform app_private.require_service_role();
   perform app_private.assert_admin(p_admin);
+  -- Mismo orden de bloqueo que country_registrations_guard (la fila del registro y luego el encargo FOR SHARE): primero
+  -- los registros que lo citan, por id, y después el encargo. En el orden inverso, un UPDATE simultáneo de uno de esos
+  -- registros podía cruzarse con esta función en un interbloqueo. Un registro que pase a citarlo mientras tanto lo
+  -- recoge el UPDATE de abajo (READ COMMITTED: instantánea nueva por sentencia).
+  perform 1 from public.country_registrations r where r.engagement_id = p_engagement order by r.id for update;
   perform 1 from public.engagements e where e.id = p_engagement for update;
   update public.country_registrations r set
     managed_by = case when r.managed_by in ('ecc', 'ecc_collaborator') then 'client' else r.managed_by end,
