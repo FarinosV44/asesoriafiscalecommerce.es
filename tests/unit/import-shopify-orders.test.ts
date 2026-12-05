@@ -4,13 +4,13 @@ import { SHOPIFY_HEADER_MAP, SHOPIFY_VERIFIED, readShopifyOrders } from "@/lib/i
 import type { ImportFailure, ImportSuccess } from "@/lib/import/types";
 import { PII_MARK, SHOPIFY_HEADER, amazonCsv, amazonRow, shopifyCsv, shopifyLineRow, shopifyOrder } from "./import-fixtures";
 
-async function ok(text: string, opts?: Parameters<typeof readShopifyOrders>[1]): Promise<ImportSuccess> {
-  const r = await readShopifyOrders(text, opts);
+async function ok(text: string, opts?: Parameters<typeof readShopifyOrders>[1], hooks?: Parameters<typeof readShopifyOrders>[2]): Promise<ImportSuccess> {
+  const r = await readShopifyOrders(text, opts, hooks);
   if (!r.ok) throw new Error(`expected success, got ${r.code}`);
   return r;
 }
-async function fail(text: string, opts?: Parameters<typeof readShopifyOrders>[1]): Promise<ImportFailure> {
-  const r = await readShopifyOrders(text, opts);
+async function fail(text: string, opts?: Parameters<typeof readShopifyOrders>[1], hooks?: Parameters<typeof readShopifyOrders>[2]): Promise<ImportFailure> {
+  const r = await readShopifyOrders(text, opts, hooks);
   if (r.ok) throw new Error("expected failure");
   return r;
 }
@@ -144,6 +144,21 @@ describe("readShopifyOrders: agregados", () => {
     expect(r.skipped).toEqual({ bad_amount: 3 });
   });
 
+  it("un reembolso, IVA, envío o subtotal negativos se descartan como bad_amount, no se ignoran", async () => {
+    const r = await ok(
+      shopifyCsv([
+        shopifyOrder(),
+        shopifyOrder({ "Refunded Amount": "-5.00" }),
+        shopifyOrder({ Taxes: "-1.00" }),
+        shopifyOrder({ Shipping: "-1.00" }),
+        shopifyOrder({ Subtotal: "-10.00" }),
+        shopifyOrder({ Total: "-1.00" }),
+      ]),
+    );
+    expect(r.skipped).toEqual({ bad_amount: 5 });
+    expect(r.rowsUsed).toBe(1);
+  });
+
   it("calcula el sha-256 y el tamaño mientras lee", async () => {
     const csv = shopifyCsv([shopifyOrder()]);
     const r = await ok(csv);
@@ -218,8 +233,8 @@ describe("readShopifyOrders: formato y errores", () => {
 
   it("aplica los límites de tamaño y filas mientras lee", async () => {
     const csv = shopifyCsv([shopifyOrder(), shopifyOrder(), shopifyOrder()]);
-    expect((await fail(csv, { maxRows: 2 })).code).toBe("too_many_rows");
-    expect((await fail(csv, { maxBytes: 300 })).code).toBe("file_too_large");
+    expect((await fail(csv, undefined, { maxRows: 2 })).code).toBe("too_many_rows");
+    expect((await fail(csv, undefined, { maxBytes: 300 })).code).toBe("file_too_large");
   });
 
   it("un archivo de 30.000 pedidos se lee y agrega sin acumular filas", async () => {

@@ -13,11 +13,11 @@
  * `arrival_post_code`, `invoice_url`, `vat_inv_number`, `supplier_name`, `item_description`, `transaction_event_id`,
  * `seller_sku`, `asin` ni ninguna otra. `buyer_vat_number` solo decide `b2b`; su valor se descarta en la misma fila.
  */
-import { runSalesImport, MAX_ROW_CENTS, type Columns, type RowMapper, type SalesImportOptions, type SourceSpec } from "./sales-common";
+import { MAX_ROW_CENTS, runSalesImport, type Columns, type ImportTestHooks, type RowMapper, type SalesImportOptions, type SourceSpec } from "./sales-common";
 import type { CsvInput } from "./stream-csv";
 import { isEu27 } from "@/rules/countries";
 import type { ImportResult, ImportWarning, SalesCollectedBy, SalesCustomer, SalesScheme } from "./types";
-import { parseCountry, parseCurrency, parseMoneyCents, parseMonth } from "./values";
+import { parseCountry, parseCurrency, parseDateParts, parseMoneyCents } from "./values";
 
 /** Pendiente de contrastar con un informe real anonimizado del cliente (docs/LAUNCH-PLAN.md §2.3). */
 export const AMAZON_VERIFIED = false as const;
@@ -54,8 +54,8 @@ function makeMapper(cols: Columns): RowMapper {
 
     const rawDate = cols.get(cells, "date");
     if (rawDate === "") return { skip: "missing_date" };
-    const month = parseMonth(rawDate);
-    if (!month) return { skip: "bad_date" };
+    const date = parseDateParts(rawDate);
+    if (!date) return { skip: "bad_date" };
 
     const rawCountry = cols.get(cells, "arrivalCountry");
     if (rawCountry === "") return { skip: "missing_country" };
@@ -74,11 +74,16 @@ function makeMapper(cols: Columns): RowMapper {
       const rawTax = cols.get(cells, "taxAmount");
       const t = rawTax === "" ? 0 : parseMoneyCents(rawTax);
       if (t === null || Math.abs(t) > MAX_ROW_CENTS) return { skip: "bad_amount" };
-      tax = Math.abs(t);
+      // La base y el IVA de una fila tienen el mismo signo: si no, el dato es incoherente y la fila se descarta.
+      if (t !== 0 && net !== 0 && Math.sign(t) !== Math.sign(net)) return { skip: "bad_amount" };
+      tax = t;
     }
 
-    // Con signo: una venta suma, un reembolso o devolución siempre resta, y una venta con importe negativo (ajuste a la baja) resta.
-    const sign = isRefund || net < 0 ? -1 : 1;
+    // Con signo: una venta suma o resta según el importe del archivo; un reembolso o devolución siempre resta,
+    // venga el importe con el signo que venga (el tipo manda sobre el signo, y el IVA sigue a la base).
+    const finalNet = isRefund ? -Math.abs(net) : net;
+    const finalVat = tax === undefined ? undefined : isRefund ? -Math.abs(tax) : tax;
+    const norm = (n: number) => (n === 0 ? 0 : n);
 
     const collection = cols.get(cells, "collection").toUpperCase();
     const collectedBy: SalesCollectedBy = collection === "MARKETPLACE" ? "marketplace" : collection === "SELLER" ? "seller" : "unknown";
@@ -101,13 +106,13 @@ function makeMapper(cols: Columns): RowMapper {
         {
           arrivalCountry: country,
           ...(departure ? { departureCountry: departure } : {}),
-          period: month,
+          date,
           currency,
           ...(scheme ? { scheme } : {}),
           customer,
           collectedBy,
-          netCents: sign * Math.abs(net),
-          ...(tax !== undefined ? { vatCents: sign * tax } : {}),
+          netCents: norm(finalNet),
+          ...(finalVat !== undefined ? { vatCents: norm(finalVat) } : {}),
         },
       ],
     };
@@ -130,6 +135,6 @@ export const AMAZON_SPEC: SourceSpec = {
 };
 
 /** Lee un informe de transacciones de IVA de Amazon (CSV o TSV) y devuelve solo agregados. */
-export function readAmazonVtr(input: CsvInput, opts: SalesImportOptions = {}): Promise<ImportResult> {
-  return runSalesImport(input, [AMAZON_SPEC], opts);
+export function readAmazonVtr(input: CsvInput, opts: SalesImportOptions = {}, hooks?: ImportTestHooks): Promise<ImportResult> {
+  return runSalesImport(input, [AMAZON_SPEC], opts, hooks);
 }

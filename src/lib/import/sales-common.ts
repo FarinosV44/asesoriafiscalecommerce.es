@@ -3,20 +3,33 @@
  * obligatorias, pasa cada fila por el lector de la fuente (que solo conoce su LISTA BLANCA de columnas) y suma el resultado en
  * `SalesAggregate`. La fila se olvida en cuanto se lee: no se guardan nombres, direcciones, correos ni identificadores de
  * pedido, ni se retiene ninguna columna fuera de la lista blanca. Solo servidor.
+ *
+ * Fechas: las que no son ISO (`dd-mm-aaaa` frente a `mm-dd-aaaa`) no se pueden interpretar fila a fila. Se suman por fecha
+ * exacta y el orden se decide al terminar el archivo entero: si algún primer número pasa de 12 es día primero; si lo pasa algún
+ * segundo, mes primero; si hay las dos cosas o ninguna y hay fechas con los dos números distintos, el archivo se rechaza con
+ * `date_format_ambiguous`. Las fechas ISO no tienen ambigüedad.
  */
 import { createHash } from "node:crypto";
 import { ImportError, streamCsv, type CsvInput, type StreamCsvOptions } from "./stream-csv";
 import type { ImportResult, ImportSource, ImportWarning, SalesAggregate, SalesCollectedBy, SalesCustomer, SalesScheme, SkipReason } from "./types";
-import { normaliseHeader } from "./values";
+import { daysInPeriod, normaliseHeader, resolveDate, type DateOrder, type DateParts } from "./values";
 
 /** Importe máximo por fila en céntimos (100 millones de unidades): con 300.000 filas la suma sigue siendo exacta. */
 export const MAX_ROW_CENTS = 10_000_000_000;
+/**
+ * Topes de `sales_import_commit` (supabase/migrations/20261203230000_app_domain.sql): como mucho 36 periodos distintos y 2.000
+ * filas por llamada. Una prueba compara estas constantes con el texto de la migración.
+ */
 export const MAX_PERIODS = 36;
-export const MAX_GROUPS = 20_000;
+export const MAX_GROUPS = 2000;
+/** Fechas distintas posibles en 36 meses; más que eso ya no cabe en `MAX_PERIODS`. */
+const MAX_DATES = 36 * 31;
+/** Grupos por fecha exacta que se admiten mientras se lee (antes de fundirlos por mes). */
+const MAX_RAW_GROUPS = 100_000;
 
 /** Aportación de una fila a un agregado. Los importes llevan signo (reembolsos en negativo). */
 export interface Contribution {
-  period: string;
+  date: DateParts;
   arrivalCountry: string;
   departureCountry?: string;
   currency: string;
@@ -40,10 +53,19 @@ export interface Columns {
 
 export type RowMapper = (cells: readonly string[]) => RowOutcome;
 
-export interface SalesImportOptions extends StreamCsvOptions {
+/** Opciones públicas. Los límites y el reloj no se pueden pasar por aquí: ver el tercer parámetro de los lectores. */
+export interface SalesImportOptions {
   /** Shopify: los precios de la tienda incluyen el IVA (por defecto, no). */
   pricesIncludeVat?: boolean;
+  /** Cancela la lectura (acaba con `aborted`). */
+  signal?: AbortSignal;
 }
+
+/**
+ * SOLO PARA PRUEBAS: límites más bajos que los duros, reloj y separador. Los límites nunca suben por encima de
+ * `STREAM_CSV_LIMITS`, así que aun llegando a producción no abren nada.
+ */
+export type ImportTestHooks = Omit<StreamCsvOptions, "signal">;
 
 export interface SourceSpec {
   source: ImportSource;
@@ -88,46 +110,133 @@ function buildColumns(headers: readonly string[], map: SourceSpec["headerMap"]):
   };
 }
 
+interface RawGroup {
+  date: DateParts;
+  arrivalCountry: string;
+  departureCountry?: string;
+  scheme?: SalesScheme;
+  customer: SalesCustomer;
+  collectedBy: SalesCollectedBy;
+  currency: string;
+  netCents: number;
+  vatCents?: number;
+  txCount: number;
+}
+
+interface Finished {
+  aggregates: SalesAggregate[];
+  periods: string[];
+  partialPeriods: string[];
+  /** Filas cuya fecha no existe con el orden elegido (p. ej. 31-02): se descuentan como `bad_date`. */
+  droppedRows: number;
+  currencies: Set<string>;
+}
+
 class Aggregator {
-  private readonly groups = new Map<string, SalesAggregate>();
-  readonly months = new Set<string>();
-  readonly currencies = new Set<string>();
+  private readonly groups = new Map<string, RawGroup>();
+  private readonly dates = new Set<string>();
+  private dayFirstEvidence = false;
+  private monthFirstEvidence = false;
 
   constructor(private readonly source: ImportSource) {}
 
   add(c: Contribution) {
-    const key = [c.period, c.arrivalCountry, c.departureCountry ?? "", c.scheme ?? "", c.customer, c.collectedBy, c.currency].join("|");
+    const d = c.date;
+    const dateKey = `${d.iso ? "i" : "n"}${d.year}-${d.a}-${d.b}`;
+    if (!this.dates.has(dateKey)) {
+      if (this.dates.size >= MAX_DATES) throw new ImportError("too_many_periods");
+      this.dates.add(dateKey);
+      if (!d.iso) {
+        if (d.a > 12) this.dayFirstEvidence = true;
+        if (d.b > 12) this.monthFirstEvidence = true;
+      }
+    }
+    const key = [dateKey, c.arrivalCountry, c.departureCountry ?? "", c.scheme ?? "", c.customer, c.collectedBy, c.currency].join("|");
     let g = this.groups.get(key);
     if (!g) {
-      if (this.groups.size >= MAX_GROUPS) throw new ImportError("too_many_groups");
-      g = { period: c.period, arrivalCountry: c.arrivalCountry, source: this.source, customer: c.customer, collectedBy: c.collectedBy, netCents: 0, currency: c.currency, txCount: 0 };
+      if (this.groups.size >= MAX_RAW_GROUPS) throw new ImportError("too_many_groups");
+      g = { date: d, arrivalCountry: c.arrivalCountry, customer: c.customer, collectedBy: c.collectedBy, currency: c.currency, netCents: 0, txCount: 0 };
       if (c.departureCountry !== undefined) g.departureCountry = c.departureCountry;
       if (c.scheme !== undefined) g.scheme = c.scheme;
       this.groups.set(key, g);
     }
     g.netCents += c.netCents;
     if (c.vatCents !== undefined) g.vatCents = (g.vatCents ?? 0) + c.vatCents;
-    if (!c.sameRow) g.txCount = (g.txCount ?? 0) + 1;
-    this.months.add(c.period);
-    this.currencies.add(c.currency);
+    if (!c.sameRow) g.txCount += 1;
   }
 
-  list(): SalesAggregate[] {
-    const key = (a: SalesAggregate) => [a.period, a.arrivalCountry, a.departureCountry ?? "", a.scheme ?? "", a.customer ?? "", a.collectedBy ?? "", a.currency ?? ""].join("|");
-    return [...this.groups.values()].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+  /** Decide el orden de las fechas no ISO, funde por mes y comprueba los topes de `sales_import_commit`. */
+  finish(): Finished {
+    if (this.dayFirstEvidence && this.monthFirstEvidence) throw new ImportError("date_format_ambiguous");
+    const order: DateOrder | null = this.dayFirstEvidence ? "dmy" : this.monthFirstEvidence ? "mdy" : null;
+
+    const final = new Map<string, SalesAggregate>();
+    const days = new Map<string, { min: number; max: number }>();
+    const currencies = new Set<string>();
+    let droppedRows = 0;
+    for (const g of this.groups.values()) {
+      const d = g.date;
+      // Sin pruebas de orden: solo se aceptan las fechas cuyos dos números coinciden.
+      if (!d.iso && order === null && d.a !== d.b) throw new ImportError("date_format_ambiguous");
+      const when = resolveDate(d, order ?? "dmy");
+      if (!when) {
+        droppedRows += g.txCount;
+        continue;
+      }
+      const key = [when.period, g.arrivalCountry, g.departureCountry ?? "", g.scheme ?? "", g.customer, g.collectedBy, g.currency].join("|");
+      let a = final.get(key);
+      if (!a) {
+        a = { period: when.period, arrivalCountry: g.arrivalCountry, source: this.source, customer: g.customer, collectedBy: g.collectedBy, netCents: 0, currency: g.currency, txCount: 0 };
+        if (g.departureCountry !== undefined) a.departureCountry = g.departureCountry;
+        if (g.scheme !== undefined) a.scheme = g.scheme;
+        final.set(key, a);
+      }
+      a.netCents += g.netCents;
+      if (g.vatCents !== undefined) a.vatCents = (a.vatCents ?? 0) + g.vatCents;
+      a.txCount = (a.txCount ?? 0) + g.txCount;
+      currencies.add(g.currency);
+      const dr = days.get(when.period);
+      if (dr) {
+        dr.min = Math.min(dr.min, when.day);
+        dr.max = Math.max(dr.max, when.day);
+      } else {
+        days.set(when.period, { min: when.day, max: when.day });
+      }
+    }
+    if (final.size > MAX_GROUPS) throw new ImportError("too_many_groups");
+    const periods = [...days.keys()].sort();
+    if (periods.length > MAX_PERIODS) throw new ImportError("too_many_periods");
+
+    const partialPeriods: string[] = [];
+    if (periods.length > 0) {
+      const first = periods[0];
+      const last = periods[periods.length - 1];
+      if ((days.get(first)?.min ?? 1) > 1) partialPeriods.push(first);
+      if ((days.get(last)?.max ?? 31) < daysInPeriod(last) && !partialPeriods.includes(last)) partialPeriods.push(last);
+    }
+
+    const keyOf = (a: SalesAggregate) => [a.period, a.arrivalCountry, a.departureCountry ?? "", a.scheme ?? "", a.customer ?? "", a.collectedBy ?? "", a.currency ?? ""].join("|");
+    const aggregates = [...final.values()].sort((x, y) => (keyOf(x) < keyOf(y) ? -1 : keyOf(x) > keyOf(y) ? 1 : 0));
+    return { aggregates, periods, partialPeriods, droppedRows, currencies };
   }
 }
 
 /** Lee el archivo con las fuentes candidatas (una sola en los lectores de cada fuente, dos en la detección automática). */
-export async function runSalesImport(input: CsvInput, specs: readonly SourceSpec[], opts: SalesImportOptions = {}): Promise<ImportResult> {
+export async function runSalesImport(
+  input: CsvInput,
+  specs: readonly SourceSpec[],
+  opts: SalesImportOptions = {},
+  hooks: ImportTestHooks = {},
+): Promise<ImportResult> {
   const hash = createHash("sha256");
   let fileBytes = 0;
   const rows = streamCsv(input, {
-    ...opts,
+    ...hooks,
+    signal: opts.signal,
     onBytes: (chunk) => {
       hash.update(chunk);
       fileBytes += chunk.length;
-      opts.onBytes?.(chunk);
+      hooks.onBytes?.(chunk);
     },
   });
   try {
@@ -173,15 +282,21 @@ export async function runSalesImport(input: CsvInput, specs: readonly SourceSpec
       for (const w of out.warnings ?? []) warnings.add(w);
       rowsUsed += 1;
     }
-    if (rowsUsed === 0) throw new ImportError("no_usable_rows");
-    if (agg.months.size > MAX_PERIODS) throw new ImportError("too_many_periods");
-    if (agg.currencies.size > 1) warnings.add("multiple_currencies");
+    const done = agg.finish();
+    if (done.droppedRows > 0) {
+      rowsUsed -= done.droppedRows;
+      skipped.bad_date = (skipped.bad_date ?? 0) + done.droppedRows;
+    }
+    if (rowsUsed <= 0 || done.aggregates.length === 0) throw new ImportError("no_usable_rows");
+    if (done.currencies.size > 1) warnings.add("multiple_currencies");
+    if (done.partialPeriods.length > 0) warnings.add("partial_period");
     return {
       ok: true,
       source: spec.source,
       parserVersion: spec.parserVersion,
-      aggregates: agg.list(),
-      periods: [...agg.months].sort(),
+      aggregates: done.aggregates,
+      periods: done.periods,
+      partialPeriods: done.partialPeriods,
       fileBytes,
       fileSha256: hash.digest("hex"),
       rowsRead,

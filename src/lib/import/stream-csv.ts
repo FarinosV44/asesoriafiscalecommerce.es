@@ -6,9 +6,15 @@
  * trozos de bytes, los decodifica y entrega UN registro cada vez como `AsyncGenerator<string[]>`: nada se acumula, así que la
  * memoria queda acotada por el trozo, la celda más larga (`maxCell`) y las columnas (`maxColumns`), no por el archivo.
  *
- * Los límites se aplican MIENTRAS se lee: tamaño (30 MB), filas de datos (300.000), columnas, celda y tiempo (reloj
- * inyectable). Al saltar un límite se lanza `ImportError` sin leer más del flujo. Los mensajes de `ImportError` son fijos y no
- * contienen ningún fragmento del archivo (nada que una hoja de cálculo pueda evaluar como fórmula).
+ * Todo lo que entra se trocea en porciones de 64 KB (`subarray`, sin copiar) ANTES de decodificar o analizar, también cuando
+ * llega de una vez (`File.stream()` o `arrayBuffer()` de una petición de 30 MB): así los límites se aplican con la memoria
+ * de una porción y no con la del archivo.
+ *
+ * Los límites son duros: `maxBytes` (30 MB), `maxRows` (300.000 filas de datos), `maxColumns`, `maxCell` y `maxMillis` solo
+ * pueden BAJARSE con las opciones (`Math.min`), nunca subirse. Las filas se cuentan y el reloj se mira dentro del propio
+ * analizador, y el plazo es real: compite con cada lectura del flujo, de modo que un flujo parado también acaba en `timeout`.
+ * `now` y las opciones de límite existen para las pruebas. Al saltar un límite se lanza `ImportError` y se cancela el flujo;
+ * sus mensajes son fijos y no contienen ningún fragmento del archivo (nada que una hoja de cálculo evalúe como fórmula).
  *
  * El primer registro es la cabecera. Codificación: UTF-8 (con o sin BOM) o UTF-16 con BOM. Un archivo en Windows-1252 se
  * decodifica sin error (los bytes no UTF-8 pasan a U+FFFD), lo que solo afecta a columnas de texto libre que los lectores
@@ -25,6 +31,8 @@ export const STREAM_CSV_LIMITS = {
   maxMillis: 20_000,
 } as const;
 
+/** Tamaño de las porciones en que se trocea todo lo que entra. */
+export const STREAM_SLICE_BYTES = 64 * 1024;
 /** Longitud máxima de la primera línea mientras se detecta el separador. */
 const MAX_HEADER_LINE = 64 * 1024;
 /** Cada cuántos registros se mira el reloj. */
@@ -36,6 +44,7 @@ export const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
   too_many_columns: "The file has more columns than allowed.",
   cell_too_long: "A cell is longer than allowed: this does not look like a sales export.",
   timeout: "Reading the file took too long. Split it by month.",
+  aborted: "The import was cancelled.",
   empty_file: "The file is empty.",
   not_text: "The file does not look like a text CSV.",
   unclosed_quotes: "The file has an unclosed quotation mark.",
@@ -44,7 +53,8 @@ export const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
   missing_columns: "The file is missing required columns.",
   no_usable_rows: "No usable rows were found in the file.",
   too_many_periods: "The file covers more than 36 months. Split it.",
-  too_many_groups: "The file has too many distinct country, month and currency combinations.",
+  too_many_groups: "The file has too many distinct country, month and classification combinations. Split it by month.",
+  date_format_ambiguous: "The day and month order of the dates cannot be determined from this file. Export it with ISO dates (YYYY-MM-DD).",
   bad_input: "The input could not be read.",
 };
 
@@ -63,70 +73,146 @@ export type CsvInput = string | Uint8Array | ArrayBuffer | ReadableStream<Uint8A
 export type CsvDelimiter = "," | ";" | "\t";
 
 export interface StreamCsvOptions {
+  /** Los cinco límites solo pueden bajar respecto de `STREAM_CSV_LIMITS`. */
   maxBytes?: number;
   /** Filas de datos admitidas (la cabecera no cuenta). */
   maxRows?: number;
   maxColumns?: number;
   maxCell?: number;
   maxMillis?: number;
-  /** Reloj en milisegundos; inyectable en pruebas. */
+  /** Reloj en milisegundos; solo para pruebas. */
   now?: () => number;
   /** Separador fijado por quien llama; si no, se detecta en la primera línea. */
   delimiter?: CsvDelimiter;
-  /** Recibe cada trozo de bytes tal como llega (para el sha-256 y el recuento de tamaño). */
+  /** Recibe cada porción de bytes tal como se lee, en orden (para el sha-256 y el recuento de tamaño). */
   onBytes?: (chunk: Uint8Array) => void;
+  /** Cancela la lectura: acaba con `aborted`. */
+  signal?: AbortSignal;
 }
 
-async function* toChunks(input: CsvInput): AsyncGenerator<Uint8Array> {
-  if (typeof input === "string") {
-    yield new TextEncoder().encode(input);
-  } else if (input instanceof Uint8Array) {
-    yield input;
-  } else if (input instanceof ArrayBuffer) {
-    yield new Uint8Array(input);
-  } else if (typeof (input as ReadableStream<Uint8Array>).getReader === "function") {
+const noop = () => undefined;
+
+/** Origen de porciones con lectura que se puede cancelar. */
+interface Source {
+  next(): Promise<IteratorResult<Uint8Array>>;
+  close(): void;
+}
+
+function* sliceBytes(bytes: Uint8Array): Generator<Uint8Array> {
+  for (let off = 0; off < bytes.length; off += STREAM_SLICE_BYTES) yield bytes.subarray(off, off + STREAM_SLICE_BYTES);
+}
+
+function openSource(input: CsvInput): Source {
+  if (typeof input === "string" || input instanceof Uint8Array || input instanceof ArrayBuffer) {
+    const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input instanceof ArrayBuffer ? new Uint8Array(input) : input;
+    // Un único bloque ya en memoria: se entrega por porciones, sin copiar.
+    const it = sliceBytes(bytes);
+    return { next: () => Promise.resolve(it.next()), close: noop };
+  }
+  if (typeof (input as ReadableStream<Uint8Array>).getReader === "function") {
     const reader = (input as ReadableStream<Uint8Array>).getReader();
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) return;
-        yield value;
+    return {
+      next: () => reader.read() as Promise<IteratorResult<Uint8Array>>,
+      close: () => {
+        reader.cancel().catch(noop);
+      },
+    };
+  }
+  if (typeof (input as AsyncIterable<Uint8Array>)[Symbol.asyncIterator] === "function") {
+    const it = (input as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
+    return {
+      next: () => it.next(),
+      close: () => {
+        try {
+          void Promise.resolve(it.return?.()).catch(noop);
+        } catch {
+          // Un generador que ya terminó o falla al cerrar no cambia el resultado.
+        }
+      },
+    };
+  }
+  throw new ImportError("bad_input");
+}
+
+/** Espera `p` como mucho `ms` milisegundos y sale antes si se cancela `signal`. El perdedor de la carrera se ignora. */
+function raceDeadline<T>(p: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
+  p.catch(noop);
+  if (signal?.aborted) return Promise.reject(new ImportError("aborted"));
+  if (ms <= 0) return Promise.reject(new ImportError("timeout"));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const guard = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ImportError("timeout")), ms);
+    if (signal) {
+      onAbort = () => reject(new ImportError("aborted"));
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+  guard.catch(noop);
+  return Promise.race([p, guard]).finally(() => {
+    clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener("abort", onAbort);
+  });
+}
+
+/**
+ * Recorre la primera línea una sola vez (sin volver a empezar con cada porción) con las mismas reglas de comillas que el
+ * analizador, y cuenta los separadores fuera de comillas para elegir el del archivo.
+ */
+class HeaderScanner {
+  private pos = 0;
+  private inQuotes = false;
+  private quoteSeen = false;
+  private atCellStart = true;
+  private readonly counts: Record<CsvDelimiter, number> = { "\t": 0, ";": 0, ",": 0 };
+
+  /** `true` cuando `head` ya contiene la línea completa. */
+  scan(head: string): boolean {
+    for (; this.pos < head.length; this.pos += 1) {
+      const ch = head[this.pos];
+      if (this.quoteSeen) {
+        this.quoteSeen = false;
+        if (ch === '"') continue;
+        this.inQuotes = false;
       }
-    } finally {
-      await reader.cancel().catch(() => undefined);
-      reader.releaseLock();
+      if (this.inQuotes) {
+        if (ch === '"') this.quoteSeen = true;
+      } else if (ch === '"' && this.atCellStart) {
+        this.inQuotes = true;
+        this.atCellStart = false;
+      } else if (ch === "," || ch === ";" || ch === "\t") {
+        this.counts[ch] += 1;
+        this.atCellStart = true;
+      } else if (ch === "\n" || ch === "\r") {
+        return true;
+      } else {
+        this.atCellStart = false;
+      }
     }
-  } else if (typeof (input as AsyncIterable<Uint8Array>)[Symbol.asyncIterator] === "function") {
-    yield* input as AsyncIterable<Uint8Array>;
-  } else {
-    throw new ImportError("bad_input");
+    return false;
+  }
+
+  /** Mayor recuento; en un empate gana el tabulador (Amazon), luego «;» y por último «,». Sin ninguno: «;». */
+  delimiter(): CsvDelimiter {
+    let best: CsvDelimiter = ";";
+    let n = 0;
+    for (const d of ["\t", ";", ","] as const) {
+      if (this.counts[d] > n) {
+        best = d;
+        n = this.counts[d];
+      }
+    }
+    return best;
   }
 }
 
-/** Separador más probable según la primera línea (fuera de comillas). Empate o ninguno: «;» (Excel en español). */
-function detectDelimiter(head: string): CsvDelimiter {
-  const counts: Record<CsvDelimiter, number> = { ",": 0, ";": 0, "\t": 0 };
-  let inQuotes = false;
-  for (const ch of head) {
-    if (ch === '"') inQuotes = !inQuotes;
-    else if (!inQuotes) {
-      if (ch === "\n" || ch === "\r") break;
-      if (ch === "," || ch === ";" || ch === "\t") counts[ch] += 1;
-    }
-  }
-  const best = (Object.entries(counts) as Array<[CsvDelimiter, number]>).sort((a, b) => b[1] - a[1])[0];
-  return best[1] === 0 ? ";" : best[0];
-}
-
-/** ¿Hay ya una línea completa (salto fuera de comillas) en `head`? */
-function hasFullLine(head: string): boolean {
-  let inQuotes = false;
-  for (let i = 0; i < head.length; i += 1) {
-    const ch = head[i];
-    if (ch === '"') inQuotes = !inQuotes;
-    else if (!inQuotes && (ch === "\n" || ch === "\r")) return true;
-  }
-  return false;
+interface ParserLimits {
+  maxCell: number;
+  maxColumns: number;
+  /** Filas de datos admitidas; el primer registro (cabecera) no cuenta. */
+  maxRows: number;
+  /** Se llama cada `CLOCK_EVERY` registros desde dentro de `feed`. */
+  tick(): void;
 }
 
 class CsvParser {
@@ -138,16 +224,16 @@ class CsvParser {
   private skipLF = false;
   private cell = "";
   private row: string[] = [];
+  private records = 0;
 
   constructor(
     private readonly delimiter: CsvDelimiter,
-    private readonly maxCell: number,
-    private readonly maxColumns: number,
+    private readonly lim: ParserLimits,
   ) {}
 
   private endCell() {
     this.row.push(this.cell);
-    if (this.row.length > this.maxColumns) throw new ImportError("too_many_columns");
+    if (this.row.length > this.lim.maxColumns) throw new ImportError("too_many_columns");
     this.cell = "";
     this.atCellStart = true;
   }
@@ -160,6 +246,9 @@ class CsvParser {
     for (let i = 0; i < row.length; i += 1) {
       if (row[i].trim() !== "") {
         out.push(row);
+        this.records += 1;
+        if (this.records - 1 > this.lim.maxRows) throw new ImportError("too_many_rows");
+        if (this.records % CLOCK_EVERY === 0) this.lim.tick();
         return;
       }
     }
@@ -167,6 +256,7 @@ class CsvParser {
 
   feed(text: string): string[][] {
     const out: string[][] = [];
+    const maxCell = this.lim.maxCell;
     for (let i = 0; i < text.length; i += 1) {
       const ch = text[i];
       if (this.skipLF) {
@@ -198,7 +288,7 @@ class CsvParser {
         this.cell += ch;
         this.atCellStart = false;
       }
-      if (this.cell.length > this.maxCell) throw new ImportError("cell_too_long");
+      if (this.cell.length > maxCell) throw new ImportError("cell_too_long");
     }
     return out;
   }
@@ -222,81 +312,111 @@ function makeDecoder(first: Uint8Array): TextDecoder {
   return new TextDecoder("utf-8");
 }
 
+const concat = (a: Uint8Array | undefined, b: Uint8Array): Uint8Array => {
+  if (!a) return b;
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a);
+  out.set(b, a.length);
+  return out;
+};
+
 /**
- * Entrega los registros del CSV uno a uno; el primero es la cabecera. Lanza `ImportError` al saltar un límite.
- * Si quien llama deja de iterar, el flujo de entrada se cancela.
+ * Entrega los registros del CSV uno a uno; el primero es la cabecera. Lanza `ImportError` al saltar un límite, al vencer el
+ * plazo o al cancelarse `signal`. Si quien llama deja de iterar, el flujo de entrada se cancela.
  */
 export async function* streamCsv(input: CsvInput, opts: StreamCsvOptions = {}): AsyncGenerator<string[], void, undefined> {
-  const maxBytes = opts.maxBytes ?? STREAM_CSV_LIMITS.maxBytes;
-  const maxRows = opts.maxRows ?? STREAM_CSV_LIMITS.maxRows;
-  const maxColumns = opts.maxColumns ?? STREAM_CSV_LIMITS.maxColumns;
-  const maxCell = opts.maxCell ?? STREAM_CSV_LIMITS.maxCell;
-  const maxMillis = opts.maxMillis ?? STREAM_CSV_LIMITS.maxMillis;
+  const L = STREAM_CSV_LIMITS;
+  const maxBytes = Math.min(opts.maxBytes ?? L.maxBytes, L.maxBytes);
+  const maxRows = Math.min(opts.maxRows ?? L.maxRows, L.maxRows);
+  const maxColumns = Math.min(opts.maxColumns ?? L.maxColumns, L.maxColumns);
+  const maxCell = Math.min(opts.maxCell ?? L.maxCell, L.maxCell);
+  const maxMillis = Math.min(opts.maxMillis ?? L.maxMillis, L.maxMillis);
   const now = opts.now ?? Date.now;
   const started = now();
+  const remaining = () => maxMillis - (now() - started);
+  const checkClock = () => {
+    if (opts.signal?.aborted) throw new ImportError("aborted");
+    if (remaining() < 0) throw new ImportError("timeout");
+  };
+  const lim: ParserLimits = { maxCell, maxColumns, maxRows, tick: checkClock };
 
+  const source = openSource(input);
   let decoder: TextDecoder | undefined;
+  let lead: Uint8Array | undefined;
   let parser: CsvParser | undefined;
+  let scanner: HeaderScanner | undefined;
   let head = "";
   let bytes = 0;
   let sawText = false;
-  let records = 0; // incluida la cabecera
 
-  const checkClock = () => {
-    if (now() - started > maxMillis) throw new ImportError("timeout");
-  };
-
-  function* emit(batch: string[][]): Generator<string[]> {
-    for (const rec of batch) {
-      records += 1;
-      if (records - 1 > maxRows) throw new ImportError("too_many_rows");
-      if (records % CLOCK_EVERY === 0) checkClock();
-      yield rec;
-    }
-  }
-
-  const start = (text: string) => {
-    parser = new CsvParser(opts.delimiter ?? detectDelimiter(text), maxCell, maxColumns);
-  };
-
-  for await (const chunk of toChunks(input)) {
-    if (!(chunk instanceof Uint8Array)) throw new ImportError("bad_input");
-    bytes += chunk.length;
-    if (bytes > maxBytes) throw new ImportError("file_too_large");
-    if (chunk.length === 0) continue;
-    checkClock();
-    opts.onBytes?.(chunk);
-    decoder ??= makeDecoder(chunk);
-    const text = decoder.decode(chunk, { stream: true });
+  /** Procesa texto ya decodificado; hasta que se conoce el separador, acumula solo la primera línea. */
+  function* feedText(text: string): Generator<string[]> {
+    if (text === "") return;
     if (text.includes("\0")) throw new ImportError("not_text");
     if (text.trim() !== "") sawText = true;
     if (!parser) {
-      head += text;
-      if (!opts.delimiter && !hasFullLine(head)) {
-        if (head.length > MAX_HEADER_LINE) throw new ImportError("header_missing");
-        continue;
+      if (opts.delimiter) {
+        parser = new CsvParser(opts.delimiter, lim);
+        yield* parser.feed(text);
+        return;
       }
-      start(head);
+      scanner ??= new HeaderScanner();
+      head += text;
+      if (!scanner.scan(head)) {
+        if (head.length > MAX_HEADER_LINE) throw new ImportError("header_missing");
+        return;
+      }
+      parser = new CsvParser(scanner.delimiter(), lim);
       const buffered = head;
       head = "";
-      yield* emit(parser!.feed(buffered));
-    } else {
-      yield* emit(parser.feed(text));
+      yield* parser.feed(buffered);
+      return;
     }
+    yield* parser.feed(text);
   }
-  if (decoder) {
-    const tail = decoder.decode();
-    if (tail.includes("\0")) throw new ImportError("not_text");
-    if (tail !== "") {
-      sawText = true;
-      if (!parser) head += tail;
-      else yield* emit(parser.feed(tail));
+
+  function* handle(slice: Uint8Array): Generator<string[]> {
+    decoder ??= makeDecoder(slice);
+    yield* feedText(decoder.decode(slice, { stream: true }));
+  }
+
+  try {
+    for (;;) {
+      checkClock();
+      const r = await raceDeadline(source.next(), remaining(), opts.signal);
+      if (r.done) break;
+      const chunk = r.value;
+      if (!(chunk instanceof Uint8Array)) throw new ImportError("bad_input");
+      bytes += chunk.length;
+      if (bytes > maxBytes) throw new ImportError("file_too_large");
+      checkClock();
+      for (const slice of sliceBytes(chunk)) {
+        opts.onBytes?.(slice);
+        if (!decoder && slice.length + (lead?.length ?? 0) < 2) {
+          // Un BOM de UTF-16 partido entre porciones: se espera al segundo byte antes de elegir decodificador.
+          lead = concat(lead, slice);
+          continue;
+        }
+        yield* handle(lead ? concat(lead, slice) : slice);
+        lead = undefined;
+      }
     }
+    if (lead) {
+      yield* handle(lead);
+      lead = undefined;
+    }
+    if (decoder) {
+      yield* feedText(decoder.decode());
+    }
+    if (!sawText) throw new ImportError("empty_file");
+    if (!parser) {
+      // El archivo acabó antes de la primera línea completa.
+      parser = new CsvParser(opts.delimiter ?? (scanner ?? new HeaderScanner()).delimiter(), lim);
+      yield* parser.feed(head);
+      head = "";
+    }
+    yield* parser.end();
+  } finally {
+    source.close();
   }
-  if (!sawText) throw new ImportError("empty_file");
-  if (!parser) {
-    start(head);
-    yield* emit(parser!.feed(head));
-  }
-  yield* emit(parser!.end());
 }

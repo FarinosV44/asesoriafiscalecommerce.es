@@ -4,13 +4,13 @@ import { AMAZON_HEADER_MAP, AMAZON_VERIFIED, readAmazonVtr } from "@/lib/import/
 import type { ImportFailure, ImportSuccess } from "@/lib/import/types";
 import { AMAZON_HEADER, PII_MARK, amazonCsv, amazonRow, shopifyCsv, shopifyOrder } from "./import-fixtures";
 
-async function ok(text: string, opts?: Parameters<typeof readAmazonVtr>[1]): Promise<ImportSuccess> {
-  const r = await readAmazonVtr(text, opts);
+async function ok(text: string, opts?: Parameters<typeof readAmazonVtr>[1], hooks?: Parameters<typeof readAmazonVtr>[2]): Promise<ImportSuccess> {
+  const r = await readAmazonVtr(text, opts, hooks);
   if (!r.ok) throw new Error(`expected success, got ${r.code}`);
   return r;
 }
-async function fail(text: string, opts?: Parameters<typeof readAmazonVtr>[1]): Promise<ImportFailure> {
-  const r = await readAmazonVtr(text, opts);
+async function fail(text: string, opts?: Parameters<typeof readAmazonVtr>[1], hooks?: Parameters<typeof readAmazonVtr>[2]): Promise<ImportFailure> {
+  const r = await readAmazonVtr(text, opts, hooks);
   if (r.ok) throw new Error("expected failure");
   return r;
 }
@@ -253,15 +253,15 @@ describe("readAmazonVtr: formato y errores", () => {
 
   it("aplica los límites de tamaño y filas mientras lee", async () => {
     const csv = amazonCsv([amazonRow(), amazonRow(), amazonRow()]);
-    expect((await fail(csv, { maxRows: 2 })).code).toBe("too_many_rows");
-    expect((await fail(csv, { maxBytes: 200 })).code).toBe("file_too_large");
+    expect((await fail(csv, undefined, { maxRows: 2 })).code).toBe("too_many_rows");
+    expect((await fail(csv, undefined, { maxBytes: 200 })).code).toBe("file_too_large");
   });
 
   it("más de 36 meses: error pidiendo dividir", async () => {
     const rows = Array.from({ length: 37 }, (_, i) => {
       const y = 2023 + Math.floor(i / 12);
       const m = String((i % 12) + 1).padStart(2, "0");
-      return amazonRow({ TAX_CALCULATION_DATE: `10-${m}-${y}` });
+      return amazonRow({ TAX_CALCULATION_DATE: `25-${m}-${y}` });
     });
     expect((await fail(amazonCsv(rows))).code).toBe("too_many_periods");
   });
@@ -269,6 +269,33 @@ describe("readAmazonVtr: formato y errores", () => {
   it("importes absurdos por fila se descartan (la suma no pierde exactitud)", async () => {
     const r = await ok(amazonCsv([amazonRow(), amazonRow({ TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "999999999999.00" })]));
     expect(r.skipped).toEqual({ bad_amount: 1 });
+  });
+
+  it("un IVA con signo contrario al de la base es incoherente: la fila se descarta, no se corrige", async () => {
+    const r = await ok(
+      amazonCsv([
+        amazonRow(),
+        amazonRow({ TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "10.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "-1.90" }),
+        amazonRow({ TRANSACTION_TYPE: "REFUND", TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "-10.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "1.90" }),
+        amazonRow({ TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "-10.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "-1.90", SALE_ARRIVAL_COUNTRY: "FR" }),
+      ]),
+    );
+    expect(r.skipped).toEqual({ bad_amount: 2 });
+    expect(r.aggregates.find((a) => a.arrivalCountry === "FR")).toMatchObject({ netCents: -1000, vatCents: -190 });
+  });
+
+  it("descarta países y monedas que no son códigos ISO conocidos", async () => {
+    const r = await ok(
+      amazonCsv([
+        amazonRow(),
+        amazonRow({ SALE_ARRIVAL_COUNTRY: "ZZ" }),
+        amazonRow({ SALE_ARRIVAL_COUNTRY: "QQ" }),
+        amazonRow({ TRANSACTION_CURRENCY_CODE: "ZZZ" }),
+        amazonRow({ SALE_ARRIVAL_COUNTRY: "NZ", TRANSACTION_CURRENCY_CODE: "NZD" }),
+      ]),
+    );
+    expect(r.skipped).toEqual({ bad_country: 2, bad_currency: 1 });
+    expect(r.aggregates.some((a) => a.arrivalCountry === "NZ" && a.scheme === "export")).toBe(true);
   });
 
   it("acepta flujos de bytes por trozos pequeños con el mismo resultado", async () => {

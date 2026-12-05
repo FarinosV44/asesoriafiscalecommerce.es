@@ -4,11 +4,11 @@
  * es ninguno de los dos se rechaza con `unknown_format`; uno reconocido al que le faltan columnas, con `missing_columns`.
  */
 import { AMAZON_SPEC } from "./amazon-vtr";
-import { runSalesImport, type SalesImportOptions } from "./sales-common";
+import { runSalesImport, type ImportTestHooks, type SalesImportOptions } from "./sales-common";
 import { SHOPIFY_SPEC } from "./shopify-orders";
 import type { CsvInput } from "./stream-csv";
 import type { ImportResult } from "./types";
 
-export function importSalesCsv(input: CsvInput, opts: SalesImportOptions = {}): Promise<ImportResult> {
-  return runSalesImport(input, [AMAZON_SPEC, SHOPIFY_SPEC], opts);
+export function importSalesCsv(input: CsvInput, opts: SalesImportOptions = {}, hooks?: ImportTestHooks): Promise<ImportResult> {
+  return runSalesImport(input, [AMAZON_SPEC, SHOPIFY_SPEC], opts, hooks);
 }

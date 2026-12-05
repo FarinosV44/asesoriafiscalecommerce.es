@@ -176,3 +176,142 @@ describe("streamCsv: límites mientras se lee", () => {
     expect((await failure(make(300_001))).code).toBe("too_many_rows");
   }, 30_000);
 });
+
+describe("streamCsv: entrada de un solo bloque (auditoría de seguridad)", () => {
+  it("un bloque de 30 MB de «1\\n» falla con too_many_rows leyendo muy poco y sin disparar la memoria", async () => {
+    const big = new Uint8Array(30 * 1024 * 1024).fill(0x0a);
+    for (let i = 0; i < big.length; i += 2) big[i] = 0x31; // «1\n» repetido
+    let seen = 0;
+    const before = process.memoryUsage().heapUsed;
+    const e = await failure(big, { onBytes: (c) => (seen += c.length) });
+    const grown = process.memoryUsage().heapUsed - before;
+    expect(e.code).toBe("too_many_rows");
+    // 300.001 registros de 2 bytes: unos 600 KB, redondeados a porciones de 64 KB; nunca los 30 MB.
+    expect(seen).toBeLessThan(1024 * 1024);
+    expect(grown).toBeLessThan(150 * 1024 * 1024);
+  }, 30_000);
+
+  it("el mismo bloque entregado por un ReadableStream de un solo trozo también se trocea", async () => {
+    const big = new Uint8Array(30 * 1024 * 1024).fill(0x0a);
+    for (let i = 0; i < big.length; i += 2) big[i] = 0x31;
+    let seen = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(big);
+        c.close();
+      },
+    });
+    const e = await failure(stream, { onBytes: (c) => (seen += c.length) });
+    expect(e.code).toBe("too_many_rows");
+    expect(seen).toBeLessThan(1024 * 1024);
+  }, 30_000);
+
+  it("toda porción que sale hacia onBytes mide como mucho 64 KB y el sha-256 no cambia", async () => {
+    const { createHash } = await import("node:crypto");
+    const { STREAM_SLICE_BYTES } = await import("@/lib/import/stream-csv");
+    const bytes = enc.encode("a,b\n" + "12,34\n".repeat(60_000));
+    const sizes: number[] = [];
+    const h = createHash("sha256");
+    await collect(bytes, {
+      onBytes: (c) => {
+        sizes.push(c.length);
+        h.update(c);
+      },
+    });
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(STREAM_SLICE_BYTES);
+    expect(sizes.length).toBeGreaterThan(5);
+    expect(h.digest("hex")).toBe(createHash("sha256").update(bytes).digest("hex"));
+  });
+
+  it("los límites solo bajan: pasar valores mayores no abre nada", async () => {
+    const text = "a\n" + "1\n".repeat(300_001);
+    expect((await failure(text, { maxRows: 10_000_000 })).code).toBe("too_many_rows");
+    expect((await failure("a\n" + "x".repeat(1001), { maxCell: 1_000_000 })).code).toBe("cell_too_long");
+    expect((await failure("a,b\n1,2\n", { maxColumns: 1_000_000, maxBytes: 5 })).code).toBe("file_too_large");
+  });
+});
+
+describe("streamCsv: plazo real y cancelación", () => {
+  it("un flujo que se queda parado acaba en timeout (la lectura compite con un temporizador)", async () => {
+    const stalled = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(enc.encode("a,b\n1,2\n"));
+      },
+      pull: () => new Promise<void>(() => undefined),
+    });
+    const t0 = Date.now();
+    const e = await failure(stalled, { maxMillis: 80 });
+    expect(e.code).toBe("timeout");
+    expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it("un iterable que no responde también acaba en timeout", async () => {
+    const stalled: AsyncIterable<Uint8Array> = {
+      [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<Uint8Array>>(() => undefined) }),
+    };
+    expect((await failure(stalled, { maxMillis: 50 })).code).toBe("timeout");
+  });
+
+  it("un AbortSignal cancela la lectura con aborted", async () => {
+    const ac = new AbortController();
+    const stalled = new ReadableStream<Uint8Array>({ pull: () => new Promise<void>(() => undefined) });
+    setTimeout(() => ac.abort(), 30);
+    expect((await failure(stalled, { signal: ac.signal })).code).toBe("aborted");
+    const done = new AbortController();
+    done.abort();
+    expect((await failure("a\n1\n", { signal: done.signal })).code).toBe("aborted");
+  });
+
+  it("el reloj se mira también con un chunk vacío o sin filas nuevas", async () => {
+    let t = 0;
+    const now = () => (t += 2000);
+    async function* gen() {
+      yield new Uint8Array(0);
+      yield enc.encode("a\n");
+    }
+    expect((await failure(gen(), { maxMillis: 3000, now })).code).toBe("timeout");
+  });
+});
+
+describe("streamCsv: cabecera y codificación", () => {
+  it("una primera línea de 60.000 caracteres en trozos de un byte no se reescanea (tiempo lineal)", async () => {
+    const line = enc.encode(Array.from({ length: 100 }, () => "h".repeat(599)).join(",") + "\n1\n");
+    let i = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (i >= line.length) return c.close();
+        c.enqueue(line.slice(i, i + 1));
+        i += 1;
+      },
+    });
+    const t0 = Date.now();
+    const rows = await collect(stream);
+    expect(rows).toHaveLength(2);
+    expect(Date.now() - t0).toBeLessThan(5000);
+  }, 20_000);
+
+  it("en un empate de separadores gana el tabulador, luego «;» y por último «,»", async () => {
+    expect((await collect("a\tb;c,d\n1\t2;3,4\n"))[0]).toEqual(["a", "b;c,d"]);
+    expect((await collect("a;b,c\n1;2,3\n"))[0]).toEqual(["a", "b,c"]);
+    expect((await collect("a,b\n1,2\n"))[0]).toEqual(["a", "b"]);
+  });
+
+  it("la detección de comillas de la cabecera es la del analizador: una comilla en mitad de celda no abre campo", async () => {
+    const rows = await collect('x"y,z;w;v\n1;2;3\n');
+    expect(rows[0]).toEqual(['x"y,z', "w", "v"]);
+    expect((await collect('"a;a";b;c\n1;2;3\n'))[0]).toEqual(["a;a", "b", "c"]);
+  });
+
+  it("un BOM de UTF-16 partido entre trozos se reconoce igual", async () => {
+    const full = new Uint8Array([0xff, 0xfe, ...new Uint8Array(new Uint16Array([..."a\tb\n1\t2\n"].map((c) => c.charCodeAt(0))).buffer)]);
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(full.slice(0, 1));
+        c.enqueue(full.slice(1, 2));
+        c.enqueue(full.slice(2));
+        c.close();
+      },
+    });
+    expect(await collect(stream)).toEqual([["a", "b"], ["1", "2"]]);
+  });
+});

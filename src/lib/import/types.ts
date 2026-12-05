@@ -31,7 +31,8 @@ export type SalesSource = "manual" | "csv_generic" | "amazon_vtr" | "shopify_ord
 export type ImportSource = Extract<SalesSource, "amazon_vtr" | "shopify_orders">;
 export type SalesScheme = "domestic" | "intra_eu_b2c_distance" | "intra_eu_b2b" | "export" | "import" | "stock_transfer" | "deemed_supplier" | "unknown";
 export type SalesCustomer = "b2c" | "b2b" | "unknown";
-export type SalesSupply = "goods" | "services";
+/** `tbe_services`: servicios electrónicos, de telecomunicaciones y de radiodifusión a consumidores (igual que VATEST). */
+export type SalesSupply = "goods" | "services" | "tbe_services";
 export type SalesCollectedBy = "seller" | "marketplace" | "unknown";
 
 export type SalesAggregate = {
@@ -73,6 +74,7 @@ export const IMPORT_ERROR_CODES = [
   "too_many_columns",
   "cell_too_long",
   "timeout",
+  "aborted",
   "empty_file",
   "not_text",
   "unclosed_quotes",
@@ -82,6 +84,7 @@ export const IMPORT_ERROR_CODES = [
   "no_usable_rows",
   "too_many_periods",
   "too_many_groups",
+  "date_format_ambiguous",
   "bad_input",
 ] as const;
 export type ImportErrorCode = (typeof IMPORT_ERROR_CODES)[number];
@@ -101,7 +104,9 @@ export type ImportWarning =
   /** La fuente no distingue B2B: `customer` queda `unknown` en todo o parte del archivo. */
   | "b2b_unknown"
   /** El archivo mezcla monedas y nada se ha convertido. */
-  | "multiple_currencies";
+  | "multiple_currencies"
+  /** El primer o el último mes del archivo no está completo (`partialPeriods` dice cuáles): la interfaz pide confirmación. */
+  | "partial_period";
 
 export interface ImportSuccess {
   ok: true;
@@ -110,6 +115,11 @@ export interface ImportSuccess {
   aggregates: SalesAggregate[];
   /** `AAAA-MM` ordenados, sin repetidos (<= 36). */
   periods: string[];
+  /**
+   * Meses parciales (APP-DESIGN §5.1): el primer mes si el primer día visto no es el 1, y el último si el último día visto
+   * no es el último del mes. Con ellos, `warnings` incluye `partial_period` y la interfaz pide confirmación antes de guardar.
+   */
+  partialPeriods: string[];
   fileBytes: number;
   /** sha-256 hexadecimal del archivo, calculado mientras se lee. */
   fileSha256: string;

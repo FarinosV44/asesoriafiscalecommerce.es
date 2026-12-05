@@ -19,10 +19,10 @@
  * en proporción al importe reembolsado sobre el total del pedido (estimación, con aviso). Un pedido cancelado, o sin pagar
  * (`pending`, `authorized`, `voided`, `expired`), se descarta.
  */
-import { MAX_ROW_CENTS, runSalesImport, type Columns, type Contribution, type RowMapper, type SalesImportOptions, type SourceSpec } from "./sales-common";
+import { MAX_ROW_CENTS, runSalesImport, type Columns, type Contribution, type ImportTestHooks, type RowMapper, type SalesImportOptions, type SourceSpec } from "./sales-common";
 import type { CsvInput } from "./stream-csv";
 import type { ImportResult, ImportWarning } from "./types";
-import { parseCountry, parseCurrency, parseMoneyCents, parseMonth } from "./values";
+import { parseCountry, parseCurrency, parseDateParts, parseMoneyCents } from "./values";
 
 /** Pendiente de contrastar con una exportación real anonimizada del cliente (docs/LAUNCH-PLAN.md §2.3). */
 export const SHOPIFY_VERIFIED = false as const;
@@ -76,8 +76,8 @@ function makeMapper(cols: Columns, opts: SalesImportOptions): RowMapper {
 
     const rawDate = cols.get(cells, "date");
     if (rawDate === "") return { skip: "missing_date" };
-    const month = parseMonth(rawDate);
-    if (!month) return { skip: "bad_date" };
+    const date = parseDateParts(rawDate);
+    if (!date) return { skip: "bad_date" };
 
     const rawCountry = cols.get(cells, "country");
     if (rawCountry === "") return { skip: "missing_country" };
@@ -96,12 +96,15 @@ function makeMapper(cols: Columns, opts: SalesImportOptions): RowMapper {
     const refunded = hasRefunded ? amount(cols.get(cells, "refunded")) : 0;
     if (subtotal === null || shipping === null || taxes === null || total === null || refunded === null) return { skip: "bad_amount" };
 
-    const tax = taxes === undefined ? undefined : Math.abs(taxes);
+    // Ningún importe de un pedido puede ser negativo (tampoco el reembolso): se descarta en vez de ignorarlo.
+    if (subtotal < 0 || shipping < 0 || (taxes !== undefined && taxes < 0) || total < 0 || refunded < 0) return { skip: "bad_amount" };
+
+    const tax = taxes;
     const net = subtotal + shipping - (includeVat ? (tax ?? 0) : 0);
     if (net < 0 || net > MAX_ROW_CENTS) return { skip: "bad_amount" };
 
     // Shopify no informa del comprador (B2B) ni del país de salida; el IVA lo cobra el vendedor, no un mercado.
-    const base = { arrivalCountry: country, period: month, currency, customer: "unknown", collectedBy: "seller" } as const;
+    const base = { arrivalCountry: country, date, currency, customer: "unknown", collectedBy: "seller" } as const;
     const contributions: Contribution[] = [{ ...base, netCents: net, ...(tax !== undefined ? { vatCents: tax } : {}) }];
     const warnings: ImportWarning[] = [];
 
@@ -138,6 +141,6 @@ export const SHOPIFY_SPEC: SourceSpec = {
 };
 
 /** Lee una exportación de pedidos de Shopify (CSV) y devuelve solo agregados. */
-export function readShopifyOrders(input: CsvInput, opts: SalesImportOptions = {}): Promise<ImportResult> {
-  return runSalesImport(input, [SHOPIFY_SPEC], opts);
+export function readShopifyOrders(input: CsvInput, opts: SalesImportOptions = {}, hooks?: ImportTestHooks): Promise<ImportResult> {
+  return runSalesImport(input, [SHOPIFY_SPEC], opts, hooks);
 }
