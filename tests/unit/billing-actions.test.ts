@@ -96,7 +96,7 @@ describe("startCheckout", () => {
   });
 
   it("abre el Checkout de Control con un periodo válido y redirige a la URL de Stripe", async () => {
-    const f = fakeStripe({ price: { unit_amount: 19000, recurring: { interval: "year", interval_count: 1 } } });
+    const f = fakeStripe({ price: { unit_amount: 29000, recurring: { interval: "year", interval_count: 1 } } });
     h.deps = { stripe: f.stripe, db: new FakeDb().seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1" }]) };
     const { startCheckout } = await actions();
     expect(await dest(() => startCheckout(form({ interval: "year", locale: "es" })))).toBe("https://checkout.stripe.com/c/pay/cs_test_created0001");
@@ -124,7 +124,7 @@ describe("startCheckout", () => {
   });
 
   it("si el Price de Stripe no coincide con el mostrado, no cobra y lo dice sin detalles", async () => {
-    const f = fakeStripe({ price: { unit_amount: 2900 } });
+    const f = fakeStripe({ price: { unit_amount: 1900 } }); // el precio anterior (19 €), ya no es el mostrado
     h.deps = { stripe: f.stripe, db: new FakeDb().seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1" }]) };
     const { startCheckout } = await actions();
     expect(await dest(() => startCheckout(form({ interval: "month" })))).toBe("/app/plan/?error=price");

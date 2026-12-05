@@ -70,7 +70,7 @@ Textos nuevos de `src/app/(es)/page.tsx`, `src/content/commitments.ts` (español
 - Pregunta frecuente «¿Quién presenta las declaraciones en otros países?»: las españolas, ECC; en otros países, un colaborador local identificado en el presupuesto antes de empezar.
 - «Lo que nunca hacemos» / «What we never do» (seis puntos, misma redacción en los dos idiomas): aceptación previa del encargo; el IVA lo paga el cliente a cada Administración; declaraciones fuera de España por colaborador local identificado en el presupuesto; no se certifica la conformidad de productos y ECC solo figura como persona responsable GPSR tras evaluar el producto, firmar el mandato y confirmar el seguro (LEGAL-MATRIX 7 y 8); no se actúa como intermediario IOSS (D-029); no se publican testimonios ni cifras inventadas.
 - Aviso de apertura de la plataforma (`funnel: "notify"`, formulario en / y /en/): base art. 6.1.b RGPD; se conserva hasta enviar el aviso y nunca más de doce meses (política de privacidad española y traducción inglesa). No hay borrado automático de solicitudes en el código: el plazo se cumple a mano, como el del resto de solicitudes. Si la plataforma tarda más de doce meses en abrir, las más antiguas se borran sin aviso.
-- Planes en inglés: «Managed» (Gestión) y «Enterprise» (Empresa); precios sin IVA; Control «€19/month or €190/year».
+- Planes en inglés: «Managed» (Gestión) y «Enterprise» (Empresa); precios sin IVA; Control «€29/month or €290/year» (D-070).
 
 ## Cobro y /planes/ (U7, 05/12/2026), pendiente
 Ninguno revisado todavía; ninguno se usa en cobros reales hasta que lo revise el letrado (D-065).

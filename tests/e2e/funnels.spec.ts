@@ -34,8 +34,8 @@ test("presupuesto rápido en la home: 3 pasos, resumen y referencia", async ({ p
 });
 
 for (const l of [
-  { path: "/", name: "Nombre", email: "Correo electrónico", privacy: /He leído la/, send: "Avísame", done: "Apuntado", preparing: "En preparación", month: "19 €/mes", plans: "/planes/" },
-  { path: "/en/", name: "Name", email: "Email", privacy: /I have read the/, send: "Notify me", done: "You're on the list", preparing: "In preparation", month: "€19/month", plans: "/en/plans/" },
+  { path: "/", name: "Nombre", email: "Correo electrónico", privacy: /He leído la/, send: "Avísame", done: "Apuntado", preparing: "En preparación", month: "29 €/mes", plans: "/planes/" },
+  { path: "/en/", name: "Name", email: "Email", privacy: /I have read the/, send: "Notify me", done: "You're on the list", preparing: "In preparation", month: "€29/month", plans: "/en/plans/" },
 ]) {
   test(`portada ${l.path}: planes en preparación y «avísame» sin urgencia ni llamada`, async ({ page }) => {
     test.skip(process.env.NEXT_PUBLIC_PLATFORM_OPEN === "true", "solo con la plataforma cerrada");

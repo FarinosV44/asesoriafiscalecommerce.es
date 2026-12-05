@@ -501,7 +501,7 @@ export const LIMIT_KEYS = ["entities", "seats", "storageMb", "importsPerMonth", 
 
 | | Gratis | Control | Gestión (encargo) | Empresa |
 |---|---|---|---|---|
-| Precio | 0 € | 19 €/mes o 190 €/año sin IVA (D-055) | Honorarios de `fees.ts`/`prices.ts`, sin cuota de app | Presupuesto |
+| Precio | 0 € | 29 €/mes o 290 €/año sin IVA (D-070; D-055 decía 19/190) | Honorarios de `fees.ts`/`prices.ts`, sin cuota de app | Presupuesto |
 | entities | 1 | 2 (D-055) | = Control | sin límite (excepción por cliente) |
 | seats | 1 | 3 (D-055) | = Control | sin límite |
 | storageMb | 100 (§5) | 2.048 **[Supuesto]** | = Control | 10.240 **[Supuesto]** |
@@ -603,7 +603,7 @@ export interface MatrixRow {
 | buzon | Cartas de la Administración | servicio | Gestión | false |
 
 Reglas que comprueba `tests/unit/plan-matrix.test.ts`:
-1. Una fila sin construir nunca lleva tic ni límite: sale «Próximamente» o «Bajo encargo · próximamente».
+1. Sin marcas «Próximamente» (D-069): la matriz no enseña filas sin construir ni con texto de estado por fila. El estado de construcción (`built`) solo alimenta la puerta de lanzamiento (`npm run release:gate`, `src/content/feature-build.ts`): con la plataforma abierta, ninguna función anunciada puede estar sin construir.
 2. En filas de software, la columna Gestión es igual a Control.
 3. Cada `FeatureId` tiene su fila, y su primer plan con tic coincide con `FEATURE_MIN_PLAN`.
 4. Ninguna fila ofrece intermediación IOSS ni representación de RAEE o pilas (guarda por expresión regular sobre id y texto).
@@ -933,7 +933,7 @@ Antes de cada commit: `npm run typecheck && npm test && npm run build`, y E2E si
 ---
 
 ## 8. Supuestos y preguntas para el propietario
-1. **[Pregunta]** ¿Se vende Control (19 €/mes) al cerrar la Fase 1? Con D5, D7 y D10 tendría ficha, CSV genérico, avisos por correo y 2 empresas; lo demás saldría como «Próximamente». Recomendación: no abrir Checkout de Control hasta que esas cuatro filas estén construidas.
+1. **[Pregunta]** ¿Se vende Control (29 €/mes, D-070) al cerrar la Fase 1? Con D5, D7 y D10 tendría ficha, CSV genérico, avisos por correo y 2 empresas. Resuelta por D-069: no hay «Próximamente»; no se abre la plataforma ni el Checkout de Control hasta que todo lo anunciado esté construido (la puerta de lanzamiento lo comprueba).
 2. **[Pregunta]** CSV genérico para el contador: ¿Control (propuesta) o Gratis?
 3. **[Pregunta]** ¿El cobro de servicios exige cuenta? Propuesta: sí, desde `/app/servicios/`; las páginas públicas llevan a `/registro/?next=…`. Cambia el flujo público de D-045.
 4. **[Pregunta, bloquea el cobro real]** IVA de los honorarios y de la suscripción a empresas extranjeras: lugar de realización del art. 69.Uno.1.º LIVA, inversión del sujeto pasivo y comprobación del NIF-IVA en VIES. El tipo fijo `STRIPE_TAX_RATE_IVA` de AFD no sirve para clientes B2B de fuera de España. Necesita fiscalista y ajuste en U7.

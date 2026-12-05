@@ -14,7 +14,7 @@ export function priceObj(over: Record<string, unknown> = {}) {
   return {
     id: PRICE_MONTH,
     active: true,
-    unit_amount: 1900,
+    unit_amount: 2900,
     currency: "eur",
     tax_behavior: "exclusive",
     recurring: { interval: "month", interval_count: 1 },

@@ -98,7 +98,7 @@ describe("R4: suscripciones que no son de un plan, o de un cliente sin vincular"
 
 describe("S1: una sola suscripción viva por usuario", () => {
   const subA = () => subscriptionObj({ id: "sub_A" });
-  const subB = () => subscriptionObj({ id: "sub_B" }, { id: PRICE_YEAR, unit_amount: 19000, recurring: { interval: "year", interval_count: 1 } });
+  const subB = () => subscriptionObj({ id: "sub_B" }, { id: PRICE_YEAR, unit_amount: 29000, recurring: { interval: "year", interval_count: 1 } });
 
   it("una segunda suscripción viva no pisa la fila: duplicate_live abierto, sin datos personales, una sola vez", async () => {
     const f = stripeWith({ sub_A: subA(), sub_B: subB() });
@@ -148,7 +148,7 @@ describe("S1: una sola suscripción viva por usuario", () => {
     await handleEvent(deps, done("sub_B"));
     expect(db.table("subscriptions")[0]).toMatchObject({ plan: "control", status: "active", stripe_subscription_id: "sub_A" });
     // La renovación de B falla: la fila (A, al corriente) no se ve afectada.
-    f.subscriptions.sub_B = subscriptionObj({ id: "sub_B", status: "past_due" }, { id: PRICE_YEAR, unit_amount: 19000, recurring: { interval: "year", interval_count: 1 } });
+    f.subscriptions.sub_B = subscriptionObj({ id: "sub_B", status: "past_due" }, { id: PRICE_YEAR, unit_amount: 29000, recurring: { interval: "year", interval_count: 1 } });
     await handleEvent(deps, eventObj("invoice.payment_failed", { id: "in_B", parent: { subscription_details: { subscription: "sub_B" } } }));
     expect(db.table("subscriptions")[0]).toMatchObject({ status: "active", stripe_subscription_id: "sub_A" });
     // Se da de baja B: A sigue.
@@ -157,7 +157,7 @@ describe("S1: una sola suscripción viva por usuario", () => {
   });
 
   describe("Checkout de Control", () => {
-    const priceFor = (id: string) => priceObj({ id, unit_amount: id === PRICE_YEAR ? 19000 : 1900, recurring: { interval: id === PRICE_YEAR ? "year" : "month", interval_count: 1 } });
+    const priceFor = (id: string) => priceObj({ id, unit_amount: id === PRICE_YEAR ? 29000 : 2900, recurring: { interval: id === PRICE_YEAR ? "year" : "month", interval_count: 1 } });
     const setup = () => {
       const f = fakeStripe();
       f.mock.prices.retrieve.mockImplementation(async (id: string) => priceFor(id));

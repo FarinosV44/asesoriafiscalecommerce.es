@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlansPage, plansPageCopy } from "@/components/plans/plans-page";
-import { CONTROL_PRICE, limitPhase, plans, type LimitRowId } from "@/content/plans";
+import { CONTROL_PRICE, plans } from "@/content/plans";
 import { PLAN_LIMITS } from "@/content/plan-limits";
 
 const es = renderToStaticMarkup(createElement(PlansPage, { locale: "es" }));
@@ -30,6 +30,9 @@ describe("página de planes", () => {
     }
     expect(plansPageCopy.en.faqs).toHaveLength(plansPageCopy.es.faqs.length);
     expect(text(en)).not.toMatch(/Próximamente|En preparación|Sin límite|Preguntas sobre/);
+    // D-069: ni «Próximamente» ni «Coming soon» en ninguna parte de la página, tampoco en las preguntas ni en el JSON-LD.
+    for (const html of [es, en]) expect(html).not.toMatch(/Próximamente|Coming soon|próximamente|coming soon/);
+    for (const l of ["es", "en"] as const) expect(JSON.stringify(plansPageCopy[l].faqs)).not.toMatch(/Próximamente|Coming soon/i);
   });
 
   it("un solo h1 por idioma, con JSON-LD de preguntas frecuentes", () => {
@@ -57,7 +60,7 @@ describe("página de planes", () => {
     expect(PLAN_LIMITS.empresa.storageMb).toBe(10240);
   });
 
-  describe("tabla de límites: una función que no existe no enseña cifra (R3, APP-DESIGN §3.5)", () => {
+  describe("tabla de límites: todas las filas llevan su cifra de PLAN_LIMITS (D-069: lo anunciado estará construido)", () => {
     /** Celdas de la fila de un plan, en el orden de las columnas: Empresas, Usuarios, Almacenamiento, Importaciones. */
     const row = (html: string, id: string): string[] => {
       const tr = html.match(new RegExp(`<tr[^>]*data-testid="limits-${id}"[^>]*>([\\s\\S]*?)</tr>`));
@@ -65,31 +68,18 @@ describe("página de planes", () => {
       return [...tr![1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
     };
 
-    it("Usuarios (varios usuarios no existe aún) sale «Próximamente» / «Coming soon» en todos los planes, también en Gestión", () => {
-      for (const id of ["free", "control", "gestion", "empresa"]) {
-        expect(row(es, id)[1], id).toBe("Próximamente");
-        expect(row(en, id)[1], id).toBe("Coming soon");
-      }
-      // Ningún «3 usuarios» en ninguna parte de la tabla.
-      expect(row(es, "control")).not.toContain("3");
-      expect(row(en, "gestion")).not.toContain("3");
+    it("Control: empresas, usuarios, almacenamiento e importaciones salen con su cifra; Gestión enseña las de Control", () => {
+      expect(row(es, "control")).toEqual([String(PLAN_LIMITS.control.entities), String(PLAN_LIMITS.control.seats), "2 GB", String(PLAN_LIMITS.control.importsPerMonth)]);
+      expect(row(en, "control")).toEqual(row(es, "control"));
+      expect(row(es, "gestion")).toEqual(row(es, "control"));
+      expect(row(en, "gestion")).toEqual(row(es, "control"));
     });
 
-    it("las demás filas, que sí existen, llevan sus cifras de PLAN_LIMITS (Gestión, las de Control)", () => {
-      // La importación de Amazon y Shopify tampoco existe aún (D-068): sin cifra.
-      expect(row(es, "control")).toEqual([String(PLAN_LIMITS.control.entities), "Próximamente", "2 GB", "Próximamente"]);
-      expect(row(es, "gestion")).toEqual(row(es, "control"));
-      expect(row(en, "free")).toEqual(["1", "Coming soon", "100 MB", "Coming soon"]);
+    it("Gratis sin importaciones sale «No incluido»; Empresa, «Sin límite fijo» y 10 GB", () => {
+      expect(row(es, "free")).toEqual(["1", String(PLAN_LIMITS.free.seats), "100 MB", "No incluido"]);
+      expect(row(en, "free")).toEqual(["1", String(PLAN_LIMITS.free.seats), "100 MB", "Not included"]);
       expect(row(es, "empresa")[0]).toBe("Sin límite fijo");
       expect(row(es, "empresa")[2]).toBe("10 GB");
-    });
-
-    it("la fase de cada límite sale de las funciones de plans.ts: usuarios e importaciones son de la fase 2, el resto de la 1, y todos tienen función", () => {
-      const keys: LimitRowId[] = ["entities", "seats", "storageMb", "importsPerMonth"];
-      expect(Object.fromEntries(keys.map((k) => [k, limitPhase(k)]))).toEqual({ entities: 1, seats: 2, storageMb: 1, importsPerMonth: 2 });
-      // El límite de usuarios lo da la función «Hasta N usuarios» de Control: si algún día pasa a la fase 1, la tabla enseña la cifra sola.
-      const seats = plans.flatMap((p) => p.features).filter((f) => f.limit === "seats");
-      expect(seats.map((f) => f.en)).toEqual(["Up to 3 users"]);
     });
   });
 
@@ -100,9 +90,9 @@ describe("página de planes", () => {
     expect(JSON.stringify(plans.find((p) => p.id === "gestion")!.features)).toMatch(/incluyen la app/);
   });
 
-  it("lo que no existe sale como próximamente, en cada idioma, y no hay formularios de pago", () => {
-    expect(text(es)).toMatch(/Próximamente|En preparación/);
-    expect(text(en)).toMatch(/Coming soon|In preparation/);
+  it("con la plataforma cerrada sus planes salen «En preparación» (es la plataforma, no cada función), en cada idioma, y no hay formularios de pago", () => {
+    expect(text(es)).toMatch(/En preparación/);
+    expect(text(en)).toMatch(/In preparation/);
     for (const html of [es, en]) expect(html).not.toMatch(/<form/i);
   });
 

@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlanCards } from "@/components/home/plan-cards";
 import { formatFee } from "@/content/fees";
-import { CONTROL_PRICE, MANAGEMENT_FEE_LABEL, PLAN_IDS, featureStatus, featureStatusLabel, featureStatusLabelEn, getPlan, planPriceText, planText, plans, platformModules } from "@/content/plans";
+import { FEATURE_BUILT } from "@/content/feature-build";
+import { CONTROL_PRICE, MANAGEMENT_FEE_LABEL, PLAN_IDS, getPlan, planPriceText, planText, plans, platformModules } from "@/content/plans";
 import { pricesByEsSlug } from "@/content/prices";
 import { PLANS_HREF, PLATFORM_NOTIFY_HREF, parsePlatformOpen, platformCta, plansHref } from "@/lib/platform";
 
@@ -20,17 +21,17 @@ describe("planes de la plataforma (D-063)", () => {
     for (const id of PLAN_IDS) expect(getPlan(id).mode, id).toBe("platform");
   });
 
-  it("Control cuesta 19 €/mes o 190 €/año sin IVA (también en inglés)", () => {
-    expect(CONTROL_PRICE).toEqual({ monthly: 19, yearly: 190 });
+  it("Control cuesta 29 €/mes o 290 €/año sin IVA (D-070, también en inglés)", () => {
+    expect(CONTROL_PRICE).toEqual({ monthly: 29, yearly: 290 });
     const p = getPlan("control").price;
-    expect(p).toMatchObject({ kind: "subscription", monthly: 19, yearly: 190, currency: "EUR", vatIncluded: false });
+    expect(p).toMatchObject({ kind: "subscription", monthly: 29, yearly: 290, currency: "EUR", vatIncluded: false });
     const t = planPriceText(getPlan("control"));
-    expect(nbsp(t.amount)).toBe("19 €/mes");
-    expect(nbsp(t.detail)).toContain("190 €/año");
+    expect(nbsp(t.amount)).toBe("29 €/mes");
+    expect(nbsp(t.detail)).toContain("290 €/año");
     expect(t.detail).toMatch(/sin IVA/i);
     const en = planPriceText(getPlan("control"), "en");
-    expect(nbsp(en.amount)).toBe("€19/month");
-    expect(nbsp(en.detail)).toContain("€190/year");
+    expect(nbsp(en.amount)).toBe("€29/month");
+    expect(nbsp(en.detail)).toContain("€290/year");
     expect(en.detail).toMatch(/exclude VAT/);
   });
 
@@ -54,7 +55,7 @@ describe("planes de la plataforma (D-063)", () => {
     expect(planPriceText(getPlan("gestion"), "en").detail).toMatch(/Excluding VAT/);
   });
 
-  it("contenido de las cuatro tarjetas fijado por el propietario (D-068), en español e inglés, cada función con su fase", () => {
+  it("contenido de las cuatro tarjetas fijado por el propietario (D-068), en español e inglés", () => {
     const view = (id: "free" | "control" | "gestion" | "empresa", l: "es" | "en") => {
       const p = getPlan(id);
       const t = planText(p, l);
@@ -94,10 +95,6 @@ describe("planes de la plataforma (D-063)", () => {
     expect(view("empresa", "en")).toMatchObject({ audience: "Corporate solutions", amount: "Tailored" });
     // «Captación de clientes» es un objetivo interno, no un texto para el visitante.
     expect(JSON.stringify(plans)).not.toMatch(/Captaci|acquisition/i);
-    // Honestidad (D-065): lo que aún no existe lleva fase 2 o 3 y sale «Próximamente», nunca con tic.
-    const phaseOf = (id: "control" | "empresa", en: string) => getPlan(id).features.find((f) => f.en === en)?.phase;
-    for (const en of ["Amazon and Shopify import", "VAT estimate by country", "EPR and GPSR control", "Exportable reports", "Up to 3 users"]) expect(phaseOf("control", en), en).toBeGreaterThanOrEqual(2);
-    expect(phaseOf("empresa", "Custom integrations")).toBeGreaterThanOrEqual(2);
     // «Plan Control incluido» solo cuando el encargo incluye la app (engagements.includes_app).
     expect(getPlan("gestion").features[0].label).toMatch(/incluyen la app/);
   });
@@ -119,14 +116,13 @@ describe("planes de la plataforma (D-063)", () => {
       if (p.price.kind !== "subscription") pairs.push([`${p.id}.amount`, e.amount, n.amount]);
       pairs.push([`${p.id}.detail`, e.detail, n.detail]);
     }
-    for (const st of Object.keys(featureStatusLabel) as (keyof typeof featureStatusLabel)[]) pairs.push([`status.${st}`, featureStatusLabel[st], featureStatusLabelEn[st]]);
     for (const [where, es, en] of pairs) {
       expect(es.trim().length, `${where} (es) vacío`).toBeGreaterThan(0);
       expect(en.trim().length, `${where} (en) vacío`).toBeGreaterThan(0);
       if (!SAME.has(es)) expect(en, `${where}: el inglés es igual al español`).not.toBe(es);
       if (!where.endsWith(".detail")) expect(en, `${where}: el inglés debe empezar en mayúscula`).toMatch(/^[A-Z0-9€]/);
       // Sin restos de español en el texto inglés.
-      expect(en, `${where}: español en el texto inglés`).not.toMatch(/[áéíóúñ¿¡«»]|(para|según|plan incluido|con|los|las|del)/i);
+      expect(en, `${where}: español en el texto inglés`).not.toMatch(/[áéíóúñ¿¡«»]|\b(para|según|plan incluido|con|los|las|del)\b/i);
     }
   });
 
@@ -152,22 +148,17 @@ describe("planes de la plataforma (D-063)", () => {
     expect(texts.join(" ")).not.toMatch(/clientes|clients|testimoni|certificamos|certif(y|ied)|homologad|garantizad|guarantee|«es conforme»/i);
   });
 
-  it("solo se marca incluido lo que existe: cerrada, nada de la plataforma está disponible", () => {
-    for (const p of plans)
-      for (const f of p.features) {
-        const st = featureStatus(f, false);
-        if (f.phase === 0) expect(st).toBe("now");
-        else expect(["preparing", "soon"]).toContain(st);
-      }
-    for (const m of platformModules) expect(featureStatus(m, false)).toBe("preparing");
-  });
-
-  it("abierta, solo la Fase 1 sale incluida; Fase 2 y 3, «Próximamente»", () => {
-    for (const f of plans.flatMap((p) => p.features)) {
-      const st = featureStatus(f, true);
-      if (f.phase === 1) expect(st).toBe("available");
-      if (f.phase >= 2) expect(st).toBe("soon");
-    }
+  it("el estado de construcción de cada función vive en feature-build.ts y solo alimenta la puerta de lanzamiento (D-069)", () => {
+    const listed = [...plans.flatMap((p) => p.features.map((f) => [f.id, f.built] as const)), ...platformModules.map((m) => [`module.${m.id}`, m.built] as const)];
+    // Las claves del mapa son exactamente las funciones de las tarjetas y los módulos: ninguna se escapa de la puerta ni sobra.
+    expect(listed.map(([k]) => k).sort()).toEqual(Object.keys(FEATURE_BUILT).sort());
+    expect(new Set(listed.map(([k]) => k)).size).toBe(listed.length);
+    for (const [k, built] of listed) expect(built, k).toBe(FEATURE_BUILT[k]);
+    // «Todo lo incluido en Gratis» no puede estar construido antes que las funciones de Gratis.
+    const free = plans.find((p) => p.id === "free")!.features.every((f) => f.built);
+    if (!free) expect(FEATURE_BUILT["control.everything-in-free"]).toBe(false);
+    // Los servicios con encargo o presupuesto se prestan ya fuera de la plataforma.
+    for (const k of ["gestion.adviser", "gestion.obligations", "gestion.registrations", "gestion.representation", "empresa.integrations", "empresa.quote"]) expect(FEATURE_BUILT[k], k).toBe(true);
   });
 
   it("ningún plan ofrece intermediación IOSS ni representación de RAEE o pilas (D-029, LEGAL-MATRIX 3b, 5 y 6)", () => {
@@ -179,12 +170,12 @@ describe("planes de la plataforma (D-063)", () => {
 
 describe("tarjetas de planes (render)", () => {
   const CHECK = "m5 12.5 4.5 4.5L19 7.5"; // trazo del icono «check»
-  const items = (html: string) => [...html.matchAll(/<li data-status="(\w+)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => ({ status: m[1], html: m[2] }));
+  const CLOCK = "M12 7v5l3 2"; // trazo del icono «clock»
+  const featureItems = (html: string) => [...html.matchAll(/<li class="flex gap-2\.5">([\s\S]*?)<\/li>/g)].map((m) => m[1]);
   const card = (html: string, id: string) => html.split(`data-testid="plan-`).find((c) => c.startsWith(`${id}"`)) ?? "";
 
   it("el trazo del tic que busca el test es el del icono", () => {
-    const html = renderToStaticMarkup(createElement(PlanCards, { open: true }));
-    expect(html).toContain(CHECK);
+    expect(renderToStaticMarkup(createElement(PlanCards, { open: true }))).toContain(CHECK);
   });
 
   for (const [open, locale] of [
@@ -193,21 +184,20 @@ describe("tarjetas de planes (render)", () => {
     [false, "en"],
     [true, "en"],
   ] as const) {
-    it(`${locale}, con la plataforma ${open ? "abierta" : "cerrada"}: el tic solo marca lo que existe`, () => {
+    it(`${locale}, con la plataforma ${open ? "abierta" : "cerrada"}: sin marcas por función (D-069); solo «En preparación» de la plataforma entera cuando está cerrada`, () => {
       const html = renderToStaticMarkup(createElement(PlanCards, { open, locale }));
       const preparing = locale === "en" ? "In preparation" : "En preparación";
-      const soon = locale === "en" ? "(coming soon)" : "(próximamente)";
-      const list = items(html);
+      const list = featureItems(html);
       expect(list.length).toBe(plans.flatMap((p) => p.features).length);
-      for (const it of list) {
-        if (it.status === "now" || it.status === "available") expect(it.html).toContain(CHECK);
-        else expect(it.html, it.html).not.toContain(CHECK);
+      // Todas las funciones se enseñan igual, con tic: ni reloj, ni punto, ni nota por función, ni data-status.
+      for (const li of list) {
+        expect(li).toContain(CHECK);
+        expect(li).not.toContain(CLOCK);
       }
-      for (const it of list.filter((i) => i.status === "soon")) expect(it.html).toContain(soon);
-      // Empresa también: es un plan de la plataforma.
+      expect(html).not.toMatch(/próximamente|coming soon|data-status/i);
       for (const id of PLAN_IDS) expect(card(html, id).includes(preparing), id).toBe(!open);
-      expect(card(html, "gestion")).not.toContain(`>${preparing}<`);
-      if (!open) expect(items(card(html, "gestion")).filter((i) => i.status === "preparing").every((i) => i.html.includes(`(${preparing.toLowerCase()})`))).toBe(true);
+      expect(card(html, "gestion")).not.toContain(preparing);
+      expect(html).not.toMatch(/\((en preparación|in preparation)\)/i);
     });
   }
 });

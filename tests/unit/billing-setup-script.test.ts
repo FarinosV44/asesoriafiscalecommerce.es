@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONTROL_PRICE } from "@/content/plans";
+import { CONTROL_PRICE, getPlan, planText } from "@/content/plans";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const script = readFileSync(path.join(root, "scripts/stripe-setup.mjs"), "utf8");
@@ -33,11 +33,23 @@ describe("scripts/stripe-setup.mjs", () => {
     expect(script).toContain("ecc_plan: PLAN.id");
   });
 
-  it("la descripción del producto sale en inglés y sin funciones que no existen (varios usuarios)", () => {
+  it("los importes de Control son 29 € y 290 € (D-070)", () => {
+    expect([CONTROL_PRICE.monthly, CONTROL_PRICE.yearly]).toEqual([29, 290]);
+    expect(script).toContain("monthly: 2900,");
+    expect(script).toContain("yearly: 29000,");
+  });
+
+  it("la descripción del producto sale en inglés y dice exactamente las funciones de la tarjeta de Control, ni una más (D-069)", () => {
     const desc = script.match(/desc: "([^"]+)"/)?.[1] ?? "";
-    expect(desc).toMatch(/^Compliance platform for ecommerce sellers/);
-    expect(desc).not.toMatch(/usuarios|users|seats/i);
+    expect(desc).toMatch(/^Compliance platform for ecommerce sellers: /);
     expect(desc).not.toMatch(/[áéíóúñ]/i);
+    // Quitadas las funciones de la tarjeta (en inglés), solo quedan separadores: no hay funciones de más.
+    let rest = desc.replace(/^Compliance platform for ecommerce sellers: /, "").toLowerCase();
+    for (const f of planText(getPlan("control"), "en").features) {
+      expect(rest, `falta «${f}»`).toContain(f.toLowerCase());
+      rest = rest.replace(f.toLowerCase(), "");
+    }
+    expect(rest.replace(/[,.\s]|\band\b/g, ""), "funciones que no están en la tarjeta").toBe("");
   });
 
   it("el portal no deja cambiar de plan ni pausar el cobro (A8) y solo cancela al final del periodo", () => {

@@ -1,4 +1,5 @@
 import { formatFee, type Fee } from "./fees";
+import { FEATURE_BUILT } from "./feature-build";
 import { pricesByEsSlug } from "./prices";
 
 /**
@@ -9,9 +10,10 @@ import { pricesByEsSlug } from "./prices";
  *
  * - Identificadores de plan en código y SQL: `free`, `control`, `empresa` (D-063). «Gestión» NO es una suscripción: es el
  *   nivel de servicio con asesor, con los honorarios de `fees.ts`/`prices.ts`, y se muestra como una columna más.
- * - Honestidad (D-065): cada función lleva la fase en la que llega. Con la plataforma cerrada todo lo de la plataforma sale
- *   «En preparación»; abierta, lo de la Fase 1 sale incluido y lo demás «Próximamente». Nada lleva tic antes de existir.
- * - Importes: Control 19 €/mes o 190 €/año sin IVA (D-063). El de Gestión es la cuota «Gestión recurrente por país» de
+ * - Sin marcas por función (D-069): el visitante no ve «Próximamente» en ningún sitio. Todo lo que se anuncia estará construido
+ *   antes del lanzamiento y lo garantiza la puerta de lanzamiento (`npm run release:gate`, `feature-build.ts`). Lo que sí
+ *   se dice es el estado de TODA la plataforma: cerrada, los planes de la plataforma salen «En preparación».
+ * - Importes: Control 29 €/mes o 290 €/año sin IVA (D-070). El de Gestión es la cuota «Gestión recurrente por país» de
  *   `prices.ts` (la misma de /tarifas/), elegida por su nombre y comprobada como mensual.
  */
 export type PlanId = "free" | "control" | "empresa";
@@ -20,22 +22,15 @@ export type PlanTierId = PlanId | "gestion";
 export const PLAN_IDS: readonly PlanId[] = ["free", "control", "empresa"];
 export const PLAN_TIER_ORDER: readonly PlanTierId[] = ["free", "control", "gestion", "empresa"];
 
-/**
- * Fase de la plataforma en la que llega cada función (docs/APP-DESIGN.md §1.2–1.4 y §3.5). `0` = servicio que ya se presta
- * hoy fuera de la plataforma (con hoja de encargo), así que no depende de que abra.
- */
-export type Phase = 0 | 1 | 2 | 3;
-
 export type PlanLocale = "es" | "en";
 
-/** Límites de plan que enseña la tabla de /planes/ (los de src/content/plan-limits.ts salvo `apiPrivate`). */
-export type LimitRowId = "entities" | "seats" | "storageMb" | "importsPerMonth";
-
 /**
- * `limit`: la función del plan es la que da ese límite. La tabla de límites de /planes/ toma de aquí la fase (`limitPhase`): si la
- * función no existe aún, la fila no enseña ninguna cifra (docs/APP-DESIGN.md §3.5).
+ * Función anunciada en una tarjeta. `id` (plan.función) enlaza con `FEATURE_BUILT`: `built` solo alimenta la puerta de
+ * lanzamiento, no se enseña (D-069).
  */
-export type PlanFeature = { label: string; en: string; phase: Phase; limit?: LimitRowId };
+export type PlanFeature = { id: string; label: string; en: string; built: boolean };
+
+const feature = (id: string, label: string, en: string): PlanFeature => ({ id, label, en, built: FEATURE_BUILT[id] === true });
 
 export type PlanPrice =
   | { kind: "free" }
@@ -56,8 +51,8 @@ export type PlanTier = {
   mode: "platform" | "service";
 };
 
-/** Precio de Control (D-063). Único sitio donde se escriben estos importes. */
-export const CONTROL_PRICE = { monthly: 19, yearly: 190 } as const;
+/** Precio de Control (D-063, D-070: 29 €/mes o 290 €/año sin IVA). Único sitio donde se escriben estos importes. */
+export const CONTROL_PRICE = { monthly: 29, yearly: 290 } as const;
 
 /** Cuota de gestión recurrente por país: la misma entrada que usa /tarifas/ (prices.ts, «Gestión recurrente por país»). */
 export const MANAGEMENT_FEE_LABEL = "Gestión recurrente por país";
@@ -66,7 +61,7 @@ if (!managementFee || managementFee.unit !== "month") throw new Error(`prices.ts
 
 /**
  * Contenido de las tarjetas fijado por el propietario (D-068): nombres, importes, subtítulos y funciones de los cuatro planes.
- * La fase de cada función sigue mandando: lo que no existe sale «Próximamente», nunca con tic (D-065).
+ * Cada función lleva su estado de construcción (`FEATURE_BUILT`) solo para la puerta de lanzamiento (D-069).
  */
 export const plans: readonly PlanTier[] = [
   {
@@ -77,10 +72,10 @@ export const plans: readonly PlanTier[] = [
     price: { kind: "free" },
     mode: "platform",
     features: [
-      { label: "Diagnóstico de cumplimiento", en: "Compliance diagnosis", phase: 1 },
-      { label: "Calendario de obligaciones", en: "Calendar of obligations", phase: 1 },
-      { label: "Países y registros fiscales", en: "Countries and tax registrations", phase: 1 },
-      { label: "Contador OSS manual", en: "Manual OSS counter", phase: 1 },
+      feature("free.diagnosis", "Diagnóstico de cumplimiento", "Compliance diagnosis"),
+      feature("free.calendar", "Calendario de obligaciones", "Calendar of obligations"),
+      feature("free.registrations", "Países y registros fiscales", "Countries and tax registrations"),
+      feature("free.oss-counter", "Contador OSS manual", "Manual OSS counter"),
     ],
   },
   {
@@ -91,12 +86,12 @@ export const plans: readonly PlanTier[] = [
     price: { kind: "subscription", monthly: CONTROL_PRICE.monthly, yearly: CONTROL_PRICE.yearly, currency: "EUR", vatIncluded: false },
     mode: "platform",
     features: [
-      { label: "Todo lo incluido en Gratis", en: "Everything included in Free", phase: 1 },
-      { label: "Importación Amazon y Shopify", en: "Amazon and Shopify import", phase: 2, limit: "importsPerMonth" },
-      { label: "Estimación de IVA por país", en: "VAT estimate by country", phase: 2 },
-      { label: "Control EPR y GPSR", en: "EPR and GPSR control", phase: 2 },
-      { label: "Informes exportables", en: "Exportable reports", phase: 2 },
-      { label: "Hasta 3 usuarios", en: "Up to 3 users", phase: 2, limit: "seats" },
+      feature("control.everything-in-free", "Todo lo incluido en Gratis", "Everything included in Free"),
+      feature("control.import", "Importación Amazon y Shopify", "Amazon and Shopify import"),
+      feature("control.vat-estimate", "Estimación de IVA por país", "VAT estimate by country"),
+      feature("control.epr-gpsr", "Control EPR y GPSR", "EPR and GPSR control"),
+      feature("control.reports", "Informes exportables", "Exportable reports"),
+      feature("control.seats", "Hasta 3 usuarios", "Up to 3 users"),
     ],
   },
   {
@@ -107,11 +102,11 @@ export const plans: readonly PlanTier[] = [
     price: { kind: "fees", fee: managementFee, feeLabel: MANAGEMENT_FEE_LABEL.toLowerCase() },
     mode: "service",
     features: [
-      { label: "Plan Control incluido en los encargos que incluyen la app", en: "Control plan included in engagements that include the app", phase: 1 },
-      { label: "Asesor especializado", en: "Specialist adviser", phase: 0 },
-      { label: "Gestión de obligaciones contratadas", en: "Management of the obligations you hire us for", phase: 0 },
-      { label: "Registros y declaraciones contratados", en: "Registrations and returns you hire us for", phase: 0 },
-      { label: "Representación fiscal según encargo", en: "Tax representation, subject to the engagement", phase: 0 },
+      feature("gestion.control-included", "Plan Control incluido en los encargos que incluyen la app", "Control plan included in engagements that include the app"),
+      feature("gestion.adviser", "Asesor especializado", "Specialist adviser"),
+      feature("gestion.obligations", "Gestión de obligaciones contratadas", "Management of the obligations you hire us for"),
+      feature("gestion.registrations", "Registros y declaraciones contratados", "Registrations and returns you hire us for"),
+      feature("gestion.representation", "Representación fiscal según encargo", "Tax representation, subject to the engagement"),
     ],
   },
   {
@@ -122,11 +117,12 @@ export const plans: readonly PlanTier[] = [
     price: { kind: "quote" },
     mode: "platform",
     features: [
-      { label: "Gestión multinacional", en: "Multinational management", phase: 1 },
-      { label: "Múltiples sociedades", en: "Multiple companies", phase: 1, limit: "entities" },
-      { label: "Integraciones personalizadas", en: "Custom integrations", phase: 3 },
-      { label: "Interlocutor dedicado", en: "Dedicated contact", phase: 1 },
-      { label: "Presupuesto individualizado", en: "Individual quote", phase: 0 },
+      feature("empresa.multinational", "Gestión multinacional", "Multinational management"),
+      feature("empresa.multi-company", "Múltiples sociedades", "Multiple companies"),
+      // Servicio a presupuesto: se presta ya, sin depender de que abra la plataforma.
+      feature("empresa.integrations", "Integraciones personalizadas", "Custom integrations"),
+      feature("empresa.contact", "Interlocutor dedicado", "Dedicated contact"),
+      feature("empresa.quote", "Presupuesto individualizado", "Individual quote"),
     ],
   },
 ];
@@ -145,7 +141,7 @@ export function planText(p: PlanTier, l: PlanLocale = "es") {
   return l === "en" ? { name: p.en.name, audience: p.en.audience, features: p.features.map((f) => f.en) } : { name: p.name, audience: p.audience, features: p.features.map((f) => f.label) };
 }
 
-/** Precio en una línea («19 €/mes», «0 €», «desde 119 €/mes», «A medida») y su detalle; todo sin IVA. */
+/** Precio en una línea («29 €/mes», «0 €», «desde 119 €/mes», «A medida») y su detalle; todo sin IVA. */
 export function planPriceText(p: PlanTier, l: PlanLocale = "es"): { amount: string; detail: string } {
   const en = l === "en";
   switch (p.price.kind) {
@@ -170,31 +166,10 @@ export function planPriceText(p: PlanTier, l: PlanLocale = "es"): { amount: stri
   }
 }
 
-export type FeatureStatus = "now" | "available" | "preparing" | "soon";
+/** Módulos del área privada que se presentan en la portada (pestañas de la Fase 1, docs/APP-DESIGN.md §1.1). `built`: solo para la puerta de lanzamiento (D-069). */
+export type PlatformModule = { id: string; name: string; text: string; icon: "globe" | "calendar" | "chart" | "folder" | "briefcase"; built: boolean };
 
-/**
- * Estado que se enseña de una función. Los servicios con encargo (fase 0) se prestan ya. De la plataforma, con el
- * interruptor apagado nada está disponible; encendido, solo lo de la Fase 1 (lo que se construye para la apertura) y lo
- * demás sale «Próximamente».
- */
-export function featureStatus(f: { phase: Phase }, open: boolean): FeatureStatus {
-  if (f.phase === 0) return "now";
-  if (f.phase > 1) return "soon";
-  return open ? "available" : "preparing";
-}
-
-/**
- * Fase en la que existe la función que da un límite: la mayor de las funciones marcadas con él (la fila entera de la tabla
- * de límites depende de que exista). Sin función marcada, error: un límite nuevo no debe enseñarse sin decir qué lo respalda.
- */
-export function limitPhase(key: LimitRowId): Phase {
-  const phases = [...plans.flatMap((p) => p.features), ...platformModules].filter((f) => f.limit === key).map((f) => f.phase);
-  if (phases.length === 0) throw new Error(`plans.ts: ninguna función de plan ni módulo marca el límite «${key}»`);
-  return Math.max(...phases) as Phase;
-}
-
-/** Módulos del área privada que se presentan en la portada (pestañas de la Fase 1, docs/APP-DESIGN.md §1.1). */
-export type PlatformModule = { id: string; name: string; text: string; icon: "globe" | "calendar" | "chart" | "folder" | "briefcase"; phase: Phase; limit?: LimitRowId };
+const built = (id: string): boolean => FEATURE_BUILT[`module.${id}`] === true;
 
 export const platformModules: readonly PlatformModule[] = [
   {
@@ -202,49 +177,34 @@ export const platformModules: readonly PlatformModule[] = [
     name: "Países y registros",
     text: "NIF-IVA, OSS e IOSS, EORI, números EPR y persona responsable GPSR de cada país, con su estado y quién lo lleva. La ficha se exporta para el marketplace o para tu equipo.",
     icon: "globe",
-    phase: 1,
+    built: built("paises"),
   },
   {
     id: "calendario",
     name: "Calendario",
     text: "Plazos de OSS, IOSS, 349, Intrastat y del IVA español de empresas no establecidas, según tus registros. Se descarga en .ics.",
     icon: "calendar",
-    phase: 1,
+    built: built("calendario"),
   },
   {
     id: "umbral",
     name: "Umbral OSS",
     text: "Tus ventas a distancia en la UE frente al umbral de 10.000 €, mes a mes y por país de destino.",
     icon: "chart",
-    phase: 1,
+    built: built("umbral"),
   },
   {
     id: "documentos",
     name: "Documentos",
     text: "Certificados de alta, mandatos y justificantes en un solo sitio, con la fecha de caducidad a la vista.",
     icon: "folder",
-    phase: 1,
-    limit: "storageMb",
+    built: built("documentos"),
   },
   {
     id: "servicios",
     name: "Servicios y encargos",
     text: "Pide presupuesto, sigue tus expedientes y escribe a tu contacto en ECC sin cambiar de herramienta.",
     icon: "briefcase",
-    phase: 1,
+    built: built("servicios"),
   },
 ];
-
-export const featureStatusLabel: Record<FeatureStatus, string> = {
-  now: "Disponible",
-  available: "Incluido",
-  preparing: "En preparación",
-  soon: "Próximamente",
-};
-
-export const featureStatusLabelEn: Record<FeatureStatus, string> = {
-  now: "Available",
-  available: "Included",
-  preparing: "In preparation",
-  soon: "Coming soon",
-};

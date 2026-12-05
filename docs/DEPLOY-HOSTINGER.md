@@ -60,6 +60,13 @@ Node 22, PM2 y Nginx como proxy inverso con TLS (Let's Encrypt). `npm ci && npm 
 ## Producción
 Mismo proceso con `SITE_ENV=production`, sin `STAGING_USER` y con `NEXT_PUBLIC_SITE_URL=https://asesoriafiscalecommerce.es`. Antes, la revisión jurídica (docs/LEGAL-REVIEW.md): el contenido no aprobado sigue con `noindex` aunque la web sea pública.
 
+## Lista de salida a producción (go-live)
+Antes de abrir la plataforma al público (propietario, no automatizable):
+1. **Puerta de lanzamiento**: `NEXT_PUBLIC_PLATFORM_OPEN=true npm run release:gate` debe terminar con código 0 (D-069). Si lista funciones sin construir, no se abre: se construyen y se marcan en `src/content/feature-build.ts`, o se deja `NEXT_PUBLIC_PLATFORM_OPEN` en `false`. Se ejecuta con el mismo entorno con el que se compila (la variable se incrusta al compilar).
+2. Cobro (docs/BILLING.md): Stripe Tax activado, Prices de Control de 29 €/290 € con todo lo que exige (D-070), `STRIPE_PORTAL_CONFIGURATION`, webhook con barra final, cupones restringidos con `applies_to`, probado todo en modo de prueba antes del modo real.
+3. `npm run typecheck && npm test && npm run build` en verde y E2E si se tocaron formularios.
+4. Revisión jurídica y fiscal pendiente (docs/LEGAL-REVIEW.md) y orden expresa del propietario para el cobro real.
+
 ## Comprobar la visibilidad en buscadores e IA (solo en producción)
 - `https://asesoriafiscalecommerce.es/robots.txt` debe mostrar `Content-Signal: search=yes, ai-input=yes, ai-train=no`. En staging muestra `Disallow: /` a propósito.
 - `/llms.txt`, `/llms-full.txt` y `/.well-known/mcp/server-card.json` responden 200.

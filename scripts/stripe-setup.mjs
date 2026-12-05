@@ -4,7 +4,7 @@
  *   STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup.mjs
  * NUNCA con la clave de Asesoría Fiscal Digital. Empieza siempre por el modo de prueba; con claves live, solo con orden expresa.
  *
- * - Un producto (Control) con los precios mensual y anual en EUR (importes = CONTROL_PRICE de src/content/plans.ts: cámbialos
+ * - Un producto (Control) con los precios mensual y anual en EUR (importes = CONTROL_PRICE de src/content/plans.ts, 29 € y 290 € por D-070: cámbialos
  *   aquí a la vez; la app se niega a cobrar si el Price de Stripe no coincide con lo mostrado). `tax_behavior: exclusive`: el
  *   importe es sin IVA y lo suma Stripe Tax al cobrar (D-065). Requiere activar Stripe Tax en el Dashboard (origen y registros).
  *   No hay tipo de IVA fijo (a diferencia de AFD).
@@ -33,10 +33,11 @@ const APP = "european-commerce-compliance";
 const PLAN = {
   id: "control",
   name: "European Commerce Compliance · Control",
-  // Lo ve el cliente en Checkout, el portal y la factura: inglés primero (D-066) y solo lo que existe (nada de «3 usuarios»: no hay varios usuarios aún).
-  desc: "Compliance platform for ecommerce sellers: exportable compliance sheet, sales import from CSV and up to 2 companies.",
-  monthly: 1900,
-  yearly: 19000,
+  // Lo ve el cliente en Checkout, el portal y la factura: inglés primero (D-066) y EXACTAMENTE las funciones de la tarjeta de Control
+  // (src/content/plans.ts; tests/unit/billing-setup-script.test.ts lo comprueba), ni una más.
+  desc: "Compliance platform for ecommerce sellers: everything included in Free, Amazon and Shopify import, VAT estimate by country, EPR and GPSR control, exportable reports and up to 3 users.",
+  monthly: 2900,
+  yearly: 29000,
 };
 
 /** Completa la metadata de un Price existente al que le falte alguna clave. */

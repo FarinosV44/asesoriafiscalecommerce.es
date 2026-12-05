@@ -55,7 +55,7 @@ describe("Checkout de Control", () => {
   });
 
   it("el periodo anual usa su Price y su importe", async () => {
-    const { stripe, mock } = fakeStripe({ price: { unit_amount: 19000, recurring: { interval: "year", interval_count: 1 } } });
+    const { stripe, mock } = fakeStripe({ price: { unit_amount: 29000, recurring: { interval: "year", interval_count: 1 } } });
     const db = new FakeDb().seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1" }]);
     await createControlCheckout({ stripe, db: dbOf(db) }, { userId: U, email: undefined, interval: "year", locale: "es" });
     expect(lastArg<any>(mock.checkout.sessions.create).line_items[0].price).toBe(PRICE_YEAR);
@@ -65,11 +65,11 @@ describe("Checkout de Control", () => {
   it("los importes salen de src/content/plans.ts, en céntimos y sin IVA", () => {
     expect(shownCents("month")).toBe(CONTROL_PRICE.monthly * 100);
     expect(shownCents("year")).toBe(CONTROL_PRICE.yearly * 100);
-    expect([shownCents("month"), shownCents("year")]).toEqual([1900, 19000]);
+    expect([shownCents("month"), shownCents("year")]).toEqual([2900, 29000]);
   });
 
   it.each([
-    ["importe distinto", { unit_amount: 2900 }],
+    ["importe distinto (el anterior de 19 €)", { unit_amount: 1900 }],
     ["moneda distinta", { currency: "usd" }],
     ["Price inactivo", { active: false }],
     ["periodo distinto", { recurring: { interval: "year", interval_count: 1 } }],
@@ -96,7 +96,7 @@ describe("Checkout de Control", () => {
 
   it("assertPriceMatches acepta exactamente el Price del script de configuración", () => {
     expect(() => assertPriceMatches(priceObj() as never, "month")).not.toThrow();
-    expect(() => assertPriceMatches(priceObj({ unit_amount: 19000, recurring: { interval: "year", interval_count: 1 } }) as never, "year")).not.toThrow();
+    expect(() => assertPriceMatches(priceObj({ unit_amount: 29000, recurring: { interval: "year", interval_count: 1 } }) as never, "year")).not.toThrow();
   });
 });
 

@@ -86,13 +86,14 @@ describe("adelanto de planes", () => {
 
   // Contenido de las tarjetas fijado por el propietario (D-068). Literales a propósito: la prueba no debe seguir a plans.ts si alguien lo cambia.
   const owner = {
-    es: ["Para empezar", "Contador OSS manual", "Importación Amazon y Shopify", "Hasta 3 usuarios", "Software + servicios profesionales", "Según país", "Representación fiscal según encargo", "Soluciones corporativas", "Presupuesto individualizado", "A medida", "(próximamente)"],
-    en: ["To get started", "Manual OSS counter", "Amazon and Shopify import", "Up to 3 users", "Software + professional services", "Depends on country", "Tax representation, subject to the engagement", "Corporate solutions", "Individual quote", "Tailored", "(coming soon)"],
+    es: ["Para empezar", "Contador OSS manual", "Importación Amazon y Shopify", "Hasta 3 usuarios", "Software + servicios profesionales", "Según país", "Representación fiscal según encargo", "Soluciones corporativas", "Presupuesto individualizado", "A medida"],
+    en: ["To get started", "Manual OSS counter", "Amazon and Shopify import", "Up to 3 users", "Software + professional services", "Depends on country", "Tax representation, subject to the engagement", "Corporate solutions", "Individual quote", "Tailored"],
   } as const;
   for (const locale of ["es", "en"] as const) {
-    it(`${locale}: las cuatro tarjetas enseñan el contenido del propietario, lo que no existe con la marca «${owner[locale].at(-1)}» y sin el subtítulo interno`, () => {
+    it(`${locale}: las cuatro tarjetas enseñan el contenido del propietario, sin marcas «Próximamente» (D-069) y sin el subtítulo interno`, () => {
       const html = renderToStaticMarkup(createElement(PlansTeaser, { locale }));
       for (const text of owner[locale]) expect(html, text).toContain(text);
+      expect(html).not.toMatch(/próximamente|coming soon/i);
       expect(html).not.toContain("Captación");
       expect(html).not.toContain("Customer acquisition");
     });

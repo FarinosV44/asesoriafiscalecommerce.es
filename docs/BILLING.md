@@ -4,10 +4,24 @@ Cuenta Stripe propia de ECC (PRAETORIA SL; D-045, D-062). Nunca la de Asesoría 
 
 ## Puesta en marcha (siempre primero en modo de prueba)
 1. En el Dashboard de Stripe de ECC: activar **Stripe Tax** (dirección de origen y registros de IVA; D-065). Sin ello Checkout falla y no se cobra nada.
-2. `STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup.mjs`. Idempotente. Crea el producto Control con los Prices mensual y anual (19 € / 190 € sin IVA, `tax_behavior: exclusive`), la configuración del portal y el webhook `https://<dominio>/api/stripe/webhook/`, y escribe `.env.stripe.local` (no se sube a git; el secreto de firma no se imprime).
+2. `STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup.mjs`. Idempotente. Crea el producto Control con los Prices mensual y anual (29 € / 290 € sin IVA, D-070, `tax_behavior: exclusive`), la configuración del portal y el webhook `https://<dominio>/api/stripe/webhook/`, y escribe `.env.stripe.local` (no se sube a git; el secreto de firma no se imprime).
 3. Copiar las variables de `.env.stripe.local` al entorno del servidor, más `BILLING_CRON_SECRET` (24 caracteres o más) y `BILLING_ENABLED=true`.
 4. Programar `POST https://<dominio>/api/stripe/reconcile/` con `Authorization: Bearer <BILLING_CRON_SECRET>` (p. ej. cada hora).
 5. Aplicar las migraciones en este orden en el proyecto Supabase de ECC: `20261203220000_foundations.sql`, `20261203230000_app_domain.sql` (D1) y `20261204100000_billing.sql`. La de cobro **exige** la de dominio (redefine `app_private.plan_limit` y usa sus tablas y funciones de pertenencia); sin ella falla al aplicarse. La reversión es la inversa: primero `billing.down.sql`, después la de dominio (probado en `tests/unit/app-domain-migration.test.ts`). (No aplicadas en ningún proyecto a fecha de esta unidad.)
+
+## Prices de Control: qué debe llevar cada uno (D-070)
+Si el propietario los crea a mano en el Dashboard (en lugar de `scripts/stripe-setup.mjs`), cada Price tiene que cumplir TODO esto; la app (`assertPriceMatches`) se niega a abrir Checkout si algo no coincide:
+- **Importe**: 2900 céntimos (mensual) y 29000 céntimos (anual), precio estándar plano (`billing_scheme: per_unit`, sin tramos, sin `transform_quantity`, sin precios medidos). Siempre igual a `CONTROL_PRICE` (29 € y 290 €).
+- **Moneda**: solo EUR, sin `currency_options` adicionales (no se cobra en otra moneda).
+- **Recurrencia**: `recurring.interval` = `month` (el mensual) o `year` (el anual), `interval_count` = 1, uso licenciado (`usage_type: licensed`).
+- **Impuestos**: `tax_behavior` = `exclusive` (el importe es sin IVA; lo suma Stripe Tax al cobrar).
+- **Metadatos**: `ecc_plan` = `control` y `ecc_interval` = `month` o `year` (sin `ecc_plan` la app no lo acepta, aunque su id esté en el entorno).
+- **Lookup keys**: `ecc_control_monthly` y `ecc_control_yearly`.
+- **Activo**, en el producto Control de la cuenta de ECC (nunca la de AFD).
+- **Entorno**: los ids (`price_...`) en `STRIPE_PRICE_CONTROL_MONTHLY` y `STRIPE_PRICE_CONTROL_YEARLY`, y **reiniciar** la aplicación (se leen al arrancar). Un Price de 19 €/190 € anterior se archiva a mano; una sesión de Checkout abierta con él se cierra sola al pedirse otra (lleva `ecc_price`) y caduca en una hora como mucho.
+
+## Puerta de lanzamiento (D-069)
+`npm run release:gate` (`scripts/release-gate.mjs`, Node 22.18 o superior) falla si `NEXT_PUBLIC_PLATFORM_OPEN=true` mientras alguna función anunciada en las tarjetas de plan o en la portada no esté construida (`src/content/feature-build.ts`, que no se enseña al visitante). No abrir la plataforma ni encender el cobro de Control sin que pase; `NEXT_PUBLIC_PLATFORM_OPEN=true npm run release:gate` lo simula antes de compilar. Está en la lista de salida de `docs/DEPLOY-HOSTINGER.md`.
 
 ## Orden de puesta en marcha de los límites (BILLING_ENABLED y `enforce_limits`)
 Son dos interruptores distintos y el orden importa:
