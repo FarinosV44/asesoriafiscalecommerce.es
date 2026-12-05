@@ -85,9 +85,7 @@ const company = async (): Promise<Company> => {
 };
 /** Deja pasar el enfriamiento de reenvío (60 s) de las pendientes de la empresa sin tocar el reloj de la base (el disparador impide editar fechas: se apaga un instante). */
 const cool = async (entity: string) => {
-  await t.db.exec(`alter table public.entity_invitations disable trigger entity_invitations_guard`);
-  await t.db.query(`update public.entity_invitations set last_sent_at = now() - interval '1 hour' where entity_id = $1 and status = 'pending'`, [entity]);
-  await t.db.exec(`alter table public.entity_invitations enable trigger entity_invitations_guard`);
+  await t.db.query(`update app_private.team_invite_sends set sent_at = sent_at - interval '1 hour' where entity_id = $1`, [entity]);
 };
 /** Caduca de verdad las pendientes de la empresa (como si hubieran pasado 8 días). */
 const backdate = async (entity: string) => {
@@ -128,7 +126,7 @@ describe("enlaces y correo (funciones puras)", () => {
   it("normaliza el correo como la base y rechaza lo que no es una dirección", () => {
     expect(normaliseInviteEmail("  Ana.Weber@Acme.DE ")).toBe("ana.weber@acme.de");
     expect(normaliseInviteEmail("ana+pedidos@acme.de")).toBe("ana+pedidos@acme.de"); // el +alias se conserva
-    for (const bad of ["", "ana", "ana@acme", "a@@b.de", "a b@c.de", "a@b..de", "a,b@c.de", "<a>@b.de", "a@b.de\nbcc:x@y.de", `${"a".repeat(65)}@b.de`, `a@${"b".repeat(250)}.de`, null, 7, {}]) {
+    for (const bad of ["", "ana", "ana@acme", "a@@b.de", "a b@c.de", "a@b..de", "a,b@c.de", "<a>@b.de", "a@b.de\nbcc:x@y.de", "a:b@c.de", "a(b)@c.de", "a'b@c.de", "a@-b.de", "a@b-.de", "a@b_c.de", "{{a}}@b.de", "a[b]@c.de", `${"a".repeat(65)}@b.de`, `a@${"b".repeat(250)}.de`, null, 7, {}]) {
       expect(normaliseInviteEmail(bad), String(bad)).toBeNull();
     }
   });
@@ -218,20 +216,20 @@ describe("invitar", () => {
     expect(await code(inviteMember(deps(c.owner), ok({ email })))).toBe("limit_reached");
   });
 
-  it("L3: reenviar sin esperar da «resend_cooldown»; el tope de 3 correos por dirección al día, el mismo «limit_reached» genérico (no delata a otra empresa)", async () => {
+  it("L3/N2: reenviar sin esperar da «resend_cooldown»; el tope de 3 correos por dirección y empresa al día da «limit_reached»; otra empresa no nota nada", async () => {
     const c = await company();
     const other = await company();
     const email = emailOf(newId());
     await inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" });
     expect(await code(inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" }))).toBe("resend_cooldown");
-    await inviteMember(deps(other.owner), { entityId: other.entity, email, role: "viewer" });
     await cool(c.entity);
-    await inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" }); // tercer correo a esa dirección
-    const third = await company();
-    const err = await inviteMember(deps(third.owner), { entityId: third.entity, email, role: "viewer" }).catch((e: TeamError) => e);
-    expect(err).toBeInstanceOf(TeamError);
-    expect((err as TeamError).code).toBe("limit_reached");
-    expect(JSON.stringify(err)).not.toMatch(/address|dirección/i);
+    await inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" });
+    await cool(c.entity);
+    await inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" }); // tercer correo desde esta empresa
+    await cool(c.entity);
+    expect(await code(inviteMember(deps(c.owner), { entityId: c.entity, email, role: "viewer" }))).toBe("limit_reached");
+    // La otra empresa invita a esa dirección con total normalidad: no hay estado compartido (ni oráculo ni denegación cruzada).
+    expect(await inviteMember(deps(other.owner), { entityId: other.entity, email, role: "viewer" })).toMatchObject({ resend: false, sendCount: 1 });
   });
 
   it("L5: solo direcciones ASCII; las demás se rechazan en la frontera sin llamar a la base", async () => {
@@ -282,6 +280,7 @@ describe("listar, revocar, cambiar rol, quitar y salir", () => {
     expect(mgr.members.find((m) => m.isMe)!.userId).toBe(c.owner);
     expect(mgr.invitations).toHaveLength(1);
     expect(mgr.invitations[0]).toMatchObject({ id: inv.invitationId, role: "viewer", status: "pending", sendCount: 1, invitedBy: c.admin });
+    expect(mgr.invitations[0]).toMatchObject({ resentBy: null });
     expect(mgr.invitations[0]!.emailHint).toMatch(/^[0-9a-f]•{3}@example\.test$/);
     expect(mgr.seats).toEqual({ used: 5, limit: null });
     expect(mgr.events[0]).toMatchObject({ action: "invite", actorId: c.admin, invitationId: inv.invitationId });
@@ -369,8 +368,12 @@ describe("búsqueda previa al inicio de sesión y barrido (service_role, reloj i
     const inv = await inviteMember(deps(c.owner), { entityId: c.entity, email: emailOf(newId()), role: "viewer" });
     const svc = (now?: () => Date): TeamDeps => ({ db: service, now });
     const l = await lookupInvitation(svc(), inv.token);
-    expect(l).toEqual({ legalName: "Acme GmbH", role: "viewer", expiresAt: expect.any(String), status: "pending" });
-    expect(Object.keys(l!).sort()).toEqual(["expiresAt", "legalName", "role", "status"]);
+    expect(l).toEqual({ legalName: "Acme GmbH", inviterName: null, role: "viewer", expiresAt: expect.any(String), status: "pending" });
+    expect(Object.keys(l!).sort()).toEqual(["expiresAt", "inviterName", "legalName", "role", "status"]);
+    // Con nombre de perfil, el aviso muestra quién invita (nunca su identificador ni su correo).
+    await t.db.query(`update public.profiles set full_name = 'Ana Weber' where id = $1`, [c.admin]);
+    const named = await inviteMember(deps(c.admin), { entityId: c.entity, email: emailOf(newId()), role: "viewer" });
+    expect(await lookupInvitation(svc(), named.token)).toMatchObject({ inviterName: "Ana Weber" });
     expect(await lookupInvitation(svc(() => new Date(Date.now() + 8 * 86_400_000)), inv.token)).toMatchObject({ status: "expired" });
     expect(await lookupInvitation(svc(), generateLinkToken().token)).toBeNull();
     expect(await lookupInvitation(svc(), "no-token")).toBeNull();

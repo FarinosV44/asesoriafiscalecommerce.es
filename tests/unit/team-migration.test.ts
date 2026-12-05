@@ -60,6 +60,7 @@ interface Invited {
 }
 /** Quita el enfriamiento de reenvío y el tope por dirección de esa dirección (las pruebas que NO los miden no deben tropezar con ellos). */
 const cool = async (entity: string, email: string) => {
+  await t.db.query(`update app_private.team_invite_sends set sent_at = sent_at - interval '1 hour' where entity_id = $1 and email_key = $2`, [entity, keyOf(email)]);
   await t.db.exec(`alter table public.entity_invitations disable trigger entity_invitations_guard`);
   await t.db.query(`update public.entity_invitations set last_sent_at = now() - interval '1 hour' where entity_id = $1 and email_key = $2 and status = 'pending'`, [entity, keyOf(email)]);
   await t.db.exec(`alter table public.entity_invitations enable trigger entity_invitations_guard`);
@@ -313,7 +314,7 @@ describe("invitar", () => {
     expect(second.id).toBe(first.id);
     expect(second.r).toMatchObject({ resend: true, send_count: 2, role: "member" });
     const row = await inv(first.id);
-    expect(row).toMatchObject({ token_hash: second.hash, role: "member", invited_by: c.admin, status: "pending" });
+    expect(row).toMatchObject({ token_hash: second.hash, role: "member", invited_by: c.owner, resent_by: c.admin, status: "pending" });
     expect((new Date(row.expires_at as string).getTime() - Date.now()) / 86_400_000).toBeGreaterThan(6.9);
     // El enlace anterior ya no existe; el nuevo sí.
     expect(await lookup(first.hash)).toBeNull();
@@ -493,7 +494,7 @@ describe("listar", () => {
       expect(l.members.find((m) => m.is_me)!.user_id).toBe(who);
       expect(l.invitations).toHaveLength(1);
       expect(l.invitations[0]).toMatchObject({ id: i.id, role: "viewer", status: "pending", send_count: 1 });
-      expect(Object.keys(l.invitations[0]!).sort()).toEqual(["created_at", "email_hint", "expires_at", "id", "invited_by", "last_sent_at", "role", "send_count", "status"]);
+      expect(Object.keys(l.invitations[0]!).sort()).toEqual(["created_at", "email_hint", "expires_at", "id", "invited_by", "last_sent_at", "resent_by", "role", "send_count", "status"]);
       expect(l.seats).toMatchObject({ used: 5 });
       expect(l.events.length).toBeGreaterThan(0);
       expect(JSON.stringify(l)).not.toContain(i.hash);
@@ -750,11 +751,11 @@ describe("quitar y salir", () => {
 });
 
 describe("búsqueda previa al inicio de sesión (solo servidor)", () => {
-  it("devuelve lo mínimo (empresa, rol, caducidad, estado efectivo); nada de correo ni de quién invita; null si no existe", async () => {
+  it("devuelve lo mínimo (empresa, rol, caducidad, estado efectivo); sin correo ni identificador de quien invita; null si no existe", async () => {
     const c = await company();
     const i = await invite(c.owner, c.entity, emailOf(newId()), "viewer");
     const l = await lookup(i.hash);
-    expect(Object.keys(l!).sort()).toEqual(["expires_at", "legal_name", "role", "status"]);
+    expect(Object.keys(l!).sort()).toEqual(["expires_at", "inviter_name", "legal_name", "role", "status"]);
     expect(l).toMatchObject({ legal_name: "Acme GmbH", role: "viewer", status: "pending" });
     expect(await lookup(generateLinkToken().hash)).toBeNull();
     expect(await lookup("no-es-un-hash")).toBeNull();
@@ -808,7 +809,7 @@ describe("barrido de caducidad (cron)", () => {
     await invite(c.owner, c.entity, emailOf(newId()));
     const old = (await t.one<{ id: number }>(`insert into public.entity_team_events (entity_id, action, created_at) values ($1, 'leave', now() - interval '91 days') returning id`, [c.entity])).id;
     const fresh = (await t.one<{ id: number }>(`insert into public.entity_team_events (entity_id, action, created_at) values ($1, 'leave', now() - interval '89 days') returning id`, [c.entity])).id;
-    await t.db.query(`insert into app_private.team_invite_sends (email_key, sent_at) values ($1, now() - interval '3 days'), ($1, now() - interval '1 hour')`, ["a".repeat(64)]);
+    await t.db.query(`insert into app_private.team_invite_sends (entity_id, email_key, sent_at) values ($2, $1, now() - interval '3 days'), ($2, $1, now() - interval '1 hour')`, ["a".repeat(64), c.entity]);
     await t.asService(`select public.team_invitations_expire_due(null)`);
     const left = (await t.db.query<{ id: number }>(`select id from public.entity_team_events where id = any($1::bigint[])`, [[old, fresh]])).rows.map((r) => r.id);
     expect(left).toEqual([fresh]);
@@ -866,17 +867,57 @@ describe("el disparador protege la tabla para cualquier camino de escritura", ()
     await expect(t.db.query(`update public.entity_invitations set status = 'accepted' where token_hash = $1`, [tok])).rejects.toThrow(/team_inv_state/);
   });
 
-  it("borrar la cuenta de quien invitó anula invited_by sin tocar nada más (también en una pendiente)", async () => {
+  it("N1: borrar la cuenta de quien invitó anula invited_by y REVOCA la pendiente (revocada por el sistema, con traza sin autor); lo ya decidido solo pierde el autor", async () => {
     const c = await company();
-    const i = await invite(c.admin, c.entity, emailOf(newId()), "viewer");
-    const before = await inv(i.id);
-    await t.db.query(`delete from auth.users where id = $1`, [c.admin]);
-    expect(await inv(i.id)).toEqual({ ...before, invited_by: null });
-    // Y sigue siendo aceptable.
     const guest = newId();
     await mkUsers(guest);
-    const j = await invite(c.owner, c.entity, emailOf(guest), "member");
-    expect((await accept(guest, j.hash)).role).toBe("member");
+    const pending = await invite(c.admin, c.entity, emailOf(newId()), "viewer");
+    const accepted = await invite(c.admin, c.entity, emailOf(guest), "member");
+    await accept(guest, accepted.hash);
+    const revoked = await invite(c.admin, c.entity, emailOf(newId()), "viewer");
+    await callOne(c.owner, `select public.team_revoke_invitation($1, $2) as r`, [c.entity, revoked.id]);
+    const other = await invite(c.owner, c.entity, emailOf(newId()), "viewer");
+    const beforeRevoked = await inv(revoked.id);
+    const beforeAccepted = await inv(accepted.id);
+    await t.db.query(`delete from auth.users where id = $1`, [c.admin]);
+    const after = await inv(pending.id);
+    expect(after).toMatchObject({ status: "revoked", invited_by: null, revoked_by: null });
+    expect(after.revoked_at).not.toBeNull();
+    expect((await events(c.entity)).filter((e) => e.action === "revoke" && e.actor_id === null).length).toBeGreaterThanOrEqual(1);
+    expect((await t.db.query(`select invitation_id from public.entity_team_events where entity_id = $1 and action = 'revoke' and actor_id is null`, [c.entity])).rows.map((r) => (r as { invitation_id: string }).invitation_id)).toContain(pending.id);
+    // Lo ya decidido solo pierde el autor; la pendiente de otro remitente sigue pendiente.
+    expect(await inv(revoked.id)).toEqual({ ...beforeRevoked, invited_by: null });
+    expect(await inv(accepted.id)).toEqual({ ...beforeAccepted, invited_by: null });
+    expect((await inv(other.id)).status).toBe("pending");
+    // El enlace revocado ya no se acepta.
+    const late = newId();
+    await mkUsers(late);
+    await expect(accept(late, pending.hash)).rejects.toThrow(/team_invitation_unavailable/);
+  });
+
+  it("N1: lo mismo si es quien envió el último enlace (resent_by) el que borra su cuenta", async () => {
+    const c = await company();
+    const e = emailOf(newId());
+    const i = await invite(c.owner, c.entity, e, "viewer");
+    await cool(c.entity, e);
+    await invite(c.admin, c.entity, e, "viewer"); // reenvía el admin: el owner sigue siendo quien invitó
+    expect(await inv(i.id)).toMatchObject({ invited_by: c.owner, resent_by: c.admin, status: "pending" });
+    await t.db.query(`delete from auth.users where id = $1`, [c.admin]);
+    expect(await inv(i.id)).toMatchObject({ status: "revoked", resent_by: null, invited_by: c.owner, revoked_by: null });
+  });
+
+  it("supresión: borrar la cuenta que aceptó elimina la invitación entera (huella y pista incluidas)", async () => {
+    const c = await company({ members: false });
+    const guest = newId();
+    await mkUsers(guest);
+    const i = await invite(c.owner, c.entity, emailOf(guest), "member");
+    const other = await invite(c.owner, c.entity, emailOf(newId()), "viewer");
+    await accept(guest, i.hash);
+    expect((await t.db.query(`select 1 from public.entity_invitations where id = $1`, [i.id])).rows).toHaveLength(1);
+    await t.db.query(`delete from auth.users where id = $1`, [guest]);
+    expect((await t.db.query(`select 1 from public.entity_invitations where id = $1`, [i.id])).rows).toHaveLength(0);
+    expect((await t.db.query(`select 1 from public.entity_invitations where email_key = $1`, [keyOf(emailOf(guest))])).rows).toHaveLength(0);
+    expect((await inv(other.id)).status).toBe("pending");
   });
 
   it("borrar la empresa borra sus invitaciones y su traza; borrar la cuenta anula los seudónimos de la traza", async () => {
@@ -988,28 +1029,69 @@ describe("L1: el alta de una invitación toma el bloqueo de plazas de D1", () =>
 });
 
 describe("L3: tope por dirección y enfriamiento del reenvío", () => {
-  it("una dirección recibe como mucho 3 correos de invitación en 24 h en todo ECC (altas y reenvíos), y la ventana se libera", async () => {
+  it("N2: una dirección recibe como mucho 3 correos de invitación en 24 h POR EMPRESA (altas y reenvíos); la ventana se libera y otra empresa no se ve afectada", async () => {
     const e = emailOf(newId());
-    const [c1, c2, c3, c4] = [await company(), await company(), await company(), await company()];
+    const [c1, c2] = [await company(), await company()];
     await invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true);
-    await invite(c2.owner, c2.entity, e, "viewer", generateLinkToken(), true);
     await cool(c1.entity, e);
-    await invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true); // reenvío = tercer correo
-    await expect(invite(c3.owner, c3.entity, e, "viewer", generateLinkToken(), true)).rejects.toThrow(/team_address_limit/);
+    await invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true);
+    await cool(c1.entity, e);
+    await invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true); // tercer correo desde c1
     await cool(c1.entity, e);
     await expect(invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true)).rejects.toThrow(/team_address_limit/);
-    // No hay invitación a medias: la rechazada no creó fila.
-    expect((await t.db.query(`select 1 from public.entity_invitations where entity_id = $1`, [c3.entity])).rows).toHaveLength(0);
-    // Pasadas 24 h de los envíos, otra vez.
-    await t.db.query(`update app_private.team_invite_sends set sent_at = now() - interval '25 hours' where email_key = $1`, [keyOf(e)]);
-    await invite(c4.owner, c4.entity, e, "viewer", generateLinkToken(), true);
-    // Otra dirección no se ve afectada, y las mayúsculas y los espacios cuentan como la misma.
-    await invite(c3.owner, c3.entity, emailOf(newId()), "viewer", generateLinkToken(), true);
+    // Otra empresa invita a esa misma dirección sin enterarse de nada (ni de los topes ni del enfriamiento de c1).
+    await invite(c2.owner, c2.entity, e, "viewer", generateLinkToken(), true);
+    // Pasadas 24 h de los envíos de c1, otra vez.
+    await t.db.query(`update app_private.team_invite_sends set sent_at = now() - interval '25 hours' where entity_id = $1 and email_key = $2`, [c1.entity, keyOf(e)]);
+    await invite(c1.owner, c1.entity, e, "viewer", generateLinkToken(), true);
+    // Las mayúsculas y los espacios cuentan como la misma dirección.
     const f = emailOf(newId());
     await invite(c1.owner, c1.entity, f, "viewer", generateLinkToken(), true);
-    await invite(c2.owner, c2.entity, f.toUpperCase(), "viewer", generateLinkToken(), true);
-    await invite(c3.owner, c3.entity, ` ${f} `, "viewer", generateLinkToken(), true);
-    await expect(invite(c4.owner, c4.entity, f.toUpperCase(), "viewer", generateLinkToken(), true)).rejects.toThrow(/team_address_limit/);
+    await cool(c1.entity, f);
+    await invite(c1.owner, c1.entity, f.toUpperCase(), "viewer", generateLinkToken(), true);
+    await cool(c1.entity, f);
+    await invite(c1.owner, c1.entity, ` ${f} `, "viewer", generateLinkToken(), true);
+    await cool(c1.entity, f);
+    await expect(invite(c1.owner, c1.entity, f.toUpperCase(), "viewer", generateLinkToken(), true)).rejects.toThrow(/team_address_limit/);
+  });
+
+  it("N2: revocar y volver a invitar NO reinicia el tope ni el enfriamiento (la cuenta es por empresa y dirección, no por invitación)", async () => {
+    const c = await company();
+    const e = emailOf(newId());
+    const a = await invite(c.owner, c.entity, e, "viewer", generateLinkToken(), true);
+    await callOne(c.owner, `select public.team_revoke_invitation($1, $2) as r`, [c.entity, a.id]);
+    // Sin esperar: sigue el enfriamiento aunque la invitación esté revocada.
+    await expect(invite(c.owner, c.entity, e, "viewer", generateLinkToken(), true)).rejects.toThrow(/team_resend_cooldown/);
+    for (let n = 0; n < 2; n++) {
+      await cool(c.entity, e);
+      const x = await invite(c.owner, c.entity, e, "viewer", generateLinkToken(), true);
+      await callOne(c.owner, `select public.team_revoke_invitation($1, $2) as r`, [c.entity, x.id]);
+    }
+    await cool(c.entity, e);
+    await expect(invite(c.owner, c.entity, e, "viewer", generateLinkToken(), true)).rejects.toThrow(/team_address_limit/);
+  });
+
+  it("N2: no hay oráculo entre empresas: lo que hizo otra empresa con una dirección no cambia ninguna respuesta (ni siquiera con un token_hash repetido)", async () => {
+    const target = emailOf(newId());
+    const control = emailOf(newId());
+    const other = await company();
+    await invite(other.owner, other.entity, target, "viewer", generateLinkToken(), true);
+    const p = await company();
+    const mine = generateLinkToken();
+    await invite(p.owner, p.entity, emailOf(newId()), "viewer", mine, true); // el sondeo conoce un hash ya usado
+    const verdict = async (addr: string) => {
+      for (let k = 0; k < 2; k++) {
+        const i = await invite(p.owner, p.entity, addr, "viewer", generateLinkToken(), true);
+        await callOne(p.owner, `select public.team_revoke_invitation($1, $2) as r`, [p.entity, i.id]);
+        await cool(p.entity, addr);
+      }
+      return invite(p.owner, p.entity, addr, "viewer", mine, true).then(() => "ok", (e: Error) => e.message.replace(/\s+/g, " ").slice(0, 60));
+    };
+    // La dirección que invitó otra empresa y la que no invitó nadie dan EXACTAMENTE la misma respuesta.
+    const vt = await verdict(target);
+    const vc = await verdict(control);
+    expect(vt).toBe(vc);
+    expect(vt).toMatch(/duplicate key|unique/);
   });
 
   it("reenviar sin esperar el enfriamiento se rechaza; pasado el enfriamiento, vale", async () => {
@@ -1021,6 +1103,8 @@ describe("L3: tope por dirección y enfriamiento del reenvío", () => {
     await cool(c.entity, e);
     const second = await invite(c.admin, c.entity, e, "viewer", generateLinkToken(), true);
     expect(second.r).toMatchObject({ resend: true, send_count: 2 });
+    // Quien invitó la primera vez sigue constando; quien envía el nuevo enlace queda en resent_by.
+    expect(await inv(first.id)).toMatchObject({ invited_by: c.owner, resent_by: c.admin });
   });
 
   it("la tabla de envíos no es accesible para ningún rol y tiene RLS", async () => {
@@ -1085,5 +1169,71 @@ describe("L2: el barrido nunca usa un reloj del futuro", () => {
     const r = await t.asService<{ r: number }>(`select public.team_invitations_expire_due($1) as r`, [new Date(Date.now() + 30 * 86_400_000).toISOString()]);
     expect(r[0]!.r).toBe(0);
     expect((await inv(i.id)).status).toBe("pending");
+  });
+});
+
+describe("team_list no esconde pendientes", () => {
+  it("devuelve TODAS las pendientes y solo las 30 últimas decididas, aunque haya muchas decididas más nuevas", async () => {
+    const c = await company();
+    const rogue = await invite(c.admin, c.entity, emailOf(newId()), "member");
+    await t.db.exec(`alter table public.entity_invitations disable trigger entity_invitations_guard`);
+    await t.db.query(
+      `insert into public.entity_invitations (entity_id, email_key, email_hint, role, token_hash, invited_by, expires_at, status, revoked_at, revoked_by, created_at)
+       select $1, encode(sha256(convert_to('x' || g || '@noise.example', 'UTF8')), 'hex'), 'x' || repeat(chr(8226), 3) || '@noise.example', 'viewer',
+              encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), $2, now() + interval '7 days', 'revoked', now(), $2, now() + (g || ' seconds')::interval
+         from generate_series(1, 50) g`,
+      [c.entity, c.admin],
+    );
+    await t.db.exec(`alter table public.entity_invitations enable trigger entity_invitations_guard`);
+    const l = await callOne<{ invitations: { id: string; status: string }[] }>(c.owner, `select public.team_list($1) as r`, [c.entity]);
+    expect(l.invitations.some((i) => i.id === rogue.id && i.status === "pending")).toBe(true);
+    expect(l.invitations.filter((i) => i.status === "revoked")).toHaveLength(30);
+    // Y el propietario puede revocarla.
+    expect(await callOne(c.owner, `select public.team_revoke_invitation($1, $2) as r`, [c.entity, rogue.id])).toBe(true);
+  });
+
+  it("con varias pendientes y pocas decididas las devuelve todas, de la más nueva a la más vieja", async () => {
+    const c = await company();
+    const ids: string[] = [];
+    for (let n = 0; n < 5; n++) ids.push((await invite(c.owner, c.entity, emailOf(newId()), "viewer")).id);
+    const l = await callOne<{ invitations: { id: string; created_at: string }[] }>(c.owner, `select public.team_list($1) as r`, [c.entity]);
+    expect(l.invitations.map((i) => i.id).sort()).toEqual([...ids].sort());
+    const times = l.invitations.map((i) => new Date(i.created_at).getTime());
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+  });
+});
+
+describe("la dirección que acepta la base es la que puede enviar el correo (isValidAddress)", () => {
+  it("rechaza los dos lados las mismas formas: signos, paréntesis, comillas, guiones de borde de etiqueta, puntos dobles, plantillas sin sustituir y guion bajo en el dominio", async () => {
+    const c = await company();
+    const bad = ["a:b@x.test", "a(b)@x.test", "a'b@x.test", "a@-x.test", "a@x-.test", "a@x..test", "{{a}}@x.test", "a@x_y.test", "a[b]@x.test", "a\\b@x.test", "a@x.test.", "a@.x.test", "a@x.t est"];
+    for (const e of bad) await expect(callOne(c.owner, `select public.team_invite($1, $2, 'viewer', $3) as r`, [c.entity, e, generateLinkToken().hash]), e).rejects.toThrow(/team_invalid_data/);
+    for (const ok of ["a.b+c@x-y.test", "a_b@sub.x.test", "A@B.TEST"]) await invite(c.owner, c.entity, ok, "viewer");
+  });
+});
+
+describe("el aviso previo al inicio de sesión muestra quién invita", () => {
+  it("team_invitation_lookup devuelve el nombre de perfil de quien envió el último enlace (null si no tiene), nunca su identificador ni su correo", async () => {
+    const c = await company();
+    await t.db.query(`update public.profiles set full_name = 'Ana Weber' where id = $1`, [c.admin]);
+    const e = emailOf(newId());
+    const first = await invite(c.admin, c.entity, e, "viewer");
+    expect((await lookup(first.hash))!).toMatchObject({ legal_name: "Acme GmbH", inviter_name: "Ana Weber" });
+    expect(JSON.stringify(await lookup(first.hash))).not.toContain(c.admin);
+    await cool(c.entity, e);
+    const second = await invite(c.owner, c.entity, e, "viewer");
+    expect((await lookup(second.hash))!.inviter_name).toBeNull(); // el owner no tiene nombre en el perfil de la prueba
+  });
+});
+
+describe("M3 con reenvíos", () => {
+  it("al degradar a quien envió el último enlace (resent_by) también se revoca esa pendiente", async () => {
+    const c = await company();
+    const e = emailOf(newId());
+    const i = await invite(c.owner, c.entity, e, "viewer");
+    await cool(c.entity, e);
+    await invite(c.admin, c.entity, e, "viewer");
+    await callOne(c.owner, `select public.team_change_role($1, $2, 'member') as r`, [c.entity, c.admin]);
+    expect(await inv(i.id)).toMatchObject({ status: "revoked", revoked_by: c.owner });
   });
 });

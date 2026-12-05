@@ -43,4 +43,15 @@ export async function seedUserData(db: PGlite, u: string, vatNumber: string): Pr
   // Importación de ventas y encargo en borrador (también cuelgan de la empresa).
   await db.query("insert into public.sales_imports (entity_id, source, parser_version, file_sha256, file_bytes, periods, rows_read, rows_used, created_by) values ($1, 'csv_generic', 'generic-1', $2, 100, '{2026-01}', 3, 3, $3)", [e, "e".repeat(64), u]);
   await db.query("insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-' || lpad((abs(hashtext($2)) % 100000)::text, 5, '0'), '{vat-registration}', 'direct')", [e, u]);
+  // Usuarios de la empresa (TEAM): una invitación pendiente con su huella y pista del correo, y un evento de la traza.
+  await db.query(
+    "insert into public.entity_invitations (entity_id, email_key, email_hint, role, token_hash, invited_by, expires_at) values ($1, $2, app_private.team_email_hint('guest@example.test'), 'member', $3, $4, now() + interval '7 days')",
+    [e, "d".repeat(64), "f".repeat(64), u],
+  );
+  await db.query("insert into public.entity_team_events (entity_id, actor_id, action, role) values ($1, $2, 'invite', 'member')", [e, u]);
+  // Ofertas personalizadas (OFFERS): una oferta enviada a la empresa (created_by es personal del personal, sin clave foránea).
+  await db.query(
+    "insert into public.offers (reference, recipient_email, title, items, amount_cents, created_by, entity_id) values ('ECC-O-2026-' || lpad((abs(hashtext($1)) % 100000)::text, 5, '0'), 'ana@acme.test', 'Oferta', '[{\"description\":\"x\",\"quantity\":1,\"unit_amount_cents\":100}]', 100, $2, $3)",
+    [u, u, e],
+  );
 }

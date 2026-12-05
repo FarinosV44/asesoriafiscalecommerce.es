@@ -124,7 +124,7 @@ export async function listTeam(deps: TeamDeps, entityId: string): Promise<TeamLi
   return {
     myRole: d.my_role,
     members: d.members.map((m) => ({ userId: m.user_id, role: m.role, joinedAt: m.joined_at, fullName: m.full_name, email: m.email, isMe: m.is_me })),
-    invitations: d.invitations.map((i) => ({ id: i.id, role: i.role, status: i.status, emailHint: i.email_hint, invitedBy: i.invited_by, createdAt: i.created_at, lastSentAt: i.last_sent_at, expiresAt: i.expires_at, sendCount: i.send_count })),
+    invitations: d.invitations.map((i) => ({ id: i.id, role: i.role, status: i.status, emailHint: i.email_hint, invitedBy: i.invited_by, resentBy: i.resent_by, createdAt: i.created_at, lastSentAt: i.last_sent_at, expiresAt: i.expires_at, sendCount: i.send_count })),
     seats: d.seats,
     events: d.events.map((e) => ({ id: e.id, action: e.action, actorId: e.actor_id, targetUserId: e.target_user_id, invitationId: e.invitation_id, role: e.role, createdAt: e.created_at })),
   };
@@ -175,6 +175,8 @@ export async function leaveEntity(deps: TeamDeps, entityId: string): Promise<boo
 
 export interface PublicInvitation {
   legalName: string;
+  /** Nombre de perfil de quien envió el enlace (puede no tener). Texto de usuario: sanearlo (cleanUserText) antes de mostrarlo. */
+  inviterName: string | null;
   role: TeamRole;
   expiresAt: string;
   /** Estado efectivo: una pendiente con el enlace vencido sale `expired`. */
@@ -182,18 +184,18 @@ export interface PublicInvitation {
 }
 
 /**
- * Para la página `/invitacion/<token>/` ANTES de iniciar sesión (cliente de service_role): empresa, rol y estado, nada más (ni correo ni
- * quién invita). Null si el token no tiene la forma o no existe: misma respuesta. No escribe.
+ * Para la página `/invitacion/<token>/` ANTES de iniciar sesión (cliente de service_role): empresa, rol, estado y el nombre de quien
+ * envió el enlace (nunca su identificador ni su correo). Null si el token no tiene la forma o no existe: misma respuesta. No escribe.
  */
 export async function lookupInvitation(deps: TeamDeps, token: unknown): Promise<PublicInvitation | null> {
   if (!isWellFormedLinkToken(token)) return null;
   const r = await call<Record<string, unknown> | null>(deps, "team_invitation_lookup", { p_token_hash: hashLinkToken(token), p_now: clock(deps) });
   if (r === null || r === undefined) return null;
   const parsed = z
-    .object({ legal_name: z.string(), role: roleSchema, expires_at: z.string(), status: z.enum(["pending", "accepted", "revoked", "expired"]) })
+    .object({ legal_name: z.string(), inviter_name: z.string().nullable(), role: roleSchema, expires_at: z.string(), status: z.enum(["pending", "accepted", "revoked", "expired"]) })
     .safeParse(r);
   if (!parsed.success) throw new TeamError("unavailable");
-  return { legalName: parsed.data.legal_name, role: parsed.data.role, expiresAt: parsed.data.expires_at, status: parsed.data.status };
+  return { legalName: parsed.data.legal_name, inviterName: parsed.data.inviter_name, role: parsed.data.role, expiresAt: parsed.data.expires_at, status: parsed.data.status };
 }
 
 /** Barrido de caducidad (cron, cliente de service_role): devuelve cuántas pasó a «caducada». Idempotente. */

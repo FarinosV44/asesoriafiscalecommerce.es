@@ -1,5 +1,6 @@
 import type { CronJob } from "./housekeeping";
 import { advisoryRequestsPurge, emailLogPurge } from "./jobs/purge";
+import { teamInvitationsExpire } from "./jobs/team";
 
 /**
  * Trabajos de mantenimiento, en orden de ejecución. Cada unidad posterior añade UNA línea:
@@ -8,4 +9,4 @@ import { advisoryRequestsPurge, emailLogPurge } from "./jobs/purge";
  * La conciliación con Stripe (U7) NO está aquí: tiene su propia ruta, `/api/stripe/reconcile/`, con BILLING_CRON_SECRET y
  * una frecuencia distinta (cada hora). Se documenta en docs/OPERATIONS.md.
  */
-export const HOUSEKEEPING_JOBS: readonly CronJob[] = [emailLogPurge, advisoryRequestsPurge];
+export const HOUSEKEEPING_JOBS: readonly CronJob[] = [emailLogPurge, advisoryRequestsPurge, teamInvitationsExpire];

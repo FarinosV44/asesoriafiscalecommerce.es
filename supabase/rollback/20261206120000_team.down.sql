@@ -25,6 +25,7 @@ drop table if exists public.entity_team_events;
 drop table if exists public.entity_invitations;
 drop table if exists app_private.team_invite_sends;
 
+drop function if exists app_private.entity_invitations_erase_accepted();
 drop function if exists app_private.entity_invitations_guard();
 drop function if exists app_private.team_seat_keys(uuid);
 drop function if exists app_private.team_revoke_by(uuid, uuid, uuid);

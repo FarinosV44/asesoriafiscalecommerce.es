@@ -10,7 +10,7 @@ import type { TeamRole } from "./schema";
  *
  * Seguridad del contenido: el nombre de la empresa y el de quien invita los escribe un usuario, así que se sanean (cleanUserText:
  * sin caracteres de dirección del texto, de control ni invisibles, sin «://» ni «www.» que un cliente de correo convertiría en
- * enlace, recortados por caracteres Unicode) y la plantilla los escapa; van dentro de frases fijas. Los nombres salen de la base
+ * enlace ni dirección, recortados por caracteres Unicode) y la plantilla los escapa; van dentro de frases fijas. Los nombres salen de la base
  * (team_invite los devuelve), no del cliente. El único enlace es el de la invitación y su dominio es siempre `site.url`: esta
  * plantilla no acepta un origen (el logotipo y el enlace de inicio del diseño tampoco). El correo no lleva datos del invitado (no
  * los conocemos más que como destinatario) y el token solo está en el enlace.
@@ -29,19 +29,24 @@ export interface EntityInviteInput {
 
 /**
  * Saneado de texto escrito por un usuario que va dentro de un correo con nuestra marca (L4). En este orden: NFKC (las letras de
- * ancho completo pasan a ASCII y no esquivan lo siguiente), fuera los caracteres de dirección del texto (LRM, RLM, ALM, LRE…RLO,
- * LRI…PDI), los de control C1, los de ancho cero, el guion blando y el BOM; «://» y «www.» se neutralizan (un cliente de
- * correo los convertiría en enlace pulsable); una línea; y se recorta por caracteres Unicode (nunca parte un par sustituto).
+ * ancho completo pasan a ASCII y no esquivan lo siguiente); saltos de línea y tabuladores a espacio (separan palabras); fuera TODO
+ * carácter Default_Ignorable (rellenos, selectores de variación, etiquetas), de formato (Cf: dirección del texto, ancho cero…), de
+ * control (Cc, también C1), de uso privado (Co) y sin asignar (Cn), por clase Unicode y no con una lista a mano; el «@» se escribe
+ * «(at)» y un punto entre letras que forma un dominio («acme.com») lleva un espacio detrás («acme. com»), de modo que ningún cliente de
+ * correo lo convierte en enlace o dirección (los nombres normales —«S.L.», «e.V.», «Dr. Ana»— no cambian); «://» y «www.» también se
+ * neutralizan; una línea; y se recorta por caracteres Unicode (nunca parte un par sustituto).
  */
-// eslint-disable-next-line no-control-regex
-const INVISIBLE = /[\u0080-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]/g;
+const STRIP = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Co}\p{Cn}]/gu;
 export function cleanUserText(s: string | null | undefined, max: number): string {
   const t = (s ?? "")
     .normalize("NFKC")
-    .replace(INVISIBLE, "")
+    .replace(/[\t\n\v\f\r\u2028\u2029]/g, " ")
+    .replace(STRIP, "")
+    .replace(/@/g, " (at) ")
     .replace(/:\/\//g, ": //")
-    .replace(/www\./gi, "www ");
-  return Array.from(oneLine(t).replace(/ {2,}/g, " ")).slice(0, max).join("").trim();
+    .replace(/www\./gi, "www ")
+    .replace(/(?<=[\p{L}\p{N}])\.(?=\p{L}{2,})/gu, ". ");
+  return Array.from(t.replace(/\s{2,}/g, " ")).slice(0, max).join("").trim();
 }
 const clean = cleanUserText;
 
@@ -81,7 +86,7 @@ export function renderEntityInviteEmail(input: EntityInviteInput, opts: RenderOp
           card: { rows: [{ label: "Company", value: company }, { label: "Role", value: role.name }, { label: "Valid until", value: expires }] },
           primary: { label: "Accept the invitation", href: input.url },
           showFallbackUrl: true,
-          note: "To accept, sign in with the account that uses this same email address (or create one if you don't have it yet). If you weren't expecting this invitation, ignore it: nothing happens and it expires on its own.",
+          note: "To accept, sign in with the account that uses this same email address (or create one if you don't have it yet). If you weren't expecting this invitation, ignore it: nothing happens and it expires on its own. The company and inviter names were written by the person inviting you; the only link in this email is the button.",
           reason: `You are receiving this email because someone invited this address to a team on ${site.name}. It is not marketing, and we won't write to you again unless you are invited again.`,
         }
       : {
@@ -97,13 +102,14 @@ export function renderEntityInviteEmail(input: EntityInviteInput, opts: RenderOp
           card: { rows: [{ label: "Empresa", value: company }, { label: "Rol", value: role.name }, { label: "Válida hasta", value: expires }] },
           primary: { label: "Aceptar la invitación", href: input.url },
           showFallbackUrl: true,
-          note: "Para aceptarla, entra con la cuenta que usa este mismo correo (créala si todavía no la tienes). Si no esperabas esta invitación, ignórala: no pasa nada y caduca sola.",
+          note: "Para aceptarla, entra con la cuenta que usa este mismo correo (créala si todavía no la tienes). Si no esperabas esta invitación, ignórala: no pasa nada y caduca sola. El nombre de la empresa y el de quien te invita los ha escrito esa persona; el único enlace de este correo es el botón.",
           reason: `Recibes este correo porque alguien ha invitado esta dirección a un equipo en ${site.name}. No es publicidad y no volveremos a escribirte salvo que te inviten de nuevo.`,
         };
 
+  // Asunto fijo: el nombre de la empresa lo escribe quien invita y no debe salir en la vista previa del buzón.
   const subject =
     lang === "en"
-      ? `You've been invited to join ${company} on ${site.name}`
-      : `Te han invitado a unirte a ${company} en ${site.name}`;
+      ? `You've been invited to join a team on ${site.name}`
+      : `Te han invitado a un equipo en ${site.name}`;
   return { subject: oneLine(subject), html: renderEmailHtml(content, o), text: renderEmailText(content, o) };
 }

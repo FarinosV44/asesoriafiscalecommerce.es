@@ -24,7 +24,9 @@ const input = (over: object = {}) => ({ companyName: "Acme GmbH", role: "member"
 describe("plantilla", () => {
   it("español de España: asunto, frase fija con quien invita y la empresa, rol, caducidad en hora de Madrid y botón con el enlace", () => {
     const m = renderEntityInviteEmail(input());
-    expect(m.subject).toBe("Te han invitado a unirte a Acme GmbH en European Commerce Compliance");
+    // El asunto es fijo: el nombre de la empresa lo escribe quien invita y no va en el asunto ni en la vista previa del buzón.
+    expect(m.subject).toBe("Te han invitado a un equipo en European Commerce Compliance");
+    expect(m.subject).not.toContain("Acme");
     expect(m.text).toContain("Ana Weber te ha invitado a unirte a Acme GmbH");
     expect(m.text).toContain("con el rol de miembro");
     expect(m.text).toContain("13 de diciembre de 2026, 11:30 (hora de Madrid)");
@@ -37,7 +39,8 @@ describe("plantilla", () => {
 
   it("inglés natural: asunto, frase, rol, caducidad y pie propios", () => {
     const m = renderEntityInviteEmail(input({ role: "viewer" }), { lang: "en" });
-    expect(m.subject).toBe("You've been invited to join Acme GmbH on European Commerce Compliance");
+    expect(m.subject).toBe("You've been invited to join a team on European Commerce Compliance");
+    expect(m.subject).not.toContain("Acme");
     expect(m.text).toContain("Ana Weber has invited you to join Acme GmbH");
     expect(m.text).toContain("as viewer (read-only)");
     expect(m.text).toContain("13 December 2026, 11:30 (Madrid time)");
@@ -66,7 +69,7 @@ describe("plantilla", () => {
       expect((m.html.match(/href="https?:\/\/[^"]*"/g) ?? []).every((h) => /asesoriafiscalecommerce\.es/.test(h))).toBe(true);
     }
     const long = renderEntityInviteEmail(input({ companyName: "E".repeat(500), inviterName: "N".repeat(500) }));
-    expect(long.subject.length).toBeLessThan(170);
+    expect(long.subject.length).toBeLessThan(100);
     expect(long.text).not.toContain("E".repeat(81));
     expect(long.text).not.toContain("N".repeat(61));
     expect(renderEntityInviteEmail(input({ companyName: "   " })).text).toContain("a unirte a una empresa");
@@ -282,7 +285,7 @@ describe("L4: texto de usuario en el correo", () => {
   it("quita caracteres de dirección del texto, de control C1 y de ancho cero", () => {
     expect(cleanUserText(`A${BIDI}B${ZW}C\u0085D\u009fE`, 80)).toBe("ABCDE");
     const m = renderEntityInviteEmail(input({ companyName: `Acme${BIDI}`, inviterName: "ECC Security Team \u202Etxt.exe" }), { lang: "en" });
-    expect(m.text).toContain("ECC Security Team txt.exe has invited you");
+    expect(m.text).toContain("ECC Security Team txt. exe has invited you");
     expect(`${m.subject}${m.html}${m.text}`).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\u0085]/);
   });
 
@@ -316,5 +319,31 @@ describe("L4: texto de usuario en el correo", () => {
     await inviteAndNotify({ db, newToken: () => tok }, deps, { entityId: ENTITY, email: "a@b.test", role: "member" }, fake);
     expect(sent[0]!.msg.text).toContain("Persona Real te ha invitado a unirte a Empresa Real SL");
     expect(sent[0]!.msg.text).not.toMatch(/Banco Falso|Soporte ECC/);
+  });
+});
+
+describe("L4 (segunda ronda): clases Unicode, arrobas y dominios en los nombres", () => {
+  it("quita todo carácter Default_Ignorable, de formato (Cf), de control (Cc), de uso privado (Co) y sin asignar (Cn)", () => {
+    const junk = ["\u034F", "\u115F", "\u1160", "\u17B4", "\u3164", "\uFFA0", "\u{E0041}", "\u{E0020}", "\uE000", "\u{F0000}", "\u0378", "\u{10FFFF}", "\u200B", "\u2064", "\u180B", "\uFE0F", "\u0600", "\u{110BD}", "\u0085", "\u007F"];
+    for (const j of junk) expect(cleanUserText("Ac" + j + "me", 80), JSON.stringify(j)).toBe("Acme");
+    // Un salto de línea o un tabulador separan palabras (no las pegan).
+    expect(cleanUserText("Acme\nGmbH\tKG", 80)).toBe("Acme GmbH KG");
+  });
+
+  it("rompe el «@» y las palabras con forma de dominio, sin estropear los nombres normales", () => {
+    expect(cleanUserText("info@acme-pay.com", 80)).not.toMatch(/@/);
+    expect(cleanUserText("pagar en acme-pay.com/verify o evil.example", 80)).not.toMatch(/[a-z0-9-]\.[a-z]{2,}/i);
+    expect(cleanUserText("Ａｃｍｅ．ｃｏｍ", 80)).not.toMatch(/[a-z0-9-]\.[a-z]{2,}/i);
+    for (const ok of ["Acme S.L.", "Müller & Söhne GmbH", "Dr. Ana Weber", "Foo e.V.", "Café del Mar, S.A.", "ACME Inc."]) expect(cleanUserText(ok, 80), ok).toBe(ok);
+    const m = renderEntityInviteEmail(input({ companyName: "Soporte@evil.example", inviterName: "ECC Soporte (soporte@evil.example)" }), { lang: "en" });
+    const lines = m.text.split("\n").filter((l) => /invited you|Company/.test(l));
+    expect(lines.length).toBeGreaterThanOrEqual(2);
+    for (const l of lines) expect(l).not.toMatch(/@|evil\.example/);
+    expect(m.html).not.toMatch(/evil\.example/);
+  });
+
+  it("el correo dice que los nombres los escribió quien invita y que el único enlace es el botón", () => {
+    expect(renderEntityInviteEmail(input()).text).toContain("el único enlace de este correo es el botón");
+    expect(renderEntityInviteEmail(input(), { lang: "en" }).text).toContain("the only link in this email is the button");
   });
 });

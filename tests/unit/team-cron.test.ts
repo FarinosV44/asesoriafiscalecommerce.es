@@ -33,3 +33,12 @@ describe("team_invitations_expire", () => {
     }
   });
 });
+
+import { HOUSEKEEPING_JOBS } from "@/server/cron/registry";
+
+describe("registro de trabajos de mantenimiento", () => {
+  it("el barrido de invitaciones está en HOUSEKEEPING_JOBS (si no, nada caduca ni se purga: huellas, pistas y traza se quedarían para siempre)", () => {
+    expect(HOUSEKEEPING_JOBS).toContain(teamInvitationsExpire);
+    expect(new Set(HOUSEKEEPING_JOBS.map((j) => j.name)).size).toBe(HOUSEKEEPING_JOBS.length);
+  });
+});

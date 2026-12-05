@@ -7,16 +7,17 @@ export type MemberRole = TeamRole | "owner";
 
 /**
  * Normaliza un correo como la base: recorta y pasa a minúsculas; SOLO ASCII imprimible (sin letras con tilde, homógrafos ni
- * caracteres invisibles: la huella de la base compara bytes), una sola arroba, sin espacios, comas, punto y coma, comillas ni
- * caracteres de control, dominio con punto y como mucho 254 caracteres. Devuelve null si no vale. No quita el «+alias»: la
+ * caracteres invisibles: la huella de la base compara bytes), con la MISMA forma que `isValidAddress` (src/server/email/resend.ts):
+ * lo que aquí vale se puede enviar. Una sola arroba, parte local sin espacios, comas, punto y coma, dos puntos, paréntesis,
+ * corchetes, barra invertida ni comillas; dominio de etiquetas alfanuméricas (con guiones en medio) separadas por puntos; sin «{{»
+ * ni «}}»; como mucho 254 caracteres. Devuelve null si no vale. No quita el «+alias»: la
  * coincidencia al aceptar es exacta (docs/TEAM.md).
  */
 export function normaliseInviteEmail(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const v = raw.trim().toLowerCase();
-  if (v.length > 254 || /[^\u0020-\u007e]/.test(v)) return null;
-  // eslint-disable-next-line no-control-regex
-  return /^[^@\s\u0000-\u001f\u007f<>",;]{1,64}@[^@\s\u0000-\u001f\u007f<>",;.]+(\.[^@\s\u0000-\u001f\u007f<>",;.]+)+$/.test(v) ? v : null;
+  if (v.length > 254 || /[^\u0020-\u007e]/.test(v) || /\{\{|\}\}/.test(v)) return null;
+  return /^[^@\s<>",;:()'\\[\]]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(v) ? v : null;
 }
 
 const email = z
@@ -50,6 +51,7 @@ const invitationSchema = z.object({
   /** Pista del correo invitado (primera letra, ••• y dominio). */
   email_hint: z.string().max(260),
   invited_by: z.uuid().nullable(),
+  resent_by: z.uuid().nullable(),
   status: z.enum(["pending", "accepted", "revoked", "expired"]),
   created_at: z.string(),
   last_sent_at: z.string(),
@@ -87,8 +89,10 @@ export interface TeamInvitation {
   role: TeamRole;
   /** Pista para reconocer a quién se invitó, p. ej. «l•••@acme.test». Se guarda con la fila y se borra con ella. */
   emailHint: string;
-  /** Quién invitó (null si su cuenta se borró). */
+  /** Quién invitó la primera vez (null si su cuenta se borró). */
   invitedBy: string | null;
+  /** Quién envió el último enlace, si alguien reenvió (null si nadie, o si su cuenta se borró). */
+  resentBy: string | null;
   /** Estado efectivo: una pendiente con el enlace vencido figura como `expired` aunque el barrido aún no la haya marcado. */
   status: "pending" | "accepted" | "revoked" | "expired";
   createdAt: string;
