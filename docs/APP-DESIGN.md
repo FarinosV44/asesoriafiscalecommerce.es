@@ -591,6 +591,12 @@ export const LIMIT_KEYS = ["entities", "seats", "storageMb", "importsPerMonth", 
 
 | | Gratis | Control | Gestión (encargo) | Empresa |
 |---|---|---|---|---|
+| Precio | 0 € | 19 €/mes o 190 €/año sin IVA (D-063) | Honorarios de `fees.ts`/`prices.ts`, sin cuota de app | Presupuesto |
+| entities | 1 | 2 (D-063) | = Control | sin límite (excepción por cliente) |
+| seats | 1 | 3 (D-063) | = Control | sin límite |
+| Precio | 0 € | 29 €/mes o 290 €/año sin IVA (D-070; D-055 decía 19/190) | Honorarios de `fees.ts`/`prices.ts`, sin cuota de app | Presupuesto |
+| entities | 1 | 2 (D-055) | = Control | sin límite (excepción por cliente) |
+| seats | 1 | 3 (D-055) | = Control | sin límite |
 | Precio | 0 € | 29 €/mes o 290 €/año sin IVA (D-070; D-063 decía 19/190) | Honorarios de `fees.ts`/`prices.ts`, sin cuota de app | Presupuesto |
 | entities | 1 | 2 (D-063) | = Control | sin límite (excepción por cliente) |
 | seats | 1 | 3 (D-063) | = Control | sin límite |

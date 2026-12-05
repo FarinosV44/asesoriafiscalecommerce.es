@@ -22,6 +22,8 @@ const MFA_TABLES = [
   // Dominio del área privada (D1, *_app_domain.sql).
   "entities", "entity_members", "provider_capabilities", "engagements", "country_registrations", "deadline_marks",
   "custom_deadlines", "sales_imports", "oss_sales", "documents", "service_payments", "deadline_alert_prefs",
+  // Ofertas personalizadas (OFFERS, *_offers.sql).
+  "offers",
   // Control EPR y GPSR (*_epr.sql, *_products.sql).
   "epr_quantities", "products",
 ];

@@ -40,6 +40,12 @@ export async function seedUserData(db: PGlite, u: string, vatNumber: string): Pr
     "insert into public.products (entity_id, name, sku, category, countries_sold, has_eu_responsible_person, responsible_person_registration_id, created_by) values ($1, 'Lámpara', 'SKU-1', 'electronics', '{ES,FR}', true, $2, $3)",
     [e, rp, u],
   );
+  // Oferta personalizada en borrador, vinculada a la empresa (OFFERS: entity_id se anula al borrar la empresa; created_by no tiene clave foránea).
+  await db.query(
+    `insert into public.offers (reference, recipient_email, title, items, amount_cents, created_by, entity_id)
+     values ('ECC-O-2026-0001', 'ana@acme.test', 'Oferta', '[{"description":"x","quantity":1,"unit_amount_cents":100}]', 100, $1, $2)`,
+    [u, e],
+  );
   // Importación de ventas y encargo en borrador (también cuelgan de la empresa).
   await db.query("insert into public.sales_imports (entity_id, source, parser_version, file_sha256, file_bytes, periods, rows_read, rows_used, created_by) values ($1, 'csv_generic', 'generic-1', $2, 100, '{2026-01}', 3, 3, $3)", [e, "e".repeat(64), u]);
   await db.query("insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-' || lpad((abs(hashtext($2)) % 100000)::text, 5, '0'), '{vat-registration}', 'direct')", [e, u]);
