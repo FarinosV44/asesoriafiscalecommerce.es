@@ -168,14 +168,86 @@ describe("F5: vencidos sin confirmar agregados y ventana desde el alta", () => {
 
 describe("inicio de la OSS (art. 57 quinquies Reglamento 282/2011)", () => {
   it.each([
-    ["concedida a mitad de trimestre", "2026-05-15", ["oss-2026-3"]],
+    // Lado seguro: si granted_on no es el primer día de un trimestre, entra también el trimestre que lo contiene (pendiente de
+    // confirmación jurídica, docs/LEGAL-REVIEW.md); un plazo de más se marca «no aplica», uno oculto no se ve.
+    ["concedida a mitad de trimestre: desde el trimestre que la contiene", "2026-05-15", ["oss-2026-2", "oss-2026-3"]],
     // R4: granted_on es la fecha de efecto; el primer día de un trimestre abre ese mismo trimestre.
     ["con efecto el 1 de enero: desde el primer trimestre", "2026-01-01", ["oss-2026-1", "oss-2026-2", "oss-2026-3"]],
     ["con efecto el 1 de julio: desde el tercer trimestre", "2026-07-01", ["oss-2026-3"]],
-    ["concedida el 31 de marzo: desde el segundo trimestre", "2026-03-31", ["oss-2026-2", "oss-2026-3"]],
+    ["concedida el 31 de marzo: desde el primer trimestre", "2026-03-31", ["oss-2026-1", "oss-2026-2", "oss-2026-3"]],
   ])("%s", (_, granted_on, keys) => {
     const list = personalCalendar(2026, entity("ES"), [reg("ES", "oss_union", "granted", { granted_on })], [], "2026-06-01");
     expect(list.map((d) => d.key)).toEqual(keys);
+  });
+
+  it("concedida en diciembre: el cuarto trimestre que la contiene sigue saliendo en el calendario del año siguiente", () => {
+    const list = personalCalendar(2027, entity("ES"), [reg("ES", "oss_union", "granted", { granted_on: "2026-12-15" })], [], "2027-01-01");
+    expect(list.map((d) => d.key)).toContain("oss-2026-4");
+    expect(list.map((d) => d.key)).not.toContain("oss-2026-3");
+  });
+});
+
+describe("revisión final de D2", () => {
+  const codes = (r: CountryStatus) => r.reasons.map((x) => `${x.code}:${x.ref}`);
+  it("F1: el alta se cuenta en día de Madrid, no en UTC (23:30 UTC del 12 es el 13 en Madrid)", () => {
+    const at = (created_at: string) =>
+      byCountry(countryStatuses({ entity: entity("ES", profileOf(), { intrastat_obliged: true, created_at }), registrations: [reg("ES", "vat")], today: "2027-01-13" }), "ES");
+    expect(codes(at("2027-01-12T23:30:00+00:00"))).not.toContain("deadline_unconfirmed:intrastat-2026-12");
+    // Control: un alta a mediodía UTC del 12 deja ese vencimiento (12/01) dentro de la ventana.
+    expect(codes(at("2027-01-12T10:00:00+00:00"))).toContain("deadline_unconfirmed:intrastat-2026-12");
+  });
+
+  describe("F2: NIF-IVA de la ficha en el país de establecimiento de la UE", () => {
+    const run = (country: string, vat_number: string, extra: Partial<Requirement> = {}) => {
+      const prof = profileOf({ markets: ["FR"], stockMarkets: [country] });
+      return byCountry(
+        statusesFromPlan(
+          { entity: entity(country, prof, { vat_number }), registrations: [], today: TODAY },
+          { requirements: [{ findingId: `vat-${country}`, level: "identified", country, kind: "vat", ...extra }], markets: ["FR"], stockMarkets: [country] },
+        ),
+        country,
+      );
+    };
+    it("alemana con prefijo DE: cubierto por la ficha", () => {
+      const row = run("DE", "DE123456789");
+      expect(codes(row)).not.toContain("missing_identified:vat-DE");
+      expect(row.light).not.toBe("red");
+      expect(row.requirements[0]).toMatchObject({ satisfied: true, via: "entity_vat_number" });
+    });
+    it("prefijo que no coincide, sin prefijo, vacío o representación: sigue en rojo", () => {
+      expect(codes(run("DE", "FR12345678901"))).toContain("missing_identified:vat-DE");
+      expect(run("DE", "123456789").light).toBe("red");
+      expect(run("DE", "DE").light).toBe("red");
+      expect(run("DE", "DE123456789", { needsRepresentative: true }).light).toBe("red");
+    });
+    it("Grecia usa EL como prefijo", () => {
+      expect(run("GR", "EL123456789").requirements[0].satisfied).toBe(true);
+      expect(run("GR", "GR123456789").light).toBe("red");
+    });
+    it("fuera de la UE no hay atajo", () => {
+      expect(run("CH", "CH123456789").requirements[0]).toMatchObject({ satisfied: false });
+    });
+  });
+
+  it("F3: Irlanda del Norte (XI) cuenta como destino de la UE y Mónaco (MC) como Francia en los 10.000 EUR", () => {
+    const r = ossThreshold({
+      entity: entity("DE", profileOf({ markets: ["FR"], stockMarkets: ["DE"] })),
+      registrations: [],
+      sales: [sale(2027, 1, "XI", 9_000), sale(2027, 2, "MC", 2_000)],
+      today: TODAY,
+    });
+    expect(r.state).toBe("exceeded_current_year");
+    expect(r.currentYearCents).toBe(1_100_000);
+    expect(r.byDestination).toEqual([
+      { country: "XI", cents: 900_000 },
+      { country: "FR", cents: 200_000 },
+    ]);
+    expect(r.excludedCents.currentYear.outsideEu).toBe(0);
+  });
+  it("F3: Mónaco desde una empresa francesa es venta interior", () => {
+    const r = ossThreshold({ entity: entity("FR", profileOf({ markets: ["DE"], stockMarkets: ["FR"] })), registrations: [], sales: [sale(2027, 1, "MC", 2_000)], today: TODAY });
+    expect(r.currentYearCents).toBe(0);
+    expect(r.excludedCents.currentYear.ownCountry).toBe(200_000);
   });
 });
 

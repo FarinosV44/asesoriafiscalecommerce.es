@@ -20,6 +20,7 @@ import { compareCountries, isEu27, isIsoCountry, isTrackedCountry, normaliseCoun
 import { evaluateAll, RULES_VERSION, type Answers, type Finding, type Level } from "./engine";
 import { localiseDeadline } from "./i18n";
 import { answersFieldsFor, answersFromInput, answersInputFor } from "./inputs";
+import { todayInMadrid } from "./today";
 import { markets as catalogMarkets, type EstablishmentCode } from "@/content/catalog";
 import type {
   DeadlineMarkState,
@@ -244,8 +245,18 @@ function parseDate(s: string | null | undefined): number | null {
   return new Date(t).toISOString().slice(0, 10) === s ? t : null;
 }
 
-/** Día civil de un timestamptz (`2026-12-03T10:00:00Z` o `2026-12-03 10:00:00+00`): sus diez primeros caracteres. */
-const parseDay = (s: string | null | undefined): number | null => (typeof s === "string" ? parseDate(s.slice(0, 10)) : null);
+/**
+ * Día civil en Madrid de un timestamptz (`2026-12-03T10:00:00Z` o `2026-12-03 10:00:00+00`). Pasa por `todayInMadrid` (único sitio
+ * que convierte un instante en día de Madrid): a las 23:30 UTC del 12 de enero ya es el 13 en Madrid. `null` si no es un instante.
+ */
+const parseMadridDay = (s: string | null | undefined): number | null => {
+  if (typeof s !== "string") return null;
+  // Postgres: `2026-12-03 10:00:00+00` (espacio y desfase corto). Sin desfase se lee como UTC, no como hora del servidor.
+  let iso = s.trim().replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T").replace(/(T[\d:.]+)([+-]\d{2})$/, "$1$2:00");
+  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(iso)) iso += "Z";
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? null : parseDate(todayInMadrid(at));
+};
 
 function requireToday(today: string): number {
   const t = parseDate(today);
@@ -467,18 +478,18 @@ function periodEnd(key: string): number | null {
   return Date.UTC(y, lastMonth, 0);
 }
 
-/** `t` si es el primer día de un trimestre; si no, el primer día del trimestre siguiente. */
-const quarterStartOnOrAfter = (t: number) => {
+/** Primer día del trimestre que contiene `t` (el propio `t` si ya es el primer día de un trimestre). */
+const quarterStartOf = (t: number) => {
   const d = new Date(t);
-  if (d.getUTCDate() === 1 && d.getUTCMonth() % 3 === 0) return t;
-  return Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3 + 3, 1);
+  return Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3, 1);
 };
 
 /**
- * Desde cuándo aplica cada prefijo, según el registro español que lo origina. OSS: `granted_on` se lee como fecha de efecto;
- * si cae en el primer día de un trimestre, desde ese trimestre; si no, desde el siguiente (art. 57 quinquies del Reglamento
- * de Ejecución (UE) 282/2011). Si `granted_on` es la fecha de solicitud o de efecto y la excepción de inicio anticipado
- * quedan para revisión. IOSS y el resto: desde la concesión.
+ * Desde cuándo aplica cada prefijo, según el registro español que lo origina. OSS: `granted_on` se lee como fecha de efecto y
+ * se parte del trimestre que la contiene, sea o no su primer día. Por la regla general (art. 57 quinquies del Reglamento de
+ * Ejecución (UE) 282/2011) un registro con efecto a mitad de trimestre solo obligaría desde el siguiente; se incluye el
+ * trimestre en curso por el lado seguro (un plazo de más se marca «no aplica», uno oculto no se ve) hasta que lo confirme la
+ * revisión jurídica (docs/LEGAL-REVIEW.md). IOSS y el resto: desde la concesión.
  */
 function startFor(prefix: string, e: EntitySnapshot, regs: readonly RegistrationSnapshot[]): number | null {
   const g = (kinds: RegistrationKind[]) => parseDate(findReg(regs, "ES", kinds)?.granted_on);
@@ -488,7 +499,7 @@ function startFor(prefix: string, e: EntitySnapshot, regs: readonly Registration
       return g(["vat"]);
     case "oss": {
       const start = g(["oss_union", "oss_non_union"]);
-      return start === null ? null : quarterStartOnOrAfter(start);
+      return start === null ? null : quarterStartOf(start);
     }
     case "ioss":
       return g(["ioss"]);
@@ -555,6 +566,17 @@ const WARNING_ORDER: readonly ThresholdWarning[] = [
  * ventas al propio país ni fuera de la UE; las B2B y las del proveedor presunto no llegan a `oss_sales` (las excluye la
  * importación). Un total anual (`month = null`) sustituye a las filas mensuales del mismo país, año y origen.
  */
+/** Irlanda del Norte: sigue en el territorio del IVA de la UE para las entregas de bienes (Protocolo/Marco de Windsor). */
+const NORTHERN_IRELAND = "XI";
+/**
+ * Destino de una venta para el umbral de 10.000 EUR: EL → GR; Mónaco cuenta como Francia (art. 7 de la Directiva 2006/112/CE);
+ * XI se conserva y cuenta como destino de la UE. Pendiente de revisión jurídica: docs/LEGAL-REVIEW.md.
+ */
+const ossDestination = (code: string): string => {
+  const c = normaliseCountry(code);
+  return c === "MC" ? "FR" : c;
+};
+
 export function ossThreshold(input: ThresholdInput): ThresholdStatus {
   const t = requireToday(input.today);
   const now = new Date(t);
@@ -600,7 +622,7 @@ export function ossThreshold(input: ThresholdInput): ThresholdStatus {
   const groups = new Map<string, { year: number; dest: string; source: OssSaleSource; annual: number | null; monthly: number[] }>();
   let previousYearRows = 0;
   for (const raw of input.sales) {
-    const dest = typeof raw.destination_country === "string" ? normaliseCountry(raw.destination_country) : "";
+    const dest = typeof raw.destination_country === "string" ? ossDestination(raw.destination_country) : "";
     const valid =
       Number.isInteger(raw.year) &&
       (raw.month === null || (Number.isInteger(raw.month) && raw.month >= 1 && raw.month <= 12)) &&
@@ -623,7 +645,7 @@ export function ossThreshold(input: ThresholdInput): ThresholdStatus {
       ex.ownCountry += raw.net_amount_cents;
       continue;
     }
-    if (!isEu27(dest)) {
+    if (!isEu27(dest) && dest !== NORTHERN_IRELAND) {
       ex.outsideEu += raw.net_amount_cents;
       continue;
     }
@@ -746,6 +768,26 @@ export function isSpanishVatNumber(v: string | null | undefined): boolean {
   return /^([0-9]{8}[A-Z]|[XYZ][0-9]{7}[A-Z]|[A-HJNP-SUVW][0-9]{7}[0-9A-J])$/.test(s);
 }
 
+/**
+ * NIF-IVA de la ficha con el prefijo del país de establecimiento (el de IVA, no el ISO: `EL` para Grecia): `DE` + 2 a 12 caracteres
+ * alfanuméricos. Solo comprueba la forma, sin dígito de control ni VIES. Se ignoran espacios, guiones y puntos.
+ */
+function hasVatPrefixOf(country: string, v: string | null | undefined): boolean {
+  if (typeof v !== "string") return false;
+  const prefix = country === "GR" ? "EL" : country;
+  return new RegExp("^" + prefix + "[A-Z0-9]{2,12}$").test(v.toUpperCase().replace(/[\s.-]/g, ""));
+}
+
+/**
+ * Empresa establecida en un Estado de la UE con su NIF-IVA en la ficha: el IVA de ese país está cubierto aunque no haya fila de
+ * registro. España acepta además la forma del NIF sin prefijo (`isSpanishVatNumber`); los demás exigen su prefijo.
+ */
+function entityVatCoversEstablishment(entity: EntitySnapshot, country: string): boolean {
+  const est = normaliseCountry(entity.country_of_establishment);
+  if (!isEu27(est) || country !== est) return false;
+  return est === "ES" ? isSpanishVatNumber(entity.vat_number) : hasVatPrefixOf(est, entity.vat_number);
+}
+
 type Assessment = { satisfied: RequirementStatus["satisfied"]; reason?: StatusReason; via?: RequirementStatus["via"] };
 
 function assess(req: Requirement, reg: RegistrationSnapshot | undefined, t: number, entity: EntitySnapshot): Assessment {
@@ -753,10 +795,9 @@ function assess(req: Requirement, reg: RegistrationSnapshot | undefined, t: numb
   const missing = (): StatusReason =>
     req.level === "identified" ? { code: "missing_identified", ref: req.findingId, severity: "red" } : { code: "missing_possible", ref: req.findingId, severity: "amber" };
   if (!reg) {
-    // Empresa española con NIF-IVA español en su ficha: el IVA español está cubierto aunque no haya fila de registro (D4/D5 la
-    // proponen). Solo sin fila: una fila (ES, vat) en cualquier estado (planificada, suspendida, baja…) manda sobre la ficha.
-    if (req.country === "ES" && req.kind === "vat" && !req.needsRepresentative && entity.country_of_establishment === "ES" && isSpanishVatNumber(entity.vat_number))
-      return { satisfied: true, via: "entity_vat_number" };
+    // Empresa de la UE con el NIF-IVA de su país de establecimiento en la ficha: ese IVA está cubierto aunque no haya fila de
+    // registro (D4/D5 la proponen). Solo sin fila: una fila (ES, vat) en cualquier estado (planificada, suspendida, baja…) manda sobre la ficha.
+    if (req.kind === "vat" && !req.needsRepresentative && entityVatCoversEstablishment(entity, req.country)) return { satisfied: true, via: "entity_vat_number" };
     return { satisfied: false, reason: missing() };
   }
   switch (reg.status) {
@@ -879,7 +920,7 @@ export function statusesFromPlan(input: StatusInput, plan: StatusPlan): CountryS
   }
 
   // Ventana de vencidos: desde el más tardío de (hoy − OVERDUE_LOOKBACK_DAYS, alta de la entidad).
-  const created = parseDay(entity.created_at);
+  const created = parseMadridDay(entity.created_at);
   const windowStart = Math.max(t - OVERDUE_LOOKBACK_DAYS * DAY_MS, created ?? -Infinity);
 
   // Plazos españoles: año anterior, actual y siguiente (para los vencimientos de enero vistos desde diciembre).

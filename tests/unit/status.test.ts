@@ -445,9 +445,10 @@ describe("calendario personal", () => {
     expect(keys).not.toContain("303-2026-4");
     expect(keys).not.toContain("390-2026");
     expect(keys).toContain("303-2027-1"); // marzo está dentro del 1T
-    // OSS concedida el 15/04: aplica desde el trimestre siguiente (art. 57 quinquies Reglamento 282/2011).
+    // OSS concedida el 15/04: lado seguro, desde el trimestre que la contiene (art. 57 quinquies Reglamento 282/2011, pendiente de
+    // confirmación jurídica en docs/LEGAL-REVIEW.md).
     expect(keys).not.toContain("oss-2027-1");
-    expect(keys).not.toContain("oss-2027-2");
+    expect(keys).toContain("oss-2027-2");
     expect(keys).toContain("oss-2027-3");
     expect(keys).not.toContain("intrastat-2027-1");
     expect(keys).toContain("intrastat-2027-3");

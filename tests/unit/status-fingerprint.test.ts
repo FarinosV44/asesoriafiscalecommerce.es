@@ -174,6 +174,9 @@ function statusScenarios(): Record<string, unknown> {
 
   // Ficha con NIF-IVA, fecha de alta, Grecia como EL y país de establecimiento fuera de la UE.
   out["vat_number"] = strip(statusesFromPlan(base({ entity: entity("ES", profileOf(), { vat_number: "ESB12345678" }) }), plan([req("ES", "vat"), req("ES", "vat", "possible", { needsRepresentative: true })])));
+  out["created_at_madrid"] = ["2027-01-12T23:30:00+00:00", "2027-01-12 10:00:00+00", "2027-01-12T22:59:59Z"].map((created_at) =>
+    strip(statusesFromPlan({ entity: { ...entity("ES", profileOf(), { intrastat_obliged: true }), created_at }, registrations: [reg("ES", "vat")], today: "2027-01-13" }, plan([req("ES", "vat")], ["ES"]))),
+  );
   out["created_at"] = strip(
     statusesFromPlan(
       { entity: { ...de, created_at: "2026-11-01T09:00:00Z" }, registrations: [reg("ES", "vat")], today: "2026-12-04" },
@@ -193,6 +196,9 @@ function statusScenarios(): Record<string, unknown> {
   );
   out["vat_number_forms"] = ["ESB12345678", "B12345678", "es 12345678-z", "X1234567L", "ES123", "DE123456789", "ESI2345678A"].map((vat_number) =>
     strip(statusesFromPlan(base({ entity: entity("ES", profileOf(), { vat_number }) }), plan([req("ES", "vat")]))),
+  );
+  out["vat_number_establishment"] = [["DE", "DE123456789"], ["DE", "FR12345678901"], ["DE", "123456789"], ["GR", "EL123456789"], ["GR", "GR123456789"], ["FR", " fr 12.345-678901 "]].map(([c, vat_number]) =>
+    strip(statusesFromPlan(base({ entity: entity(c, profileOf(), { vat_number }) }), plan([req(c, "vat")]))),
   );
   out["korea"] = strip(statusesFromPlan(base({ entity: entity("KR", profileOf()), registrations: [reg("KR", "vat"), reg("US", "vat")] }), plan([req("ES", "vat")], ["ES", "NON_EU"])));
   return out;
@@ -215,6 +221,8 @@ function thresholdScenarios(): unknown[] {
     [sale(2027, 1, "DE", 50_000), sale(2027, 1, "GB", 20_000), sale(2027, 1, "FR", 1_000)],
     [sale(2027, null, "FR", 6_000), sale(2027, 2, "FR", 3_000)],
     [sale(2027, 2, "FR", 3_000, "manual"), sale(2027, 2, "FR", 3_000, "csv_generic")],
+    [sale(2027, 1, "XI", 9_000), sale(2027, 2, "MC", 2_000)],
+    [sale(2027, 1, "MC", 2_000)],
     [sale(2027, 7, "FR", 9_000), sale(2028, 1, "FR", 9_000), sale(2025, 1, "FR", 90_000), { ...sale(2027, 1, "FR", 1), net_amount_cents: -5 }],
   ];
   const out: unknown[] = [];
@@ -250,7 +258,7 @@ function current(): Record<string, string> {
       ),
     ),
     personalCalendar: ["2027-01-20", "2027-04-20", "2027-04-21"].flatMap((today) =>
-      ["2027-03-01", "2027-04-01", "2027-04-15", null].map((ossGranted) =>
+      ["2027-03-01", "2027-04-01", "2027-04-15", "2026-12-15", null].map((ossGranted) =>
         personalCalendar(
           2027,
           entity("DE", profileOf(), { intra_eu_operations: true }),
