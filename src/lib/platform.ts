@@ -7,18 +7,32 @@
  * NO encenderlo antes de que exista el área privada (/app/, unidad U6): abierto, las portadas enlazan a /registro/ y /acceso/,
  * y quien se registra o entra acaba en /app/bienvenida/ o /app/, que daría 404. Hasta U6, apagado.
  */
+import { FEATURE_BUILT } from "@/content/feature-build";
+import { LEGAL_DOCS_REVIEW_STATUS } from "@/content/legal/types";
+import { legalBlockers, releaseGate } from "@/lib/release-gate";
+
 export function parsePlatformOpen(value: string | undefined): boolean {
   return value === "true";
 }
 
-export const platformOpen = parsePlatformOpen(process.env.NEXT_PUBLIC_PLATFORM_OPEN);
+/**
+ * Interruptor efectivo (D-069/D-070): pedir la apertura no basta, además todas las funciones anunciadas deben estar construidas
+ * (src/content/feature-build.ts) y los textos legales aprobados (`LEGAL_DOCS_REVIEW_STATUS`). Con alguna sin construir, la plataforma sigue cerrada aunque el entorno diga «true».
+ */
+export function resolvePlatformOpen(value: string | undefined, built: Readonly<Record<string, boolean>> = FEATURE_BUILT, blockers: readonly string[] = legalBlockers(LEGAL_DOCS_REVIEW_STATUS)): boolean {
+  return parsePlatformOpen(value) && releaseGate("true", built, blockers).ok;
+}
+
+export const platformOpen = resolvePlatformOpen(process.env.NEXT_PUBLIC_PLATFORM_OPEN);
 
 /**
  * Rutas de la plataforma que todavía no existen. Quien las cree (U4 para /registro/, U7 para /planes/) pone aquí `true`
  * o la ruta: tests/unit/home.test.ts comprueba que cada valor coincide con lo que hay en src/app y falla si no.
  */
 export const REGISTER_ROUTE_READY = true;
-export const PLANS_PAGE: string | null = null;
+export const PLANS_PAGE: string | null = "/planes/";
+/** Página de planes en inglés (grupo (intl), solo /en/plans/). */
+export const PLANS_PAGE_EN: string | null = "/en/plans/";
 
 /** Ancla del adelanto de planes en cada portada (id del h2 de esa sección). */
 export const PLANS_ANCHOR = "h-planes";
@@ -28,8 +42,8 @@ export const NOTIFY_ANCHOR = "avisame";
 type HomeLocale = "es" | "en";
 const home = (l: HomeLocale) => (l === "en" ? "/en/" : "/");
 
-/** Destino de «Ver planes»: la página de planes cuando exista; hasta entonces, el adelanto de la portada. */
-export const plansHref = (l: HomeLocale = "es") => (l === "es" && PLANS_PAGE ? PLANS_PAGE : `${home(l)}#${PLANS_ANCHOR}`);
+/** Destino de «Ver planes»: la página de planes de cada idioma (/planes/, /en/plans/); si no existiera, el adelanto de la portada. */
+export const plansHref = (l: HomeLocale = "es") => (l === "en" ? PLANS_PAGE_EN : PLANS_PAGE) ?? `${home(l)}#${PLANS_ANCHOR}`;
 export const PLANS_HREF = plansHref("es");
 
 /** Formulario «Avísame cuando abra» de la portada. */

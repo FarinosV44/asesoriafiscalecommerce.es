@@ -27,6 +27,8 @@ const AUTHENTICATED_EXECUTE = [
   "public.create_entity",
   "public.delete_entity",
   "public.entity_contacts",
+  "public.entity_entitlements",
+  "public.my_entitlements",
   "public.open_client_case",
   "public.set_marketing_consent",
 ];

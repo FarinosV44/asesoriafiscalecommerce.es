@@ -607,11 +607,12 @@ async function schemaSnapshot(db: PGlite) {
 
 describe("reversión", () => {
   it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
-    // Referencia: los cimientos y las demás migraciones que NO dependen de esta (p. ej. CRON), sin esta. Las que cuelgan del
-    // dominio (EPR, productos…: referencian entities o country_registrations) se revierten antes con su propia reversión.
+    // Referencia: el esquema sin esta migración ni las que la prueba revierte antes: cobro de U7 y CRON (que se revierten
+    // aunque no dependan del dominio) y las que cuelgan de él (EPR, productos…: referencian entities o country_registrations).
+    const REVERTED_LATER = new Set(["20261204100000_billing.sql", "20261205130000_cron.sql"]);
     const dependsOnDomain = (f: string) => /\bpublic\.(entities|entity_members|country_registrations)\b/.test(readSql(f));
-    const dependents = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql` && dependsOnDomain(f));
-    expect(dependents.map((f) => path.basename(f))).toEqual(expect.arrayContaining(["20261206130000_epr.sql", "20261206140000_products.sql"]));
+    const dependents = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql` && (REVERTED_LATER.has(path.basename(f)) || dependsOnDomain(f)));
+    expect(dependents.map((f) => path.basename(f))).toEqual(expect.arrayContaining(["20261206130000_epr.sql", "20261206140000_products.sql", ...REVERTED_LATER]));
     const others = migrationFiles().filter((f) => path.basename(f) !== `${MIGRATION}.sql` && !dependents.includes(f));
     expect(others.map((f) => path.basename(f))).toContain("20261203220000_foundations.sql");
     const base = await createTestDb({ migrate: false });

@@ -34,8 +34,8 @@ test("presupuesto rápido en la home: 3 pasos, resumen y referencia", async ({ p
 });
 
 for (const l of [
-  { path: "/", name: "Nombre", email: "Correo electrónico", privacy: /He leído la/, send: "Avísame", done: "Apuntado", preparing: "En preparación", month: "19 €/mes" },
-  { path: "/en/", name: "Name", email: "Email", privacy: /I have read the/, send: "Notify me", done: "You're on the list", preparing: "In preparation", month: "€19/month" },
+  { path: "/", name: "Nombre", email: "Correo electrónico", privacy: /He leído la/, send: "Avísame", done: "Apuntado", preparing: "En preparación", month: "29 €/mes", plans: "/planes/" },
+  { path: "/en/", name: "Name", email: "Email", privacy: /I have read the/, send: "Notify me", done: "You're on the list", preparing: "In preparation", month: "€29/month", plans: "/en/plans/" },
 ]) {
   test(`portada ${l.path}: planes en preparación y «avísame» sin urgencia ni llamada`, async ({ page }) => {
     test.skip(process.env.NEXT_PUBLIC_PLATFORM_OPEN === "true", "solo con la plataforma cerrada");
@@ -43,7 +43,9 @@ for (const l of [
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByTestId("plan-control")).toContainText(l.month);
     for (const id of ["free", "control", "empresa"]) await expect(page.getByTestId(`plan-${id}`)).toContainText(l.preparing);
-    await expect(page.locator("a[href='/registro/'], a[href='/planes/']")).toHaveCount(0);
+    // Con la plataforma cerrada no se enlaza el registro; la página de planes (U7) sí existe y la enlaza el adelanto.
+    await expect(page.locator("a[href='/registro/']")).toHaveCount(0);
+    expect(await page.locator(`a[href='${l.plans}']`).count(), l.plans).toBeGreaterThan(0);
     const form = page.locator("#avisame");
     await form.getByLabel(l.name, { exact: true }).fill("Prueba E2E");
     await form.getByLabel(l.email, { exact: true }).fill("e2e@example.com");

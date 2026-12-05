@@ -92,6 +92,16 @@ export const isPseudo = (c: string): c is PseudoCountry => c === "EU" || c === "
 export const isIsoCountry = (code: string): boolean => /^[A-Z]{2}$/.test(code) && !isPseudo(code);
 /** Grecia usa `EL` como prefijo de IVA y `GR` como código ISO: se guarda y compara siempre como `GR`. */
 export const normaliseCountry = (code: string): string => (code === "EL" ? "GR" : code);
+/** Irlanda del Norte: sigue en el territorio del IVA de la UE para las entregas de bienes (Protocolo/Marco de Windsor). */
+export const NORTHERN_IRELAND = "XI";
+/**
+ * Destino de una venta para el umbral de 10.000 EUR y la estimación de IVA: EL → GR; Mónaco cuenta como Francia (art. 7 de la
+ * Directiva 2006/112/CE); XI se conserva y cuenta como destino de la UE. Pendiente de revisión jurídica: docs/LEGAL-REVIEW.md.
+ */
+export const ossDestination = (code: string): string => {
+  const c = normaliseCountry(code);
+  return c === "MC" ? "FR" : c;
+};
 /** Países que el estado por país sigue: los 27 y Reino Unido, más las filas `EU` y `OTHER_EU`. */
 export const isTrackedCountry = (code: string): boolean => isEu27(code) || code === "GB" || code === "EU" || code === "OTHER_EU";
 
