@@ -315,3 +315,14 @@ describe("streamCsv: cabecera y codificación", () => {
     expect(await collect(stream)).toEqual([["a", "b"], ["1", "2"]]);
   });
 });
+
+describe("límites no numéricos del llamante (auditoría N1)", () => {
+  it("NaN no apaga el tope: se usa el máximo", async () => {
+    const csv = enc.encode("a\n" + "1\n".repeat(5));
+    expect(await collect(csv, { maxRows: NaN })).toHaveLength(6);
+    expect((await failure(csv, { maxRows: 3 })).code).toBe("too_many_rows");
+    const big = enc.encode("a\n" + "x".repeat(5_000) + "\n");
+    expect((await failure(big, { maxCell: NaN })).code).toBe("cell_too_long");
+    expect((await failure(big, { maxCell: Infinity })).code).toBe("cell_too_long");
+  });
+});

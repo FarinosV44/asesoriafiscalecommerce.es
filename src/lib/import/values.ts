@@ -129,6 +129,8 @@ export function parseDateParts(raw: string): DateParts | null {
     const a = Number(x[1]);
     const b = Number(x[2]);
     if (year < IMPORT_MIN_YEAR || year > IMPORT_MAX_YEAR || a < 1 || a > 31 || b < 1 || b > 31) return null;
+    // Imposible en los dos órdenes (ningún mes por encima de 12): fecha inválida de esa fila, no ambigüedad de todo el archivo.
+    if (a > 12 && b > 12) return null;
     return { iso: false, year, a, b };
   }
   return null;

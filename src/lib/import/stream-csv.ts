@@ -324,13 +324,18 @@ const concat = (a: Uint8Array | undefined, b: Uint8Array): Uint8Array => {
  * Entrega los registros del CSV uno a uno; el primero es la cabecera. Lanza `ImportError` al saltar un límite, al vencer el
  * plazo o al cancelarse `signal`. Si quien llama deja de iterar, el flujo de entrada se cancela.
  */
+/** Límite efectivo: el del llamante solo si es un número finito y no supera el máximo (NaN, Infinity o texto → máximo). */
+function capLimit(v: number | undefined, max: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(v, max) : max;
+}
+
 export async function* streamCsv(input: CsvInput, opts: StreamCsvOptions = {}): AsyncGenerator<string[], void, undefined> {
   const L = STREAM_CSV_LIMITS;
-  const maxBytes = Math.min(opts.maxBytes ?? L.maxBytes, L.maxBytes);
-  const maxRows = Math.min(opts.maxRows ?? L.maxRows, L.maxRows);
-  const maxColumns = Math.min(opts.maxColumns ?? L.maxColumns, L.maxColumns);
-  const maxCell = Math.min(opts.maxCell ?? L.maxCell, L.maxCell);
-  const maxMillis = Math.min(opts.maxMillis ?? L.maxMillis, L.maxMillis);
+  const maxBytes = capLimit(opts.maxBytes, L.maxBytes);
+  const maxRows = capLimit(opts.maxRows, L.maxRows);
+  const maxColumns = capLimit(opts.maxColumns, L.maxColumns);
+  const maxCell = capLimit(opts.maxCell, L.maxCell);
+  const maxMillis = capLimit(opts.maxMillis, L.maxMillis);
   const now = opts.now ?? Date.now;
   const started = now();
   const remaining = () => maxMillis - (now() - started);

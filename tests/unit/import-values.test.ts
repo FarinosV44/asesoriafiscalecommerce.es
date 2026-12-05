@@ -100,6 +100,8 @@ describe("fechas: partes sin decidir el orden", () => {
   it("años admitidos: los que acepta la función de importación (2021 a 2099)", () => {
     expect(IMPORT_MIN_YEAR).toBe(2021);
     expect(IMPORT_MAX_YEAR).toBe(2099);
+    expect(parseDateParts("13-13-2026")).toBeNull();
+    expect(parseDateParts("31-31-2026")).toBeNull();
     expect(parseDateParts("2021-01-01")).not.toBeNull();
     expect(parseDateParts("2099-12-31")).not.toBeNull();
     expect(parseDateParts("2020-12-31")).toBeNull();

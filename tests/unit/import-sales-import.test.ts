@@ -51,6 +51,11 @@ describe("importSalesCsv: orden día/mes de las fechas no ISO, por archivo", () 
     expect(await importSalesCsv(amazonCsv([row("05-06-2026"), row("07-06-2026")]))).toMatchObject({ ok: false, code: "date_format_ambiguous" });
   });
 
+  it("una fecha imposible en los dos órdenes (13-13-2026) se descarta sola y no vuelve ambiguo el archivo", async () => {
+    const r = await importSalesCsv(amazonCsv([row("25-06-2026"), row("13-13-2026"), row("10-06-2026")]));
+    expect(r).toMatchObject({ ok: true, periods: ["2026-06"] });
+  });
+
   it("las fechas ISO nunca son ambiguas y las que no dudan (05-05-2026) tampoco", async () => {
     expect(await importSalesCsv(amazonCsv([row("2026-05-06"), row("2026-06-05")]))).toMatchObject({ ok: true, periods: ["2026-05", "2026-06"] });
     expect(await importSalesCsv(amazonCsv([row("05-05-2026")]))).toMatchObject({ ok: true, periods: ["2026-05"] });
