@@ -16,7 +16,7 @@
  * - Revisión jurídica pendiente (STATUS_REVIEW_STATUS); no se muestra (D-005).
  */
 import { buildCalendar, CALENDAR_VERSION, type CalendarInput, type Deadline } from "./calendar";
-import { compareCountries, isEu27, isIsoCountry, isTrackedCountry, normaliseCountry } from "./countries";
+import { compareCountries, isEu27, isIsoCountry, isTrackedCountry, normaliseCountry, NORTHERN_IRELAND, ossDestination } from "./countries";
 import { evaluateAll, RULES_VERSION, type Answers, type Finding, type Level } from "./engine";
 import { localiseDeadline } from "./i18n";
 import { answersFieldsFor, answersFromInput, answersInputFor } from "./inputs";
@@ -566,17 +566,6 @@ const WARNING_ORDER: readonly ThresholdWarning[] = [
   "future_rows_ignored",
   "invalid_rows_ignored",
 ];
-
-/** Irlanda del Norte: sigue en el territorio del IVA de la UE para las entregas de bienes (Protocolo/Marco de Windsor). */
-const NORTHERN_IRELAND = "XI";
-/**
- * Destino de una venta para el umbral de 10.000 EUR: EL → GR; Mónaco cuenta como Francia (art. 7 de la Directiva 2006/112/CE);
- * XI se conserva y cuenta como destino de la UE. Pendiente de revisión jurídica: docs/LEGAL-REVIEW.md.
- */
-const ossDestination = (code: string): string => {
-  const c = normaliseCountry(code);
-  return c === "MC" ? "FR" : c;
-};
 
 /**
  * Contador del umbral de 10.000 € (art. 73 LIVA; art. 59 quater de la Directiva 2006/112/CE): ventas a distancia a

@@ -42,6 +42,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | D4 | `src/server/app/entity.ts` (`requireEntity`), bienvenida con `create_entity`, `/app/equipo/` (empresas), selector, `/app/ajustes/empresa/` | INT | L |
 | PLANUI | `/app/plan/` y `/app/suscripcion/` (vuelta de Checkout y portal; nunca escribe); `PLAN_TAB_ENABLED=true`; URL de `checkout.ts` a `/app/suscripcion/`; portar de AFD | INT, GATE | M |
 | LEGAL | `/condiciones/`, `/en/terms/`, `/encargo-tratamiento/`, `/en/dpa/`, privacidad y cookies de la plataforma, `TERMS_VERSION`, enlace en Checkout. Todo pendiente de letrado | INT | M |
+| LEGAL-2 | Aceptación de condiciones y declaración de uso empresarial en el alta y al aceptar una oferta, guardadas con `TERMS_VERSION` (migración `20261206090000_terms`); enlace en Stripe Checkout (`custom_text`); `TermsAcceptance`/`aceptar-condiciones`. Ver 2.7 | INT (U4 y U6), LEGAL | M |
 | D5 | Inicio (estado por país, plazos a 45 días, umbral) y Países y registros; `EstimateNote` | D4 | L |
 | D6 | Calendario, marcas, recordatorios y `.ics` personal | D4 | M |
 | D7 | Contador manual, CSV genérico, plantilla y `/api/app/upload/ventas/` | D4 | M–L |
@@ -84,6 +85,9 @@ Registro de funciones con evidencia; pruebas: toda fila de software apunta al re
 ### 2.6 Migraciones
 `20261206090000_terms`, `…100000_backoffice`, `…110000_offers`, `…120000_team`, `…130000_sales_aggregates`, `…140000_epr`, `…150000_products`, `…160000_privacy`. Ninguna está aplicada; ninguna unidad edita la de otra. El integrador serializa los ficheros compartidos: `nav-config.ts`, navegación del admin, `private-paths.ts`, matcher del proxy, `rls-isolation.test.ts`, `feature-registry.ts`, `src/server/cron/registry.ts`, `events.ts`, `package.json`.
 
+### 2.7 LEGAL-2 (tras integrar U6; obligatorio antes de abrir)
+Las condiciones y el encargo de tratamiento (LEGAL) son páginas pendientes de letrado; LEGAL-2 las hace vinculantes: (1) casilla de aceptación de las condiciones (con el encargo) y declaración de que se usa la plataforma en el ámbito de una actividad empresarial o profesional, en el alta y en la pantalla `aceptar-condiciones`; (2) lo mismo, mostrando la versión vigente, al aceptar una oferta; (3) se guardan versión (`TERMS_VERSION`, exactamente), fecha y usuario en la migración `20261206090000_terms`; (4) enlace a las condiciones en Stripe Checkout. Hace falta por el art. 5 y el art. 7 de la Ley 7/1998 (condiciones generales: conocimiento y aceptación) y por el art. 28.3 y 28.9 RGPD (contrato de encargo por escrito, también en formato electrónico). Al subir `TERMS_VERSION` se pide nueva aceptación (hay un test que ata el texto a la versión). Hasta que exista, las páginas siguen sin publicar (noindex, sin enlaces) y la plataforma no abre.
+
 ## 3. Lista para producción
 
 Lo hacen los agentes: las unidades, `release:check` en verde, documentación, plantilla SQL del primer admin, guion de copia de Storage, pruebas contra staging cuando haya acceso, comprobación de la cadena de proxies.
@@ -100,7 +104,7 @@ Solo el propietario:
 
 ## 4. Orden
 - T0: INT (integrador, una rama tras otra).
-- T1: D4 · GATE · PLANUI (+ LEGAL).
+- T1: D4 · GATE · PLANUI (+ LEGAL; LEGAL-2 en cuanto U6 esté integrada).
 - T2: D5 · D6 · D7 (+ U8b).
 - T3: O1 · D11 · D9 (+ D8).
 - T4: O2 · O3 · TEAM.
@@ -131,3 +135,14 @@ Unidad AUTHHARD, sobre `feat/plataforma` tras integrar U4 y U6:
 - R5: medir en staging el tiempo de cada rama y subir el mínimo de 1,2 s si hace falta.
 - R6: los avisos de seguridad de Supabase solo llegan con el SMTP propio y salen con su plantilla; decidir cuáles se activan para no duplicar los de la app.
 - R7: prueba de la nota de reenvío.
+
+## 8. Lanzamiento comercial (indicación del propietario, 05/12/2026)
+Al final, cuando la plataforma esté integrada, revisada y en `main`:
+- MARKETING: reforzar la propuesta de la plataforma en la portada (es y en primero, luego el resto de idiomas), con argumentos verificables y sin cifras, clientes ni testimonios inventados; auditoría visual y de conversión.
+- PLANS2: página de planes nueva y más comercial (comparativa, preguntas frecuentes, llamadas claras), con las funciones de las tarjetas ya construidas (D-069: la puerta de lanzamiento debe estar en verde) y precios desde `src/content/plans.ts`.
+- Tras el despliegue: reenviar el sitemap en Search Console y usar el cupo diario de unas 10 solicitudes de indexación (Inspección de URLs) con las URL nuevas o cambiadas más importantes (portada es/en, planes es/en, condiciones y encargo si ya están aprobadas). La solicitud de indexación se hace a mano en Search Console o con la cuenta del propietario; la API de indexación de Google no sirve para estas páginas.
+- MCP-ACCOUNT (después del lanzamiento, propuesta aceptable para el propietario): el MCP público ya existe (`src/lib/agent/mcp.ts`, 14 herramientas de cumplimiento) y es más amplio que el de AFD; las dos herramientas de AFD (normativa y regímenes de autónomos) son terreno de AFD (D-044) y no se copian. Lo nuevo sería un MCP con cuenta y OAuth 2.1 (solo lectura: estado por país, umbrales y estimación de IVA, calendario, productos GPSR, cantidades EPR), cuando existan VATEST, EPR, GPSR y REPORTS. Requiere auditoría de seguridad propia.
+
+Indicación del propietario (05/12/2026) para LEGAL-2: la aceptación es obligatoria para todos. Al registrarse (con correo o con Google) y al iniciar sesión, cualquier usuario que no haya aceptado la versión vigente de las condiciones y del encargo de tratamiento va a la pantalla `aceptar-condiciones` y no puede usar `/app/` hasta aceptarlas; lo mismo cuando sube `TERMS_VERSION`, también para usuarios existentes. Comprobación en el servidor (guarda de `/app/` y del callback de acceso), no solo en la interfaz. Pantalla centrada con enlaces a los textos, casillas sin marcar por defecto, botón «Aceptar y continuar» y salida «Cerrar sesión».
+
+Decisión de diseño (05/12/2026, auditoría de O1): el portal de Stripe se configura **sin** `subscription_cancel` (solo método de pago, facturas y datos de facturación). La baja de Control se hace dentro de la app con el flujo de PLANUI (como AFD: motivo, alternativas y baja al final del periodo, por la API de Stripe); las cuotas de ofertas solo las da de baja ECC. Así el portal no puede cancelar una cuota de oferta (§6). El webhook marca y avisa de cualquier cancelación de una suscripción de oferta que no haya iniciado ECC. O3 enruta los eventos con `metadata.ecc_offer_id` antes del `switch` de `handleEvent` (nunca `syncSubscription`, `markServicePayment*` ni `expireOtherControlSessions`), aplica la regla de `reusableSession` de U7 (una sesión completada impide crear otra) y exige aal2 antes de aceptar y de pagar.

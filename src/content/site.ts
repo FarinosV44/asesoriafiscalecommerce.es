@@ -7,6 +7,16 @@
  */
 export const PRIVACY_POLICY_VERSION = "2026-12-03";
 
+/**
+ * Versión de las condiciones de uso y contratación de la plataforma (/condiciones/ y /en/terms/) y del contrato de
+ * encargo de tratamiento que las acompaña (/encargo-tratamiento/ y /en/dpa/): una sola versión para los dos documentos.
+ * Es la que acepta quien se registra y la que queda congelada en cada oferta personalizada. Fecha de la última
+ * modificación del texto (AAAA-MM-DD). Quien guarde la aceptación (migración `terms`) debe usar exactamente este valor;
+ * cualquier cambio del texto de los dos documentos exige subirla, y subirla obliga a pedir una nueva aceptación.
+ * Texto pendiente de revisión jurídica (docs/LEGAL-REVIEW.md).
+ */
+export const TERMS_VERSION = "2026-12-05";
+
 export const site = {
   name: "European Commerce Compliance",
   shortName: "ECC",

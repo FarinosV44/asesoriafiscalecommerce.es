@@ -10,3 +10,5 @@
 - En un SVG con viewBox de origen negativo, `<rect width="100%" height="100%">` empieza en (0,0), no en el borde del viewBox: el fondo debe llevar x/y del viewBox.
 - El Chrome de Playwright no trae diccionarios de separación silábica: `hyphens: auto` no hace nada en las pruebas. Para palabras compuestas largas en títulos hay que dejar sitio (`fit-words`), no confiar en el guion.
 - E2E en este equipo: `CHROME_PATH="C:/Program Files/Google/Chrome/Application/chrome.exe"` (el navegador de Playwright no está instalado) y el servidor con `ADMIN_USER`/`ADMIN_PASSWORD` de prueba para la del panel.
+
+- 05/12/2026 — `npm run build` (webpack) fallaba con `TypeError: Cannot read properties of undefined (reading 'length') at WasmHash._updateWithBuffer` tras un merge que no tocaba código de la aplicación. Causa: caché de webpack en `.next/cache` inconsistente (varias compilaciones y ramas sobre la misma carpeta). Arreglo: apartar `.next/cache` (renombrarla) y volver a compilar. No es un fallo del código.
