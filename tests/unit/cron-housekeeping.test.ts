@@ -4,7 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cronAuthorised, cronSecretConfigured, normalizeCronSecret } from "@/server/cron/auth";
-import { CronJobError, runHousekeeping, type CronJob, type CronRunContext } from "@/server/cron/housekeeping";
+import { CronJobError, DEFAULT_JOB_TIMEOUT_MS, runHousekeeping, type CronJob, type CronRunContext } from "@/server/cron/housekeeping";
+import { LEASE_NAME, LEASE_RPC_TIMEOUT_MS, LEASE_TTL_SECONDS } from "@/server/cron/lease";
 import { HOUSEKEEPING_JOBS } from "@/server/cron/registry";
 
 const SECRET = "s3cret-0123456789-abcdefghij-XYZ"; // 32 caracteres, solo de prueba
@@ -19,8 +20,10 @@ const fakeDb = (outcomes: Record<string, RpcOutcome>) => {
   const calls: string[] = [];
   const all: string[] = [];
   const signals: (AbortSignal | undefined)[] = [];
+  /** Todas las llamadas, con argumentos y señal (también las de la concesión). */
+  const log: { fn: string; args: unknown; signal: AbortSignal | undefined }[] = [];
   const client = {
-    rpc: (fn: string) => {
+    rpc: (fn: string, args?: unknown) => {
       all.push(fn);
       if (!fn.startsWith("cron_lease_")) calls.push(fn);
       const outcome = outcomes[fn] ?? (fn === "cron_lease_acquire" ? { data: true, error: null } : fn === "cron_lease_release" ? { data: null, error: null } : { data: null, error: { code: "PGRST202", message: `sin función ${fn}` } });
@@ -32,17 +35,23 @@ const fakeDb = (outcomes: Record<string, RpcOutcome>) => {
         },
         then: (ok: (v: RpcOutcome) => unknown, ko?: (e: unknown) => unknown) => {
           if (!fn.startsWith("cron_lease_")) signals.push(signal);
+          log.push({ fn, args, signal });
           return Promise.resolve(outcome).then(ok, ko);
         },
       };
       return builder;
     },
   };
-  return { db: client, calls, all, signals };
+  return { db: client, calls, all, signals, log };
 };
 
-const holder: { db: unknown } = { db: null };
-vi.mock("@/lib/supabase/server", () => ({ createServiceClient: () => holder.db }));
+const holder: { db: unknown; throws: Error | null } = { db: null, throws: null };
+vi.mock("@/lib/supabase/server", () => ({
+  createServiceClient: () => {
+    if (holder.throws) throw holder.throws;
+    return holder.db;
+  },
+}));
 const { POST, GET } = await import("@/app/api/cron/housekeeping/route");
 
 const URL_ = "https://asesoriafiscalecommerce.es/api/cron/housekeeping/";
@@ -51,6 +60,7 @@ const post = (authorization?: string) => POST(new Request(URL_, { method: "POST"
 beforeEach(() => {
   vi.stubEnv("CRON_SECRET", SECRET);
   holder.db = null;
+  holder.throws = null;
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -281,13 +291,102 @@ describe("F1: concesión, un solo run a la vez", () => {
   it("reserva la concesión antes de los trabajos y la libera después, con el nombre y un TTL acotado", async () => {
     const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 1, error: null } });
     holder.db = f.db;
-    const rpcArgs: unknown[] = [];
-    const orig = f.db.rpc;
-    f.db.rpc = ((fn: string, args?: unknown) => (rpcArgs.push([fn, args]), orig(fn))) as typeof orig;
     expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
     expect(f.all).toEqual(["cron_lease_acquire", "email_log_purge", "advisory_requests_purge", "cron_lease_release"]);
-    expect(rpcArgs[0]).toEqual(["cron_lease_acquire", { p_name: "housekeeping", p_ttl_seconds: 360 }]);
-    expect(rpcArgs[3]).toEqual(["cron_lease_release", { p_name: "housekeeping" }]);
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const acq = f.log[0]!.args as { p_name: string; p_ttl_seconds: number; p_holder: string };
+    const rel = f.log[3]!.args as { p_name: string; p_holder: string };
+    expect(acq).toEqual({ p_name: "housekeeping", p_ttl_seconds: 360, p_holder: expect.stringMatching(UUID) });
+    expect(rel).toEqual({ p_name: "housekeeping", p_holder: acq.p_holder }); // libera con el mismo titular con el que reservó
+  });
+  it("cada ejecución usa un titular distinto", async () => {
+    const holders: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const f = fakeDb({ email_log_purge: { data: 0, error: null }, advisory_requests_purge: { data: 0, error: null } });
+      holder.db = f.db;
+      await post(`Bearer ${SECRET}`);
+      holders.push((f.log[0]!.args as { p_holder: string }).p_holder);
+    }
+    expect(new Set(holders).size).toBe(3);
+  });
+  it("las dos llamadas de la concesión llevan una señal con tope (AbortSignal.timeout(LEASE_RPC_TIMEOUT_MS)) y no la de un trabajo", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 1, error: null } });
+    holder.db = f.db;
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
+    expect(LEASE_RPC_TIMEOUT_MS).toBe(10_000);
+    expect(timeout.mock.calls.filter(([ms]) => ms === LEASE_RPC_TIMEOUT_MS)).toHaveLength(2);
+    for (const i of [0, 3]) expect(f.log[i]!.signal).toBeInstanceOf(AbortSignal);
+    expect(timeout.mock.results.map((r) => r.value)).toEqual(expect.arrayContaining([f.log[0]!.signal, f.log[3]!.signal]));
+  });
+  it("una reserva que se aborta por tiempo falla cerrado: 500 cerrado, sin ejecutar trabajos ni liberar", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = fakeDb({});
+    const abortError = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    const rpc = (fn: string, args?: unknown) => {
+      f.all.push(fn);
+      f.log.push({ fn, args, signal: undefined });
+      const builder = {
+        abortSignal: () => builder,
+        then: (_ok: unknown, ko?: (e: unknown) => unknown) => Promise.reject(abortError).then(undefined, ko),
+      };
+      return builder;
+    };
+    holder.db = { rpc };
+    const res = await post(`Bearer ${SECRET}`);
+    expect(res.status).toBe(500);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(f.all).toEqual(["cron_lease_acquire"]);
+  });
+  it("si la liberación devuelve false (concesión perdida), lo anota con una línea fija y la respuesta no cambia", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    holder.db = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 1, error: null }, cron_lease_release: { data: false, error: null } }).db;
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
+    expect(err.mock.calls).toEqual([["[cron] housekeeping lease lost"]]);
+  });
+  it("si la liberación devuelve true, no se anota nada", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    holder.db = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 1, error: null }, cron_lease_release: { data: true, error: null } }).db;
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
+    expect(err).not.toHaveBeenCalled();
+  });
+  it("la etiqueta del fallo de la reserva distingue sqlstate, db_error y bad_result, sin texto libre", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const cases: [RpcOutcome, string][] = [
+      [{ data: null, error: { code: "42501", message: "permission denied for maria@example.com" } }, "sqlstate=42501"],
+      [{ data: null, error: { code: "juan@example.com", message: "x" } }, "db_error"],
+      [{ data: null, error: { message: "sin código" } }, "db_error"],
+      [{ data: "true", error: null }, "bad_result"],
+      [{ data: null, error: null }, "bad_result"],
+    ];
+    for (const [out, label] of cases) {
+      err.mockClear();
+      holder.db = fakeDb({ cron_lease_acquire: out }).db;
+      expect((await post(`Bearer ${SECRET}`)).status).toBe(500);
+      expect(err.mock.calls, label).toEqual([["[cron] housekeeping lease", label]]);
+    }
+  });
+  it("un createServiceClient que lanza (URL de Supabase mal escrita) da el 500 cerrado de la ruta, con cabeceras, sin texto libre en el registro", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    holder.throws = Object.assign(new Error("Invalid URL maria@example.com"), { name: "TypeError" });
+    const res = await post(`Bearer ${SECRET}`);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ ok: false, error: "Error interno" });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(err.mock.calls).toEqual([["[cron] housekeeping", "TypeError"]]);
+    // Un nombre de error que no es un identificador no se registra.
+    err.mockClear();
+    holder.throws = Object.assign(new Error("x"), { name: "juan@example.com" });
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(500);
+    expect(err.mock.calls).toEqual([["[cron] housekeeping", "error"]]);
+    expect(JSON.stringify(err.mock.calls)).not.toContain("maria@example.com");
+  });
+  it("la concesión cubre el peor caso: topes de todos los trabajos + 2 llamadas de la concesión + 60 s <= TTL", () => {
+    const worst = HOUSEKEEPING_JOBS.reduce((n, j) => n + (j.timeoutMs ?? DEFAULT_JOB_TIMEOUT_MS), 0) + 2 * LEASE_RPC_TIMEOUT_MS + 60_000;
+    expect(worst).toBeLessThanOrEqual(LEASE_TTL_SECONDS * 1000);
+    expect(LEASE_NAME).toBe("housekeeping");
   });
   it("con la concesión ocupada responde 409 busy sin ejecutar ni liberar nada (no es de esta ejecución)", async () => {
     const f = fakeDb({ cron_lease_acquire: { data: false, error: null } });
@@ -382,13 +481,28 @@ describe("F1: señal de aborto", () => {
     await runHousekeeping([{ name: "quick", run: async (c) => { signal = c.signal; return {}; } }], ctx, () => {});
     expect(signal.aborted).toBe(false);
   });
-  it("las purgas pasan la señal al cliente de Supabase (.abortSignal) y esa señal se aborta con el tope", async () => {
+  it("las purgas pasan una señal distinta a cada llamada al cliente de Supabase (.abortSignal)", async () => {
     const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null } });
     holder.db = f.db;
     expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
     expect(f.signals).toHaveLength(2);
     for (const s of f.signals) expect(s).toBeInstanceOf(AbortSignal);
     expect(f.signals[0]).not.toBe(f.signals[1]);
+  });
+  it("una purga colgada: al agotar el tope del trabajo, la señal que recibió el cliente se aborta y el siguiente trabajo se ejecuta", async () => {
+    const seen: AbortSignal[] = [];
+    const db = {
+      rpc: (fn: string, _args?: unknown, signal?: AbortSignal) => {
+        if (signal) seen.push(signal);
+        if (fn === "email_log_purge") return new Promise<never>((_, ko) => signal?.addEventListener("abort", () => ko(new Error("aborted"))));
+        return Promise.resolve({ data: 3, error: null });
+      },
+    };
+    const jobs = HOUSEKEEPING_JOBS.map((j) => ({ ...j, timeoutMs: 20 }));
+    const r = await runHousekeeping(jobs, { db, now: Date.now }, () => {});
+    expect(r.jobs.map((j) => [j.job, j.status, j.error ?? null])).toEqual([["email_log_purge", "error", "timeout"], ["advisory_requests_purge", "ok", null]]);
+    expect(seen[0]!.aborted).toBe(true); // la señal de la purga colgada se abortó con el tope
+    expect(seen[1]!.aborted).toBe(false);
   });
 });
 

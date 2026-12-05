@@ -7,6 +7,6 @@
 -- Probada en PGlite: tests/unit/cron-migration.test.ts.
 -- =====================================================================
 
-drop function if exists public.cron_lease_acquire(text, integer);
-drop function if exists public.cron_lease_release(text);
+drop function if exists public.cron_lease_acquire(text, integer, uuid);
+drop function if exists public.cron_lease_release(text, uuid);
 drop table if exists app_private.cron_runs;
