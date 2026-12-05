@@ -2,6 +2,11 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, unidades EPR y GPSR backend (06/12/2026, integrada en feat/plataforma)
+- Hecho: migraciones `epr_quantities` y `products` con reversiones y pruebas RLS en PGlite, módulos puros `epr-summary` y `gpsr-checklist` (versiones `2026.12-e1` y `2026.12-g1`, revisión pendiente), servicios con dependencias inyectadas y pruebas. Detalle y contrato para las pantallas en docs/APP-DESIGN.md §2.12.
+- Auditoría de seguridad de d414f1d corregida (F1 a F8 y menores; detalle en docs/APP-DESIGN.md §2.12.1): sin fallo de autorización; topes de texto sin recortar (migración nueva `20261206150000_text_caps.sql`), disparador AFTER ROW, clave foránea compuesta, cantidades ambiguas, paginación, sembrado completo. Rama fusionada con feat/plataforma (U7, U8, IMPORTS).
+- Pendiente: pantallas `/app/epr/` y `/app/productos/`; derecho por plan (D3); decisión del propietario sobre quién escribe (APP-DESIGN §8.19); lista de categorías EPR y periodicidad por país, verificadas por el letrado; revisión de los textos (docs/LEGAL-REVIEW.md); aplicar y probar las migraciones contra un Supabase real (no verificado).
+
 ## Plataforma, IMPORTS núcleo de lectura (05/12/2026, integrada en feat/plataforma)
 - Hecho: `src/lib/import/` con lector CSV por flujo (30 MB y 300.000 filas aplicados al leer, BOM, separador detectado, comillas, CRLF), lectores de Amazon (informe de transacciones de IVA) y Shopify (pedidos) por lista blanca de columnas, detección de formato por cabeceras y salida `SalesAggregate` idéntica a la de VATEST. Pruebas con fixtures sintéticos (inyección de fórmulas, columnas personales descartadas, límites). Detalle en docs/APP-DESIGN.md §5.4 bis.
 - Pendiente: ruta de subida, aviso de encargado, `sales_import_commit` v2 y migración `sales_aggregates` (columna `currency`, `net_cents` con signo), tras el marco `/app/` y D7. Los nombres de columna no están verificados: hacen falta informes reales anonimizados de Amazon y Shopify. Al integrar, `types.ts` y `vat-estimate.ts` deben quedar con un solo origen del tipo.
