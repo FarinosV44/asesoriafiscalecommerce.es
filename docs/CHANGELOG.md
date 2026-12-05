@@ -10,6 +10,9 @@
 - Planes en `src/content/plans.ts` (D-055): `free`, `control` y `empresa`, más Gestión como nivel de servicio con la cuota de `fees.ts`. Cada función lleva su fase; nada sale incluido antes de existir.
 - Interruptor `NEXT_PUBLIC_PLATFORM_OPEN` (`src/lib/platform.ts`, apagado por defecto): cerrada, Gratis, Control y Empresa salen «En preparación» y hay un formulario «Avísame cuando abra» (`funnel: "notify"`, sin urgencia ni llamada, correo de confirmación propio en español e inglés); abierta y con /registro/ construida (`REGISTER_ROUTE_READY`), «Crear cuenta gratis». «Ver planes» apunta a `#h-planes` de la portada hasta que exista /planes/ (`PLANS_PAGE`). Las funciones sin construir no llevan tic.
 
+## 0.12.1 — 2026-12-04
+- Seguridad: el panel (/admin) y el listado interno (/interno) piden contraseña también con rutas codificadas (/%61dmin/, /%69nterno/), mayúsculas o barras repetidas. Antes Next enrutaba la ruta decodificada y el proxy solo miraba la ruta en bruto. Comprobado en local antes y después; sin datos expuestos en las pruebas.
+
 ## 0.12.0 — 2026-12-02
 - Los cinco artículos nuevos, revisados y aprobados por el letrado responsable (D-053).
 - Cinco artículos SEO: número de IVA intracomunitario, IOSS, vender en Amazon sin ser autónomo, facturas de Amazon e IVA e inversión del sujeto pasivo en ventas a la UE (D-052).
