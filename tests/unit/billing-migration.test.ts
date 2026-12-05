@@ -196,11 +196,12 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
       const e = await entityFor(u);
       await activeEngagement(e, `update public.engagements set includes_app = false where entity_id = $1`);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [u])).plan).toBe("free");
-      await t.db.query(`update public.engagements set includes_app = true, ends_on = current_date - 2, starts_on = current_date - 30 where entity_id = $1`, [e]);
+      // Las fechas, en el día de Madrid como account_plan: con current_date (UTC) el caso «empieza mañana» fallaba entre la medianoche de Madrid y la UTC.
+      await t.db.query(`update public.engagements set includes_app = true, ends_on = (now() at time zone 'Europe/Madrid')::date - 2, starts_on = (now() at time zone 'Europe/Madrid')::date - 30 where entity_id = $1`, [e]);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [u])).plan).toBe("free");
-      await t.db.query(`update public.engagements set ends_on = null, starts_on = current_date + 1 where entity_id = $1`, [e]);
+      await t.db.query(`update public.engagements set ends_on = null, starts_on = (now() at time zone 'Europe/Madrid')::date + 1 where entity_id = $1`, [e]);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [u])).plan).toBe("free");
-      await t.db.query(`update public.engagements set starts_on = current_date - 1 where entity_id = $1`, [e]);
+      await t.db.query(`update public.engagements set starts_on = (now() at time zone 'Europe/Madrid')::date - 1 where entity_id = $1`, [e]);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [u])).plan).toBe("control");
       // Un encargo terminado ya no sube el plan.
       await t.db.query(`update public.engagements set status = 'ended', ended_at = now(), end_reason = 'completed' where entity_id = $1`, [e]);
