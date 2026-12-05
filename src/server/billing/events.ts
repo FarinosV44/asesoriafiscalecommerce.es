@@ -188,6 +188,8 @@ export async function retryPendingEvents(deps: BillingDeps, opts: { limit?: numb
   const createdMs = (e: PendingEventRow) => (e.stripe_created_at ? new Date(e.stripe_created_at).getTime() : -Infinity);
   due.sort((a, b) => createdMs(a) - createdMs(b));
   report.considered = due.length;
+  // Las escrituras tras un fallo de lectura solo valen si la fila sigue como se leyó (estado y updated_at, que cambia el disparador
+  // en cada reclamación y cada descarte): no pisan un descarte del administrador ni un evento que otra ejecución acaba de reclamar.
   for (const e of due) {
     report.retried++;
     let event: Stripe.Event;
@@ -196,15 +198,15 @@ export async function retryPendingEvents(deps: BillingDeps, opts: { limit?: numb
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (code === "resource_missing" && RECONCILED_EVENT_PREFIXES.some((p) => e.type.startsWith(p))) {
-        await db.from("stripe_webhook_events").update({ status: "processed", processed_at: now.toISOString(), last_error: "expired in Stripe: covered by the reconciliation" }).eq("event_id", e.event_id).neq("status", "processed");
+        await db.from("stripe_webhook_events").update({ status: "processed", processed_at: now.toISOString(), last_error: "expired in Stripe: covered by the reconciliation" }).eq("event_id", e.event_id).eq("status", e.status).eq("updated_at", e.updated_at);
         report.expired++;
       } else if (code === "resource_missing") {
         // Cobros de servicios (checkout.session.*, charge.refunded) y avisos de riesgo: la conciliación de suscripciones NO los
         // repone. Se deja fallido y visible para revisarlo a mano, y sin más reintentos automáticos (Stripe ya no tiene el evento).
-        await db.from("stripe_webhook_events").update({ status: "failed", attempts: Math.max(e.attempts, MAX_AUTO_ATTEMPTS), last_error: "expired in Stripe and not covered by the reconciliation: review by hand" }).eq("event_id", e.event_id).neq("status", "processed");
+        await db.from("stripe_webhook_events").update({ status: "failed", attempts: Math.max(e.attempts, MAX_AUTO_ATTEMPTS), last_error: "expired in Stripe and not covered by the reconciliation: review by hand" }).eq("event_id", e.event_id).eq("status", e.status).eq("updated_at", e.updated_at);
         report.failed++;
       } else {
-        await db.from("stripe_webhook_events").update({ status: "failed", last_error: "could not be retrieved from Stripe" }).eq("event_id", e.event_id).neq("status", "processed");
+        await db.from("stripe_webhook_events").update({ status: "failed", last_error: "could not be retrieved from Stripe" }).eq("event_id", e.event_id).eq("status", e.status).eq("updated_at", e.updated_at);
         report.failed++;
       }
       continue;

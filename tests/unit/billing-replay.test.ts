@@ -63,6 +63,21 @@ describe("retryPendingEvents: orden y hambruna", () => {
     expect(db.table("stripe_webhook_events")[0].status).toBe("processed");
   });
 
+  it("si otra ejecución reclama el evento mientras se lee de Stripe, el fallo de lectura no lo pisa (re-auditoría U8b, residual 1)", async () => {
+    const db = new FakeDb().seed("stripe_webhook_events", [
+      { event_id: "evt_race000000001", type: "invoice.paid", status: "failed", attempts: 2, last_error: "x", stripe_created_at: "2026-12-05T09:00:00Z", updated_at: "2026-12-05T09:00:00Z" },
+    ]);
+    const f = fakeStripe();
+    f.mock.events.retrieve.mockImplementation(async () => {
+      const row = db.table("stripe_webhook_events")[0];
+      row.status = "processing"; // el webhook lo reclama en ese momento
+      row.updated_at = "2026-12-05T09:59:00Z";
+      throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    });
+    await retryPendingEvents({ stripe: f.stripe, db: asClient(db), now: () => NOW }, { force: true });
+    expect(db.table("stripe_webhook_events")[0].status).toBe("processing");
+  });
+
   it("sin newestFirst (el cron y el reproceso automático) el orden sigue siendo el de creación en Stripe", async () => {
     const db = new FakeDb().seed("stripe_webhook_events", failedEvents());
     const f = fakeStripe();
