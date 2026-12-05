@@ -30,6 +30,8 @@ export const S = {
   dac7: { label: "Directiva (UE) 2021/514 (DAC7) (EUR-Lex)", url: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32021L0514" },
   lgt: { label: "Ley 58/2003 General Tributaria (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2003-23186" },
   lssi: { label: "Ley 34/2002 de servicios de la sociedad de la información (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758" },
+  lcttm: { label: "Ley 15/2009 del contrato de transporte terrestre de mercancías (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2009-18731" },
+  lott: { label: "Ley 16/1987 de Ordenación de los Transportes Terrestres (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-1987-17803" },
   trlgdcu: { label: "Real Decreto Legislativo 1/2007, Ley General de Consumidores (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2007-20555" },
   rgpd: { label: "Reglamento (UE) 2016/679 (RGPD) (EUR-Lex)", url: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32016R0679" },
   bzst: { label: "Bundeszentralamt für Steuern (BZSt)", url: "https://www.bzst.de/" },

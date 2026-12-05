@@ -373,3 +373,14 @@ test("accesibilidad: sin infracciones graves de axe en páginas clave", async ({
     expect(serious.map((v) => `${v.id}: ${v.nodes.length}`), path).toEqual([]);
   }
 });
+
+test("menú móvil: se abre con altura visible y se puede cerrar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Abrir menú" }).click();
+  const box = await page.locator("#mobile-menu").boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThan(400);
+  await expect(page.getByRole("navigation", { name: "Menú móvil" }).getByText("Servicios")).toBeVisible();
+  await page.getByRole("button", { name: "Cerrar menú" }).click();
+  await expect(page.locator("#mobile-menu")).toBeHidden();
+});

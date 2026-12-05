@@ -10,7 +10,7 @@ import { sisterLive } from "@/lib/sister";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { formatDate, pageByPath } from "@/content/registry";
+import { formatDate, pageByPath, pages, pathOf } from "@/content/registry";
 import { categoryLabel, kindBase, kindLabel, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
 import { getTool } from "@/content/tools";
@@ -30,6 +30,13 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
   ];
   const related = page.related.map((r) => ({ path: r, page: pageByPath(r) })).filter((r) => r.page);
   const tools = page.tools.map(getTool).filter(Boolean);
+  // Enlazado interno (D-057): en artículos, otros de la misma categoría; en el resto, las guías que remiten a esta página.
+  const taken = new Set([path, ...page.related]);
+  const guides = pages
+    .filter((p) => p.kind === "articulo" && !taken.has(pathOf(p)))
+    .filter((p) => (page.article ? p.article?.category === page.article.category : p.related.includes(path)))
+    .sort((a, b) => (b.article?.publishedAt ?? "").localeCompare(a.article?.publishedAt ?? ""))
+    .slice(0, 4);
 
   return (
     <>
@@ -213,6 +220,19 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
                   <span className="font-display mt-2 text-lg font-semibold">{rp!.navLabel}</span>
                   <Icon name="arrowRight" className="text-coral-600 mt-4 size-5 transition-transform group-hover:translate-x-1" />
                 </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {guides.length ? (
+        <section className="container-page pt-10 pb-4" aria-labelledby="guias">
+          <p id="guias" className="font-display text-xl font-semibold">{page.article ? `Más guías de ${categoryLabel[page.article.category]}` : "Guías relacionadas"}</p>
+          <ul className="mt-5 grid gap-x-8 gap-y-3 sm:grid-cols-2" data-testid="related-guides">
+            {guides.map((g) => (
+              <li key={g.slug}>
+                <Link href={pathOf(g)} className="text-ink-900 hover:text-coral-700 underline-offset-4 hover:underline">{g.h1}</Link>
               </li>
             ))}
           </ul>

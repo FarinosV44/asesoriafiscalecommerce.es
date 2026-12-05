@@ -1,4 +1,4 @@
-import { S } from "./review";
+import { pending, S } from "./review";
 import type { Input } from "./services";
 
 /**
@@ -327,5 +327,229 @@ export const seoArticles = [
     quote: { services: ["vat"] },
     review: approved("España / UE"),
     article: { publishedAt: "2026-12-02", category: "fiscalidad", readingMinutes: 5 },
+  }),
+  art({
+    slug: "intrastat-que-es-umbral",
+    navLabel: "Intrastat: qué es y quién está obligado",
+    metaTitle: "Intrastat: qué es, umbral de 400.000 € y quién lo presenta",
+    metaDescription:
+      "Qué es la declaración Intrastat, el umbral de 400.000 € por flujo, la subida prevista a 800.000 € en 2027, plazos mensuales y su diferencia con el modelo 349.",
+    eyebrow: "Fiscalidad e IVA",
+    h1: "Intrastat: qué es, quién está obligado y qué cambia en 2027",
+    intro:
+      "Intrastat es la declaración estadística de los movimientos de mercancías entre España y otros países de la UE. Solo la presentan las empresas que superan 400.000 € al año en compras (introducciones) o en ventas (expediciones) intracomunitarias, y se cuenta cada flujo por separado. Hacienda tramita subir ese umbral a 800.000 € desde 2027.",
+    highlights: [
+      "Umbral vigente: 400.000 € al año por flujo",
+      "Proyecto para 2027: 800.000 € por flujo",
+      "Declaración mensual, hasta el día 12 del mes siguiente",
+      "No sustituye al modelo 349, que va desde el primer euro",
+    ],
+    sections: [
+      {
+        h2: "Quién tiene que presentarla",
+        body: [
+          "La empresa cuyas introducciones de mercancías desde otros países de la UE, o cuyas expediciones hacia ellos, superen 400.000 € en el año anterior o en el año en curso. Si solo superas uno de los dos flujos, solo declaras ese.",
+          "Para una tienda online que vende a particulares de otros países, las expediciones también cuentan. Un vendedor de Amazon que envía stock a almacenes de Alemania o Francia mueve mercancía propia entre países, y esos traslados suman.",
+        ],
+      },
+      {
+        h2: "La subida a 800.000 € prevista para 2027",
+        body: [
+          "En septiembre de 2026 Hacienda sometió a información pública un proyecto de orden que modifica la Orden HFP/1480/2021 para duplicar el umbral, de 400.000 € a 800.000 €, en los dos flujos. Según la propia memoria, liberaría de la obligación a cerca de un 30 % de las empresas.",
+          "Hasta que se publique en el BOE, el umbral sigue siendo 400.000 €. Si este año estás entre las dos cifras, revisa la publicación antes de enero.",
+        ],
+      },
+      {
+        h2: "Plazos y cómo se presenta",
+        body: [
+          "Es mensual y se presenta por vía electrónica en la sede de la Agencia Tributaria hasta el día 12 del mes siguiente. Cada línea lleva el código de la nomenclatura combinada del producto, el país de origen o destino, el valor, la masa neta y la naturaleza de la transacción.",
+          "Una vez que superas el umbral, sigues obligado durante el resto del año y el siguiente, aunque bajes de la cifra.",
+        ],
+      },
+      {
+        h2: "Intrastat y modelo 349 no son lo mismo",
+        body: [
+          "El modelo 349 es una declaración fiscal: recoge las operaciones con empresas de otros países con número de IVA, desde el primer euro. Intrastat es estadística y depende del volumen. Muchas empresas presentan el 349 sin estar obligadas a Intrastat; al revés es raro.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      { q: "¿Las ventas a particulares de otros países cuentan para Intrastat?", a: "Sí, en el flujo de expediciones, porque la mercancía sale de España. Para el modelo 349, en cambio, no cuentan." },
+      { q: "¿Qué pasa si no la presento?", a: "Es una infracción de la normativa estadística, con multa. Además, la Agencia Tributaria cruza Intrastat con el 349 y con el IVA." },
+    ],
+    sources: [
+      S.aeatIntrastat,
+      { label: "Orden HFP/1480/2021, Intrastat (BOE)", url: "https://www.boe.es/eli/es/o/2021/12/28/hfp1480/con" },
+      { label: "Ministerio de Hacienda, proyecto de orden de umbrales Intrastat (septiembre de 2026)", url: "https://www.hacienda.gob.es/sgt/normativadoctrina/proyectos/25092026-proyecto-om-modelo-1480-2021.pdf" },
+    ],
+    related: ["/servicios/intrastat-roi-vies/", "/blog/numero-iva-intracomunitario/", "/blog/stock-amazon-otros-paises-iva/"],
+    tools: ["calendario-fiscal-ecommerce", "evaluador-fiscalidad-internacional"],
+    quote: { services: ["vat"] },
+    review: { ...pending("España", "Confirmar si la orden de 800.000 € se ha publicado en el BOE antes de enero de 2027."), updatedAt: "2026-12-05" },
+    article: { publishedAt: "2026-12-05", category: "fiscalidad", readingMinutes: 4 },
+  }),
+  art({
+    slug: "es-rentable-vender-en-amazon",
+    navLabel: "¿Es rentable vender en Amazon?",
+    metaTitle: "¿Es rentable vender en Amazon? Lo que cuesta de verdad",
+    metaDescription:
+      "Cuánto cuesta vender en Amazon España: plan de 39 €/mes, tarifa por referencia, logística, publicidad, IVA y obligaciones fiscales. Con calculadora de margen.",
+    eyebrow: "Marketplaces",
+    h1: "¿Es rentable vender en Amazon? Lo que cuesta de verdad",
+    intro:
+      "Puede serlo, pero el margen se va en cosas que no aparecen en la ficha del producto: la tarifa por referencia, la logística, la publicidad, las devoluciones y el IVA, que no es tuyo. Antes de lanzar un producto, haz la cuenta por unidad con todos esos costes.",
+    highlights: [
+      "Plan Individual: 0,99 € por venta; Profesional: 39 € al mes sin IVA",
+      "Tarifa por referencia: un porcentaje del precio total, según categoría",
+      "El IVA se descuenta del precio: no es margen",
+      "Vender en otros países añade registros y declaraciones",
+    ],
+    sections: [
+      {
+        h2: "Los costes de Amazon",
+        body: [
+          "Amazon cobra el plan de ventas (0,99 € por unidad en el Individual o 39 € al mes sin IVA en el Profesional), una tarifa por referencia en cada venta que va según la categoría, y, si usas FBA, la tarifa de logística por unidad y el almacenaje mensual. La tarifa por referencia se calcula sobre el precio total que paga el cliente, IVA incluido.",
+          "A eso súmale la publicidad (Sponsored Products), que en muchos productos es la partida que más pesa, y las devoluciones.",
+        ],
+      },
+      {
+        h2: "El IVA y las obligaciones que cuestan dinero",
+        body: [
+          "Si vendes a 29,99 € con IVA español, 5,20 € son del IVA. Y si superas 10.000 € de ventas a particulares de otros países de la UE, o tienes stock en almacenes de otros países, el IVA es el de esos países y hay que declararlo allí o por la OSS.",
+          "Las obligaciones también tienen coste: registros de envases en Alemania y Francia, registros RAEE o de pilas si vendes aparatos, y la persona responsable del GPSR si el fabricante está fuera de la UE. Conviene meterlas en la cuenta desde el principio.",
+        ],
+      },
+      {
+        h2: "Cómo hacer la cuenta",
+        body: [
+          "Por unidad: precio sin IVA, menos coste del producto, menos tarifa por referencia, menos logística y envío, menos publicidad. Lo que queda es tu beneficio antes de impuestos. Si es menor del 15-20 % del precio sin IVA, cualquier subida de tarifas o una mala racha de devoluciones lo deja en negativo.",
+          "Nuestra calculadora de margen lo hace con el IVA del país del comprador y la comisión que tú indiques.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      { q: "¿Qué plan conviene, Individual o Profesional?", a: "El Individual cobra 0,99 € por unidad; el Profesional, 39 € al mes. A partir de unas 40 ventas al mes, sale más barato el Profesional, que además da acceso a publicidad e informes." },
+      { q: "¿Las tarifas de Amazon llevan IVA?", a: "Sí, salvo que tengas un número de IVA intracomunitario válido: entonces Amazon factura sin IVA desde Luxemburgo y tú lo declaras por inversión del sujeto pasivo." },
+    ],
+    sources: [S.amazonPricing, S.amazonSell, S.liva],
+    related: ["/blog/comisiones-gastos-almacenaje-amazon-fba/", "/blog/facturas-amazon-iva/", "/marketplaces/amazon-fba/"],
+    tools: ["calculadora-margen-marketplace", "evaluador-amazon-fba"],
+    quote: { services: ["tax"], channel: "amazon_fba" },
+    review: { ...pending("España", "Confirmar tarifas de planes de Amazon.es vigentes."), updatedAt: "2026-12-05" },
+    article: { publishedAt: "2026-12-05", category: "marketplaces", readingMinutes: 4 },
+  }),
+  art({
+    slug: "plazos-oss-ioss-349-intrastat-2027",
+    navLabel: "Plazos de OSS, IOSS, 349 e Intrastat en 2027",
+    metaTitle: "Plazos de OSS, IOSS, modelo 349 e Intrastat en 2027",
+    metaDescription:
+      "Fechas de 2027 para el modelo 369 (OSS e IOSS), el 349 mensual y trimestral e Intrastat, para tiendas online que venden a otros países de la UE.",
+    eyebrow: "Fiscalidad e IVA",
+    h1: "Plazos de OSS, IOSS, 349 e Intrastat en 2027",
+    intro:
+      "Si vendes a otros países de la UE, además del IVA trimestral tienes cuatro calendarios propios: la OSS cada trimestre, el IOSS cada mes, el modelo 349 mensual o trimestral e Intrastat cada mes si superas el umbral. Estas son las fechas de 2027.",
+    highlights: [
+      "OSS (modelo 369): hasta el último día del mes siguiente al trimestre",
+      "IOSS (modelo 369): hasta el último día del mes siguiente",
+      "Modelo 349: del 1 al 20, y en enero hasta el 30",
+      "Intrastat: hasta el día 12 del mes siguiente",
+    ],
+    sections: [
+      {
+        h2: "OSS: ventas a distancia dentro de la UE",
+        body: ["El modelo 369 del régimen de la Unión se presenta por trimestres, hasta el último día del mes siguiente al trimestre."],
+        table: {
+          caption: "Modelo 369 (OSS, régimen de la Unión) en 2027",
+          head: ["Periodo", "Plazo"],
+          rows: [
+            ["4.º trimestre de 2026", "Hasta el 31 de enero de 2027"],
+            ["1.er trimestre de 2027", "Hasta el 30 de abril"],
+            ["2.º trimestre de 2027", "Hasta el 31 de julio"],
+            ["3.er trimestre de 2027", "Hasta el 31 de octubre"],
+          ],
+        },
+      },
+      {
+        h2: "IOSS: importaciones de hasta 150 €",
+        body: [
+          "El régimen de importación del modelo 369 es mensual: se presenta hasta el último día del mes siguiente. Las ventas de diciembre de 2026, hasta el 31 de enero de 2027, y así cada mes.",
+        ],
+      },
+      {
+        h2: "Modelo 349",
+        body: [
+          "Es mensual si tus operaciones intracomunitarias pasan de 50.000 € en el trimestre o en cualquiera de los cuatro anteriores; si no, trimestral. El mensual se presenta del 1 al 20 del mes siguiente. El trimestral, del 1 al 20 de abril, julio y octubre, y el del cuarto trimestre del 1 al 30 de enero.",
+          "Las ventas a particulares de otros países que van por la OSS no se incluyen en el 349.",
+        ],
+      },
+      {
+        h2: "Intrastat",
+        body: [
+          "Solo si superas el umbral de 400.000 € en introducciones o en expediciones. Es mensual y se presenta hasta el día 12 del mes siguiente; si cae en día inhábil, pasa al siguiente hábil. Hacienda tramita subir el umbral a 800.000 € desde 2027: comprueba si se ha publicado antes de enero.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      { q: "¿Qué pasa si presento la OSS tarde?", a: "Hacienda te requiere y aplica recargos sobre el IVA. Si la falta de presentación se repite, puede excluirte del régimen y tendrías que registrarte en cada país." },
+      { q: "¿Tengo que presentar la OSS si en un trimestre no vendo nada?", a: "Sí. Mientras estés dado de alta, hay que presentar la declaración aunque sea sin operaciones." },
+    ],
+    sources: [S.aeatOss, S.aeatIntrastat, { label: "Agencia Tributaria, calendario del contribuyente 2026", url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/calendario-contribuyente/calendario-contribuyente-2026/plazos-presentacion-autoliquidaciones-domiciliacion-bancaria.html" }],
+    related: ["/servicios/oss-ioss/", "/servicios/intrastat-roi-vies/", "/blog/intrastat-que-es-umbral/"],
+    tools: ["calendario-fiscal-ecommerce", "evaluador-oss-ioss"],
+    quote: { services: ["oss", "vat"] },
+    review: { ...pending("España / UE", "Comprobar con el calendario del contribuyente de 2027 cuando se publique."), updatedAt: "2026-12-05" },
+    article: { publishedAt: "2026-12-05", category: "fiscalidad", readingMinutes: 3 },
+  }),
+  art({
+    slug: "etiquetado-en-castellano",
+    navLabel: "Etiquetado en castellano: qué exige la ley",
+    metaTitle: "Etiquetado en castellano: qué exige la ley al vender en España",
+    metaDescription:
+      "Qué datos del etiquetado tienen que ir en castellano para vender en España, quién responde si el producto viene de fuera y qué cambia con el GPSR en Amazon.",
+    eyebrow: "Envases y producto",
+    h1: "Etiquetado en castellano: qué exige la ley para vender en España",
+    intro:
+      "Todo producto que se vende a consumidores en España tiene que llevar los datos obligatorios de su etiquetado, sus instrucciones y sus advertencias al menos en castellano. Da igual que lo vendas en tu tienda o en Amazon, y da igual dónde se fabricó.",
+    highlights: [
+      "Datos obligatorios, instrucciones y advertencias, al menos en castellano",
+      "Se puede añadir otro idioma, no sustituir el castellano",
+      "Responde quien pone el producto en el mercado español",
+      "Amazon retira fichas sin la información del GPSR",
+    ],
+    sections: [
+      {
+        h2: "Qué tiene que ir en castellano",
+        body: [
+          "La Ley General para la Defensa de los Consumidores exige que los datos obligatorios del etiquetado figuren al menos en castellano. Para productos industriales lo concreta el Real Decreto 1468/1988, y cada tipo de producto tiene su norma: composición textil, cosméticos, juguetes, aparatos eléctricos.",
+          "En la práctica: nombre del producto, fabricante o importador con dirección, instrucciones de uso, advertencias de seguridad y, si procede, composición. Una pegatina en castellano sobre la etiqueta original suele bastar si es legible y no se despega.",
+        ],
+      },
+      {
+        h2: "Quién responde",
+        body: [
+          "El que pone el producto en el mercado español: el fabricante si está en la UE, el importador si lo trae de fuera, o tú si lo vendes con tu marca. Si haces dropshipping desde China, el vendedor ante el consumidor eres tú.",
+        ],
+      },
+      {
+        h2: "El GPSR y Amazon",
+        body: [
+          "Desde diciembre de 2024, el Reglamento de seguridad general de los productos exige que la ficha online muestre el fabricante, el operador responsable en la UE y las advertencias en el idioma del país. Amazon bloquea fichas que no tienen esos datos. Si vendes en Amazon.es, las advertencias tienen que estar en castellano también en la ficha.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      { q: "¿Puedo vender un producto con la etiqueta solo en inglés?", a: "No a consumidores en España. Hay que añadir la información obligatoria en castellano antes de venderlo." },
+      { q: "¿Basta con poner las instrucciones en castellano en la web?", a: "No. La información obligatoria tiene que acompañar al producto. La ficha online es un requisito adicional del GPSR, no un sustituto." },
+    ],
+    sources: [S.trlgdcu, { label: "Real Decreto 1468/1988 sobre etiquetado de productos industriales (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-1988-29001" }, S.gpsr],
+    related: ["/servicios/etiquetado-marcado-ce/", "/servicios/gpsr-seguridad-productos/", "/marketplaces/dropshipping/"],
+    tools: ["evaluador-etiquetado-marcado-ce", "evaluador-gpsr"],
+    quote: { services: ["gpsr"] },
+    review: { ...pending("España", "Confirmar art. 18 TRLGDCU y alcance del RD 1468/1988."), updatedAt: "2026-12-05" },
+    article: { publishedAt: "2026-12-05", category: "envases-producto", readingMinutes: 3 },
   }),
 ];

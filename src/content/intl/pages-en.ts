@@ -603,7 +603,7 @@ export const pagesEn: IntlPageInput[] = [
     keyword: "selling on Amazon Spain / Amazon Spain VAT",
     metaTitle: "Selling on Amazon Spain: VAT, EPR and compliance for sellers",
     metaDescription:
-      "The legal and tax side of selling on Amazon.es from abroad: VAT with FBA and Pan-European stock, packaging EPR, GPSR listings and DAC7 reporting.",
+      "Selling on Amazon.es and Seller Central Spain from abroad: VAT with FBA and Pan-European stock, packaging EPR, GPSR listings and DAC7 reporting.",
     eyebrow: "Spain · Amazon.es",
     h1: "Selling on Amazon Spain: the tax and compliance side",
     intro:

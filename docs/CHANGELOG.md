@@ -6,14 +6,39 @@
 - Kit de interfaz de la plataforma (`src/components/app/ui/*`, `src/components/ui/form.tsx`) con pruebas de contraste de la paleta (`tests/unit/design-tokens.test.ts`).
 - Correo de la plataforma (U5): `src/server/email/` con plantilla base de ECC con los colores de marca, correos de cuenta (bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada), plantillas de Supabase Auth en `supabase/templates/` y envío con registro idempotente (`email_log_claim`). Un solo emisor: `src/lib/email/send.ts` delega en `src/server/email/resend.ts` sin cambiar su contrato. Sin `EMAIL_FROM` no hay remitente por defecto. Ver docs/EMAIL.md.
 - Proxy y CSP de la plataforma (U3): `/app/` exige sesión (redirige a `/acceso/?next=` o al segundo factor); `/admin/` pide Basic Auth y además sesión, y al anónimo le responde una 404 fija (`/nf-404/`). CSP con nonce en `/app`, `/admin`, `/acceso`, `/registro`, `/recuperar`, `/aceptar-condiciones`, `/auth/confirm` y `/planes`; CSP completa (antes solo `frame-ancestors`) en el resto del sitio. Las rutas de la plataforma llevan siempre noindex y `Cache-Control: private, no-store`, salen de robots.txt, sitemap y llms.txt y no cargan analítica. Staging deja pasar sin contraseña las vueltas de Supabase y Stripe. El webhook de Stripe queda fuera del proxy (sin el tope de 128 KB); su URL lleva barra final. Tras la auditoría de seguridad: `/interno` también con CSP estricta y sin analítica; Basic Auth comparada en tiempo constante y con 429 tras 10 fallos por IP en 10 minutos; `Vary: Accept` en la versión Markdown; el origen de Supabase de la CSP se lee en tiempo de ejecución. Ver docs/PLATFORM-PORT.md.
-- Portada (U9): por decisión del propietario se mantiene la anterior y se mejora sin rediseño: hero con el presupuesto en tres pasos, franja de confianza con datos comprobables (n.º de colegiado, tarifas publicadas → /tarifas/, seis idiomas, herramientas → /herramientas/), adelanto de plataforma y planes, «Lo que nunca hacemos», preguntas frecuentes nuevas (fuera de España, representante fiscal, quién presenta fuera, plataforma) con el JSON-LD del mismo array, meta description de 159 caracteres y textos corregidos (respaldo de Praetoria Abogados, revisión del caso sin coste frente al diagnóstico de pago).
+- Portada (U9): por decisión del propietario se mantiene la anterior y se mejora sin rediseño: hero con el presupuesto en tres pasos, franja de confianza con datos comprobables (n.º de colegiado, tarifas publicadas → /tarifas/, seis idiomas, herramientas → /herramientas/), adelanto de plataforma y planes, «Lo que nunca hacemos», preguntas frecuentes nuevas (fuera de España, representante fiscal, quién presenta fuera, plataforma) con el JSON-LD del mismo array, textos corregidos (respaldo de Praetoria Abogados, revisión del caso sin coste frente al diagnóstico de pago). Al integrar main 0.12.9 se quedan el title y la meta description de portada de main (153 caracteres).
 - Portada inglesa /en/: adelanto de planes en euros sin IVA, «What we never do», número de colegiado en la franja de confianza y meta description de 149 caracteres. Las demás lenguas no cambian.
 - SEO: 31 meta descriptions que pasaban de 160 caracteres reescritas a 155 como máximo, sin tocar title, H1 ni slug (español 13, inglés 4, francés 5, alemán 4, italiano 3, neerlandés 2; incluye las portadas /fr/, /de/, /it/ y /nl/). Prueba nueva `tests/unit/meta-descriptions.test.ts`: falla si alguna descripción de las fuentes de contenido o de las páginas fijas pasa de 160.
+- Integración de main 0.12.2–0.12.9 en la rama de la plataforma: dos meta descriptions nuevas de main que pasaban de 160 caracteres se recortan sin cambiar su intención («Envíos dañados o perdidos», 156; «¿Es rentable vender en Amazon?», 158). El enlace al presupuesto de las herramientas rápidas conserva el botón de la plataforma y el `rel="nofollow"` de main (D-057 de main).
 - Planes en `src/content/plans.ts` (D-055): `free`, `control` y `empresa`, más Gestión como nivel de servicio con la cuota de `fees.ts`. Cada función lleva su fase; nada sale incluido antes de existir.
 - Interruptor `NEXT_PUBLIC_PLATFORM_OPEN` (`src/lib/platform.ts`, apagado por defecto): cerrada, Gratis, Control y Empresa salen «En preparación» y hay un formulario «Avísame cuando abra» (`funnel: "notify"`, sin urgencia ni llamada, correo de confirmación propio en español e inglés); abierta y con /registro/ construida (`REGISTER_ROUTE_READY`), «Crear cuenta gratis». «Ver planes» apunta a `#h-planes` de la portada hasta que exista /planes/ (`PLANS_PAGE`). Las funciones sin construir no llevan tic.
 
+## 0.12.9 — 2026-12-05
+- Datos estructurados: se retira `sameAs` hacia praetoriaabogados.es (es otra entidad, no otra URL de ECC) y `parentOrganization` apunta al despacho por su `@id` estable (D-061).
+
+## 0.12.8 — 2026-12-05
+- Arreglado el menú móvil, que se abría vacío y bloqueaba la pantalla (D-060).
+
+## 0.12.7 — 2026-12-05
+- Enlaces a Praetoria Abogados en el pie y en «Quiénes somos»; artículo sobre envíos dañados o perdidos y cómo reclamar al transportista (D-059).
+
 ## 0.12.1 — 2026-12-04
 - Seguridad: el panel (/admin) y el listado interno (/interno) piden contraseña también con rutas codificadas (/%61dmin/, /%69nterno/), mayúsculas o barras repetidas. Antes Next enrutaba la ruta decodificada y el proxy solo miraba la ruta en bruto. Comprobado en local antes y después; sin datos expuestos en las pruebas.
+
+## 0.12.6 — 2026-12-05
+- Artículos: plazos de OSS, IOSS, 349 e Intrastat en 2027; etiquetado en castellano (D-058).
+
+## 0.12.5 — 2026-12-05
+- Enlazado interno automático entre artículos y con los servicios; `nofollow` en enlaces con parámetros; meta de portada (D-057).
+
+## 0.12.4 — 2026-12-05
+- Artículos: Intrastat (umbral y subida prevista para 2027) y ¿es rentable vender en Amazon? (D-056).
+
+## 0.12.3 — 2026-12-05
+- Google Analytics 4 (G-LGXYJQYT6K) con consentimiento previo (D-055).
+
+## 0.12.2 — 2026-12-05
+- Ajustes SEO con datos de Search Console: portada, partita IVA spagnola, Amazon Spain, número EPR y enlaces al artículo de Amazon Alemania (D-054).
 
 ## 0.12.0 — 2026-12-02
 - Los cinco artículos nuevos, revisados y aprobados por el letrado responsable (D-053).

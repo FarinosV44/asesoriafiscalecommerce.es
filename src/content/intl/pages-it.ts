@@ -228,7 +228,7 @@ export const pagesIt: IntlPageInput[] = [
     slug: "partita-iva-spagnola",
     navLabel: "Partita IVA spagnola",
     keyword: "partita IVA spagnola / IVA Spagna",
-    metaTitle: "Partita IVA spagnola per aziende italiane: quando serve",
+    metaTitle: "Partita IVA spagnola: quando serve e come aprirla in Spagna",
     metaDescription:
       "Quando un'azienda italiana deve aprire la partita IVA spagnola (NIF-IVA) e quando basta l'OSS. Registrazione, dichiarazioni e notifiche dell'Agencia Tributaria.",
     eyebrow: "Spagna · IVA",

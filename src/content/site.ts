@@ -15,6 +15,8 @@ export const site = {
   phoneHref: "tel:+34960382362",
   email: "info@praetoriaabogados.es",
   legalBacking: "Praetoria Abogados",
+  /** Web del despacho que presta los servicios jurídicos (enlace en pie y «Quiénes somos»). */
+  legalBackingUrl: "https://praetoriaabogados.es/",
   techPartner: "Praetoria Tecnológica",
   locale: "es-ES",
   /**
