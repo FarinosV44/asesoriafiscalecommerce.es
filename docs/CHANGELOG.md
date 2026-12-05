@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.8 — 2026-12-05
+- Arreglado el menú móvil, que se abría vacío y bloqueaba la pantalla (D-060).
+
 ## 0.12.7 — 2026-12-05
 - Enlaces a Praetoria Abogados en el pie y en «Quiénes somos»; artículo sobre envíos dañados o perdidos y cómo reclamar al transportista (D-059).
 
