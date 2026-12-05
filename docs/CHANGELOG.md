@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.9 — 2026-12-05
+- Datos estructurados: se retira `sameAs` hacia praetoriaabogados.es (es otra entidad, no otra URL de ECC) y `parentOrganization` apunta al despacho por su `@id` estable (D-061).
+
 ## 0.12.8 — 2026-12-05
 - Arreglado el menú móvil, que se abría vacío y bloqueaba la pantalla (D-060).
 

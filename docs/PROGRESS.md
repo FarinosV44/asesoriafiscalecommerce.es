@@ -62,7 +62,7 @@ Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026
 
 ## Hecho en 0.4.0 (verificado)
 - Calendario fiscal (.ics), calculadora de IVA UE, widgets embebibles con /herramientas/integrar/, compartir, novedades normativas.
-- IA: llms.txt, llms-full.txt, Markdown por página, MCP de solo lectura, robots con Content-Signal, sameAs.
+- IA: llms.txt, llms-full.txt, Markdown por página, MCP de solo lectura, robots con Content-Signal; relación con el despacho por @id (D-061).
 - Verificado: typecheck, 43 unitarias, build, 11 E2E en verde; robots en producción y en staging comprobados en vivo; capturas revisadas.
 - Pendiente de revisión profesional: tipos de IVA (contrastar con TEDB), fechas de ViDA, calendario.
 
