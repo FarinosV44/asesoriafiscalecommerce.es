@@ -625,8 +625,12 @@ describe("reversión", () => {
     // Lo que haría la API de Storage: vaciar y borrar el bucket.
     await t.db.query(`delete from storage.objects where bucket_id = 'entity-documents'`);
     await t.db.query(`delete from storage.buckets where id = 'entity-documents'`);
-    // El cobro (U7, *_billing.sql) depende del dominio: se revierte antes, en orden inverso.
+    // Las ofertas (*_offers.sql) dependen del cobro y del dominio, y el cobro (U7, *_billing.sql) del dominio: orden inverso.
+    await t.db.exec(readSql(path.join(rollbackDir, "20261206110000_offers.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, "20261204100000_billing.down.sql")));
+    // La concesión del mantenimiento (*_cron.sql) es posterior a los cimientos y no depende del dominio: también se quita para
+    // comparar contra «solo cimientos» (y se vuelve a aplicar abajo).
+    await t.db.exec(readSql(path.join(rollbackDir, "20261205130000_cron.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
     const got = await schemaSnapshot(t.db);
     for (const k of Object.keys(expected) as (keyof typeof expected)[]) expect(got[k], k).toEqual(expected[k]);
@@ -637,6 +641,8 @@ describe("reversión", () => {
 
     await t.db.exec(readSql(path.join(migrationsDir, `${MIGRATION}.sql`)));
     await t.db.exec(readSql(path.join(migrationsDir, "20261204100000_billing.sql")));
+    await t.db.exec(readSql(path.join(migrationsDir, "20261205130000_cron.sql")));
+    await t.db.exec(readSql(path.join(migrationsDir, "20261206110000_offers.sql")));
     const again = await createTestDb();
     expect(await schemaSnapshot(t.db)).toEqual(await schemaSnapshot(again.db));
   }, 120_000);

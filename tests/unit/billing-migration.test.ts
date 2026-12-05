@@ -403,6 +403,8 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
     it("deja plan_limit como el stub del dominio, quita todo lo de cobro y se puede volver a aplicar", async () => {
       const own = await createTestDb();
       await own.users(OWNER);
+      // Las ofertas (*_offers.sql) dependen del cobro (valid_plan_limits, user_plan_overrides): se revierten antes.
+      await own.db.exec(readSql(path.join(rollbackDir, "20261206110000_offers.down.sql")));
       await own.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
       const left = await own.one<{ tables: number; fns: number }>(
         `select (select count(*)::int from pg_tables where schemaname = 'public' and tablename in ('plan_config', 'user_plan_overrides', 'billing_config', 'billing_reconciliation_runs', 'billing_discrepancies')) as tables,

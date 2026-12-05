@@ -41,7 +41,7 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   deadline_alert_prefs: () => [`select topic from public.deadline_alert_prefs where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
-const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies"];
+const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers"];
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -78,6 +78,11 @@ beforeAll(async () => {
   );
   await t.db.query(`insert into public.service_payments (entity_id, payer_id, item_id, price_ref, amount_cents) values ($1, $2, 'alta-oss', 'prices:oss-ioss#0@D-047', 15000)`, [entityA, A]);
   await t.db.query(`insert into public.deadline_alert_prefs (entity_id, user_id, topic, days_before) values ($1, $2, 'oss', 7)`, [entityA, A]);
+  // Ofertas (*_offers.sql): solo servidor; ni quien la acepta la lee por RLS (tests/unit/offers-migration.test.ts).
+  await t.db.query(
+    `insert into public.offers (reference, recipient_email, title, items, amount_cents, created_by) values ('ECC-O-2026-0001', 'ana@acme.test', 'Oferta', '[{"description":"x","quantity":1,"unit_amount_cents":100}]', 100, $1)`,
+    [ADMIN],
+  );
 }, 60_000);
 
 describe("cobertura", () => {

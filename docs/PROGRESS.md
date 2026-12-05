@@ -2,6 +2,11 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, OFFERS O1 ofertas personalizadas: esquema y servidor (06/12/2026, rama offers-o1, sin integrar)
+- Hecho: migración `20261206110000_offers.sql` (+ reversión), `src/lib/security/link-token.ts`, `src/server/offers/*`, docs/OFFERS.md y pruebas (PGlite: máquina de estados, inmutabilidad tras enviar, RLS, búsqueda por token, vista una vez, aceptación de un solo uso, caducidad, auditoría, reversión; servicio contra la base real de PGlite; parámetros de Checkout). La rama parte de feat/plataforma con D1 (`worktree-agent-ab7e0fb1f5e7f2faf`) y U7 (`worktree-agent-aa9ab1b88420ec8ba`) fusionadas; en la fusión se conservaron ambos lados de los documentos y de `.env.example`, y de `platform.ts` se tomó `REGISTER_ROUTE_READY = true` (U4) con las rutas de planes de U7.
+- Para el integrador: ficheros de prueba compartidos tocados con cambios mínimos: `rls-isolation.test.ts` (`offers` en SERVER_ONLY y una fila de ejemplo), `mfa-rls.test.ts` (`offers` en MFA_TABLES), `billing-migration.test.ts` y `app-domain-migration.test.ts` (la reversión revierte antes las ofertas; esta además quita y reaplica `*_cron.sql`, que ya fallaba al comparar «solo cimientos» desde que CRON está en la rama); queda pendiente añadir `expireDueOffers` a `src/server/cron/registry.ts`.
+- Pendiente: O2 (admin y correo) y O3 (página pública, Checkout y webhook; ojo con la suscripción de oferta frente a `syncSubscription`, docs/OFFERS.md); `TERMS_VERSION` cuando se integre la unidad de términos; auditoría de seguridad y de privacidad de OFFERS; aplicar la migración y probar contra Supabase real (no verificado).
+
 ## Correo de contacto único (05/12/2026, rama feat/plataforma, D-067)
 - Hecho: comercial@asesoriafiscalecommerce.es en todo el sitio, la plataforma, los correos y `.env.example`; los enlaces a la web de praetoriaabogados.es no cambian.
 - Pendiente (propietario): crear el buzón en Hostinger, poner `EMAIL_TEAM_TO` y `EMAIL_REPLY_TO` en Hostinger y verificar el dominio en Resend.
