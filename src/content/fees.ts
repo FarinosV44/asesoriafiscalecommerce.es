@@ -51,5 +51,5 @@ export function formatFee(fee: Fee | null | undefined, l: FormLocale): string {
   const prefix = n(1).trim().startsWith("€");
   const amount = fee.to ? (prefix ? `${n(fee.from)}–${plain(fee.to)}` : `${plain(fee.from)}–${n(fee.to)}`) : n(fee.from);
   const unit = fee.unit === "each" ? ` ${w.each}` : w[fee.unit];
-  return `${fee.startingAt ? `${w.from} ` : ""}${amount}${unit} ${w.vat}`.replace(/\s+/g, " ").trim();
+  return `${fee.startingAt ? `${w.from} ` : ""}${amount}${unit} ${w.vat}`.replace(/[ \t\n]+/g, " ").trim(); // sin \s: conserva el espacio duro entre cifra y «€» («desde 119 €/mes»)
 }

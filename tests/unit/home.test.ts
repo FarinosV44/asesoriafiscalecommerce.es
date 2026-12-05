@@ -87,7 +87,7 @@ describe("adelanto de planes", () => {
   // Contenido de las tarjetas fijado por el propietario (D-068). Literales a propósito: la prueba no debe seguir a plans.ts si alguien lo cambia.
   const owner = {
     es: ["Para empezar", "Contador OSS manual", "Importación Amazon y Shopify", "Hasta 3 usuarios", "Software + servicios profesionales", "Según país", "Representación fiscal según encargo", "Soluciones corporativas", "Presupuesto individualizado", "A medida"],
-    en: ["To get started", "OSS threshold tracker (manual)", "Amazon and Shopify import", "Up to 3 users", "Software + professional services", "Priced per country", "Fiscal representation, where engaged", "Corporate solutions", "Tailored quote", "Tailored"],
+    en: ["To get started", "OSS threshold tracker (manual)", "Amazon and Shopify import", "Up to 3 users", "Software + professional services", "Priced per country", "Fiscal representation, where engaged", "Corporate solutions", "Custom quote", "Tailored"],
   } as const;
   for (const locale of ["es", "en"] as const) {
     it(`${locale}: las cuatro tarjetas enseñan el contenido del propietario, sin marcas «Próximamente» (D-069) y sin el subtítulo interno`, () => {

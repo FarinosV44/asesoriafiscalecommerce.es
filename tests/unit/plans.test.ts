@@ -110,7 +110,7 @@ describe("planes de la plataforma (D-063)", () => {
       "Registrations and returns you engage us for",
       "Fiscal representation, where engaged",
     ]);
-    expect(en("empresa").features).toEqual(["Multi-country management", "Multiple companies", "Custom integrations", "Dedicated account manager", "Tailored quote"]);
+    expect(en("empresa").features).toEqual(["Multi-country management", "Multiple companies", "Custom integrations", "Dedicated account manager", "Custom quote"]);
     // Cada tarjeta lleva un subtítulo corto, como Gratis, Gestión y Empresa.
     expect([en("free"), en("control"), en("gestion"), en("empresa")].map((t) => t.audience.length < 40)).toEqual([true, true, true, true]);
     expect(planText(getPlan("control"), "es").audience).toBe("Cumplimiento autogestionado");
