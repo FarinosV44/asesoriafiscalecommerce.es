@@ -16,6 +16,8 @@ export async function signUpWithEmail(input: {
   country: string;
   vatNumber?: string | null;
   resend?: boolean;
+  /** Destino tras confirmar (el `?next=` de /registro/); el servidor lo vuelve a validar con safeNext. */
+  next?: string | null;
 }): Promise<AccessResult> {
   return signUpWithEmailCore(await liveAccessDeps(), input);
 }

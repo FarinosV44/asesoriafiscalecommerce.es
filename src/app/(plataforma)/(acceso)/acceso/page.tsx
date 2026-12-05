@@ -4,6 +4,7 @@ import { AuthForm } from "@/components/auth/AuthForm";
 import { AUTH_LINK, AuthShell } from "@/components/auth/AuthShell";
 import { authCopy } from "@/content/platform/auth-copy";
 import { googleAuthEnabled } from "@/lib/auth/google";
+import { firstNext, withNext } from "@/lib/auth/next";
 import { platformLang } from "@/lib/platform-i18n";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
@@ -18,7 +19,9 @@ export const dynamic = "force-dynamic";
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const lang = await platformLang();
   const c = authCopy(lang).signin;
-  const deleted = (await searchParams).cuenta === "borrada";
+  const sp = await searchParams;
+  const deleted = sp.cuenta === "borrada";
+  const next = firstNext(sp.next);
   return (
     <AuthShell
       lang={lang}
@@ -27,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       footer={
         <>
           {c.footer[0]}{" "}
-          <a className={AUTH_LINK} href="/registro/">
+          <a className={AUTH_LINK} href={withNext("/registro/", next)}>
             {c.footer[1]}
           </a>
         </>

@@ -14,7 +14,8 @@ import { authCopy } from "@/content/platform/auth-copy";
 import { PRIVACY_POLICY_VERSION } from "@/content/site";
 import { countryOptions, normalizeVat, validateCompanyName, validateCountry, validateVat } from "@/lib/auth/company";
 import { translateAuthError } from "@/lib/auth/errors";
-import { authErrorMessage, startGoogleSignIn } from "@/lib/auth/google";
+import { authErrorMessage, callbackUrl, startGoogleSignIn } from "@/lib/auth/google";
+import { SIGNUP_DEFAULT_NEXT } from "@/lib/auth/next";
 import { PASSWORD_MIN, validateCurrentPassword, validateEmail, validateNewPassword } from "@/lib/auth/validate";
 import { needsMfaChallenge } from "@/lib/mfa";
 import { mfaChallengeUrl } from "@/lib/mfa-gate";
@@ -25,8 +26,6 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
 type Field = "email" | "password" | "consent" | "company" | "country" | "vat";
 type Errors = Partial<Record<Field, string | null>>;
 type FieldEl = HTMLElement | null;
-
-const SIGNUP_NEXT = "/app/bienvenida/";
 
 /**
  * emailDelivery (solo alta): "app" = acción del servidor y nuestro correo por Resend; "supabase" (por defecto) = signUp desde el
@@ -69,15 +68,18 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
   };
   const order: Field[] = signup ? ["company", "country", "vat", "email", "password", "consent"] : ["email", "password"];
 
-  const emailRedirectTo = () => `${window.location.origin}/auth/callback/?next=${SIGNUP_NEXT}`;
-  const signupPayload = () => ({ email: email.trim(), password, consent, companyName: company.trim(), country, vatNumber: normalizeVat(vat) || null });
+  // Destino pedido en /registro/?next=… (C1): validado aquí y otra vez en el servidor. Sin él, la bienvenida.
+  const wantedNext = safeNext(params.get("next"), "");
+  const signupDest = wantedNext || SIGNUP_DEFAULT_NEXT;
+  const emailRedirectTo = () => callbackUrl(window.location.origin, signupDest);
+  const signupPayload = () => ({ email: email.trim(), password, consent, companyName: company.trim(), country, vatNumber: normalizeVat(vat) || null, next: wantedNext || null });
 
   async function withGoogle() {
     if (google.busy) return;
     const supabase = createBrowserSupabase();
     if (!supabase) return setGoogle({ busy: false, error: copy.server.unavailable });
     setGoogle({ busy: true, error: null });
-    const dest = signup ? SIGNUP_NEXT : safeNext(params.get("next"));
+    const dest = signup ? signupDest : safeNext(params.get("next"));
     const { failed } = await startGoogleSignIn(supabase.auth, window.location.origin, dest);
     // Si todo va bien el navegador ya está yendo a Google; solo se llega aquí con error.
     if (failed) setGoogle({ busy: false, error: copy.google.failed });

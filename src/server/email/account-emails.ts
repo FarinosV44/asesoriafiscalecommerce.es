@@ -11,6 +11,7 @@ import {
   welcomeEligible,
   type AuthUserLike,
 } from "./session-events";
+import type { EmailLang } from "./layout";
 import { createEmailServiceClient } from "./service-db";
 import {
   renderLoginAlertEmail,
@@ -25,6 +26,9 @@ import { describeUserAgent } from "./user-agent";
  * Correos de cuenta: bienvenida, aviso de inicio de sesión y avisos de seguridad. Se envían DESPUÉS de responder (after() de
  * next/server), así que nunca retrasan ni rompen la respuesta; cualquier fallo queda en el registro técnico sin datos personales.
  * Ver docs/EMAIL.md.
+ *
+ * Idioma (D-058): cada función recibe `lang` ("en" | "es"), que el llamante saca de la petición (cookie ecc_lang, platformLang()).
+ * Sin idioma, español (así no cambia la salida de quien aún no lo pasa).
  */
 
 /** Dependencias reales: Resend por HTTP y el registro email_log con service_role (null si falta la clave de servicio). */
@@ -56,6 +60,7 @@ export function runAfterResponse(task: () => Promise<unknown>): void {
 }
 
 export interface SessionEmailInput {
+  lang?: EmailLang;
   user: AuthUserLike;
   sessionId: unknown;
   amr: unknown;
@@ -69,7 +74,8 @@ export interface SessionEmailInput {
 export async function processSessionEmails(deps: DeliverDeps, input: SessionEmailInput, now: Date): Promise<{ welcome?: DeliverOutcome; login?: DeliverOutcome }> {
   const { user } = input;
   const out: { welcome?: DeliverOutcome; login?: DeliverOutcome } = {};
-  if (welcomeEligible(user, now)) out.welcome = await sendWelcome(deps, user);
+  const lang = input.lang ?? "es";
+  if (welcomeEligible(user, now)) out.welcome = await sendWelcome(deps, user, lang);
   const ev = loginEvent(input.sessionId, input.amr, user, now);
   if (ev) {
     const device = describeUserAgent(input.userAgent);
@@ -81,14 +87,20 @@ export async function processSessionEmails(deps: DeliverDeps, input: SessionEmai
       windowSeconds: LOGIN_ALERT_WINDOW_S,
       // Con una bienvenida reciente no se avisa además del primer inicio de sesión.
       quietKinds: ["login_alert", "welcome"],
-      render: () => renderLoginAlertEmail({ at: ev.at, method: ev.method, device }),
+      render: () => renderLoginAlertEmail({ at: ev.at, method: ev.method, device }, { lang }),
     });
   }
   return out;
 }
 
-export function sendWelcome(deps: DeliverDeps, user: AuthUserLike): Promise<DeliverOutcome> {
-  return deliverAccountEmail(deps, { userId: user.id, to: user.email, kind: "welcome", dedupeKey: "welcome", render: () => renderWelcomeEmail({ name: displayName(user) }) });
+export function sendWelcome(deps: DeliverDeps, user: AuthUserLike, lang: EmailLang = "es"): Promise<DeliverOutcome> {
+  return deliverAccountEmail(deps, {
+    userId: user.id,
+    to: user.email,
+    kind: "welcome",
+    dedupeKey: "welcome",
+    render: () => renderWelcomeEmail({ name: displayName(user) }, { lang }),
+  });
 }
 
 // Sesiones ya evaluadas en este proceso: evita una consulta por cada página del área privada. La base de datos (clave única
@@ -111,46 +123,46 @@ export function queueSessionEmails(input: SessionEmailInput): void {
 }
 
 /** Al aceptar las condiciones por primera vez (/aceptar-condiciones/). Idempotente: clave única por titular. */
-export function queueWelcomeEmail(user: AuthUserLike): void {
+export function queueWelcomeEmail(user: AuthUserLike, lang: EmailLang = "es"): void {
   if (!welcomeEligible(user, new Date())) return;
-  runAfterResponse(() => sendWelcome(liveDeliverDeps(), user));
+  runAfterResponse(() => sendWelcome(liveDeliverDeps(), user, lang));
 }
 
 /** Contraseña cambiada: lo llama la acción del servidor SOLO tras un cambio correcto. Clave única por evento. */
-export function sendPasswordChanged(deps: DeliverDeps, user: AuthUserLike, eventId: string): Promise<DeliverOutcome> {
+export function sendPasswordChanged(deps: DeliverDeps, user: AuthUserLike, eventId: string, lang: EmailLang = "es"): Promise<DeliverOutcome> {
   return deliverAccountEmail(deps, {
     userId: user.id,
     to: user.email,
     kind: "password_changed",
     dedupeKey: `password:${eventId}`,
     dailyMax: 10,
-    render: ({ at }) => renderPasswordChangedEmail({ at }),
+    render: ({ at }) => renderPasswordChangedEmail({ at }, { lang }),
   });
 }
 
-export function queuePasswordChangedEmail(user: AuthUserLike): void {
+export function queuePasswordChangedEmail(user: AuthUserLike, lang: EmailLang = "es"): void {
   const eventId = randomUUID();
-  runAfterResponse(() => sendPasswordChanged(liveDeliverDeps(), user, eventId));
+  runAfterResponse(() => sendPasswordChanged(liveDeliverDeps(), user, eventId, lang));
 }
 
 /** 2FA desactivada: lo llama la acción del servidor SOLO tras retirar un factor verificado del titular (clave: su id). */
-export function sendMfaDisabled(deps: DeliverDeps, user: AuthUserLike, factorId: string): Promise<DeliverOutcome> {
+export function sendMfaDisabled(deps: DeliverDeps, user: AuthUserLike, factorId: string, lang: EmailLang = "es"): Promise<DeliverOutcome> {
   return deliverAccountEmail(deps, {
     userId: user.id,
     to: user.email,
     kind: "mfa_disabled",
     dedupeKey: `mfa_disabled:${factorId}`,
     dailyMax: 10,
-    render: ({ at }) => renderMfaDisabledEmail({ at }),
+    render: ({ at }) => renderMfaDisabledEmail({ at }, { lang }),
   });
 }
 
-export function queueMfaDisabledEmail(user: AuthUserLike, factorId: string): void {
-  runAfterResponse(() => sendMfaDisabled(liveDeliverDeps(), user, factorId));
+export function queueMfaDisabledEmail(user: AuthUserLike, factorId: string, lang: EmailLang = "es"): void {
+  runAfterResponse(() => sendMfaDisabled(liveDeliverDeps(), user, factorId, lang));
 }
 
 /** 2FA activada: Auth refleja un factor TOTP verificado reciente (mfaEnabledChange). */
-export async function processMfaEnabled(deps: DeliverDeps, user: AuthUserLike, now: Date): Promise<DeliverOutcome | null> {
+export async function processMfaEnabled(deps: DeliverDeps, user: AuthUserLike, now: Date, lang: EmailLang = "es"): Promise<DeliverOutcome | null> {
   const change = mfaEnabledChange(user, now);
   if (!change) return null;
   return deliverAccountEmail(deps, {
@@ -159,10 +171,10 @@ export async function processMfaEnabled(deps: DeliverDeps, user: AuthUserLike, n
     kind: "mfa_enabled",
     dedupeKey: change.dedupeKey,
     dailyMax: 10,
-    render: ({ at }) => renderMfaEnabledEmail({ at }),
+    render: ({ at }) => renderMfaEnabledEmail({ at }, { lang }),
   });
 }
 
-export function queueMfaEnabledEmail(user: AuthUserLike): void {
-  runAfterResponse(() => processMfaEnabled(liveDeliverDeps(), user, new Date()));
+export function queueMfaEnabledEmail(user: AuthUserLike, lang: EmailLang = "es"): void {
+  runAfterResponse(() => processMfaEnabled(liveDeliverDeps(), user, new Date(), lang));
 }

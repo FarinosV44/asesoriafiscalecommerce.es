@@ -25,8 +25,8 @@ export function validateNewPassword(v: string, m: Pick<ValidationMessages, "pass
   return null;
 }
 
-export function validateCurrentPassword(v: string, m: Pick<ValidationMessages, "passwordRequired">): string | null {
-  return v ? null : m.passwordRequired;
+export function validateCurrentPassword(v: string, m: Pick<ValidationMessages, "currentPasswordRequired">): string | null {
+  return v ? null : m.currentPasswordRequired;
 }
 
 export function validateTotp(code: string, m: Pick<ValidationMessages, "totpRequired" | "totpFormat">): string | null {

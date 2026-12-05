@@ -8,7 +8,7 @@ ECC usa su propio proyecto de Supabase y su propio cliente OAuth de Google. No s
 
 1. En Google Cloud Console, un proyecto propio de ECC (por ejemplo «European Commerce Compliance») → **APIs y servicios** → **Pantalla de consentimiento de OAuth**.
    - Tipo de usuario: externo. Nombre de la aplicación: European Commerce Compliance. Correo de asistencia y de contacto: los de la firma.
-   - Dominio de la aplicación: `asesoriafiscalecommerce.es`; enlaces a la política de privacidad (`/en/privacy/` o la ruta vigente) y a las condiciones.
+   - Dominio de la aplicación: `asesoriafiscalecommerce.es`; enlaces a la política de privacidad (`/en/privacy-notice/` en inglés, `/privacidad/` en español) y a las condiciones.
    - Ámbitos: solo `openid`, `email` y `profile` (los que no necesitan verificación de Google).
    - Publicar la aplicación («En producción»); en modo de pruebas solo entran los usuarios de prueba.
 2. **Credenciales** → **Crear credenciales** → **ID de cliente de OAuth** → tipo «Aplicación web».
@@ -32,6 +32,8 @@ Authentication → **Sign In / Providers** → Email:
 
 - **Confirm email: activado.** Es obligatorio: sin confirmar, no hay cuenta activa. El alta con correo no inicia sesión hasta que se pulsa el enlace.
 - Longitud mínima de contraseña: 10 (igual que el formulario). Activar la protección contra contraseñas filtradas si el plan lo permite.
+- **Email OTP length** (Authentication → Sign In / Providers → Email): el máximo, 10 dígitos (por defecto son 6). Nuestros enlaces llevan el `token_hash`, no el código, pero el código sigue siendo canjeable por la API de Supabase: cuanto más largo, más difícil de adivinar.
+- **Email OTP expiration**: corto, 900 segundos (15 minutos) como mucho (el valor por defecto es 3600). La pantalla de contraseña nueva solo acepta una sesión nacida de un enlace de los últimos 15 minutos.
 
 Authentication → **Email Templates**: subir las plantillas de `supabase/templates/*.html` (se generan desde `src/server/email/auth-templates.ts`; ver docs/EMAIL.md). Están en español; los correos de alta y de contraseña nueva que envía ECC por Resend salen en inglés o español según el idioma de quien los pide, y esos no pasan por las plantillas de Supabase.
 

@@ -9,6 +9,7 @@ export interface ValidationMessages {
   emailRequired: string;
   emailFormat: string;
   passwordRequired: string;
+  currentPasswordRequired: string;
   passwordMin: (min: number, len: number) => string;
   passwordMax: (max: number) => string;
   companyRequired: string;
@@ -25,6 +26,7 @@ export interface ValidationMessages {
 export interface ServerMessages {
   unavailable: string;
   tooMany: string;
+  temporarilyUnavailable: string;
   failed: string;
   passwordRequirements: string;
   passwordChangeFailed: string;
@@ -45,6 +47,7 @@ export interface AuthCopy {
     languageEn: string;
     languageEs: string;
     brand: string;
+    signedInAs: string;
   };
   validation: ValidationMessages;
   server: ServerMessages;
@@ -111,11 +114,13 @@ const en: AuthCopy = {
     languageEn: "English",
     languageEs: "Español",
     brand: "European Commerce Compliance",
+    signedInAs: "You are signed in as",
   },
   validation: {
     emailRequired: "Enter your email address.",
     emailFormat: "Check the email address: it should look like name@company.com.",
     passwordRequired: "Choose a password.",
+    currentPasswordRequired: "Enter your password.",
     passwordMin: (min, len) => `Your password needs at least ${min} characters (it has ${len}).`,
     passwordMax: (max) => `Your password is too long: ${max} bytes at most (accented letters count double).`,
     companyRequired: "Enter your company name.",
@@ -131,6 +136,7 @@ const en: AuthCopy = {
   server: {
     unavailable: "Sign-in is not available in this environment.",
     tooMany: "Too many attempts. Please wait a few minutes.",
+    temporarilyUnavailable: "This is temporarily unavailable. Please try again later.",
     failed: "We could not complete that. Please try again.",
     passwordRequirements: "That password does not meet the security requirements.",
     passwordChangeFailed: "We could not change the password. Request a new link.",
@@ -142,8 +148,7 @@ const en: AuthCopy = {
     headline: "Sell across Europe, with your paperwork in order.",
     points: [
       "Free diagnosis of your VAT, OSS, EPR and product obligations by country.",
-      "Registrations, deadlines and documents in one place.",
-      "Two-step verification and encrypted storage. We never train models on your data.",
+      "Two-step verification to protect your account.",
       "Nothing is filed on your behalf without your written instruction.",
     ],
   },
@@ -167,7 +172,7 @@ const en: AuthCopy = {
     title: "Sign in",
     lead: "Your countries, registrations and deadlines, where you left them.",
     footer: ["New here?", "Create an account"],
-    deleted: "Your account has been deleted. We have cancelled your subscription, if you had one, and removed your data. We only keep, blocked and as the law requires, what billing rules oblige us to.",
+    deleted: "Your account has been deleted. Any subscription has been cancelled and your data removed. We keep only the records that billing and tax law require us to hold, and nothing else.",
     unavailable: "Sign-in is not open in this environment yet.",
     submit: "Sign in",
     forgot: "Forgot your password?",
@@ -217,7 +222,7 @@ const en: AuthCopy = {
     basis: "Legal basis:",
     basisText: "the contract (Art. 6(1)(b) GDPR).",
     rights: "Rights:",
-    rightsText: "access, erasure and the others, at",
+    rightsText: "access, erasure and your other rights, at",
     more: "More information in the",
     policy: "privacy notice",
   },
@@ -308,11 +313,13 @@ const es: AuthCopy = {
     languageEn: "English",
     languageEs: "Español",
     brand: "European Commerce Compliance",
+    signedInAs: "Has entrado como",
   },
   validation: {
     emailRequired: "Escribe tu correo electrónico.",
     emailFormat: "Revisa el correo: debe tener el formato nombre@empresa.com.",
     passwordRequired: "Elige una contraseña.",
+    currentPasswordRequired: "Escribe tu contraseña.",
     passwordMin: (min, len) => `La contraseña necesita al menos ${min} caracteres (ahora tiene ${len}).`,
     passwordMax: (max) => `La contraseña es demasiado larga: como máximo ${max} bytes (las tildes y las eñes cuentan doble).`,
     companyRequired: "Escribe el nombre de tu empresa.",
@@ -328,6 +335,7 @@ const es: AuthCopy = {
   server: {
     unavailable: "El acceso no está disponible en este entorno.",
     tooMany: "Demasiados intentos. Espera unos minutos.",
+    temporarilyUnavailable: "Ahora mismo no está disponible. Inténtalo de nuevo más tarde.",
     failed: "No se ha podido completar. Inténtalo de nuevo.",
     passwordRequirements: "La contraseña no cumple los requisitos de seguridad.",
     passwordChangeFailed: "No se ha podido cambiar la contraseña. Pide un enlace nuevo.",
@@ -339,8 +347,7 @@ const es: AuthCopy = {
     headline: "Vende en Europa con tus obligaciones en orden.",
     points: [
       "Diagnóstico gratuito de tus obligaciones de IVA, OSS, EPR y producto por país.",
-      "Registros, plazos y documentos en un solo sitio.",
-      "Verificación en dos pasos y almacenamiento cifrado. No entrenamos modelos con tus datos.",
+      "Verificación en dos pasos para proteger tu cuenta.",
       "No presentamos nada en tu nombre sin tu instrucción por escrito.",
     ],
   },
@@ -421,7 +428,7 @@ const es: AuthCopy = {
   reset: {
     title: "Recupera tu contraseña",
     lead: "Te enviaremos un enlace para crear una nueva.",
-    footer: ["¿La recordaste?", "Vuelve a entrar"],
+    footer: ["¿Ya la recuerdas?", "Vuelve a entrar"],
     submit: "Enviar enlace",
     sentTitle: "Revisa tu correo",
     sentText: "Si existe una cuenta con ese correo, recibirás un enlace para crear una contraseña nueva.",
@@ -439,7 +446,7 @@ const es: AuthCopy = {
     recoveryLead: "Pulsa el botón para continuar y elegir tu contraseña nueva.",
     signupButton: "Confirmar mi cuenta",
     recoveryButton: "Continuar para cambiar la contraseña",
-    againSignup: "Ir a entrar",
+    againSignup: "Volver a entrar",
     againRecovery: "Pedir otro enlace",
     expired: "El enlace ha caducado o ya se ha usado. Pide uno nuevo.",
   },
@@ -449,7 +456,7 @@ const es: AuthCopy = {
     signedInAs: "Has entrado como",
     submit: "Aceptar y continuar",
     rejected: "No hemos podido registrar tu aceptación. Inténtalo de nuevo; si sigue fallando, cierra la sesión y vuelve a entrar.",
-    decline: (email) => ["Si no quieres aceptarlas, no usaremos tu cuenta: cierra la sesión. Para que eliminemos los datos con los que se creó, escribe a ", email, "."],
+    decline: (email) => ["Si no quieres aceptar las condiciones, no usaremos tu cuenta: cierra la sesión. Para que eliminemos los datos con los que se creó, escribe a ", email, "."],
     signOut: "Cerrar sesión",
     mailSubject: "Baja de mi cuenta",
   },
@@ -488,7 +495,7 @@ const es: AuthCopy = {
     mfaAal: "Confirma tu identidad con un código para hacer este cambio.",
   },
   signOutLabel: "Cerrar sesión",
-  notFound: { title: "Página no encontrada", text: "Esa página no existe.", link: "Ir a entrar" },
+  notFound: { title: "Página no encontrada", text: "Esa página no existe.", link: "Volver a entrar" },
 };
 
 const CATALOGUE: Record<PlatformLang, AuthCopy> = { en, es };

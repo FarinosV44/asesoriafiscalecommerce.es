@@ -136,7 +136,7 @@ function FieldMessages({ hint, hintId, error, errId, children }: { hint?: ReactN
   );
 }
 
-export function CheckField({ label, checked, onChange, error, onBlur, inputRef }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; error?: string | null; onBlur?: () => void; inputRef?: (el: HTMLInputElement | null) => void }) {
+export function CheckField({ label, checked, onChange, error, onBlur, inputRef, name, value }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; error?: string | null; onBlur?: () => void; inputRef?: (el: HTMLInputElement | null) => void; /** Con nombre, la casilla se envía en un formulario nativo (sin JavaScript): `name=value` si está marcada. */ name?: string; value?: string }) {
   const id = useId();
   const errId = `${id}-err`;
   return (
@@ -146,6 +146,8 @@ export function CheckField({ label, checked, onChange, error, onBlur, inputRef }
           id={id}
           ref={inputRef}
           type="checkbox"
+          name={name}
+          value={value}
           className="mt-0.5 size-5 shrink-0 accent-ink-900"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
