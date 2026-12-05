@@ -28,7 +28,7 @@ export const PEOPLE: Record<string, MockPerson> = {
   "admin-inactive": { email: "baja@example.test", factors: [verified(F1)], staff: { role: "admin", active: false, totp_factor_id: F1 } },
   "admin-extra-factor": { email: "extra@example.test", factors: [verified(F1), verified(F2)], staff: { role: "admin", active: true, totp_factor_id: F1 } },
   "admin-unbound": { email: "sinvinculo@example.test", factors: [verified(F1)], staff: { role: "admin", active: true, totp_factor_id: null } },
-  /** Administrador verificado: solo le falta el segundo factor reciente (el proxy lo deja pasar y la guarda lo redirige). */
+  /** Administrador verificado: solo le falta el segundo factor reciente (el proxy lo redirige al desafío con destino fijo). */
   "admin-stale-totp": { email: "admin@example.test", factors: [verified(F1)], staff: { role: "admin", active: true, totp_factor_id: F1 } },
 };
 

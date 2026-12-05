@@ -9,6 +9,9 @@ import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_OK, DENIED, harness, type Harness, type Scenario } from "./helpers/admin-session";
 
+// Pruebas que recorren todo src o importan módulos en frío: con la suite completa en paralelo superaban los 5 s por defecto (R2-4).
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+
 vi.mock("server-only", () => ({}));
 
 let h: Harness;

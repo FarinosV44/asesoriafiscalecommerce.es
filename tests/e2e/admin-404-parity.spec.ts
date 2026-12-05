@@ -75,10 +75,16 @@ test("la 404 de un no-admin no nombra lo propio del panel y es idéntica en una 
   expect(real.link ?? "", "sin precarga de tipografías del panel").not.toMatch(/as="font"/);
 });
 
-test("control positivo: un administrador verificado al que solo le falta el segundo factor NO recibe la 404 (la guarda lo lleva al desafío)", async () => {
-  const res = await get("/admin/usuarios/", sessionCookie("admin-stale-totp", { aal: "aal1" }));
-  expect(res.status).toBe(307);
-  expect(new URL(res.location!, "http://x").pathname).toBe("/acceso/mfa/");
-  expect(new URL(res.location!, "http://x").searchParams.get("next")).toBe("/admin/");
+test("control positivo: un administrador verificado al que solo le falta el segundo factor NO recibe la 404: el proxy lo lleva al desafío con destino fijo, igual en cualquier ruta (existente o no)", async () => {
   expect(Object.keys(PEOPLE)).toContain("admin-stale-totp");
+  const locations = new Set<string>();
+  for (const path of [...PATHS, "/admin/no-existe-nada/", "/admin/usuarios/?q=1"]) {
+    const res = await get(path, sessionCookie("admin-stale-totp", { aal: "aal1" }));
+    expect(res.status, path).toBe(307);
+    const loc = new URL(res.location!, "http://x");
+    expect(loc.pathname, path).toBe("/acceso/mfa/");
+    expect(loc.searchParams.get("next"), path).toBe("/admin/");
+    locations.add(res.location!);
+  }
+  expect([...locations], "la redirección no depende de la ruta pedida: no revela cuáles existen").toHaveLength(1);
 });

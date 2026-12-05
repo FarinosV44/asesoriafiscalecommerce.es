@@ -11,15 +11,33 @@ export const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
 export const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 
-/** Rutas relativas a src (con «/»). */
+/**
+ * Rutas relativas a src (con «/»). Con caché por proceso: varias pruebas recorren todo src y, con la máquina cargada
+ * (suite completa en paralelo), repetir el recorrido y las lecturas agotaba el tiempo de la prueba (R2-4).
+ */
+const filesCache = new Map<string, string[]>();
 export const srcFiles = (sub = ""): string[] => {
-  try {
-    return walk(path.join(SRC, sub)).map((f) => path.relative(SRC, f).replace(/\\/g, "/"));
-  } catch {
-    return [];
+  let files = filesCache.get(sub);
+  if (!files) {
+    try {
+      files = walk(path.join(SRC, sub)).map((f) => path.relative(SRC, f).replace(/\\/g, "/"));
+    } catch {
+      files = [];
+    }
+    filesCache.set(sub, files);
   }
+  return [...files];
 };
-export const readSrc = (rel: string) => readFileSync(path.join(SRC, rel), "utf8");
+const textCache = new Map<string, string>();
+/** Texto de un archivo de src, leído una sola vez por proceso. */
+export const readSrc = (rel: string): string => {
+  let text = textCache.get(rel);
+  if (text === undefined) {
+    text = readFileSync(path.join(SRC, rel), "utf8");
+    textCache.set(rel, text);
+  }
+  return text;
+};
 
 /** Quita comentarios respetando cadenas y plantillas (para no tomar `//` de «https://» por un comentario). */
 export function stripComments(text: string): string {
@@ -53,8 +71,25 @@ export function appUrlSegments(rel: string): string[] {
   return out;
 }
 
-/** ¿Sirve este archivo de src/app algo en /admin o debajo? (también «/Admin»: el proxy ya trata las mayúsculas como /admin). */
-export const appServesAdmin = (rel: string): boolean => appUrlSegments(rel)[0] === "admin";
+/**
+ * Segmento «(.)admin», «(..)admin», «(...)admin» o «(..)(..)admin»: ruta interceptora que se sirve como /admin desde otro
+ * sitio de la jerarquía (la URL real depende de dónde cuelgue, así que se marca en cualquier posición).
+ */
+const INTERCEPTS_ADMIN = /^(\(\.{1,3}\))+admin$/i;
+const decoded = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
+/**
+ * ¿Sirve este archivo de src/app algo en /admin o debajo? (también «/Admin»: el proxy ya trata las mayúsculas como /admin).
+ * Una ruta interceptora hacia admin cuenta aunque cuelgue de otra carpeta: «blog/(..)admin» se sirve como /admin.
+ */
+export const appServesAdmin = (rel: string): boolean =>
+  appUrlSegments(rel)[0] === "admin" || rel.split("/").slice(0, -1).some((raw) => INTERCEPTS_ADMIN.test(decoded(raw)));
 
 /** Páginas de src/pages: la ruta es el propio camino sin extensión (y «index» es su carpeta). */
 export function pagesServeAdmin(rel: string): boolean {
@@ -79,9 +114,19 @@ export function importSpecifiers(text: string): string[] {
   return [...out];
 }
 
-/** import() o require() con un argumento que no es una cadena literal: el análisis no puede seguirlo. */
+/** Un único literal completo («…», '…' o plantilla sin `${}`) seguido del cierre de la llamada. */
+const LITERAL_CALL = /^\s*(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\$]|\$(?!\{))*`)\s*\)/;
+
+/**
+ * import() o require() cuyo argumento NO es exactamente un literal completo («"@/lib/leads/" + "store"», una plantilla
+ * con `${…}`, una variable): el análisis de importaciones no puede seguirlo.
+ */
 export function hasDynamicSpecifier(text: string): boolean {
-  return /\b(?:import|require)\s*\(\s*(?!["'`])[^)\s]/.test(stripComments(text));
+  const code = stripComments(text);
+  for (const m of code.matchAll(/\b(?:import|require)\s*\(/g)) {
+    if (!LITERAL_CALL.test(code.slice(m.index + m[0].length))) return true;
+  }
+  return false;
 }
 
 /** Ruta de un especificador relativa a src (sin extensión ni «/index»), o null si es un paquete externo. */
@@ -106,6 +151,24 @@ export function importsOf(rel: string, text = readSrc(rel)): string[] {
 export function usesServiceClient(text: string): boolean {
   const code = stripComments(text);
   return /\bcreate(?:Email)?ServiceClient\b/.test(code) || /\.SUPABASE_SERVICE_ROLE_KEY\b|\[\s*["']SUPABASE_SERVICE_ROLE_KEY["']\s*\]/.test(code) || importSpecifiers(text).some((s) => /(^|\/)service-db$/.test(s));
+}
+
+/** La clave de service_role como palabra suelta en el código (también en una desestructuración de process.env o en una cadena). */
+export const mentionsServiceRoleKey = (text: string): boolean => /\bSUPABASE_SERVICE_ROLE_KEY\b/.test(stripComments(text));
+
+/**
+ * ¿Importa (o carga con import()/require()) un paquete de Supabase con algo más que tipos? Quien construye su propio cliente
+ * con la clave de servicio no pasa por createServiceClient, así que se le atrapa por la fábrica: solo cuatro archivos.
+ */
+export function importsSupabaseFactory(text: string): boolean {
+  const code = stripComments(text);
+  for (const m of code.matchAll(/\bfrom\s*["']@supabase\/[^"']+["']/g)) {
+    // La sentencia empieza en el import/export más cercano por detrás (también sin puntos y comas).
+    const head = [...code.slice(0, m.index).matchAll(/\b(?:import|export)\b/g)].pop();
+    if (!head || !/^(?:import|export)\s+type\b/.test(code.slice(head.index!))) return true;
+  }
+  if (/\bimport\s*["']@supabase\//.test(code)) return true;
+  return /\b(?:import|require)\s*\(\s*["'`]@supabase\//.test(code);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

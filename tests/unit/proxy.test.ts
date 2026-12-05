@@ -197,12 +197,21 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     const res = await proxy(req("/admin/", auth));
     expect(res.headers.get("x-middleware-next")).toBe("1");
     expect(rewriteOf(res)).toBeNull();
-    // Administrador verificado al que solo le falta el segundo factor: también pasa, la guarda lo redirige al desafío.
+    // Administrador verificado al que solo le falta el segundo factor: el propio proxy lo redirige al desafío con un destino
+    // FIJO (/admin/), igual para cualquier ruta /admin/... (no revela cuáles existen). La guarda lo repite como segunda capa.
     session.aal = "aal1";
     session.amr = [];
-    const needsMfa = await proxy(req("/admin/usuarios/", auth));
-    expect(needsMfa.headers.get("x-middleware-next")).toBe("1");
-    expect(rewriteOf(needsMfa)).toBeNull();
+    for (const p of ["/admin/", "/admin/usuarios/", "/admin/zzz/", "/admin/expedientes/x/?q=1"]) {
+      const needsMfa = await proxy(req(p, auth));
+      expect(needsMfa.status, p).toBe(307);
+      expect(needsMfa.headers.get("x-middleware-next"), p).toBeNull();
+      expect(rewriteOf(needsMfa), p).toBeNull();
+      const loc = new URL(needsMfa.headers.get("location")!);
+      expect(loc.pathname, p).toBe("/acceso/mfa/");
+      expect(loc.search, p).toBe("?next=%2Fadmin%2F");
+      expect(needsMfa.headers.get("cache-control"), p).toBe("private, no-store");
+      expect(needsMfa.headers.get("x-robots-tag"), p).toBe("noindex, nofollow");
+    }
   });
 
   it("/admin con sesión que NO es de un administrador verificado: la misma 404 fija que el anónimo (paridad), no llega al servidor", async () => {

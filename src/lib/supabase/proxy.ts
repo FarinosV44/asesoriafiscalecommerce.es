@@ -12,6 +12,9 @@ import { sessionMfaState } from "./mfa-session";
  */
 export const ADMIN_FIXED_404 = "/nf-404/";
 
+/** Destino fijo tras el desafío MFA de un administrador verificado (el mismo que usa la guarda, requireAdmin). */
+const ADMIN_MFA_NEXT = "/admin/";
+
 /**
  * Primera barrera de las áreas privadas: refresca las cookies de sesión, redirige a /acceso/ si no hay usuario y, si el
  * usuario tiene un factor TOTP verificado y su sesión no es aal2 (aal del JWT verificado con getClaims), a /acceso/mfa/.
@@ -22,7 +25,8 @@ export const ADMIN_FIXED_404 = "/nf-404/";
  * (decideAdminAccess, con los mismos hechos: loadAdminFacts). Quien no es un administrador verificado recibe la MISMA 404
  * fija que el anónimo: si la 404 saliera del servidor de páginas llevaría lo propio del panel (CSS, tipografías, árbol RSC
  * con el segmento admin/(panel)) y delataría qué rutas existen. Solo a un administrador verificado al que le falta el
- * segundo factor (mfa-required) se le deja pasar: la guarda (requireAdmin) lo redirige al desafío. La guarda sigue
+ * segundo factor (mfa-required) se le redirige, desde el propio proxy y con destino fijo, a /acceso/mfa/?next=%2Fadmin%2F (así
+ * tampoco se revela qué rutas /admin/... existen); la guarda (requireAdmin) hace lo mismo como segunda capa. La guarda sigue
  * llamándose en cada página, acción y handler (esto es solo la primera barrera y la igualdad de las respuestas).
  */
 export async function privateAreaProxy(request: NextRequest, opts: { redirectAnonymous?: boolean } = {}): Promise<NextResponse> {
@@ -69,11 +73,14 @@ export async function privateAreaProxy(request: NextRequest, opts: { redirectAno
   }
   if (!redirectAnonymous) {
     const decision = decideAdminAccess(await loadAdminFacts(supabase, state));
-    if (!decision.ok && decision.reason !== "mfa-required") {
+    if (!decision.ok) {
       // Las cookies refrescadas por getUser se conservan (un refresh token rotado que no llegara al navegador cerraría la sesión).
-      const notFound = fixed404();
-      response.cookies.getAll().forEach((c) => notFound.cookies.set(c));
-      return notFound;
+      // Solo un administrador verificado al que le falta el segundo factor (mfa-required) sabe que /admin existe: se le lleva al
+      // desafío aquí mismo, con un destino FIJO (/admin/, nunca la ruta pedida), para no revelar qué rutas /admin/... existen.
+      // La guarda (requireAdmin) hace la misma redirección como segunda capa. Cualquier otro caso: la 404 fija del anónimo.
+      const out = decision.reason === "mfa-required" ? redirectTo("/acceso/mfa/", `?next=${encodeURIComponent(ADMIN_MFA_NEXT)}`) : fixed404();
+      response.cookies.getAll().forEach((c) => out.cookies.set(c));
+      return out;
     }
   }
   return privateHeaders(response);

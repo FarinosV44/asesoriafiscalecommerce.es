@@ -8,7 +8,7 @@
  *  (d) una página del panel exporta solo default, generateMetadata = adminMetadata(...) y configuración de segmento.
  * Las listas son constantes REVISADAS: añadir un módulo nuevo obliga a editar este archivo, es decir, a que alguien lo revise.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ADMIN_ROOT_FILES,
   CODE,
@@ -20,7 +20,9 @@ import {
   hasUseServer,
   importSpecifiers,
   importsOf,
+  importsSupabaseFactory,
   isUnder,
+  mentionsServiceRoleKey,
   moduleExports,
   pagesServeAdmin,
   readSrc,
@@ -29,6 +31,9 @@ import {
   stripComments,
   usesServiceClient,
 } from "./helpers/admin-coverage-scan";
+
+// Pruebas que recorren todo src o importan módulos en frío: con la suite completa en paralelo superaban los 5 s por defecto (R2-4).
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const all = srcFiles();
 const code = all.filter((f) => CODE.test(f));
@@ -48,9 +53,10 @@ const SERVICE_CLIENT_ALLOWED = [
   "server/email/account-emails.ts", // usa service-db
 ];
 /**
- * Lo mismo, de unidades que aún no están en esta rama y que el integrador encontrará al fusionar (rutas vistas en las
- * ramas de U7 y del cron). No es obligatorio que existan; si existen, se admiten. Al fusionar, el integrador revisa
- * que cada una siga siendo una ruta de servidor sin acceso de visitantes y mueve la que proceda a la lista de arriba.
+ * Rutas de unidades que aún no están en esta rama (vistas en las ramas de U7 y del cron). NO son una exención: ninguna
+ * regla las admite, y una prueba exige que NO existan. El día que una llegue por una fusión, esa prueba falla («fusionada:
+ * revísala y muévela a la lista revisada») y quien integra comprueba que es una ruta de servidor sin acceso de visitantes
+ * y la pasa a SERVICE_CLIENT_ALLOWED con su justificación.
  */
 const SERVICE_CLIENT_PENDING_MERGE = [
   "app/api/stripe/webhook/route.ts", // U7: webhook de Stripe (firma comprobada)
@@ -93,8 +99,24 @@ const USE_SERVER_REVIEWED = [
   "app/admin/(panel)/encargos/actions.ts",
   "app/admin/(panel)/expedientes/actions.ts",
 ];
-/** Idem, de unidades aún no integradas en esta rama. */
+/** Idem (sin exención): «use server» de unidades aún no integradas en esta rama. */
 const USE_SERVER_PENDING_MERGE = ["server/billing/actions.ts"]; // U7: acciones de cobro (sesión del usuario, sin administración)
+
+/**
+ * Los únicos archivos que pueden importar un paquete de Supabase con algo más que tipos (fábrica de clientes). Quien cree su
+ * propio cliente con la clave de servicio sin pasar por createServiceClient se atrapa aquí aunque no use ese nombre.
+ */
+const SUPABASE_FACTORY_IMPORTERS = [
+  "lib/supabase/browser.ts", // cliente del navegador (clave anónima)
+  "lib/supabase/proxy.ts", // sesión en el proxy (clave anónima)
+  "lib/supabase/server.ts", // cliente de sesión y createServiceClient
+  "server/email/service-db.ts", // registro de envíos con service_role
+];
+/** Archivos que pueden nombrar SUPABASE_SERVICE_ROLE_KEY en código o cadenas (los comentarios no cuentan). */
+const SERVICE_KEY_MENTIONS = [
+  ...SERVICE_CLIENT_ALLOWED,
+  "server/email/deliver.ts", // solo la cita en un mensaje de registro («sin registro de envíos (SUPABASE_SERVICE_ROLE_KEY)»)
+];
 
 // ---------------------------------------------------------------------------------------------------------------------
 // (a) rutas en /admin
@@ -112,6 +134,13 @@ describe("(a) todo lo que se sirve en /admin vive bajo app/admin/(panel)", () =>
     expect(appUrlSegments("page.tsx")).toEqual([]);
     expect(appServesAdmin("(es)/admin/fuga/page.tsx")).toBe(true);
     expect(appServesAdmin("admin/(panel)/page.tsx")).toBe(true);
+    // Rutas interceptoras hacia admin colgando de otra carpeta (R2, I2/I3): la URL real es /admin o debajo.
+    expect(appServesAdmin("(es)/blog/(..)admin/page.tsx")).toBe(true);
+    expect(appServesAdmin("(es)/blog/(...)admin/usuarios/page.tsx")).toBe(true);
+    expect(appServesAdmin("(es)/a/b/(..)(..)admin/page.tsx")).toBe(true);
+    expect(appServesAdmin("(es)/blog/(..)%41dmin/page.tsx")).toBe(true);
+    expect(appServesAdmin("(es)/blog/(..)administracion/page.tsx")).toBe(false);
+    expect(appServesAdmin("(es)/blog/(..)noadmin/page.tsx")).toBe(false);
     expect(appServesAdmin("(es)/administracion/page.tsx")).toBe(false);
     expect(appServesAdmin("api/admin-x/route.ts")).toBe(false);
     expect(appServesAdmin("(es)/interno/solicitudes/page.tsx")).toBe(false);
@@ -167,8 +196,48 @@ describe("(b) lista cerrada de quién importa el cliente de servicio, la adminis
     expect(stripComments(`const u = "https://x.test"; // c\n/* d */ const v = 1;`)).toContain("https://x.test");
   });
 
+  it("import() y require() solo con UN literal completo: concatenaciones, plantillas con ${} y variables se marcan (controles)", () => {
+    expect(hasDynamicSpecifier(`await import("@/lib/leads/" + "store")`)).toBe(true);
+    expect(hasDynamicSpecifier("await import(`@/lib/leads/${\"store\"}`)")).toBe(true);
+    expect(hasDynamicSpecifier(`await import(\n  name\n)`)).toBe(true);
+    expect(hasDynamicSpecifier("require(`./${x}`)")).toBe(true);
+    expect(hasDynamicSpecifier(`require("./a" + b)`)).toBe(true);
+    expect(hasDynamicSpecifier(`await import("./a", { with: x })`)).toBe(true);
+    expect(hasDynamicSpecifier(`await import("@/lib/leads/store")`)).toBe(false);
+    expect(hasDynamicSpecifier(`await import('./x');\nconst a = require("./y");`)).toBe(false);
+    expect(hasDynamicSpecifier("await import(`./sin-interpolacion`)")).toBe(false);
+    expect(hasDynamicSpecifier(`await import(\n  "./x"\n)`)).toBe(false);
+  });
+
   it("ningún import() o require() con argumento dinámico (el análisis no podría seguirlo)", () => {
     expect(code.filter((f) => hasDynamicSpecifier(readSrc(f)))).toEqual([]);
+  });
+
+  it("detecta quien construye su propio cliente de Supabase o nombra la clave de servicio (controles)", () => {
+    expect(mentionsServiceRoleKey(`const { SUPABASE_SERVICE_ROLE_KEY: key } = process.env;`)).toBe(true);
+    expect(mentionsServiceRoleKey(`const k = process.env["SUPABASE_SERVICE_ROLE_KEY"];`)).toBe(true);
+    expect(mentionsServiceRoleKey(`// SUPABASE_SERVICE_ROLE_KEY solo en un comentario\nconst a = 1;`)).toBe(false);
+    expect(importsSupabaseFactory(`import { createClient } from "@supabase/supabase-js";`)).toBe(true);
+    expect(importsSupabaseFactory(`import { createClient, type SupabaseClient } from "@supabase/supabase-js"`)).toBe(true);
+    expect(importsSupabaseFactory(`import { createServerClient } from '@supabase/ssr';`)).toBe(true);
+    expect(importsSupabaseFactory(`export type X = 1\nimport { createClient } from "@supabase/supabase-js"`)).toBe(true);
+    expect(importsSupabaseFactory(`const m = await import("@supabase/supabase-js");`)).toBe(true);
+    expect(importsSupabaseFactory(`const m = require("@supabase/ssr");`)).toBe(true);
+    expect(importsSupabaseFactory(`import type { SupabaseClient, User } from "@supabase/supabase-js";`)).toBe(false);
+    expect(importsSupabaseFactory(`import type { A } from "@supabase/supabase-js"\nimport type { B } from "@supabase/ssr"`)).toBe(false);
+    expect(importsSupabaseFactory(`import { x } from "./local";`)).toBe(false);
+  });
+
+  it("solo cuatro archivos importan una fábrica de clientes de Supabase, y la clave de servicio solo se nombra en la lista revisada", () => {
+    expect(code.filter((f) => importsSupabaseFactory(readSrc(f))).sort(), "un cliente propio con la clave de servicio se salta createServiceClient y su lista").toEqual([...SUPABASE_FACTORY_IMPORTERS].sort());
+    expect(code.filter((f) => mentionsServiceRoleKey(readSrc(f)) && !SERVICE_KEY_MENTIONS.includes(f))).toEqual([]);
+    for (const f of SERVICE_KEY_MENTIONS) expect(mentionsServiceRoleKey(readSrc(f)) || SERVICE_CLIENT_ALLOWED.includes(f), `${f}: entrada que ya no nombra la clave`).toBe(true);
+  });
+
+  it("las listas «pendiente de fusionar» no son una exención: ninguna de sus entradas existe en esta rama", () => {
+    for (const f of [...SERVICE_CLIENT_PENDING_MERGE, ...USE_SERVER_PENDING_MERGE]) {
+      expect(all.includes(f), `${f}: fusionada: revísala y muévela a la lista revisada (SERVICE_CLIENT_ALLOWED / USE_SERVER_REVIEWED)`).toBe(false);
+    }
   });
 
   it("control positivo: encuentra a los importadores reales", () => {
@@ -179,7 +248,7 @@ describe("(b) lista cerrada de quién importa el cliente de servicio, la adminis
 
   it("el cliente de service_role solo en la lista revisada (y la lista no tiene entradas muertas)", () => {
     const users = code.filter((f) => usesServiceClient(readSrc(f)));
-    const allowed = new Set([...SERVICE_CLIENT_ALLOWED, ...SERVICE_CLIENT_PENDING_MERGE]);
+    const allowed = new Set(SERVICE_CLIENT_ALLOWED);
     expect(users.filter((f) => !allowed.has(f)), "una página, acción o ruta con service_role se salta RLS: pasa por server/admin tras requireAdmin()").toEqual([]);
     for (const f of SERVICE_CLIENT_ALLOWED) expect(all, `${f}: entrada de la lista que ya no existe`).toContain(f);
   });
@@ -241,8 +310,8 @@ describe("(c) los módulos «use server» de src son una lista revisada", () => 
 
   const found = code.filter((f) => hasUseServer(readSrc(f))).sort();
 
-  it("el conjunto encontrado es exactamente la lista revisada (más lo pendiente de fusionar)", () => {
-    const extra = found.filter((f) => !USE_SERVER_REVIEWED.includes(f) && !USE_SERVER_PENDING_MERGE.includes(f));
+  it("el conjunto encontrado es exactamente la lista revisada (lo pendiente de fusionar no cuenta)", () => {
+    const extra = found.filter((f) => !USE_SERVER_REVIEWED.includes(f));
     expect(extra, "un módulo «use server» nuevo se invoca por POST desde cualquier sitio: revísalo y añádelo a la lista").toEqual([]);
     expect(USE_SERVER_REVIEWED.filter((f) => !found.includes(f)), "entrada de la lista que ya no es «use server» o no existe").toEqual([]);
   });
@@ -253,7 +322,7 @@ describe("(c) los módulos «use server» de src son una lista revisada", () => 
 
   it("ninguno fuera de app/admin/(panel) importa administración, el almacén de solicitudes ni el cliente de servicio", () => {
     const offenders = found.filter(
-      (f) => !inPanel(f) && !SERVICE_CLIENT_ALLOWED.concat(SERVICE_CLIENT_PENDING_MERGE).includes(f) && (usesServiceClient(readSrc(f)) || importsOf(f).some((m) => isUnder(m, "server/admin") || m === "lib/leads/store" || isUnder(m, "lib/admin"))),
+      (f) => !inPanel(f) && !SERVICE_CLIENT_ALLOWED.includes(f) && (usesServiceClient(readSrc(f)) || importsOf(f).some((m) => isUnder(m, "server/admin") || m === "lib/leads/store" || isUnder(m, "lib/admin"))),
     );
     expect(offenders).toEqual([]);
   });

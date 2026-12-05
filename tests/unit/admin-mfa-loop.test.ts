@@ -7,6 +7,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BOUND_FACTOR, harness, type Harness } from "./helpers/admin-session";
 
+// Pruebas que recorren todo src o importan módulos en frío: con la suite completa en paralelo superaban los 5 s por defecto (R2-4).
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+
 vi.mock("server-only", () => ({}));
 let h: Harness;
 vi.mock("@/lib/supabase/server", () => ({ createSessionClient: () => h.createSessionClient(), createServiceClient: () => h.createServiceClient() }));
