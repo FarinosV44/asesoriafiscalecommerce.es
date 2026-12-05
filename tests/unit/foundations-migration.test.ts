@@ -1,7 +1,8 @@
 /**
  * Guardas generales de las migraciones de Supabase sobre PGlite: privilegios por defecto endurecidos, funciones SECURITY
  * DEFINER con search_path fijo y sin EXECUTE para anon/PUBLIC, lista cerrada de lo que puede ejecutar authenticated, y la
- * reversión de los cimientos (aplicar, revertir y volver a aplicar).
+ * reversión de todas las migraciones en orden inverso (aplicar, revertir y volver a aplicar). La reversión del dominio
+ * por separado, comparada con el esquema de los cimientos, está en app-domain-migration.test.ts.
  */
 import path from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
@@ -9,13 +10,25 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, migrationFiles, readSql, rollbackDir } from "./helpers/pglite";
 import { seedUserData } from "./helpers/seed-user";
 
-/** Lo único que el navegador (authenticated) puede ejecutar: lo que llaman las políticas y tres RPC del propio usuario. */
+/**
+ * Lo único que el navegador (authenticated) puede ejecutar: lo que llaman las políticas (también las de storage.objects)
+ * y las RPC del propio usuario. Desde D1 (*_app_domain.sql), las de pertenencia a la entidad y las de empresas.
+ */
 const AUTHENTICATED_EXECUTE = [
   "app_private.can_access_client",
+  "app_private.can_edit_entity",
   "app_private.is_assigned_staff",
+  "app_private.is_reserved_provider_name",
   "app_private.mfa_ok",
+  "app_private.my_accessible_entity_ids",
+  "app_private.my_entity_ids",
   "app_private.not_anonymous",
   "public.accept_privacy_policy",
+  "public.create_entity",
+  "public.delete_entity",
+  "public.entity_contacts",
+  "public.entity_entitlements",
+  "public.my_entitlements",
   "public.open_client_case",
   "public.set_marketing_consent",
 ];
@@ -107,25 +120,45 @@ describe("migraciones de Supabase", () => {
               (select plan from public.subscriptions where user_id = $1) as plan,
               (select count(*)::int from public.usage_counters where user_id = $1) as usage,
               (select count(*)::int from public.email_log where user_id = $1) as emails,
-              (select vat_number from public.profiles where id = $1) as vat`,
+              (select vat_number from public.profiles where id = $1) as vat,
+              (select count(*)::int from public.entities e join public.entity_members m on m.entity_id = e.id
+                where e.billing_owner_id = $1 and m.user_id = $1 and m.role = 'owner') as entities,
+              (select count(*)::int from public.cases c join public.entities e on e.id = c.entity_id where e.billing_owner_id = $1) as entity_cases,
+              (select count(*)::int from public.country_registrations r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
+                + (select count(*)::int from public.deadline_marks r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
+                + (select count(*)::int from public.custom_deadlines r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
+                + (select count(*)::int from public.oss_sales r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
+                + (select count(*)::int from public.documents r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
+                + (select count(*)::int from public.service_payments r where r.payer_id = $1)
+                + (select count(*)::int from public.deadline_alert_prefs r where r.user_id = $1) as domain_rows`,
       [U],
     );
-    expect(n).toEqual({ cases: 1, messages: 1, plan: "control", usage: 1, emails: 1, vat: "DE811907980" });
+    expect(n).toEqual({ cases: 1, messages: 1, plan: "control", usage: 1, emails: 1, vat: "DE811907980", entities: 1, entity_cases: 1, domain_rows: 7 });
   }, 60_000);
 
   it("la reversión deja la base sin los cimientos y la migración se puede volver a aplicar", async () => {
     const t = await createTestDb();
     await t.users("11111111-1111-4111-8111-111111111111");
-    await t.db.exec(readSql(path.join(rollbackDir, "20261203220000_foundations.down.sql")));
-    const left = await t.one<{ tables: number; schema: number; triggers: number }>(
+    const policies = async () => (await t.one<{ n: number }>(`select count(*)::int as n from pg_policies where policyname = 'mfa_required'`)).n;
+    const before = await policies();
+    expect(before).toBeGreaterThanOrEqual(10);
+    // Cada migración tiene su reversión; se revierten en orden inverso (la de dominio antes que la de cimientos). El
+    // bucket del dominio se borra antes, como haría la API de Storage (la reversión lo exige).
+    await t.db.query(`delete from storage.buckets where id = 'entity-documents'`);
+    for (const f of [...migrationFiles()].reverse()) {
+      await t.db.exec(readSql(path.join(rollbackDir, path.basename(f).replace(/\.sql$/, ".down.sql"))));
+    }
+    const left = await t.one<{ tables: number; schema: number; triggers: number; storage: number; buckets: number }>(
       `select (select count(*)::int from pg_tables where schemaname = 'public') as tables,
               (select count(*)::int from pg_namespace where nspname = 'app_private') as schema,
-              (select count(*)::int from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal) as triggers`,
+              (select count(*)::int from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal) as triggers,
+              (select count(*)::int from pg_policies where schemaname = 'storage') as storage,
+              (select count(*)::int from storage.buckets) as buckets`,
     );
-    expect(left).toEqual({ tables: 0, schema: 0, triggers: 0 });
+    expect(left).toEqual({ tables: 0, schema: 0, triggers: 0, storage: 0, buckets: 0 });
     for (const f of migrationFiles()) await t.db.exec(readSql(f));
     // El perfil del usuario que ya existía se recrea con el relleno idempotente del final de la migración.
     expect((await t.one<{ n: number }>(`select count(*)::int as n from public.profiles`)).n).toBe(1);
-    expect((await t.one<{ n: number }>(`select count(*)::int as n from pg_policies where policyname = 'mfa_required'`)).n).toBe(10);
+    expect(await policies()).toBe(before);
   }, 60_000);
 });

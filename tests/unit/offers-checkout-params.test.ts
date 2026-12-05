@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { buildOfferCheckout, OFFER_METADATA_KEY, OfferCheckoutError, type OfferForCheckout } from "@/server/offers/checkout-params";
+import { checkoutWindow } from "@/server/billing/checkout";
+
+const ID = "d0000000-0000-4000-8000-000000000001";
+const USER = "d0000000-0000-4000-8000-0000000000aa";
+const NOW = new Date("2026-12-06T10:00:00Z");
+
+const offer = (extra: Partial<OfferForCheckout> = {}): OfferForCheckout => ({
+  id: ID,
+  reference: "ECC-O-2026-0042",
+  title: "Representación fiscal",
+  items: [
+    { description: "Alta en el registro de IVA", quantity: 1, unit_amount_cents: 90_000 },
+    { description: "Declaración trimestral", quantity: 4, unit_amount_cents: 15_000 },
+  ],
+  amount_cents: 150_000,
+  currency: "eur",
+  billing_interval: "one_off",
+  terms_version: "2026-12-06",
+  ...extra,
+});
+const submitMessage = (p: { custom_text?: { submit?: unknown } }) => (p.custom_text?.submit as { message?: string } | undefined)?.message ?? "";
+const input = (o: OfferForCheckout = offer(), extra: object = {}) => ({ offer: o, userId: USER, customer: "cus_123", locale: "es" as const, now: NOW, previousSessionId: null, ...extra });
+
+describe("buildOfferCheckout: pago único", () => {
+  const { params, idempotencyKey } = buildOfferCheckout(input());
+  it("modo payment con una línea por partida, importes del servidor sin IVA (price_data exclusive, euros)", () => {
+    expect(params.mode).toBe("payment");
+    expect(params.line_items).toEqual([
+      { quantity: 1, price_data: { currency: "eur", unit_amount: 90_000, tax_behavior: "exclusive", product_data: { name: "Alta en el registro de IVA", metadata: { [OFFER_METADATA_KEY]: ID } } } },
+      { quantity: 4, price_data: { currency: "eur", unit_amount: 15_000, tax_behavior: "exclusive", product_data: { name: "Declaración trimestral", metadata: { [OFFER_METADATA_KEY]: ID } } } },
+    ]);
+    const total = (params.line_items ?? []).reduce((s, l) => s + (l.quantity ?? 0) * (l.price_data?.unit_amount ?? 0), 0);
+    expect(total).toBe(150_000);
+  });
+  it("Stripe Tax, NIF-IVA, dirección obligatoria, factura y cliente de Stripe de la cuenta", () => {
+    expect(params).toMatchObject({
+      customer: "cus_123",
+      client_reference_id: USER,
+      automatic_tax: { enabled: true },
+      tax_id_collection: { enabled: true },
+      billing_address_collection: "required",
+      locale: "es",
+      invoice_creation: { enabled: true },
+    });
+    expect(params).not.toHaveProperty("subscription_data");
+    expect(params.line_items?.every((l) => l.price_data && !("recurring" in l.price_data))).toBe(true);
+  });
+  it("metadata con ecc_offer_id en la sesión, el PaymentIntent y la factura; el aviso de D-045 en el botón", () => {
+    const meta = { [OFFER_METADATA_KEY]: ID, ecc_offer_ref: "ECC-O-2026-0042", ecc_user_id: USER, ecc_terms_version: "2026-12-06" };
+    expect(params.metadata).toEqual(meta);
+    expect(params.payment_intent_data?.metadata).toEqual(meta);
+    expect(params.invoice_creation?.invoice_data?.metadata).toEqual(meta);
+    expect(submitMessage(params)).toMatch(/no inicia el encargo.*devolvemos el importe íntegro/);
+  });
+  it("URL de vuelta bajo /oferta/continuar/ y caducidad de la ventana de U7", () => {
+    expect(params.success_url).toMatch(/\/oferta\/continuar\/\?pago=ok$/);
+    expect(params.cancel_url).toMatch(/\/oferta\/continuar\/\?pago=cancelado$/);
+    expect(params.expires_at).toBe(checkoutWindow(NOW).expiresAt);
+  });
+  it("clave de idempotencia con el esquema de U7: oferta, sesión previa, ventana e idioma", () => {
+    expect(idempotencyKey).toBe(`ecc-offer-${ID}-first-${checkoutWindow(NOW).bucket}-es`);
+    expect(buildOfferCheckout(input(offer(), { previousSessionId: "cs_test_1", locale: "en" })).idempotencyKey).toBe(`ecc-offer-${ID}-cs_test_1-${checkoutWindow(NOW).bucket}-en`);
+    expect(idempotencyKey.length).toBeLessThan(255);
+  });
+});
+
+describe("buildOfferCheckout: recurrente", () => {
+  const cases: [OfferForCheckout["billing_interval"], { interval: string; interval_count: number }][] = [
+    ["month", { interval: "month", interval_count: 1 }],
+    ["quarter", { interval: "month", interval_count: 3 }],
+    ["year", { interval: "year", interval_count: 1 }],
+  ];
+  for (const [interval, recurring] of cases) {
+    it(`${interval}: modo subscription con price_data recurrente ${recurring.interval_count} ${recurring.interval}`, () => {
+      const { params } = buildOfferCheckout(input(offer({ billing_interval: interval })));
+      expect(params.mode).toBe("subscription");
+      for (const l of params.line_items ?? []) expect(l.price_data).toMatchObject({ currency: "eur", tax_behavior: "exclusive", recurring });
+      expect(params).not.toHaveProperty("payment_intent_data");
+      expect(params).not.toHaveProperty("invoice_creation");
+      expect(params).toMatchObject({ automatic_tax: { enabled: true }, tax_id_collection: { enabled: true }, billing_address_collection: "required" });
+    });
+  }
+  it("la suscripción lleva ecc_offer_id (el webhook enruta por ella), sin ecc_plan, y avisa de que solo se cancela a través de ECC", () => {
+    const { params } = buildOfferCheckout(input(offer({ billing_interval: "year" }), { locale: "en" }));
+    expect(params.subscription_data?.metadata?.[OFFER_METADATA_KEY]).toBe(ID);
+    expect(params.metadata?.[OFFER_METADATA_KEY]).toBe(ID);
+    expect(JSON.stringify(params)).not.toContain("ecc_plan");
+    expect(submitMessage(params)).toMatch(/only be cancelled through ECC/);
+    expect(params.locale).toBe("en");
+  });
+  it("misma clave de idempotencia para pago único y recurrente de la misma oferta (la oferta fija el modo)", () => {
+    expect(buildOfferCheckout(input(offer({ billing_interval: "month" }))).idempotencyKey).toBe(buildOfferCheckout(input()).idempotencyKey);
+  });
+});
+
+describe("buildOfferCheckout: validaciones (nunca se cobra un importe que no cuadre)", () => {
+  const code = (o: OfferForCheckout) => {
+    try {
+      buildOfferCheckout(input(o));
+    } catch (e) {
+      return e instanceof OfferCheckoutError ? e.code : "otro";
+    }
+    return "ok";
+  };
+  it("rechaza un total que no coincide con las partidas, o no positivo", () => {
+    expect(code(offer({ amount_cents: 149_999 }))).toBe("amount");
+    expect(code(offer({ amount_cents: 150_001 }))).toBe("amount");
+    expect(code(offer({ amount_cents: 0, items: [{ description: "x", quantity: 1, unit_amount_cents: 1 }] }))).toBe("amount");
+  });
+  it("rechaza moneda distinta del euro, sin partidas y cantidades o importes no enteros", () => {
+    expect(code(offer({ currency: "usd" }))).toBe("currency");
+    expect(code(offer({ items: [], amount_cents: 0 }))).toBe("items");
+    expect(code(offer({ items: [{ description: "x", quantity: 1.5, unit_amount_cents: 100 }], amount_cents: 150 }))).toBe("items");
+    expect(code(offer({ items: [{ description: "x", quantity: 1, unit_amount_cents: 99.5 }], amount_cents: 100 }))).toBe("items");
+    expect(code(offer({ items: [{ description: "x", quantity: 0, unit_amount_cents: 100 }], amount_cents: 0 }))).toBe("items");
+  });
+  it("rechaza un intervalo desconocido", () => {
+    expect(code(offer({ billing_interval: "week" as never }))).toBe("interval");
+  });
+  it("es pura: la misma entrada da exactamente la misma salida y no toca el reloj", () => {
+    expect(buildOfferCheckout(input())).toEqual(buildOfferCheckout(input()));
+    const later = buildOfferCheckout(input(offer(), { now: new Date(NOW.getTime() + 3 * 3600_000) }));
+    expect(later.idempotencyKey).not.toBe(buildOfferCheckout(input()).idempotencyKey);
+  });
+});

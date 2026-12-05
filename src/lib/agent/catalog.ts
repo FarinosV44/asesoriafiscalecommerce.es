@@ -36,6 +36,8 @@ const fixed: Omit<AgentPage, "url">[] = [
   { path: "/herramientas/integrar/", kind: "seccion", title: "Insertar las herramientas en otra web", description: "Código iframe para insertar las herramientas gratuitas en webs de terceros." },
   { path: "/presupuesto/", kind: "contacto", title: "Pedir presupuesto", description: "Formulario de solicitud de presupuesto cerrado. Lo rellena una persona; no admite envíos automáticos." },
   { path: "/contacto/", kind: "contacto", title: "Contacto", description: `Teléfono ${site.phone} y correo ${site.email}.` },
+  { path: "/planes/", kind: "pagina", title: "Planes", description: "Planes de la plataforma de cumplimiento para ecommerce: Gratis, Control, Gestión con asesor y Empresa. Precios sin IVA." },
+  { path: "/en/plans/", kind: "pagina", title: "Plans", description: "Compliance platform plans for ecommerce sellers: Free, Control, Managed with an adviser and Enterprise. Prices exclude VAT." },
   { path: "/tarifas/", kind: "pagina", title: "Tarifas", description: "Honorarios orientativos sin IVA de cada servicio: asesoría fiscal ecommerce, IVA en otros países, OSS, EPR, GPSR, textos legales y Amazon." },
   { path: "/quienes-somos/", kind: "pagina", title: "Quiénes somos", description: `Quién presta el servicio: ${site.legalBacking}.` },
 ];
