@@ -3,13 +3,10 @@ import { listAllUsers } from "@/server/admin/data";
 import { requireAdmin } from "@/server/admin/guard";
 import { parsePlan, parseSearch } from "@/server/admin/query";
 import { sameSiteNavigation } from "@/server/admin/request-guard";
-import { usersCsv } from "@/server/admin/users-csv";
+import { EXPORT_MAX_ROWS, usersCsv } from "@/server/admin/users-csv";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/** Tope de filas por exportación: el CSV lleva correos, así que no se vuelca la base entera de una vez. */
-const MAX_ROWS = 5000;
 
 /**
  * GET /admin/usuarios/export/?q=&plan=
@@ -26,18 +23,18 @@ export async function GET(req: Request) {
   const q = parseSearch(sp.get("q"));
   const plan = parsePlan(sp.get("plan"));
 
-  const { rows, truncated } = await listAllUsers(admin, { q, plan }, MAX_ROWS);
+  const { rows, truncated } = await listAllUsers(admin, { q, plan }, EXPORT_MAX_ROWS);
   await logAdmin(admin, "users.export", "/admin/usuarios/export/", { meta: { rows: rows.length, truncated, q_len: q.length, plan } });
 
-  const date = new Date().toISOString().slice(0, 10);
-  return new Response(usersCsv(rows), {
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
+  return new Response(usersCsv(rows, { truncated }), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="usuarios-${date}.csv"`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Robots-Tag": "noindex, nofollow",
-      ...(truncated ? { "X-Export-Truncated": `true; max=${MAX_ROWS}` } : {}),
+      ...(truncated ? { "X-Export-Truncated": `true; max=${EXPORT_MAX_ROWS}` } : {}),
     },
   });
 }

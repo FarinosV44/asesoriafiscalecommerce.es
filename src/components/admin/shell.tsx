@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { signOut } from "@/app/(plataforma)/actions";
 import { Icon } from "@/components/ui/icon";
+import { mfaRequired } from "@/server/admin/access";
 import { requireAdmin } from "@/server/admin/guard";
 import { SidebarNav, type NavGroup } from "./sidebar-nav";
 
@@ -53,7 +54,7 @@ export async function AdminShell({ current, children }: { current: Section; chil
   const footer = (
     <div className="border-sand-300 border-t px-3 pt-3">
       <p className="text-ink-900 text-xs font-medium">Superadministrador</p>
-      <p className="text-ink-500 text-xs [overflow-wrap:anywhere]">{admin.user.email ?? "sin correo"} · segundo factor activo</p>
+      <p className="text-ink-500 text-xs [overflow-wrap:anywhere]">{admin.user.email ?? "sin correo"}{mfaRequired(process.env) ? " · segundo factor activo" : ""}</p>
       <a href="/" className="text-ink-700 hover:bg-cream-100 -mx-1 mt-2 flex min-h-8 items-center gap-2 rounded-sm px-1 text-xs">
         <Icon name="external" className="size-3.5" />
         Ver la web pública

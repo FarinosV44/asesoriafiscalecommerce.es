@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -5,10 +7,10 @@ vi.mock("server-only", () => ({}));
 const { parseCursor, encodeCursor, parsePlan, parseSearch, parseStatus, isUuid, listHref } = await import("@/server/admin/query");
 const { parseCaseStatus, parseReplyBody, parseReplyStatus, parseSetStatus, CASE_REPLY_MAX } = await import("@/server/admin/cases-query");
 const { parseAdminNote, parsePaymentLink, parseRequestStatus } = await import("@/server/admin/advisory-query");
-const { usersCsv } = await import("@/server/admin/users-csv");
+const { csvText, EXPORT_MAX_ROWS, usersCsv } = await import("@/server/admin/users-csv");
 const { sanitizeAuditMeta, AUDIT_ACTIONS } = await import("@/server/admin/audit-meta");
 const { systemInfo } = await import("@/server/admin/system");
-const { fmtDate, fmtDateTime } = await import("@/server/admin/format");
+const { fmtDate, fmtDateTime, mailtoHref } = await import("@/server/admin/format");
 
 describe("parámetros de la URL: listas cerradas y cursores", () => {
   it("solo pasan los planes y estados conocidos", () => {
@@ -99,6 +101,26 @@ describe("CSV de usuarios", () => {
     expect(csv).toContain('"a;b"');
     expect(csv).toContain('"\'=HYPERLINK(""http://evil"")"');
   });
+
+  it("neutraliza también la fórmula que sigue a un separador o salto interno, o a espacios", () => {
+    for (const v of ["ok;=1+1", "ok,+cmd", "ok\n-2+3", "ok\r\n@SUM(A1)", " =1+1", "ok;  @x"]) expect(csvText(v), v).toMatch(/^"?'/);
+    // Lo que no es el inicio de un trozo queda igual.
+    for (const v of ["a+b@example.test", "x = y", "Nordlicht-Werke", "10-20", "ok;fin"]) expect(csvText(v), v).not.toContain("'");
+  });
+
+  it("las fechas van en hora de Madrid, no en UTC", () => {
+    // 23:30 UTC del 5/12 (invierno, UTC+1) ya es el 6/12 en Madrid; 22:30 UTC del 30/6 (verano, UTC+2) es el 1/7.
+    const csv = usersCsv([{ ...row, created_at: "2026-12-05T23:30:00Z", last_sign_in_at: "2026-06-30T22:30:00Z" }]);
+    expect(csv).toContain(";2026-12-06;2026-07-01;");
+    expect(usersCsv([{ ...row, created_at: "no-fecha" }])).toContain("ana@example.test;Ana;Nordlicht GmbH;DE;;;");
+  });
+
+  it("una exportación truncada lo dice en una última fila de la propia hoja", () => {
+    expect(usersCsv([row]).split("\r\n").at(-2)).not.toContain("AVISO");
+    const lines = usersCsv([row], { truncated: true }).split("\r\n");
+    expect(lines.at(-2)).toBe(`"AVISO: exportación incompleta, máximo ${EXPORT_MAX_ROWS} filas. Afina el filtro para obtener el resto."`);
+    expect(lines).toHaveLength(4); // cabecera, fila, aviso y el salto final
+  });
 });
 
 describe("auditoría: metadatos y catálogo de acciones", () => {
@@ -112,6 +134,18 @@ describe("auditoría: metadatos y catálogo de acciones", () => {
   it("todas las acciones cumplen la restricción de la columna action", () => {
     for (const a of AUDIT_ACTIONS) expect(a).toMatch(/^[a-z][a-z0-9_.]{0,59}$/);
     expect(new Set(AUDIT_ACTIONS).size).toBe(AUDIT_ACTIONS.length);
+  });
+
+  it("el filtro de auditoría lista toda acción que escriben las migraciones y las de los dominios de U1 y U7", () => {
+    const dir = path.resolve(import.meta.dirname, "../../supabase/migrations");
+    const written = new Set<string>();
+    for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql"))) {
+      for (const m of readFileSync(path.join(dir, f), "utf8").matchAll(/insert into public.admin_audit_log[^;]*?values \([^']*'([a-z][a-z0-9_.]*)'/g)) written.add(m[1]);
+    }
+    // Las migraciones de U1 (encargos, documentos, capacidades) y U7 (planes) llegan al integrar sus ramas.
+    for (const a of ["capability.set", "registration.hand_back", "document.retention", "engagement.create", "engagement.update", "engagement.transition", "plan.config_set", "plan.config_reset", "plan.override_set", "plan.override_deleted", "plan.enforcement_set"]) written.add(a);
+    expect(written.size).toBeGreaterThan(15);
+    expect([...written].filter((a) => !(AUDIT_ACTIONS as readonly string[]).includes(a))).toEqual([]);
   });
 });
 
@@ -175,5 +209,32 @@ describe("fechas del panel", () => {
       expect(fmtDateTime(bad)).toBe("—");
       expect(fmtDate(bad)).toBe("—");
     }
+  });
+});
+
+describe("enlace mailto del panel", () => {
+  it("codifica la dirección: una cadena con «?bcc=» o «&body=» no añade cabeceras", () => {
+    expect(mailtoHref("ana@example.org")).toBe("mailto:ana@example.org");
+    const evil = mailtoHref("ana@example.org?bcc=otra@x.es&body=hola");
+    expect(evil).toBe("mailto:ana@example.org%3Fbcc%3Dotra@x.es%26body%3Dhola");
+    expect(new URL(evil).search).toBe("");
+    expect(mailtoHref("ana@example.org", "Tu solicitud ECC-1")).toBe("mailto:ana@example.org?subject=Tu%20solicitud%20ECC-1");
+  });
+});
+
+describe("aviso de resultado del panel", () => {
+  it("solo pinta claves propias del catálogo, no las del prototipo", async () => {
+    const { ResultNotice } = await import("@/components/admin/list");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const messages = { ok: { tone: "ok" as const, text: "Hecho" } };
+    expect(renderToStaticMarkup(ResultNotice({ result: "ok", messages }))).toContain("Hecho");
+    for (const r of ["constructor", "__proto__", "toString", "hasOwnProperty", "nada", undefined]) expect(renderToStaticMarkup(ResultNotice({ result: r, messages })), String(r)).toBe("");
+  });
+});
+
+describe("pie del panel: el segundo factor solo se afirma si se exige", () => {
+  it("el texto «segundo factor activo» depende de mfaRequired()", () => {
+    const shell = readFileSync(path.resolve(import.meta.dirname, "../../src/components/admin/shell.tsx"), "utf8");
+    expect(shell).toMatch(/mfaRequired\(process\.env\) \? " · segundo factor activo" : ""/);
   });
 });

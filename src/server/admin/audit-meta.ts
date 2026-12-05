@@ -43,5 +43,17 @@ export const AUDIT_ACTIONS = [
   "plans.view",
   "system.view",
   "audit.view",
+  // Escritas por las funciones SQL de los dominios (U1 encargos y documentos, U7 planes): se listan para poder filtrarlas.
+  "capability.set",
+  "registration.hand_back",
+  "document.retention",
+  "engagement.create",
+  "engagement.update",
+  "engagement.transition",
+  "plan.config_set",
+  "plan.config_reset",
+  "plan.override_set",
+  "plan.override_deleted",
+  "plan.enforcement_set",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

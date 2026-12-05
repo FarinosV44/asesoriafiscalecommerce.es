@@ -94,32 +94,35 @@ export async function listStaff(admin: AdminContext): Promise<StaffRow[]> {
   return z.array(StaffRow).parse(data ?? []);
 }
 
-type Outcome<T = object> = ({ ok: true } & T) | { ok: false; reason: string };
+/** Claves de resultado de la ficha del expediente (?r=…): las pinta la página con su texto (ver MESSAGES de [id]/page.tsx). */
+export type CaseFailure = "cerrado" | "no-existe" | "personal-invalido" | "error";
+type Outcome<T = object> = ({ ok: true } & T) | { ok: false; reason: CaseFailure };
 
-function reasonOf(message: string, fallback: string): string {
-  if (/cerrado/.test(message)) return "El expediente está cerrado o cancelado: ya no admite cambios.";
-  if (/no encontrado/.test(message)) return "El expediente ya no existe.";
-  if (/personal no válido/.test(message)) return "Esa persona no es personal activo.";
-  return fallback;
+/** Del mensaje de la excepción SQL (texto propio de las funciones, nunca el del sistema) a la clave de resultado de la UI. */
+export function reasonOf(message: string): CaseFailure {
+  if (/cerrado/.test(message)) return "cerrado";
+  if (/no encontrado/.test(message)) return "no-existe";
+  if (/personal no válido/.test(message)) return "personal-invalido";
+  return "error";
 }
 
 /** Guarda la respuesta del admin (correo pendiente). */
 export async function replyToCase(admin: AdminContext, id: string, body: string, status: string | null): Promise<Outcome<{ messageId: string }>> {
   const { data, error } = await admin.db.rpc("admin_reply_case", { p_case: id, p_admin: admin.user.id, p_body: body, p_status: status, p_admin_email: admin.user.email });
-  if (error) return { ok: false, reason: reasonOf(error.message, "No se ha podido guardar la respuesta.") };
-  return typeof data === "string" ? { ok: true, messageId: data } : { ok: false, reason: "No se ha podido guardar la respuesta." };
+  if (error) return { ok: false, reason: reasonOf(error.message) };
+  return typeof data === "string" ? { ok: true, messageId: data } : { ok: false, reason: "error" };
 }
 
 export async function setCaseStatus(admin: AdminContext, id: string, status: string): Promise<Outcome<{ changed: boolean }>> {
   const { data, error } = await admin.db.rpc("admin_set_case_status", { p_case: id, p_admin: admin.user.id, p_admin_email: admin.user.email, p_status: status });
-  if (error) return { ok: false, reason: reasonOf(error.message, "No se ha podido cambiar el estado.") };
+  if (error) return { ok: false, reason: reasonOf(error.message) };
   return { ok: true, changed: data === true };
 }
 
 /** `assignee` null desasigna. */
 export async function assignCase(admin: AdminContext, id: string, assignee: string | null): Promise<Outcome> {
   const { error } = await admin.db.rpc("admin_assign_case", { p_case: id, p_admin: admin.user.id, p_admin_email: admin.user.email, p_assignee: assignee });
-  return error ? { ok: false, reason: reasonOf(error.message, "No se ha podido asignar el expediente.") } : { ok: true };
+  return error ? { ok: false, reason: reasonOf(error.message) } : { ok: true };
 }
 
 export async function markMessageEmailed(admin: AdminContext, messageId: string): Promise<boolean> {

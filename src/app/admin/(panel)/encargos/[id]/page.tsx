@@ -7,7 +7,7 @@ import { buttonPrimary, DefinitionList, PageHeader, Panel, Pill } from "@/compon
 import { getAdvisoryRequest } from "@/server/admin/advisory";
 import { ADMIN_NOTE_MAX, REQUEST_STATUSES, REQUEST_STATUS_LABEL, REQUEST_STATUS_TONE, type RequestStatus } from "@/server/admin/advisory-query";
 import { logAdmin } from "@/server/admin/audit";
-import { fmtDateTime } from "@/server/admin/format";
+import { fmtDateTime, mailtoHref } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 import { isUuid } from "@/server/admin/query";
 
@@ -46,7 +46,7 @@ export default async function AdminRequest({ params, searchParams }: Props) {
         <Panel title="Solicitud" className="xl:col-span-2">
           <DefinitionList
             items={[
-              { label: "Correo", value: <a className="text-coral-700 font-semibold hover:underline" href={`mailto:${d.email}`}>{d.email}</a> },
+              { label: "Correo", value: <a className="text-coral-700 font-semibold hover:underline" href={mailtoHref(d.email)}>{d.email}</a> },
               { label: "Teléfono", value: d.phone ?? "—" },
               { label: "Empresa", value: d.company_name ?? "—" },
               { label: "País", value: d.country ?? "—" },

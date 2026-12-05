@@ -154,6 +154,17 @@ describe("admin_list_cases y admin_case_detail", () => {
     expect((await t.asService(`select public.admin_case_detail('00000000-0000-4000-8000-000000000000') as d`))[0]).toEqual({ d: null });
   });
 
+  it("con más de 500 mensajes trae los 500 más recientes, en orden cronológico", async () => {
+    const cid = (await t.db.query<{ id: string }>(`insert into public.cases (client_id, service_id, title, status) values ($1, 'oss', 'Hilo largo', 'in_progress') returning id`, [B])).rows[0].id;
+    await t.db.query(`insert into public.case_messages (case_id, author_id, body, created_at) select $1, $2, 'm' || n, timestamptz '2026-01-01T00:00:00Z' + (n || ' minutes')::interval from generate_series(1, 520) n`, [cid, B]);
+    const [{ admin_case_detail: d }] = await t.asService<{ admin_case_detail: { messages: { body: string }[] } }>(`select public.admin_case_detail($1)`, [cid]);
+    expect(d.messages).toHaveLength(500);
+    expect(d.messages[0].body).toBe("m21");
+    expect(d.messages[499].body).toBe("m520");
+    expect(d.messages.map((m) => Number(m.body.slice(1)))).toEqual(Array.from({ length: 500 }, (_, i) => i + 21));
+    await t.db.query(`delete from public.cases where id = $1`, [cid]);
+  });
+
   it("un autor con la cuenta borrada (author_id nulo) se muestra como personal", async () => {
     await t.db.query(`insert into public.case_messages (case_id, author_id, body, created_at) values ($1, null, 'de alguien que ya no está', '2026-12-02T08:00:00Z')`, [c3]);
     const [{ admin_case_detail: d }] = await t.asService<{ admin_case_detail: { messages: { body: string; from_staff: boolean; author_id: string | null }[] } }>(`select public.admin_case_detail($1)`, [c3]);
@@ -225,7 +236,7 @@ describe("admin_set_case_status", () => {
 });
 
 describe("admin_assign_case y admin_list_staff", () => {
-  it("asigna a personal activo, lo audita sin ids de personas y abre al asignado el expediente por RLS (solo con aal2)", async () => {
+  it("asigna a personal activo, audita quién lo recibe y quién lo tenía y abre al asignado el expediente por RLS (solo con aal2)", async () => {
     // Antes de asignar, el profesional no ve el expediente.
     expect(await t.as(PRO, "aal2", `select id from public.cases where id = $1`, [c1])).toEqual([]);
     expect(await one(`select public.admin_assign_case($1, $2, 'admin@example.test', $3) as r`, [c1, ADMIN, PRO])).toEqual({ r: true });
@@ -234,8 +245,16 @@ describe("admin_assign_case y admin_list_staff", () => {
     expect((await t.as<{ id: string }>(PRO, "aal2", `select id from public.cases where id = $1`, [c1])).map((r) => r.id)).toEqual([c1]);
     expect(await t.as(PRO, "aal1", `select id from public.cases where id = $1`, [c1])).toEqual([]);
     const rows = await audit("case.assign");
-    expect(rows[0]).toMatchObject({ target_id: c1, meta: { assigned: true, role: "professional" } });
-    expect(JSON.stringify(rows)).not.toContain(PRO);
+    expect(rows[0]).toMatchObject({ target_id: c1, meta: { assigned: true, role: "professional", assignee: PRO, previous: null } });
+    // Reasignar: la fila lleva al nuevo y al anterior.
+    await one(`select public.admin_assign_case($1, $2, null, $3)`, [c1, ADMIN, SUPPORT]);
+    expect((await audit("case.assign")).at(-1)?.meta).toEqual({ assigned: true, role: "support", assignee: SUPPORT, previous: PRO });
+    await one(`select public.admin_assign_case($1, $2, null, $3)`, [c1, ADMIN, PRO]);
+  });
+
+  it("un administrador no puede ser asignatario (solo professional y support)", async () => {
+    await expect(t.asService(`select public.admin_assign_case($1, $2, null, $3)`, [c1, ADMIN, ADMIN])).rejects.toThrow(/personal no válido/);
+    expect((await t.one<{ assigned_to: string | null }>(`select assigned_to from public.cases where id = $1`, [c1])).assigned_to).toBe(PRO);
   });
 
   it("personal inactivo o ajeno no puede ser asignado", async () => {
@@ -254,7 +273,7 @@ describe("admin_assign_case y admin_list_staff", () => {
     await one(`select public.admin_assign_case($1, $2, null, null)`, [c1, ADMIN]);
     expect((await t.one<{ assigned_to: string | null }>(`select assigned_to from public.cases where id = $1`, [c1])).assigned_to).toBeNull();
     expect(await t.as(PRO, "aal2", `select id from public.cases where id = $1`, [c1])).toEqual([]);
-    expect((await audit("case.assign")).at(-1)?.meta).toEqual({ assigned: false, role: null });
+    expect((await audit("case.assign")).at(-1)?.meta).toEqual({ assigned: false, role: null, assignee: null, previous: PRO });
   });
 
   it("admin_list_staff devuelve solo nombre visible, rol y estado (sin correo ni titulación)", async () => {

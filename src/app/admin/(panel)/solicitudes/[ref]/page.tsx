@@ -6,6 +6,7 @@ import { buttonPrimary, DefinitionList, PageHeader, Panel, Pill } from "@/compon
 import { leadRows } from "@/lib/leads/format";
 import { getLead, leadStatuses } from "@/lib/leads/store";
 import { logAdmin } from "@/server/admin/audit";
+import { mailtoHref } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
 export const generateMetadata = adminMetadata("Solicitud web");
@@ -56,7 +57,7 @@ export default async function LeadDetail({ params, searchParams }: Props) {
           </Panel>
           <Panel title="Contactar">
             <ul className="grid gap-2 text-sm">
-              {l.email ? <li><a className="text-coral-700 font-semibold hover:underline" href={`mailto:${l.email}?subject=${encodeURIComponent(`Tu solicitud ${l.reference}`)}`}>{l.email}</a></li> : null}
+              {l.email ? <li><a className="text-coral-700 font-semibold hover:underline" href={mailtoHref(l.email, `Tu solicitud ${l.reference}`)}>{l.email}</a></li> : null}
               {l.phone ? <li><a className="text-coral-700 font-semibold hover:underline" href={`tel:${l.phone.replace(/\s/g, "")}`}>{l.phone}</a></li> : null}
             </ul>
           </Panel>

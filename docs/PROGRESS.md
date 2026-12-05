@@ -3,6 +3,7 @@
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
 ## Plataforma, U8 superadmin sobre Supabase (05/12/2026, rama de la unidad, sin integrar)
+- Revisión (05/12/2026): corregidos los hallazgos de la auditoría de U8 (bucle MFA, cobertura, auditoría de leads y de asignaciones, 404 neutra, origen detrás de proxy, CSV); detalle en docs/PLATFORM-PORT.md. Sin aplicar la migración ni tocar un Supabase real.
 - Hecho: `requireAdmin()` (staff `admin` activo, aal2 con TOTP de menos de 12 h, factor anterior al rol) en layout, páginas, acciones y handlers de `/admin`; secciones de usuarios, suscripciones, expedientes, encargos, auditoría y sistema; migración `20261205120000_admin.sql` con reversión; pruebas de rechazo a no-staff y aal1 en cada punto de entrada y 39 sobre PGlite. Typecheck, 1441 unitarias y build en verde. Detalle en docs/PLATFORM-PORT.md (U8).
 - Pendiente: aplicar las dos migraciones en el proyecto Supabase de ECC y dar de alta al primer administrador (procedimiento en PLATFORM-PORT); sección Planes y cortesías al integrar U7; envío de correo al responder un expediente; retirar la Basic Auth de `/admin` cuando el propietario lo decida; E2E con sesión de personal (U11); migrar los leads en ficheros a una tabla.
 

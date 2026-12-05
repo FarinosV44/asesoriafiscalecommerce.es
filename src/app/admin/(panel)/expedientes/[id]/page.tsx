@@ -24,7 +24,11 @@ const MESSAGES = {
   vacio: { tone: "error", text: "Escribe una respuesta." },
   estado: { tone: "error", text: "Estado no válido." },
   personal: { tone: "error", text: "Selecciona a una persona del personal." },
-  error: { tone: "error", text: "No se ha podido completar la acción: el expediente puede estar cerrado, ya no existir o la persona no ser personal activo." },
+  "sin-cambio": { tone: "ok", text: "El expediente ya estaba en ese estado: no se ha cambiado nada." },
+  cerrado: { tone: "error", text: "El expediente está cerrado o cancelado: ya no admite cambios." },
+  "no-existe": { tone: "error", text: "El expediente ya no existe." },
+  "personal-invalido": { tone: "error", text: "Esa persona no puede recibir expedientes: solo personal profesional o de soporte activo." },
+  error: { tone: "error", text: "No se ha podido completar la acción. Vuelve a intentarlo; si persiste, mira el registro del servidor." },
 } as const;
 
 export default async function AdminCase({ params, searchParams }: Props) {
@@ -37,7 +41,8 @@ export default async function AdminCase({ params, searchParams }: Props) {
   if (!c) notFound();
   await logAdmin(admin, "case.view", `/admin/expedientes/${c.id}/`, { targetId: c.id });
   const open = isOpenCase(c.status);
-  const staff = open ? (await listStaff(admin)).filter((s) => s.active) : [];
+  // Solo profesional y soporte: un administrador no se asigna expedientes (la función SQL lo rechaza).
+  const staff = open ? (await listStaff(admin)).filter((s) => s.active && s.role !== "admin") : [];
 
   return (
     <AdminShell current="cases">
@@ -56,7 +61,7 @@ export default async function AdminCase({ params, searchParams }: Props) {
 
       <div className="grid gap-5 xl:grid-cols-3">
         <div className="grid content-start gap-5 xl:col-span-2">
-          <Panel title="Conversación" description={`${c.messages.length} ${c.messages.length === 1 ? "mensaje" : "mensajes"}${c.messages.length >= 500 ? " (se muestran los 500 primeros)" : ""}`}>
+          <Panel title="Conversación" description={`${c.messages.length} ${c.messages.length === 1 ? "mensaje" : "mensajes"}${c.messages.length >= 500 ? " (se muestran los 500 últimos)" : ""}`}>
             <ol className="grid gap-3">
               {c.messages.map((m) => (
                 <li key={m.id} className={`border p-3 text-sm ${m.from_staff ? "border-coral-100 bg-coral-50" : "border-sand-300 bg-white"}`}>
@@ -130,7 +135,7 @@ export default async function AdminCase({ params, searchParams }: Props) {
                     <select name="assignee" defaultValue={c.assigned_to ?? ""} className={inputClass}>
                       <option value="">Sin asignar</option>
                       {staff.map((s) => (
-                        <option key={s.user_id} value={s.user_id}>{s.display_name} ({s.role === "admin" ? "administración" : s.role === "professional" ? "profesional" : "soporte"})</option>
+                        <option key={s.user_id} value={s.user_id}>{s.display_name} ({s.role === "professional" ? "profesional" : "soporte"})</option>
                       ))}
                     </select>
                   </FilterField>

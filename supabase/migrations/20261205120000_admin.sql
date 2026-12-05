@@ -139,7 +139,7 @@ begin
                'id', t.id, 'from_staff', t.author_id is distinct from c.client_id, 'author_id', t.author_id, 'body', t.body,
                'created_at', t.created_at, 'email_status', t.email_status, 'emailed_at', t.emailed_at)
              order by t.created_at, t.id)
-      from (select m.* from public.case_messages m where m.case_id = c.id order by m.created_at, m.id limit 500) t), '[]'::jsonb)
+      from (select m.* from public.case_messages m where m.case_id = c.id order by m.created_at desc, m.id desc limit 500) t), '[]'::jsonb)
   ) into v
   from public.cases c
   left join public.profiles p on p.id = c.client_id
@@ -212,23 +212,25 @@ begin
   return true;
 end $$;
 
--- Asignación (o desasignación, con null) de un expediente abierto a personal ACTIVO. Es un acto sensible: la asignación
--- abre al profesional la ficha de empresa del cliente y los mensajes (RLS de los cimientos), así que deja rastro.
+-- Asignación (o desasignación, con null) de un expediente abierto a personal ACTIVO con rol professional o support (un
+-- administrador no se asigna expedientes: no los trabaja por RLS). Es un acto sensible: la asignación abre al profesional la
+-- ficha de empresa del cliente y los mensajes (RLS de los cimientos), así que deja rastro, con quién lo recibe y quién lo tenía.
 create or replace function public.admin_assign_case(p_case uuid, p_admin uuid, p_admin_email text, p_assignee uuid) returns boolean
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   v_current text;
+  v_prev uuid;
   v_role text;
 begin
   perform app_private.require_service_role();
   perform app_private.assert_active_admin(p_admin);
   if p_assignee is not null then
     select s.role into v_role from public.staff s where s.user_id = p_assignee and s.active;
-    if v_role is null then
+    if v_role is null or v_role not in ('professional', 'support') then
       raise exception 'personal no válido';
     end if;
   end if;
-  select c.status into v_current from public.cases c where c.id = p_case for update;
+  select c.status, c.assigned_to into v_current, v_prev from public.cases c where c.id = p_case for update;
   if v_current is null then
     raise exception 'expediente no encontrado';
   end if;
@@ -238,7 +240,7 @@ begin
   update public.cases set assigned_to = p_assignee where id = p_case;
   insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
   values (p_admin, left(p_admin_email, 320), 'case.assign', '/admin/expedientes/' || p_case::text || '/', p_case::text,
-          jsonb_build_object('assigned', p_assignee is not null, 'role', v_role));
+          jsonb_build_object('assigned', p_assignee is not null, 'role', v_role, 'assignee', p_assignee::text, 'previous', v_prev::text));
   return true;
 end $$;
 

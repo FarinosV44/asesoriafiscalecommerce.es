@@ -13,3 +13,12 @@ export function fmtDate(iso: string | null | undefined): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : DATE.format(d);
 }
+
+/**
+ * Enlace mailto: con la dirección y el asunto codificados. La dirección viene de un formulario público: sin codificar,
+ * «a@b.es?bcc=otra@x.es&body=…» añadiría cabeceras al correo que abre el administrador. La «@» se deja tal cual (RFC 6068).
+ */
+export function mailtoHref(email: string, subject?: string): string {
+  const addr = encodeURIComponent(email).replace(/%40/g, "@");
+  return subject ? `mailto:${addr}?subject=${encodeURIComponent(subject)}` : `mailto:${addr}`;
+}

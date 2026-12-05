@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { notify } from "@/lib/leads/notify";
-import { leadStatuses, listLeads, updateNotification, updateStatus, type StoredLead } from "@/lib/leads/store";
+import { getLead, leadStatuses, listLeads, updateNotification, updateStatus, type StoredLead } from "@/lib/leads/store";
 import { logAdmin } from "@/server/admin/audit";
 import { requireAdmin } from "@/server/admin/guard";
 import { assertSameOrigin } from "@/server/admin/request-guard";
@@ -19,10 +19,13 @@ export async function setLeadStatus(form: FormData) {
   const reference = String(form.get("reference") ?? "");
   const status = String(form.get("status") ?? "") as StoredLead["status"];
   if (!leadStatuses.includes(status)) return;
-  await logAdmin(admin, "lead.status", `/admin/solicitudes/${reference}/`, { targetId: reference, meta: { to: status } });
-  await updateStatus(reference, status);
+  // La referencia viene del navegador: se valida contra el fichero ANTES de auditar (sin solicitud no hay fila ni cambio).
+  const lead = await getLead(reference);
+  if (!lead) notFound();
+  await logAdmin(admin, "lead.status", `/admin/solicitudes/${lead.reference}/`, { targetId: lead.reference, meta: { from: lead.status, to: status, changed: lead.status !== status } });
+  if (!(await updateStatus(lead.reference, status))) notFound();
   revalidatePath("/admin", "layout");
-  redirect(`/admin/solicitudes/${reference}/?guardado=1`);
+  redirect(`/admin/solicitudes/${lead.reference}/?guardado=1`);
 }
 
 export async function retryEmails() {

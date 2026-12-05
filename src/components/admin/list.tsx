@@ -30,7 +30,8 @@ export function Pager({ shown, isFirst, firstHref, nextHref }: { shown: number; 
 
 /** Aviso tras una acción (el resultado viaja en `?r=` y solo se pinta si es uno de los conocidos). */
 export function ResultNotice({ result, messages }: { result: string | undefined; messages: Record<string, { tone: "ok" | "error"; text: string }> }) {
-  const m = result ? messages[result] : undefined;
+  // Solo claves propias: «constructor» o «__proto__» en ?r= no deben resolver a nada del prototipo.
+  const m = result && Object.hasOwn(messages, result) ? messages[result] : undefined;
   if (!m) return null;
   return (
     <p role={m.tone === "error" ? "alert" : "status"} className={`mb-4 border p-3 text-sm ${m.tone === "error" ? "border-danger-700 bg-[#f5e1df]" : "border-sand-300 bg-white"}`}>

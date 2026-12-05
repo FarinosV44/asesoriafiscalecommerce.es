@@ -6,8 +6,8 @@
  *  1. tiene sesión y su correo está confirmado;
  *  2. tiene una fila ACTIVA en public.staff con role = 'admin' (el cliente no puede escribirla: solo service_role);
  *  3. si ADMIN_EMAILS está definida, su correo figura en esa lista (requisito adicional, nunca sustitutivo);
- *  4. (con MFA exigido) tenía ya un factor TOTP verificado ANTES de que se le concediera el rol: un factor inscrito
- *     después podría haberlo puesto un atacante con la contraseña;
+ *  4. (con MFA exigido) tenía ya un factor TOTP verificado ANTES de que se le concediera el rol y TODOS sus factores
+ *     verificados son anteriores a él: uno inscrito después podría haberlo puesto un atacante con la contraseña;
  *  5. (con MFA exigido) segundo factor reciente: sesión aal2 con un TOTP superado hace ≤ 12 h.
  * El personal con otro rol (professional, support) no entra en /admin: trabaja solo sobre sus expedientes asignados,
  * por RLS, desde el área privada.
@@ -32,11 +32,15 @@ export interface AdminAccessFacts {
 
 export type AdminDecision = { ok: true } | { ok: false; reason: AdminDenyReason };
 
-/** ¿Hay un factor verificado dado de alta antes (o a la vez) que el rol de staff? */
+/**
+ * ¿TODOS los factores verificados son anteriores (o simultáneos) al rol de staff, y hay al menos uno? Un factor posterior
+ * pudo inscribirlo quien tenga la contraseña de una cuenta ya admin, y con él pasaría el segundo factor: basta uno
+ * posterior (o con fecha ilegible) para denegar. Quien lo inscribió de buena fe lo elimina o se le recrea el rol.
+ */
 export function factorPredatesRole(verifiedFactorDates: readonly string[], staffCreatedAt: string | null): boolean {
   const role = staffCreatedAt ? Date.parse(staffCreatedAt) : NaN;
-  if (Number.isNaN(role)) return false;
-  return verifiedFactorDates.some((d) => {
+  if (Number.isNaN(role) || verifiedFactorDates.length === 0) return false;
+  return verifiedFactorDates.every((d) => {
     const t = Date.parse(d);
     return !Number.isNaN(t) && t <= role;
   });

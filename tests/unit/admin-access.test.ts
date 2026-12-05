@@ -66,6 +66,11 @@ describe("factorPredatesRole", () => {
     expect(factorPredatesRole(["no-fecha"], "2026-12-01T00:00:00Z")).toBe(false);
     expect(factorPredatesRole(["2026-11-01T00:00:00Z"], "no-fecha")).toBe(false);
     expect(factorPredatesRole([], "2026-12-01T00:00:00Z")).toBe(false);
+    // TODOS los factores verificados deben ser anteriores al rol: uno posterior pudo ponerlo quien tenga la contraseña.
+    expect(factorPredatesRole(["2026-11-01T00:00:00Z", "2026-12-02T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(false);
+    expect(factorPredatesRole(["2026-12-02T00:00:00Z", "2026-11-01T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(false);
+    expect(factorPredatesRole(["2026-11-01T00:00:00Z", "no-fecha"], "2026-12-01T00:00:00Z")).toBe(false);
+    expect(factorPredatesRole(["2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"], "2026-12-01T00:00:00Z")).toBe(true);
   });
 });
 

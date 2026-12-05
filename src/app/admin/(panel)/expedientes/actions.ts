@@ -31,7 +31,7 @@ export async function replyCaseAction(form: FormData): Promise<void> {
   const status = raw === "" ? null : parseReplyStatus(raw);
   if (raw !== "" && status === null) back(id, "estado");
   const res = await replyToCase(admin, id, body.ok ? body.body : "", status);
-  if (!res.ok) back(id, "error");
+  if (!res.ok) back(id, res.reason);
   revalidatePath("/admin/expedientes/", "layout");
   back(id, "ok");
 }
@@ -44,9 +44,10 @@ export async function setCaseStatusAction(form: FormData): Promise<void> {
   const status = parseSetStatus(form.get("status"));
   if (!status) back(id, "estado");
   const res = await setCaseStatus(admin, id, status as string);
-  if (!res.ok) back(id, "error");
+  if (!res.ok) back(id, res.reason);
   revalidatePath("/admin/expedientes/", "layout");
-  back(id, "estado-ok");
+  // La función devuelve false si el expediente ya estaba en ese estado: no se cambia nada ni se audita.
+  back(id, res.changed ? "estado-ok" : "sin-cambio");
 }
 
 export async function assignCaseAction(form: FormData): Promise<void> {
@@ -57,7 +58,7 @@ export async function assignCaseAction(form: FormData): Promise<void> {
   const raw = str(form.get("assignee"));
   if (raw !== "" && !isUuid(raw)) back(id, "personal");
   const res = await assignCase(admin, id, raw === "" ? null : raw.toLowerCase());
-  if (!res.ok) back(id, "error");
+  if (!res.ok) back(id, res.reason);
   revalidatePath("/admin/expedientes/", "layout");
   back(id, raw === "" ? "desasignado" : "asignado");
 }

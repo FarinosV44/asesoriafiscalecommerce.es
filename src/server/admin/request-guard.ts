@@ -2,11 +2,23 @@ import "server-only";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
-/** Origen de la petición = el propio sitio (comprobación explícita añadida a la protección CSRF de las server actions). */
-export function sameOriginRequest(origin: string | null, host: string | null): boolean {
-  if (!origin || !host) return false;
+/** Primer valor de una cabecera que un proxy puede haber encadenado («a.example, b.internal»), como hace Next. */
+const firstValue = (v: string | null | undefined): string | null => {
+  const first = v?.split(",")[0]?.trim();
+  return first ? first : null;
+};
+
+/**
+ * Origen de la petición = el propio sitio (comprobación explícita añadida a la protección CSRF de las server actions).
+ * Como Next, se toma el PRIMER valor de X-Forwarded-Host; se acepta el origen que coincida con él o con Host (detrás de un
+ * proxy que reescribe Host, el navegador manda Origin con el dominio público, que viene en X-Forwarded-Host).
+ */
+export function sameOriginRequest(origin: string | null, host: string | null, forwardedHost?: string | null): boolean {
+  if (!origin) return false;
+  const allowed = [firstValue(forwardedHost), firstValue(host)].filter((v): v is string => v !== null).map((v) => v.toLowerCase());
+  if (allowed.length === 0) return false;
   try {
-    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+    return allowed.includes(new URL(origin).host.toLowerCase());
   } catch {
     return false;
   }
@@ -15,7 +27,7 @@ export function sameOriginRequest(origin: string | null, host: string | null): b
 /** En las acciones del panel, antes de requireAdmin(): una petición de otro origen recibe la 404 de cualquier ruta. */
 export async function assertSameOrigin(): Promise<void> {
   const h = await headers();
-  if (!sameOriginRequest(h.get("origin"), h.get("x-forwarded-host") ?? h.get("host"))) notFound();
+  if (!sameOriginRequest(h.get("origin"), h.get("host"), h.get("x-forwarded-host"))) notFound();
 }
 
 /**

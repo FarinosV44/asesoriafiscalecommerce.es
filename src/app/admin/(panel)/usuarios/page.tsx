@@ -7,6 +7,7 @@ import { logAdmin } from "@/server/admin/audit";
 import { listUsers } from "@/server/admin/data";
 import { fmtDate, fmtDateTime } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
+import { EXPORT_MAX_ROWS } from "@/server/admin/users-csv";
 import { encodeCursor, listHref, parseCursor, parsePlan, parseSearch, PLAN_IDS, PLAN_LABEL, STATUS_LABEL } from "@/server/admin/query";
 
 export const generateMetadata = adminMetadata("Usuarios");
@@ -32,7 +33,7 @@ export default async function AdminUsers({ searchParams }: Props) {
     <AdminShell current="users">
       <PageHeader
         title="Usuarios"
-        description="Cuentas registradas, las más recientes primero. Solo lectura: no se editan datos de nadie desde aquí. El NIF-IVA no se muestra (lo declara el cliente y no está verificado)."
+        description={`Cuentas registradas, las más recientes primero. Solo lectura: no se editan datos de nadie desde aquí. El NIF-IVA no se muestra (lo declara el cliente y no está verificado). La exportación CSV se limita a ${EXPORT_MAX_ROWS} filas; si se queda corta, el propio archivo lo avisa en su última fila.`}
         actions={<a href={listHref("/admin/usuarios/export/", filters)} download className={buttonSecondary}>Exportar CSV</a>}
       />
 

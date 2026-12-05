@@ -3,7 +3,7 @@
  * servidor y cada route handler del panel rechaza a quien no es administrador activo con segundo factor reciente (cliente,
  * soporte, profesional, desactivado, aal1, TOTP caducado…) SIN tocar el cliente de servicio, y deja pasar al administrador.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +63,29 @@ const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
 beforeEach(() => {
   origin = "https://ecc.test";
   h = harness(ADMIN_OK);
+});
+
+describe("ENTRY_POINTS se deriva de las exportaciones reales del panel", () => {
+  it("cada función exportada por un módulo «use server» o una ruta del panel tiene su fila (y ninguna sobra)", async () => {
+    const root = path.resolve(import.meta.dirname, "../../src/app/admin");
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+    const loaders = import.meta.glob("../../src/app/admin/**/*.{ts,tsx,js,jsx,mjs}") as Record<string, () => Promise<Record<string, unknown>>>;
+    const derived: string[] = [];
+    for (const abs of walk(root)) {
+      const rel = path.relative(root, abs).replace(/\\/g, "/");
+      if (!/\.(ts|tsx|js|jsx|mjs)$/.test(rel)) continue;
+      const isRoute = /(^|\/)route\.[a-z]+$/.test(rel);
+      if (!isRoute && !/["']use server["']/.test(readFileSync(abs, "utf8"))) continue;
+      const mod = await loaders[`../../src/app/admin/${rel}`]();
+      const url = "/admin/" + rel.replace(/\([^)]*\)\//g, "").replace(/\/?route\.[a-z]+$/, "") + "/";
+      for (const [name, value] of Object.entries(mod)) {
+        if (typeof value !== "function") continue;
+        derived.push(isRoute ? `${name} ${url.replace("//", "/")}` : name);
+      }
+    }
+    expect(derived.length).toBeGreaterThanOrEqual(8);
+    expect(derived.sort()).toEqual(ENTRY_POINTS.map(([n]) => n).sort());
+  });
 });
 
 describe("requireAdmin()", () => {
@@ -145,11 +168,47 @@ describe("el administrador sí llega a la base (el arnés no rechaza todo)", () 
     expect(h.db.calls.length).toBe(before);
   });
 
-  it("un error de la base se traduce a «error» sin filtrar el mensaje", async () => {
-    h.db.on("admin_set_case_status", () => {
+  it("un error de la base se traduce a una clave de resultado de la ficha, sin filtrar el mensaje", async () => {
+    const failWith = (message: string) =>
+      h.db.on("admin_set_case_status", () => {
+        throw new Error(message);
+      });
+    const run = () => digestOf(caseActions.setCaseStatusAction(form({ case_id: ID, status: "accepted" })));
+    failWith("expediente cerrado");
+    expect(await run()).toContain("r=cerrado");
+    failWith("expediente no encontrado");
+    expect(await run()).toContain("r=no-existe");
+    failWith("connection refused: password=hunter2");
+    const d = await run();
+    expect(d).toContain("r=error");
+    expect(d).not.toContain("hunter2");
+    h.db.on("admin_assign_case", () => {
+      throw new Error("personal no válido");
+    });
+    expect(await digestOf(caseActions.assignCaseAction(form({ case_id: ID, assignee: MSG })))).toContain("r=personal-invalido");
+    h.db.on("admin_reply_case", () => {
       throw new Error("expediente cerrado");
     });
-    expect(await digestOf(caseActions.setCaseStatusAction(form({ case_id: ID, status: "accepted" })))).toContain("r=error");
+    expect(await digestOf(caseActions.replyCaseAction(form({ case_id: ID, body: "hola" })))).toContain("r=cerrado");
+  });
+
+  it("cambiar a un estado en el que el expediente ya está dice «sin cambio», no «actualizado»", async () => {
+    h.db.on("admin_set_case_status", () => false);
+    const d = await digestOf(caseActions.setCaseStatusAction(form({ case_id: ID, status: "accepted" })));
+    expect(d).toContain("r=sin-cambio");
+    expect(d).not.toContain("estado-ok");
+    h.db.on("admin_set_case_status", () => true);
+    expect(await digestOf(caseActions.setCaseStatusAction(form({ case_id: ID, status: "accepted" })))).toContain("r=estado-ok");
+  });
+
+  it("toda clave de resultado que devuelven las acciones tiene su texto en la ficha del expediente", () => {
+    const page = readFileSync(path.resolve(import.meta.dirname, "../../src/app/admin/(panel)/expedientes/[id]/page.tsx"), "utf8");
+    const cases = readFileSync(path.resolve(import.meta.dirname, "../../src/server/admin/cases.ts"), "utf8");
+    const actions = readFileSync(path.resolve(import.meta.dirname, "../../src/app/admin/(panel)/expedientes/actions.ts"), "utf8");
+    const keys = new Set<string>(["cerrado", "no-existe", "personal-invalido", "error", "sin-cambio", "estado-ok", "ok"]);
+    for (const m of actions.matchAll(/back\(\w+, "([\w-]+)"\)/g)) keys.add(m[1]);
+    for (const m of cases.matchAll(/return "([\w-]+)";/g)) keys.add(m[1]);
+    for (const k of keys) expect(page, k).toMatch(new RegExp(String.raw`\n\s+"?${k}"?: \{ tone`));
   });
 
   it("actualizar un encargo valida estado, enlace de Stripe y nota antes de llamar a la base", async () => {
