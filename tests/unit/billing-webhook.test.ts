@@ -281,11 +281,14 @@ describe("suscripciones: sincronización con Stripe", () => {
     const db = seedUser({ plan: "control", status: "active", stripe_subscription_id: "sub_1" });
     await run(db, "customer.subscription.updated", sub(), { sub_1: sub({ status: "past_due" }, { id: "price_unknown", metadata: {} }) });
     expect(db.table("subscriptions")[0]).toMatchObject({ plan: "control", status: "past_due" });
-    expect(console.error).toHaveBeenCalledWith("[billing] unrecognised Stripe price on a live subscription", "sub_1", "price_unknown");
+    expect(console.error).toHaveBeenCalledWith("[billing] unrecognised Stripe price on a live subscription, plan untouched", "sub_1", "price_unknown");
   });
 
-  it("un cliente de Stripe sin usuario vinculado falla (se reintenta), nunca se ignora", async () => {
-    await expect(run(new FakeDb(), "customer.subscription.created", sub(), { sub_1: sub() })).rejects.toThrow(/without a linked user/);
+  it("un cliente de Stripe sin usuario vinculado se ignora y se registra: el evento no entra en un bucle de reintentos (R4)", async () => {
+    const db = new FakeDb();
+    await expect(run(db, "customer.subscription.created", sub(), { sub_1: sub() })).resolves.toBeUndefined();
+    expect(db.table("subscriptions")).toEqual([]);
+    expect(console.error).toHaveBeenCalledWith("[billing] subscription of a Stripe customer without a linked user, ignored", "sub_1");
   });
 
   it("expectedState: trialing da plan Control; los estados de Stripe se normalizan", () => {

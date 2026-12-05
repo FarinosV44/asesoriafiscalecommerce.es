@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * Páginas públicas de planes y endpoints de Stripe (ECC-U7, D-055). Sin claves de Stripe en el servidor de pruebas:
+ * Páginas públicas de planes y endpoints de Stripe (ECC-U7, D-063). Sin claves de Stripe en el servidor de pruebas:
  * se comprueba lo que no depende de Stripe (CSP estricta con nonce, hidratación, accesibilidad, rutas del webhook).
  * E2E_STAGING=1: el servidor tiene STAGING_USER / STAGING_PASSWORD (el webhook y la conciliación quedan exentos).
  */

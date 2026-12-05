@@ -285,6 +285,20 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
       await t.db.query(`delete from public.user_plan_overrides where user_id = $1`, [OUTSIDER]);
     });
 
+    it("duplicate_live sin ejecución de conciliación (lo anota el webhook) y un solo desajuste abierto por cliente y tipo", async () => {
+      const ins = (customer: string, kind = "duplicate_live") =>
+        t.asService(`insert into public.billing_discrepancies (run_id, stripe_customer_id, kind) values (null, $1, $2)`, [customer, kind]);
+      await ins("cus_dup_1");
+      await expect(ins("cus_dup_1")).rejects.toThrow(/billing_discrepancies_open_unique/);
+      await ins("cus_dup_1", "state_mismatch");
+      await ins("cus_dup_2");
+      await expect(ins("cus_dup_3", "otra_cosa")).rejects.toThrow(/billing_discrepancies_kind_check/);
+      // Resuelto, vuelve a poder abrirse otro.
+      await t.asService(`update public.billing_discrepancies set status = 'repaired' where stripe_customer_id = 'cus_dup_1' and kind = 'duplicate_live'`);
+      await ins("cus_dup_1");
+      await t.db.query(`delete from public.billing_discrepancies where stripe_customer_id like 'cus_dup_%'`);
+    });
+
     it("service_role lee planes y excepciones y escribe la conciliación; nada más", async () => {
       await t.asService(`select * from public.plan_config`);
       await t.asService(`select * from public.user_plan_overrides`);

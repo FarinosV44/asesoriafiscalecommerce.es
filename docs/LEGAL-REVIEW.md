@@ -72,6 +72,13 @@ Textos nuevos de `src/app/(es)/page.tsx`, `src/content/commitments.ts` (español
 - Aviso de apertura de la plataforma (`funnel: "notify"`, formulario en / y /en/): base art. 6.1.b RGPD; se conserva hasta enviar el aviso y nunca más de doce meses (política de privacidad española y traducción inglesa). No hay borrado automático de solicitudes en el código: el plazo se cumple a mano, como el del resto de solicitudes. Si la plataforma tarda más de doce meses en abrir, las más antiguas se borran sin aviso.
 - Planes en inglés: «Managed» (Gestión) y «Enterprise» (Empresa); precios sin IVA; Control «€19/month or €190/year».
 
+## Cobro y /planes/ (U7, 05/12/2026), pendiente
+Ninguno revisado todavía; ninguno se usa en cobros reales hasta que lo revise el letrado (D-065).
+- Preguntas frecuentes de `/planes/` y `/en/plans/` (`src/components/plans/plans-page.tsx`, español e inglés): «¿Los precios llevan IVA?» (IVA según país de facturación y NIF-IVA; empresa de la UE con NIF-IVA válido «normalmente» sin IVA español e inversión del sujeto pasivo; Stripe Tax lo calcula), cancelación «cuando quieras» con el plan activo hasta el final del periodo pagado, «¿Pagar un servicio lo activa?» (aceptación previa del encargo y devolución íntegra si no se acepta) y «¿Gestión es una suscripción?» (Control incluido si el encargo incluye la app).
+- Texto de Checkout que ve el cliente (`SUBMIT_TEXT` de `src/server/billing/checkout.ts` y `TEXT.submit` de `src/server/billing/service-checkout.ts`, en español e inglés): aceptación de «las condiciones de contratación» (no hay condiciones publicadas todavía: hay que redactarlas y enlazarlas), cancelación al final del periodo, IVA con los datos de facturación y devolución íntegra si no se acepta el encargo.
+- Descripción del producto Control que ve el cliente en Checkout, portal y factura (`scripts/stripe-setup.mjs`, inglés).
+- Cobro del servicio sin activarlo ni constituir mandato (D-045) y facturación (Stripe Invoicing o factura propia, número y datos del prestador): decisión fiscal de D-065 pendiente.
+
 ## Aprobados (D-053, 02/12/2026)
 Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisión: 02/06/2027.
 - /blog/numero-iva-intracomunitario/

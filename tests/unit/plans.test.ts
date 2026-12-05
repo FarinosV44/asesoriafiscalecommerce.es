@@ -3,14 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlanCards } from "@/components/home/plan-cards";
 import { formatFee } from "@/content/fees";
-import { CONTROL_PRICE, MANAGEMENT_FEE_LABEL, PLAN_IDS, featureStatus, getPlan, planPriceText, planText, plans, platformModules } from "@/content/plans";
+import { CONTROL_PRICE, MANAGEMENT_FEE_LABEL, PLAN_IDS, featureStatus, featureStatusLabel, featureStatusLabelEn, getPlan, planPriceText, planText, plans, platformModules } from "@/content/plans";
 import { pricesByEsSlug } from "@/content/prices";
 import { PLANS_HREF, PLATFORM_NOTIFY_HREF, parsePlatformOpen, platformCta, plansHref } from "@/lib/platform";
 
 /** Intl separa importe y símbolo con espacio duro. */
 const nbsp = (s: string) => s.replace(/ /g, " ");
 
-describe("planes de la plataforma (D-055)", () => {
+describe("planes de la plataforma (D-063)", () => {
   it("identificadores de plan de código y SQL: free, control, empresa; Gestión es nivel de servicio", () => {
     expect(PLAN_IDS).toEqual(["free", "control", "empresa"]);
     expect(plans.map((p) => p.id)).toEqual(["free", "control", "gestion", "empresa"]);
@@ -45,10 +45,89 @@ describe("planes de la plataforma (D-055)", () => {
     expect(item?.fee?.unit).toBe("month");
     const p = getPlan("gestion").price;
     expect(p.kind === "fees" && p.fee).toBe(item!.fee);
-    expect(planPriceText(getPlan("gestion")).amount).toBe(formatFee(item!.fee, "es").replace(/\s*\+ IVA$/, ""));
-    expect(nbsp(planPriceText(getPlan("gestion")).amount)).toBe("desde 119 €/mes");
-    expect(nbsp(planPriceText(getPlan("gestion"), "en").amount)).toBe("from €119/month");
+    expect(planPriceText(getPlan("gestion")).detail).toContain(formatFee(item!.fee, "es").replace(/\s*\+ IVA$/, ""));
+    // La tarjeta dice «Según país» (D-067); la cuota de prices.ts sale en el detalle.
+    expect(planPriceText(getPlan("gestion")).amount).toBe("Según país");
+    expect(planPriceText(getPlan("gestion"), "en").amount).toBe("Depends on country");
+    expect(nbsp(planPriceText(getPlan("gestion")).detail)).toContain("desde 119 €/mes por país");
+    expect(nbsp(planPriceText(getPlan("gestion"), "en").detail)).toContain("from €119/month per country");
     expect(planPriceText(getPlan("gestion"), "en").detail).toMatch(/Excluding VAT/);
+  });
+
+  it("contenido de las cuatro tarjetas fijado por el propietario (D-067), en español e inglés, cada función con su fase", () => {
+    const view = (id: "free" | "control" | "gestion" | "empresa", l: "es" | "en") => {
+      const p = getPlan(id);
+      const t = planText(p, l);
+      return { name: t.name, audience: t.audience, features: t.features, amount: planPriceText(p, l).amount };
+    };
+    expect(view("free", "es")).toMatchObject({
+      name: "Gratis",
+      audience: "Para empezar",
+      features: ["Diagnóstico de cumplimiento", "Calendario de obligaciones", "Países y registros fiscales", "Contador OSS manual"],
+    });
+    expect(nbsp(view("free", "es").amount)).toBe("0 €");
+    expect(planPriceText(getPlan("free")).detail).toBe("Para siempre");
+    expect(planPriceText(getPlan("free"), "en").detail).toBe("Forever");
+    expect(view("control", "es").features).toEqual([
+      "Todo lo incluido en Gratis",
+      "Importación Amazon y Shopify",
+      "Estimación de IVA por país",
+      "Control EPR y GPSR",
+      "Informes exportables",
+      "Hasta 3 usuarios",
+    ]);
+    expect(view("gestion", "es")).toMatchObject({ audience: "Software + servicios profesionales", amount: "Según país" });
+    expect(view("gestion", "es").features).toEqual([
+      "Plan Control incluido en los encargos que incluyen la app",
+      "Asesor especializado",
+      "Gestión de obligaciones contratadas",
+      "Registros y declaraciones contratados",
+      "Representación fiscal según encargo",
+    ]);
+    expect(view("empresa", "es")).toMatchObject({
+      audience: "Soluciones corporativas",
+      amount: "A medida",
+      features: ["Gestión multinacional", "Múltiples sociedades", "Integraciones personalizadas", "Interlocutor dedicado", "Presupuesto individualizado"],
+    });
+    expect(view("free", "en")).toMatchObject({ name: "Free", audience: "To get started" });
+    expect(view("gestion", "en")).toMatchObject({ audience: "Software + professional services", amount: "Depends on country" });
+    expect(view("empresa", "en")).toMatchObject({ audience: "Corporate solutions", amount: "Tailored" });
+    // «Captación de clientes» es un objetivo interno, no un texto para el visitante.
+    expect(JSON.stringify(plans)).not.toMatch(/Captaci|acquisition/i);
+    // Honestidad (D-065): lo que aún no existe lleva fase 2 o 3 y sale «Próximamente», nunca con tic.
+    const phaseOf = (id: "control" | "empresa", en: string) => getPlan(id).features.find((f) => f.en === en)?.phase;
+    for (const en of ["Amazon and Shopify import", "VAT estimate by country", "EPR and GPSR control", "Exportable reports", "Up to 3 users"]) expect(phaseOf("control", en), en).toBeGreaterThanOrEqual(2);
+    expect(phaseOf("empresa", "Custom integrations")).toBeGreaterThanOrEqual(2);
+    // «Plan Control incluido» solo cuando el encargo incluye la app (engagements.includes_app).
+    expect(getPlan("gestion").features[0].label).toMatch(/incluyen la app/);
+  });
+
+  it("inglés primero (D-066): cada campo de cada plan tiene texto en español y en inglés, ninguno vacío ni igual al español por descuido", () => {
+    // Único texto que se escribe igual en los dos idiomas: el nombre propio del plan.
+    const SAME = new Set(["Control"]);
+    const pairs: [string, string, string][] = [];
+    for (const p of plans) {
+      pairs.push([`${p.id}.name`, p.name, p.en.name], [`${p.id}.audience`, p.audience, p.en.audience]);
+      for (const f of p.features) pairs.push([`${p.id}.feature «${f.label}»`, f.label, f.en]);
+      for (const l of ["es", "en"] as const) {
+        const t = planPriceText(p, l);
+        expect(t.amount.trim().length, `${p.id} amount ${l}`).toBeGreaterThan(0);
+        expect(t.detail.trim().length, `${p.id} detail ${l}`).toBeGreaterThan(0);
+      }
+      const e = planPriceText(p, "es");
+      const n = planPriceText(p, "en");
+      if (p.price.kind !== "subscription") pairs.push([`${p.id}.amount`, e.amount, n.amount]);
+      pairs.push([`${p.id}.detail`, e.detail, n.detail]);
+    }
+    for (const st of Object.keys(featureStatusLabel) as (keyof typeof featureStatusLabel)[]) pairs.push([`status.${st}`, featureStatusLabel[st], featureStatusLabelEn[st]]);
+    for (const [where, es, en] of pairs) {
+      expect(es.trim().length, `${where} (es) vacío`).toBeGreaterThan(0);
+      expect(en.trim().length, `${where} (en) vacío`).toBeGreaterThan(0);
+      if (!SAME.has(es)) expect(en, `${where}: el inglés es igual al español`).not.toBe(es);
+      if (!where.endsWith(".detail")) expect(en, `${where}: el inglés debe empezar en mayúscula`).toMatch(/^[A-Z0-9€]/);
+      // Sin restos de español en el texto inglés.
+      expect(en, `${where}: español en el texto inglés`).not.toMatch(/[áéíóúñ¿¡«»]|(para|según|plan incluido|con|los|las|del)/i);
+    }
   });
 
   it("cada plan y cada función tiene su versión inglesa", () => {

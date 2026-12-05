@@ -3,18 +3,18 @@ import { PlanCards } from "@/components/home/plan-cards";
 import { Breadcrumbs, Eyebrow, FaqList } from "@/components/sections/blocks";
 import { ButtonLink } from "@/components/ui/button";
 import { JsonLd } from "@/components/seo/json-ld";
-import { getPlan, type PlanLocale, type PlanTier } from "@/content/plans";
+import { featureStatus, featureStatusLabel, featureStatusLabelEn, getPlan, limitPhase, type LimitRowId, type PlanLocale, type PlanTier } from "@/content/plans";
 import { PLAN_LIMITS, type PlanLimits } from "@/content/plan-limits";
 import { faqLd } from "@/lib/seo";
 import { platformCta, platformLive } from "@/lib/platform";
 
 /**
- * Página pública de planes (/planes/ y /en/plans/). Importes y funciones salen de src/content/plans.ts (D-055); los límites,
- * de src/content/plan-limits.ts, que es lo que aplica la base de datos. Precios sin IVA (D-057). Honestidad: lo que no existe
- * sale «En preparación» o «Próximamente», nunca con tic (src/components/home/plan-cards.tsx). Sin botón de pago: contratar
- * Control exige cuenta (D-057) y se hace desde /app/plan/.
+ * Página pública de planes (/planes/ y /en/plans/). Importes y funciones salen de src/content/plans.ts (D-063); los límites,
+ * de src/content/plan-limits.ts, que es lo que aplica la base de datos. Precios sin IVA (D-065). Honestidad: lo que no existe
+ * sale «En preparación» o «Próximamente», nunca con tic ni con cifra (tabla de límites: `limitPhase`) (src/components/home/plan-cards.tsx). Sin botón de pago: contratar
+ * Control exige cuenta (D-065) y se hace desde /app/plan/.
  */
-const copy = {
+export const plansPageCopy = {
   es: {
     breadcrumbHome: "Inicio",
     breadcrumbLabel: "Migas de pan",
@@ -24,7 +24,7 @@ const copy = {
     notice: "La plataforma todavía está en preparación: Gratis, Control y Empresa no se pueden contratar aún. Los servicios con asesor sí, con hoja de encargo.",
     plansTitle: "Compara los planes",
     limitsTitle: "Límites de cada plan",
-    limitsCaption: "Límites por cuenta. «Gestión» usa los de Control mientras dure el encargo.",
+    limitsCaption: "Límites por cuenta. Con un encargo de Gestión que incluya la app, tu cuenta usa los límites de Control mientras dure. Las filas de funciones que aún no existen no llevan cifra.",
     limits: { entities: "Empresas", seats: "Usuarios", storageMb: "Almacenamiento de documentos", importsPerMonth: "Importaciones de ventas por mes" } as Record<keyof Omit<PlanLimits, "apiPrivate">, string>,
     unlimited: "Sin límite fijo",
     none: "No incluido",
@@ -40,7 +40,7 @@ const copy = {
       { q: "¿Los precios llevan IVA?", a: "No, todos los importes son sin IVA. Al cobrar, el IVA se calcula con tu país de facturación y tu NIF-IVA, y si te corresponde se suma al importe. Una empresa de la UE con NIF-IVA válido en otro país normalmente no paga IVA español; en ese caso la factura indica la inversión del sujeto pasivo." },
       { q: "¿Cómo se paga Control?", a: "Con tarjeta u otros métodos que ofrece Stripe, desde tu cuenta, de forma mensual o anual. Puedes cancelar cuando quieras: el plan sigue activo hasta el final del periodo ya pagado." },
       { q: "¿Qué significa «Próximamente»?", a: "Que la función está prevista pero todavía no existe. Solo marcamos como incluido lo que ya funciona; no pagas hoy por lo que aún no está." },
-      { q: "¿Gestión es una suscripción?", a: "No. Gestión es trabajar con un asesor de ECC: altas, declaraciones y representación, con hoja de encargo firmada y los honorarios de las tarifas. Mientras dure el encargo, tu cuenta incluye el plan Control." },
+      { q: "¿Gestión es una suscripción?", a: "No. Gestión es trabajar con un asesor de ECC: altas, declaraciones y representación, con hoja de encargo firmada y los honorarios de las tarifas. Si el encargo incluye la app, tu cuenta usa el plan Control mientras dure." },
       { q: "¿Pagar un servicio lo activa?", a: "No. El servicio queda sujeto a que aceptemos el encargo tras revisarlo; si no lo aceptamos, te devolvemos el importe íntegro." },
     ],
   },
@@ -53,7 +53,7 @@ const copy = {
     notice: "The platform is still in preparation: Free, Control and Enterprise cannot be purchased yet. Our adviser services are available now, under a signed engagement letter.",
     plansTitle: "Compare the plans",
     limitsTitle: "Limits by plan",
-    limitsCaption: "Limits per account. Managed uses the Control limits for as long as the engagement lasts.",
+    limitsCaption: "Limits per account. With a Managed engagement that includes the app, your account uses the Control limits for as long as it lasts. Rows for features that do not exist yet show no figure.",
     limits: { entities: "Companies", seats: "Users", storageMb: "Document storage", importsPerMonth: "Sales imports per month" } as Record<keyof Omit<PlanLimits, "apiPrivate">, string>,
     unlimited: "No fixed limit",
     none: "Not included",
@@ -69,7 +69,7 @@ const copy = {
       { q: "Do the prices include VAT?", a: "No, every amount excludes VAT. At checkout, VAT is worked out from your billing country and VAT number and, where it applies, added to the price. An EU business with a valid VAT number in another country normally pays no Spanish VAT; the invoice then shows the reverse charge." },
       { q: "How do I pay for Control?", a: "By card or other methods offered by Stripe, from your account, monthly or yearly. You can cancel at any time: the plan stays active until the end of the period you have already paid." },
       { q: "What does “Coming soon” mean?", a: "That the feature is planned but does not exist yet. We only mark as included what already works; you do not pay today for what is not there." },
-      { q: "Is Managed a subscription?", a: "No. Managed means working with an ECC adviser: registrations, returns and representation under a signed engagement letter and the published fees. For as long as the engagement lasts, your account includes the Control plan." },
+      { q: "Is Managed a subscription?", a: "No. Managed means working with an ECC adviser: registrations, returns and representation under a signed engagement letter and the published fees. If the engagement includes the app, your account uses the Control plan for as long as it lasts." },
       { q: "Does paying for a service start it?", a: "No. The service is subject to us accepting the engagement after reviewing it; if we do not accept it, we refund the full amount." },
     ],
   },
@@ -78,7 +78,7 @@ const copy = {
 const PAGE_PATH: Record<PlanLocale, string> = { es: "/planes/", en: "/en/plans/" };
 
 export function PlansPage({ locale }: { locale: PlanLocale }) {
-  const t = copy[locale];
+  const t = plansPageCopy[locale];
   const cta = platformCta(undefined, undefined, locale);
   const homePath = locale === "en" ? "/en/" : "/";
   const footer = (p: PlanTier) => {
@@ -106,8 +106,11 @@ export function PlansPage({ locale }: { locale: PlanLocale }) {
     { id: "gestion", plan: getPlan("gestion") },
     { id: "empresa", plan: getPlan("empresa") },
   ] as const;
+  // «Gestión» enseña los límites de Control: es lo que usa la cuenta si el encargo incluye la app (engagements.includes_app).
   const limitFor = (col: (typeof columns)[number]["id"]): PlanLimits => PLAN_LIMITS[col === "gestion" ? "control" : col];
   const cell = (key: keyof typeof t.limits, l: PlanLimits): string => {
+    // Una función que aún no existe no enseña cifra, ni la de «Gestión» ni la de ningún plan (APP-DESIGN §3.5).
+    if (featureStatus({ phase: limitPhase(key as LimitRowId) }, platformLive) === "soon") return (locale === "en" ? featureStatusLabelEn : featureStatusLabel).soon;
     const v = l[key];
     if (v === null) return t.unlimited;
     if (key === "storageMb") return t.gb(v);

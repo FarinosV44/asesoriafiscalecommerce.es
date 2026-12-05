@@ -1,5 +1,5 @@
 -- =====================================================================
--- European Commerce Compliance · cobro: planes, derechos y conciliación (unidad U7, docs/APP-DESIGN.md §3, D-055, D-057)
+-- European Commerce Compliance · cobro: planes, derechos y conciliación (unidad U7, docs/APP-DESIGN.md §3, D-063, D-065)
 --
 -- NO aplicada en ningún proyecto. EXIGE 20261203230000_app_domain.sql (dominio del área privada) aplicada antes: redefine
 -- app_private.plan_limit(), que allí es un stub que devuelve null, y usa sus funciones de pertenencia
@@ -11,7 +11,7 @@
 --     de aplicación de límites (billing_config.enforce_limits, apagado por defecto: con el cobro cerrado todo está abierto).
 --     El PRECIO no se guarda aquí: es src/content/plans.ts y Stripe cobra lo que dice su Price.
 --  2. account_entitlement / account_plan / account_limits: plan efectivo del propietario de facturación = el mayor entre la
---     suscripción al corriente, la excepción vigente y Control por encargo activo con la app incluida (D-057). Límites =
+--     suscripción al corriente, la excepción vigente y Control por encargo activo con la app incluida (D-065). Límites =
 --     valores por defecto <- plan_config <- excepción. Mismo cálculo que resolveEntitlements() de TypeScript (prueba de paridad).
 --  3. app_private.plan_limit(owner, clave): REDEFINIDA. Sin enforce_limits devuelve null (sin límite); con él, el límite del
 --     plan (null = sin límite). Clave desconocida = error (un disparador con una errata no debe dejar pasar todo).
@@ -142,11 +142,12 @@ create index billing_reconciliation_runs_started_idx on public.billing_reconcili
 
 create table public.billing_discrepancies (
   id uuid primary key default gen_random_uuid(),
-  run_id uuid not null references public.billing_reconciliation_runs (id) on delete cascade,
+  -- null = lo anotó la sincronización del webhook (duplicate_live), no una ejecución de la conciliación.
+  run_id uuid references public.billing_reconciliation_runs (id) on delete cascade,
   user_id uuid references public.profiles (id) on delete set null,
   stripe_customer_id text check (length(stripe_customer_id) <= 255),
   stripe_subscription_id text check (length(stripe_subscription_id) <= 255),
-  kind text not null check (kind in ('state_mismatch', 'missing_local', 'orphan_local')),
+  kind text not null check (kind in ('state_mismatch', 'missing_local', 'orphan_local', 'duplicate_live')),
   -- Solo metadatos de facturación (campos que difieren y sus valores); nunca datos personales ni importes de clientes.
   detail jsonb not null default '{}'::jsonb check (pg_column_size(detail) <= 2048),
   status text not null default 'open' check (status in ('open', 'repaired', 'ignored')),
@@ -155,6 +156,8 @@ create table public.billing_discrepancies (
 );
 create index billing_discrepancies_open_idx on public.billing_discrepancies (detected_at desc) where status = 'open';
 create index billing_discrepancies_run_idx on public.billing_discrepancies (run_id);
+-- Un solo desajuste abierto por cliente y tipo: el webhook y la conciliación pueden anotar a la vez sin duplicar.
+create unique index billing_discrepancies_open_unique on public.billing_discrepancies (stripe_customer_id, kind) where status = 'open';
 
 -- Métricas de uso: lista cerrada (resuelve el TODO de U2). Por ahora una sola, la de la importación CSV mensual que cuenta
 -- sales_import_commit por PROPIETARIO de facturación. Una métrica nueva exige migración, de forma deliberada.
@@ -184,7 +187,7 @@ begin
     v_best := v_ov;
     v_source := 'override';
   end if;
-  -- Gestión (encargo activo con la app incluida y vigente hoy en Madrid) sube la cuenta entera a Control (D-057).
+  -- Gestión (encargo activo con la app incluida y vigente hoy en Madrid) sube la cuenta entera a Control (D-065).
   if app_private.plan_rank('control') > app_private.plan_rank(v_best) and app_private.account_has_app_engagement(p_owner) then
     v_best := 'control';
     v_source := 'engagement';

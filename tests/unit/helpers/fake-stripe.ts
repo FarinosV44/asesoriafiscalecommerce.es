@@ -80,6 +80,7 @@ export function fakeStripe(opts: FakeStripeOptions = {}) {
           return sessionObj({ id, ...s });
         }),
         expire: vi.fn(async (_id: string) => ({})),
+        list: vi.fn(async (_p: unknown) => ({ data: [] as Stripe.Checkout.Session[] })),
       },
     },
     billingPortal: { sessions: { create: vi.fn(async (_p: unknown) => ({ url: "https://billing.stripe.com/p/session/test_1" })) } },

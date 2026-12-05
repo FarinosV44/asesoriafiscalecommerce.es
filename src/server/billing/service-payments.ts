@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 
 /**
- * Estado de los cobros de servicios de precio cerrado (D-045, D-057) a partir de eventos de Stripe FIRMADOS. La página de vuelta
+ * Estado de los cobros de servicios de precio cerrado (D-045, D-065) a partir de eventos de Stripe FIRMADOS. La página de vuelta
  * del Checkout no escribe nada: solo el webhook (o la conciliación) marca un cobro como pagado. Pagar NO activa el servicio:
  * `acceptance` lo decide el personal; si no se acepta el encargo, se devuelve el importe íntegro.
  *

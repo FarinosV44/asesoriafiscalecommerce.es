@@ -3,6 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { retrieveSubscription, retryPendingEvents, type BillingDeps, type RetryReport } from "./events";
+import { planOfPrice } from "./plans";
+import { billingEnabled } from "./stripe";
 import { expectedState, syncSubscription, type ExpectedState } from "./sync";
 
 /**
@@ -25,7 +27,7 @@ export function cronAuthorised(header: string | null, secret: string | undefined
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export type DiscrepancyKind = "state_mismatch" | "missing_local" | "orphan_local";
+export type DiscrepancyKind = "state_mismatch" | "missing_local" | "orphan_local" | "duplicate_live";
 
 export interface Discrepancy {
   kind: DiscrepancyKind;
@@ -87,9 +89,28 @@ export interface ReconcileReport {
 
 const COLUMNS = "user_id,plan,status,stripe_customer_id,stripe_subscription_id,current_period_end,cancel_at_period_end,billing_interval";
 
+/** Suscripciones de Stripe del cliente que dan un plan nuestro y siguen vivas (las de Gestión por enlace de pago no cuentan). */
+const liveOwnPlans = (subs: Stripe.Subscription[]) => subs.filter((x) => LIVE_STATUSES.has(x.status) && planOfPrice(x.items.data[0]?.price) !== null);
+
+interface RowCheck {
+  found: Discrepancy | null;
+  remote: Stripe.Subscription | null;
+  unrecognized?: boolean;
+  /** Más de una suscripción viva de plan en el mismo cliente: solo se informa, nunca se repara (decide una persona). */
+  duplicate: Discrepancy | null;
+}
+
 /** Comprueba una fila local frente a Stripe. Devuelve el desajuste (si lo hay) y la suscripción de Stripe con la que reparar. */
-async function checkRow(deps: BillingDeps, row: LocalRow): Promise<{ found: Discrepancy | null; remote: Stripe.Subscription | null; unrecognized?: boolean }> {
+async function checkRow(deps: BillingDeps, row: LocalRow): Promise<RowCheck> {
   const { stripe: s } = deps;
+  // Siempre se lista lo que Stripe tiene de este cliente: dos suscripciones vivas son un cobro doble aunque la fila cuadre con una.
+  const list = await s.subscriptions.list({ customer: row.stripe_customer_id, status: "all", limit: 100 });
+  const lives = liveOwnPlans(list.data);
+  const duplicate: Discrepancy | null =
+    lives.length > 1
+      ? { kind: "duplicate_live", userId: row.user_id, customerId: row.stripe_customer_id, subscriptionId: null, detail: { subscriptions: lives.map((x) => x.id).slice(0, 10), local_subscription: row.stripe_subscription_id } }
+      : null;
+
   if (row.stripe_subscription_id) {
     let remote: Stripe.Subscription;
     try {
@@ -99,6 +120,7 @@ async function checkRow(deps: BillingDeps, row: LocalRow): Promise<{ found: Disc
       return {
         found: { kind: "orphan_local", userId: row.user_id, customerId: row.stripe_customer_id, subscriptionId: row.stripe_subscription_id, detail: { local_plan: row.plan, local_status: row.status } },
         remote: null,
+        duplicate,
       };
     }
     const expected = expectedState(remote);
@@ -107,17 +129,16 @@ async function checkRow(deps: BillingDeps, row: LocalRow): Promise<{ found: Disc
     if (expected.plan === null) {
       const price = remote.items.data[0]?.price;
       diff.push({ field: "unrecognized_price", local: row.plan, stripe: price ? { price: price.id, lookup_key: price.lookup_key ?? null } : null });
-      return { found: { kind: "state_mismatch", userId: row.user_id, customerId: row.stripe_customer_id, subscriptionId: remote.id, detail: { fields: diff } }, remote, unrecognized: true };
+      return { found: { kind: "state_mismatch", userId: row.user_id, customerId: row.stripe_customer_id, subscriptionId: remote.id, detail: { fields: diff } }, remote, unrecognized: true, duplicate };
     }
-    if (diff.length === 0) return { found: null, remote };
-    return { found: { kind: "state_mismatch", userId: row.user_id, customerId: row.stripe_customer_id, subscriptionId: remote.id, detail: { fields: diff } }, remote };
+    if (diff.length === 0) return { found: null, remote, duplicate };
+    return { found: { kind: "state_mismatch", userId: row.user_id, customerId: row.stripe_customer_id, subscriptionId: remote.id, detail: { fields: diff } }, remote, duplicate };
   }
-  // Sin suscripción local: ¿tiene Stripe una viva para este cliente?
-  const list = await s.subscriptions.list({ customer: row.stripe_customer_id, status: "all", limit: 5 });
-  const live = list.data.find((x) => LIVE_STATUSES.has(x.status));
-  if (!live) return { found: null, remote: null };
+  // Sin suscripción local: ¿tiene Stripe una viva de plan para este cliente? (la de Gestión por enlace de pago no es una suscripción de plan)
+  const live = lives[0];
+  if (!live) return { found: null, remote: null, duplicate };
   const remote = await retrieveSubscription(s, live.id);
-  return { found: { kind: "missing_local", userId: row.user_id, customerId: row.stripe_customer_id, subscriptionId: live.id, detail: { stripe_status: live.status, local_plan: row.plan, local_status: row.status } }, remote, unrecognized: expectedState(remote).plan === null };
+  return { found: { kind: "missing_local", userId: row.user_id, customerId: row.stripe_customer_id, subscriptionId: live.id, detail: { stripe_status: live.status, local_plan: row.plan, local_status: row.status } }, remote, duplicate };
 }
 
 export async function reconcileSubscriptions(deps: BillingDeps, opts: ReconcileOptions): Promise<ReconcileReport> {
@@ -161,14 +182,21 @@ export async function reconcileSubscriptions(deps: BillingDeps, opts: ReconcileO
           checkedCustomers.add(row.stripe_customer_id);
           let fixed = false;
           if (r.found && opts.repair && !r.unrecognized) {
-            if (r.remote) await syncSubscription(db, r.remote, now);
-            else await db.from("subscriptions").update({ plan: "free", status: "canceled", stripe_subscription_id: null, current_period_end: null, cancel_at_period_end: false, billing_interval: null, stripe_schedule_id: null, pending_plan: null, pending_interval: null, pending_change_at: null, reconciled_at: now.toISOString() }).eq("user_id", row.user_id);
-            fixed = true;
-            repaired++;
+            if (r.remote) {
+              // Si otra suscripción viva ocupa la fila, la sincronización no la pisa (duplicate_live): no cuenta como reparado.
+              fixed = (await syncSubscription(db, r.remote, now, deps.stripe)) === "synced";
+            } else {
+              const { error: closeErr } = await db.from("subscriptions").update({ plan: "free", status: "canceled", stripe_subscription_id: null, current_period_end: null, cancel_at_period_end: false, billing_interval: null, stripe_schedule_id: null, pending_plan: null, pending_interval: null, pending_change_at: null, reconciled_at: now.toISOString() }).eq("user_id", row.user_id);
+              if (closeErr) throw new Error(`subscriptions close: ${closeErr.message}`);
+              fixed = true;
+            }
+            if (fixed) repaired++;
           } else if (!r.found) {
-            await db.from("subscriptions").update({ reconciled_at: now.toISOString() }).eq("user_id", row.user_id);
+            const { error: stampErr } = await db.from("subscriptions").update({ reconciled_at: now.toISOString() }).eq("user_id", row.user_id);
+            if (stampErr) throw new Error(`subscriptions stamp: ${stampErr.message}`);
           }
           if (r.found) found.push({ ...r.found, repaired: fixed });
+          if (r.duplicate) found.push({ ...r.duplicate, repaired: false });
         } catch (e) {
           errors++;
           console.error("[reconcile]", row.user_id.slice(0, 8), e instanceof Error ? e.message : e);
@@ -213,7 +241,7 @@ async function persistDiscrepancies(db: SupabaseClient, runId: string, found: (D
     if (existing) {
       await db.from("billing_discrepancies").update(d.repaired ? { run_id: runId, detail: d.detail, status: "repaired", resolved_at: now.toISOString() } : { run_id: runId, detail: d.detail }).eq("id", existing);
     } else {
-      await db.from("billing_discrepancies").insert({
+      const { error: insErr } = await db.from("billing_discrepancies").insert({
         run_id: runId,
         user_id: d.userId,
         stripe_customer_id: d.customerId,
@@ -223,6 +251,8 @@ async function persistDiscrepancies(db: SupabaseClient, runId: string, found: (D
         status: d.repaired ? "repaired" : "open",
         resolved_at: d.repaired ? now.toISOString() : null,
       });
+      // 23505: el webhook acaba de anotar el mismo desajuste abierto (índice único por cliente y tipo): ya consta.
+      if (insErr && (insErr as { code?: string }).code !== "23505") throw new Error(`billing_discrepancies insert: ${insErr.message}`);
     }
   }
   // Abiertos de clientes comprobados hoy que ya no difieren: se resolvieron solos (p. ej. llegó el webhook).
@@ -268,7 +298,25 @@ export interface DiscrepancyView {
   detected_at: string;
 }
 
+/**
+ * Orden de puesta en marcha (docs/BILLING.md): primero BILLING_ENABLED (se puede pagar), después billing_config.enforce_limits.
+ * `enforce_without_billing` es el peligroso: la base de datos aplica los topes de Gratis y nadie puede ampliar el plan.
+ * `billing_without_enforce` es un aviso: se cobra pero la base de datos aún no aplica los topes.
+ */
+export type LimitsMismatch = "enforce_without_billing" | "billing_without_enforce" | null;
+
+export function limitsMismatch(billingOn: boolean, enforceLimits: boolean | null): LimitsMismatch {
+  if (enforceLimits === null) return null;
+  if (enforceLimits && !billingOn) return "enforce_without_billing";
+  if (billingOn && !enforceLimits) return "billing_without_enforce";
+  return null;
+}
+
 export interface BillingHealth {
+  billingOn: boolean;
+  /** null = no se pudo leer billing_config. */
+  enforceLimits: boolean | null;
+  limitsMismatch: LimitsMismatch;
   failedEvents: number;
   stuckEvents: number;
   openDiscrepancies: number;
@@ -278,17 +326,22 @@ export interface BillingHealth {
 }
 
 /** Estado de la facturación para el aviso y el informe del admin (solo lectura, service_role). Ante un fallo, sin datos. */
-export async function loadBillingHealth(db: SupabaseClient, now: Date = new Date()): Promise<BillingHealth> {
+export async function loadBillingHealth(db: SupabaseClient, now: Date = new Date(), billingOn: boolean = billingEnabled()): Promise<BillingHealth> {
   const stuckBefore = new Date(now.getTime() - 15 * 60_000).toISOString();
-  const [failed, stuck, open, last, events, discrepancies] = await Promise.all([
+  const [failed, stuck, open, last, events, discrepancies, config] = await Promise.all([
     db.from("stripe_webhook_events").select("event_id", { count: "exact", head: true }).eq("status", "failed"),
     db.from("stripe_webhook_events").select("event_id", { count: "exact", head: true }).in("status", ["received", "processing"]).lt("updated_at", stuckBefore),
     db.from("billing_discrepancies").select("id", { count: "exact", head: true }).eq("status", "open"),
     db.from("billing_reconciliation_runs").select("id,trigger,started_at,finished_at,status,checked,discrepancies,repaired,events_retried,events_failed,repair,error").order("started_at", { ascending: false }).limit(1).maybeSingle(),
     db.from("stripe_webhook_events").select("event_id,type,status,attempts,last_error,received_at,updated_at").neq("status", "processed").order("updated_at", { ascending: false }).limit(25),
     db.from("billing_discrepancies").select("id,user_id,stripe_customer_id,stripe_subscription_id,kind,detail,status,detected_at").eq("status", "open").order("detected_at", { ascending: false }).limit(50),
+    db.from("billing_config").select("enforce_limits").maybeSingle(),
   ]);
+  const enforceLimits = config.error || !config.data ? null : Boolean((config.data as { enforce_limits: boolean }).enforce_limits);
   return {
+    billingOn,
+    enforceLimits,
+    limitsMismatch: limitsMismatch(billingOn, enforceLimits),
     failedEvents: failed.count ?? 0,
     stuckEvents: stuck.count ?? 0,
     openDiscrepancies: open.count ?? 0,

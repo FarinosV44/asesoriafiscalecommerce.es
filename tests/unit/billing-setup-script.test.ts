@@ -33,6 +33,13 @@ describe("scripts/stripe-setup.mjs", () => {
     expect(script).toContain("ecc_plan: PLAN.id");
   });
 
+  it("la descripción del producto sale en inglés y sin funciones que no existen (varios usuarios)", () => {
+    const desc = script.match(/desc: "([^"]+)"/)?.[1] ?? "";
+    expect(desc).toMatch(/^Compliance platform for ecommerce sellers/);
+    expect(desc).not.toMatch(/usuarios|users|seats/i);
+    expect(desc).not.toMatch(/[áéíóúñ]/i);
+  });
+
   it("no usa la cuenta, los prefijos ni la metadata de Asesoría Fiscal Digital", () => {
     expect(script).not.toMatch(/asesoriafiscaldigital|afd-|app_plan|asesoria-fiscal-digital/i);
   });

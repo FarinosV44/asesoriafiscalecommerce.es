@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FEATURE_MIN_PLAN, FREE_ENTITLEMENTS, LIMIT_KEYS, limitReached, mergeLimits, OPEN_ENTITLEMENTS, parseEntitlements, parseLimits, PLAN_LIMITS, planAllows, planLimitMessage, resolveEntitlements,
 } from "@/content/plan-limits";
+import { BILLING_LIMITS } from "@/server/billing/rate-limits";
 import { FakeDb } from "./helpers/fake-supabase";
 import { fakeStripe, PRICE_MONTH, PRICE_YEAR } from "./helpers/fake-stripe";
 
@@ -159,6 +160,67 @@ describe("startServiceCheckout", () => {
     vi.stubEnv("BILLING_ENABLED", "");
     const { startServiceCheckout } = await actions();
     expect(await dest(() => startServiceCheckout(form({ servicePaymentId: SP })))).toBe("/app/servicios/?error=unavailable");
+  });
+});
+
+const CHECKOUT_URL = /^https:\/\/checkout\.stripe\.com\//;
+
+describe("tope por usuario y lecturas que fallan (S4, R6)", () => {
+  const fresh = (n: number) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`;
+  const as = (id: string) => h.session.mockResolvedValue({ supabase: {}, user: { id, email: "a@example.test" }, amr: [], sessionId: null });
+
+  it("startCheckout: pasado el tope por usuario deja de llamar a Stripe y vuelve al plan con error=rate; otro usuario no se ve afectado", async () => {
+    const { startCheckout } = await actions();
+    const user = fresh(1);
+    as(user);
+    const f = fakeStripe();
+    h.deps = { stripe: f.stripe, db: new FakeDb().seed("subscriptions", [{ user_id: user, stripe_customer_id: "cus_1" }]) };
+    for (let i = 0; i < BILLING_LIMITS.checkout; i++) expect(await dest(() => startCheckout(form({ interval: "month" })))).toMatch(CHECKOUT_URL);
+    const calls = f.mock.checkout.sessions.create.mock.calls.length;
+    expect(await dest(() => startCheckout(form({ interval: "month" })))).toBe("/app/plan/?error=rate");
+    expect(f.mock.checkout.sessions.create.mock.calls.length).toBe(calls);
+    const other = fresh(2);
+    as(other);
+    h.deps = { stripe: f.stripe, db: new FakeDb().seed("subscriptions", [{ user_id: other, stripe_customer_id: "cus_2" }]) };
+    expect(await dest(() => startCheckout(form({ interval: "month" })))).toMatch(CHECKOUT_URL);
+  });
+
+  it("openPortal y startServiceCheckout tienen su propio tope por usuario", async () => {
+    const { openPortal, startServiceCheckout } = await actions();
+    const user = fresh(3);
+    as(user);
+    const f = fakeStripe();
+    h.deps = { stripe: f.stripe, db: new FakeDb().seed("subscriptions", [{ user_id: user, stripe_customer_id: "cus_1" }]) };
+    for (let i = 0; i < BILLING_LIMITS.portal; i++) expect(await dest(() => openPortal())).toBe("https://billing.stripe.com/p/session/test_1");
+    expect(await dest(() => openPortal())).toBe("/app/plan/?error=rate");
+    expect(f.mock.billingPortal.sessions.create).toHaveBeenCalledTimes(BILLING_LIMITS.portal);
+    // El del portal agotado no gasta el de los servicios.
+    for (let i = 0; i < BILLING_LIMITS.service; i++) expect(await dest(() => startServiceCheckout(form({ servicePaymentId: SP })))).toBe("/app/servicios/?error=not_found");
+    expect(await dest(() => startServiceCheckout(form({ servicePaymentId: SP })))).toBe("/app/servicios/?error=rate");
+  });
+
+  it("si no se puede leer la suscripción no abre Checkout (error=1), en lugar de suponer que no hay", async () => {
+    const user = fresh(4);
+    as(user);
+    const f = fakeStripe();
+    const db = new FakeDb();
+    db.failing.add("subscriptions");
+    h.deps = { stripe: f.stripe, db };
+    const { startCheckout } = await actions();
+    expect(await dest(() => startCheckout(form({ interval: "month" })))).toBe("/app/plan/?error=1");
+    expect(f.mock.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  it("un idioma manipulado cae al inglés sin dar un 500 (portal, Checkout y servicios)", async () => {
+    const user = fresh(5);
+    as(user);
+    const f = fakeStripe();
+    h.deps = { stripe: f.stripe, db: new FakeDb().seed("subscriptions", [{ user_id: user, stripe_customer_id: "cus_1" }]) };
+    const { openPortal, startCheckout } = await actions();
+    expect(await dest(() => openPortal(form({ locale: "xx\u0000" })))).toBe("https://billing.stripe.com/p/session/test_1");
+    expect(f.mock.billingPortal.sessions.create.mock.calls[0][0]).toMatchObject({ locale: "en" });
+    await dest(() => startCheckout(form({ interval: "month", locale: "<script>" })));
+    expect(f.mock.checkout.sessions.create.mock.calls[0][0]).toMatchObject({ locale: "en" });
   });
 });
 

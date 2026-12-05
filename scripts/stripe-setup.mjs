@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Crea (o reutiliza) en la cuenta Stripe de ECC (PRAETORIA SL, D-045, D-054) lo que necesita el cobro. Idempotente: se puede repetir.
+ * Crea (o reutiliza) en la cuenta Stripe de ECC (PRAETORIA SL, D-045, D-062) lo que necesita el cobro. Idempotente: se puede repetir.
  *   STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup.mjs
  * NUNCA con la clave de Asesoría Fiscal Digital. Empieza siempre por el modo de prueba; con claves live, solo con orden expresa.
  *
  * - Un producto (Control) con los precios mensual y anual en EUR (importes = CONTROL_PRICE de src/content/plans.ts: cámbialos
  *   aquí a la vez; la app se niega a cobrar si el Price de Stripe no coincide con lo mostrado). `tax_behavior: exclusive`: el
- *   importe es sin IVA y lo suma Stripe Tax al cobrar (D-057). Requiere activar Stripe Tax en el Dashboard (origen y registros).
+ *   importe es sin IVA y lo suma Stripe Tax al cobrar (D-065). Requiere activar Stripe Tax en el Dashboard (origen y registros).
  *   No hay tipo de IVA fijo (a diferencia de AFD).
  * - TODOS los Prices llevan `metadata.ecc_plan`: la app identifica el plan por ella, no por la lookup_key.
  * - Configuración del portal del cliente (método de pago, facturas, NIF-IVA y datos, baja al final del periodo).
@@ -32,7 +32,8 @@ const APP = "european-commerce-compliance";
 const PLAN = {
   id: "control",
   name: "European Commerce Compliance · Control",
-  desc: "Plataforma de cumplimiento para ecommerce: ficha exportable, importación CSV, 2 empresas y 3 usuarios.",
+  // Lo ve el cliente en Checkout, el portal y la factura: inglés primero (D-066) y solo lo que existe (nada de «3 usuarios»: no hay varios usuarios aún).
+  desc: "Compliance platform for ecommerce sellers: exportable compliance sheet, sales import from CSV and up to 2 companies.",
   monthly: 1900,
   yearly: 19000,
 };
@@ -45,7 +46,9 @@ async function withMetadata(price, meta) {
 
 async function product() {
   const found = await s.products.search({ query: `metadata['ecc_plan']:'${PLAN.id}'` });
-  if (found.data[0]) return found.data[0];
+  const prod = found.data[0];
+  // Un producto creado con una descripción anterior se alinea con la actual (la ve el cliente en Checkout y en la factura).
+  if (prod) return prod.description === PLAN.desc ? prod : s.products.update(prod.id, { description: PLAN.desc });
   return s.products.create(
     { name: PLAN.name, description: PLAN.desc, metadata: { ecc_plan: PLAN.id, app: APP } },
     { idempotencyKey: `ecc-product-${PLAN.id}` },

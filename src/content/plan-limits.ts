@@ -1,7 +1,7 @@
 import type { PlanId } from "./plans";
 
 /**
- * Límites y funciones por plan (D-055, docs/APP-DESIGN.md §3.1–3.4). Módulo PURO (sin E/S ni Next): lo usan el servidor
+ * Límites y funciones por plan (D-063, docs/APP-DESIGN.md §3.1–3.4). Módulo PURO (sin E/S ni Next): lo usan el servidor
  * (src/server/billing), `/planes/`, las pruebas y la prueba de paridad con SQL (tests/unit/billing-migration.test.ts).
  *
  * Contratos que viven también en la base de datos y deben coincidir:
@@ -111,7 +111,7 @@ export interface EntitlementInput {
 
 /**
  * Plan efectivo y límites: el mayor entre la suscripción al corriente (active o trialing), la excepción vigente y Control por
- * encargo activo con la app incluida (D-057). Empate: suscripción, excepción, encargo. Función pura; espejo de
+ * encargo activo con la app incluida (D-065). Empate: suscripción, excepción, encargo. Función pura; espejo de
  * `app_private.account_entitlement` + `account_limits`.
  */
 export function resolveEntitlements(input: EntitlementInput): Omit<Entitlements, "enforced" | "scopes"> {

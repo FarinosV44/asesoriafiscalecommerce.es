@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
+import { expireOtherControlSessions } from "./checkout";
 import { markServicePaymentExpired, markServicePaymentFailed, markServicePaymentPaid, markServicePaymentRefunded } from "./service-payments";
 import { subscriptionIdOfInvoice, syncSubscription } from "./sync";
 
@@ -71,7 +72,10 @@ export async function handleEvent(deps: BillingDeps, event: Stripe.Event): Promi
       }
       if (session.mode !== "subscription" || !session.subscription) return;
       const subId = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
-      await syncSubscription(db, await retrieveSubscription(s, subId), now);
+      await syncSubscription(db, await retrieveSubscription(s, subId), now, s);
+      // Ya hay suscripción: otro Checkout de Control abierto antes del webhook (otra pestaña) se cierra para que no cobre otra.
+      const customer = typeof session.customer === "string" ? session.customer : session.customer?.id;
+      if (customer && session.client_reference_id) await expireOtherControlSessions(s, customer, session.client_reference_id, session.id);
       return;
     }
     case "checkout.session.expired": {
@@ -92,13 +96,13 @@ export async function handleEvent(deps: BillingDeps, event: Stripe.Event): Promi
       // Se relee de Stripe: el evento puede llegar desordenado y el estado actual es el que vale.
       const sub = event.data.object as Stripe.Subscription;
       const fresh = event.type === "customer.subscription.deleted" ? sub : await retrieveSubscription(s, sub.id);
-      await syncSubscription(db, fresh, now);
+      await syncSubscription(db, fresh, now, s);
       return;
     }
     case "invoice.paid":
     case "invoice.payment_failed": {
       const subId = subscriptionIdOfInvoice(event.data.object as Stripe.Invoice);
-      if (subId) await syncSubscription(db, await retrieveSubscription(s, subId), now);
+      if (subId) await syncSubscription(db, await retrieveSubscription(s, subId), now, s);
       return;
     }
     case "charge.refunded": {
@@ -161,7 +165,11 @@ export async function retryPendingEvents(deps: BillingDeps, opts: { limit?: numb
   const { stripe: s, db } = deps;
   const now = (deps.now ?? (() => new Date()))();
   const report: RetryReport = { considered: 0, retried: 0, succeeded: 0, failed: 0, expired: 0 };
-  let q = db.from("stripe_webhook_events").select("event_id,type,status,attempts,updated_at").neq("status", "processed").order("stripe_created_at", { ascending: true, nullsFirst: true }).limit(Math.min(opts.limit ?? 50, 200));
+  let q = db.from("stripe_webhook_events").select("event_id,type,status,attempts,updated_at").neq("status", "processed");
+  // Los fallidos que ya agotaron los intentos se quedan fuera EN SQL (no en el filtro de después del límite): si no, 50 eventos
+  // agotados y antiguos ocuparían siempre todas las plazas y los nuevos no se reintentarían nunca. `force` (botón del admin) los incluye.
+  if (!opts.force) q = q.or(`status.neq.failed,attempts.lt.${MAX_AUTO_ATTEMPTS}`);
+  q = q.order("stripe_created_at", { ascending: true, nullsFirst: true }).limit(Math.min(opts.limit ?? 50, 200));
   if (opts.eventId) q = q.eq("event_id", opts.eventId);
   const { data, error } = await q;
   if (error) throw new Error("Could not read the pending events");

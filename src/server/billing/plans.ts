@@ -2,13 +2,12 @@ import type { PlanId } from "@/content/plans";
 import { isPlanId } from "@/content/plan-limits";
 
 /**
- * Correspondencia entre Stripe y los planes de ECC (D-055). Solo Control se vende en autoservicio; Empresa es a medida
+ * Correspondencia entre Stripe y los planes de ECC (D-063). Solo Control se vende en autoservicio; Empresa es a medida
  * (excepción del admin o acuerdo) y Gestión no es una suscripción. Los ids de plan son los de la base de datos.
  * Los Prices se crean con scripts/stripe-setup.mjs: `metadata.ecc_plan` los identifica y su id va en el entorno.
  */
 export type Interval = "month" | "year";
 export const INTERVALS: readonly Interval[] = ["month", "year"];
-export const SELF_SERVE_PLANS: readonly PlanId[] = ["control"];
 
 /** Variables de entorno con el id del Price de Control de cada periodo. */
 export const CONTROL_PRICE_ENV: Record<Interval, string> = { month: "STRIPE_PRICE_CONTROL_MONTHLY", year: "STRIPE_PRICE_CONTROL_YEARLY" };

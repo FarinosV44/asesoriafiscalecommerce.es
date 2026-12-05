@@ -1,6 +1,6 @@
 /**
  * Checkout de Control, portal y cobro de servicios de precio cerrado (src/server/billing/{checkout,service-checkout}.ts) con
- * dobles de Stripe y de la base de datos. Lo que se comprueba es lo que se ENVÍA a Stripe: IVA automático y NIF-IVA (D-057), el
+ * dobles de Stripe y de la base de datos. Lo que se comprueba es lo que se ENVÍA a Stripe: IVA automático y NIF-IVA (D-065), el
  * importe que sale del código y no del cliente, y que las etiquetas llevan el prefijo ecc.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -41,12 +41,12 @@ describe("Checkout de Control", () => {
     expect(p.billing_address_collection).toBe("required");
     // Con Stripe Tax y un cliente existente, Stripe exige poder actualizar nombre y dirección.
     expect(p.customer_update).toEqual({ name: "auto", address: "auto" });
-    // Sin tipo de IVA fijo: el IVA lo calcula Stripe Tax (D-057).
+    // Sin tipo de IVA fijo: el IVA lo calcula Stripe Tax (D-065).
     expect(JSON.stringify(p)).not.toMatch(/tax_rates|txr_/);
     expect(p.locale).toBe("en");
-    expect(p.metadata).toEqual({ ecc_user_id: U, ecc_plan: "control" });
-    expect(p.subscription_data).toEqual({ metadata: { ecc_user_id: U, ecc_plan: "control" } });
-    expect(p.success_url).toContain("/app/plan/?pago=ok&session_id={CHECKOUT_SESSION_ID}");
+    expect(p.metadata).toEqual({ ecc_user_id: U, ecc_plan: "control", ecc_interval: "month" });
+    expect(p.subscription_data).toEqual({ metadata: { ecc_user_id: U, ecc_plan: "control", ecc_interval: "month" } });
+    expect(p.success_url).toContain("/app/plan/?pago=ok");
     expect(p.cancel_url).toContain("/app/plan/?pago=cancelado");
     expect(p.custom_text.submit.message).toContain("VAT");
     // El Price se pide por el id del entorno, no por nada que venga del cliente.
@@ -118,7 +118,7 @@ describe("cliente de Stripe por cuenta", () => {
     const { stripe } = fakeStripe();
     const db = new FakeDb();
     db.failing.add("subscriptions");
-    await expect(ensureCustomer({ stripe, db: dbOf(db) }, U, "a@example.test", "en")).rejects.toThrow(/link/);
+    await expect(ensureCustomer({ stripe, db: dbOf(db) }, U, "a@example.test", "en")).rejects.toThrow(/subscriptions lookup/);
   });
 
   it("hasLiveSubscription: solo con suscripción de Stripe en un estado vivo", async () => {
@@ -261,7 +261,8 @@ describe("cobro de servicios de precio cerrado (D-045)", () => {
       db.table("service_payments")[0].status = "expired";
       return { id: "cs_test_created0002", url: "https://checkout.stripe.com/x" } as never;
     });
-    await expect(createServiceCheckout({ stripe, db: dbOf(db) }, input)).rejects.toThrow(/link the checkout session/);
+    // Ya no está pendiente: la sesión recién creada se cierra y el error es el de «no pendiente», no uno genérico.
+    await expect(createServiceCheckout({ stripe, db: dbOf(db) }, input)).rejects.toMatchObject({ code: "not_pending" });
     expect(mock.checkout.sessions.expire).toHaveBeenCalledWith("cs_test_created0002");
   });
 });

@@ -7,7 +7,7 @@ import { billingEnabled } from "./stripe";
 /**
  * DERECHOS del área privada: plan y límites del propietario de facturación de una entidad, resueltos en la base de datos
  * (`entity_entitlements`, `my_entitlements`: suscripción al corriente, excepción del admin, o Control por encargo con la app
- * incluida, D-057). Un miembro opera con el plan de la entidad, no con el suyo, y no puede leer la suscripción del propietario:
+ * incluida, D-065). Un miembro opera con el plan de la entidad, no con el suyo, y no puede leer la suscripción del propietario:
  * por eso van por RPC. La misma cuenta la hace `resolveEntitlements` (src/content/plan-limits.ts) y una prueba de paridad
  * comprueba que SQL y TypeScript coinciden.
  *

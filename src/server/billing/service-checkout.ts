@@ -2,11 +2,11 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { site } from "@/content/site";
-import { ensureCustomer, type CheckoutDeps, type CheckoutLocale } from "./checkout";
+import { checkoutWindow, ensureCustomer, type CheckoutDeps, type CheckoutLocale } from "./checkout";
 import { SERVICE_PAYMENT_METADATA_KEY } from "./service-payments";
 
 /**
- * Checkout de un servicio de precio cerrado (D-045, D-057). La fila `service_payments` en estado `pending` (con payer_id, item_id,
+ * Checkout de un servicio de precio cerrado (D-045, D-065). La fila `service_payments` en estado `pending` (con payer_id, item_id,
  * price_ref y amount_cents, que fija el servidor desde fees.ts/prices.ts al crearla) es la única fuente del importe: aquí nunca se
  * lee un importe del cliente. `amount_cents` es el TOTAL sin IVA de la fila (cantidad incluida); el IVA lo añade Stripe Tax.
  * El cobro no activa el servicio: sujeto a aceptación del encargo, y si no se acepta se devuelve íntegro. La fila solo pasa a
@@ -88,13 +88,15 @@ export async function createServiceCheckout(
   if (row.status !== "pending") throw new ServicePaymentError("not_pending");
   if (row.currency !== "eur" || row.quantity < 1 || row.amount_cents <= 0 || row.amount_cents % row.quantity !== 0) throw new ServicePaymentError("amount");
 
-  const reuse = await reusableSession(stripe, row.stripe_checkout_session_id);
+  const previous = row.stripe_checkout_session_id;
+  const reuse = await reusableSession(stripe, previous);
   if (reuse) return reuse;
 
   const customer = await ensureCustomer(deps, input.userId, input.email, input.locale);
   const t = TEXT[input.locale];
   const name = itemLabel(row.item_id, input.locale);
   const meta = tag(input.userId, row.id);
+  const { expiresAt } = checkoutWindow((deps.now ?? (() => new Date()))());
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     customer,
@@ -116,20 +118,38 @@ export async function createServiceCheckout(
     custom_text: { submit: { message: t.submit } },
     success_url: `${site.url}/app/servicios/?pago=ok`,
     cancel_url: `${site.url}/app/servicios/?pago=cancelado`,
-  });
+    expires_at: expiresAt,
+    // Misma fila y misma sesión previa = misma petición: dos clics simultáneos obtienen la misma sesión de Stripe.
+  }, { idempotencyKey: `ecc-svc-${row.id}-${previous ?? "first"}` });
   if (!session.url) throw new Error("Stripe did not return the checkout URL");
 
-  const link = await saveSession(db, row.id, session.id);
-  if (!link) {
-    // No se pudo guardar la sesión: sin ella el webhook no podría casar el cobro. Se cierra y no se cobra nada.
+  // Comparar y cambiar: solo se guarda si la fila sigue apuntando a la sesión que leímos. Así nunca hay una sesión pagable que la
+  // fila no conozca (el webhook rechaza una sesión distinta de la guardada).
+  const link = await saveSession(db, row.id, session.id, previous);
+  if (link === "saved") return session.url;
+  if (link === "error") {
     await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
     throw new Error("Could not link the checkout session to the service payment");
   }
-  return session.url;
+  // Otra petición se nos adelantó. Se lee la fila: si guardó la misma sesión (misma clave de idempotencia), es la nuestra; si
+  // guardó otra, se cierra la nuestra y se devuelve la guardada.
+  const { data: fresh, error: freshErr } = await db.from("service_payments").select("status,stripe_checkout_session_id").eq("id", row.id).maybeSingle();
+  const stored = freshErr ? null : (fresh as { status: string; stripe_checkout_session_id: string | null } | null);
+  if (stored?.stripe_checkout_session_id === session.id && stored.status === "pending") return session.url;
+  await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+  if (!stored) throw new Error("Could not link the checkout session to the service payment");
+  if (stored.status !== "pending") throw new ServicePaymentError("not_pending");
+  const winner = await reusableSession(stripe, stored.stripe_checkout_session_id);
+  if (!winner) throw new Error("Could not link the checkout session to the service payment");
+  return winner;
 }
 
-async function saveSession(db: SupabaseClient, id: string, sessionId: string): Promise<boolean> {
-  const { data, error } = await db.from("service_payments").update({ stripe_checkout_session_id: sessionId }).eq("id", id).eq("status", "pending").select("id");
-  if (error) console.error("[service-checkout] link session:", error.code ?? "", error.message?.slice(0, 200) ?? "");
-  return !error && Boolean(data?.length);
+async function saveSession(db: SupabaseClient, id: string, sessionId: string, previous: string | null): Promise<"saved" | "lost" | "error"> {
+  const q = db.from("service_payments").update({ stripe_checkout_session_id: sessionId }).eq("id", id).eq("status", "pending");
+  const { data, error } = await (previous ? q.eq("stripe_checkout_session_id", previous) : q.is("stripe_checkout_session_id", null)).select("id");
+  if (error) {
+    console.error("[service-checkout] link session:", error.code ?? "", error.message?.slice(0, 200) ?? "");
+    return "error";
+  }
+  return data?.length ? "saved" : "lost";
 }

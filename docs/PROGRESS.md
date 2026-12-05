@@ -8,7 +8,8 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 
 ## Plataforma, U7 cobro con Stripe y /planes/ (05/12/2026, rama de la unidad)
 - Hecho: `src/server/billing/*`, `/api/stripe/{webhook,reconcile}`, migración `20261204100000_billing.sql` (exige la de D1; sin aplicar), derechos y límites por plan, `scripts/stripe-setup.mjs`, `docs/BILLING.md`, páginas `/planes/` y `/en/plans/` (CSP estricta, hreflang). Cobro apagado por defecto. Detalle y puntos de integración en docs/PLATFORM-PORT.md (U7).
-- Pendiente: integrar después de D1; sin verificar contra Stripe real (cuenta de prueba, Stripe Tax, webhook firmado); revisión fiscal de D-057 antes del cobro real; pantallas que llaman a las acciones (U6, U8, D9) y `plan-matrix.ts` (D3 reducido).
+- Hecho (revisión y auditoría de seguridad, mismo día): arreglos R1-R9 y S1-S4 con sus pruebas (`tests/unit/billing-hardening.test.ts` y ajustes); la rama ya incluye D1 y la prueba de reversión cubre el cobro. Detalle en docs/BILLING.md y docs/PLATFORM-PORT.md.
+- Pendiente: integrar (ya sobre D1); sin verificar contra Stripe real (cuenta de prueba, Stripe Tax, webhook firmado); revisión fiscal de D-065 antes del cobro real; pantallas que llaman a las acciones (U6, U8, D9) y `plan-matrix.ts` (D3 reducido).
 
 ## Plataforma, U9 portadas / y /en/ (04/12/2026, rama feat/plataforma)
 - Hecho: el propietario pidió no cambiar mucho la portada; se descartó el rediseño y se mejoró la anterior: franja de confianza con datos comprobables, adelanto de plataforma y planes (`src/components/home/plans-teaser.tsx`, `src/content/plans.ts` con versión inglesa), formulario «Avísame cuando abra» (`funnel: "notify"`), «Lo que nunca hacemos» (`src/content/commitments.ts`), preguntas frecuentes nuevas y textos corregidos. Lo mismo en /en/ (adelanto y compromisos). Pruebas `tests/unit/plans.test.ts`, `tests/unit/home.test.ts` y E2E de las dos portadas (aviso y enlaces internos).

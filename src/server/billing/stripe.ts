@@ -2,7 +2,7 @@ import "server-only";
 import Stripe from "stripe";
 
 /**
- * Cliente de Stripe (instancia, nunca clave global). Cuenta Stripe PROPIA de ECC (PRAETORIA SL, D-045, D-054): nunca la de
+ * Cliente de Stripe (instancia, nunca clave global). Cuenta Stripe PROPIA de ECC (PRAETORIA SL, D-045, D-062): nunca la de
  * Asesoría Fiscal Digital. En producción la clave debe ser una restringida (rk_live_...) con permisos mínimos (docs/BILLING.md).
  */
 let client: Stripe | null = null;
