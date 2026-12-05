@@ -52,48 +52,68 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- ¿Es un nombre del propio despacho (ECC, European Commerce Compliance, PRAETORIA)? Un tercero declarado por el cliente
--- no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'. Más de 200 caracteres: false sin
--- calcular nada (los nombres admiten 160; el check de longitud los rechaza aparte). Forma de comparación («esqueleto»):
---  1. NFKD (letras de ancho completo, matemáticas, en círculo… pasan a su forma básica; los acentos se separan) y fuera
---     las marcas combinantes y los caracteres invisibles o de formato (espacio de ancho cero, marcas de dirección,
---     guion blando, selectores de variante, etiquetas).
+-- no puede llamarse así: ECC solo figura con managed_by/representative = 'ecc'. Más de 200 caracteres: TRUE sin
+-- calcular nada (falla del lado seguro; los nombres admiten 160 sin contar espacios de los extremos, así que solo lo
+-- rechaza este check con relleno de espacios). Forma de comparación («esqueleto»):
+--  1. ϲ y Ϲ (sigma lunada) a c ANTES de NFKD, que las convertiría en σ/Σ. NFKD (letras de ancho completo, matemáticas,
+--     en círculo… pasan a su forma básica; los acentos se separan) y fuera las marcas combinantes y los caracteres
+--     invisibles o de formato (espacio de ancho cero, marcas de dirección, guion blando, selectores de variante,
+--     etiquetas). Los caracteres de la izquierda del mapa no cambian con NFKD (lo comprueba una prueba).
 --  2. Esqueleto de letras (w): æ → ae, œ → oe, ß → ss; homoglifos de las letras de los nombres reservados a su letra
---     latina: cirílicos y griegos frecuentes (también Є, г), versalitas latinas (ᴇ ᴄ ʀ ᴀ ᴘ…), cheroqui (Ꭼ Ꮯ…), lisu (ꓰ ꓚ…),
---     copto (Ⲉ Ⲥ…), latinas sin descomposición (ɑ Ɛ ɩ ø đ ł ı…), letras en cuadrado o círculo negativos y regionales
---     (🅴, 🅒, 🇪); barras verticales (│ ∣ ￨ ǀ ¦…) a |; minúsculas.
+--     latina: cirílicos y griegos frecuentes (también Є, г, η), versalitas latinas (ᴇ ᴄ ʀ ᴀ ᴘ…), cheroqui (Ꭼ Ꮯ…), lisu
+--     (ꓰ ꓚ…), copto (Ⲉ Ⲥ…), armenios (օ ս), latinas sin descomposición (ɑ Ɑ Ɛ ɩ Ɩ ɇ ƈ ȼ ꞓ ɾ ø đ ł ı…), símbolos (℮ ⋿ ⍴),
+--     letras en cuadrado o círculo negativos y regionales (🅴, 🅒, 🇪); barras verticales (│ ∣ ǀ ¦…) a |. Mapa, lower()
+--     y mapa otra vez: la mayúscula de una letra del mapa que no esté en él se recoge en la segunda pasada si la
+--     colación pasa a minúsculas fuera de ASCII (con la colación C solo cuentan las del mapa).
 --  3. Esqueleto con cifras (v): w con 0 → o, 1 y l → i, 3 → e, 4 → a, 5 → s, 7 → t.
 -- Es una lista de los homoglifos más comunes, no la tabla completa de confusables de Unicode.
 -- Reglas:
 --  * «european commerce compliance» o «praetoria» EN CUALQUIER PARTE de v, quitando todo lo que no sea letra o cifra
---    (| y ! se prueban de las dos maneras: como i y como separador).
+--    (| y ! se prueban de las dos maneras: como i y como separador; «rn» cuenta como «m»).
 --  * «ecc» como PALABRA SUELTA de w (sin cambiar cifras: «3CC Logistics» se admite), cuyas letras pueden ir separadas
---    por espacios o signos («E C C», «E-C-C», «E_C_C», «E / C / C», «Grupo ECC»). Las iniciales con punto forman una
---    sola palabra: «E.C.C. Spain SL» y «E. C. C.» son «ecc», pero «J. E. C. C. Holdings» es «jecc» y se admite. La coma,
---    el punto y coma y & separan nombres y no unen letras («E, C & C Partners LLP» se admite). No cuenta dentro de otra
---    palabra: «Ecco Shoes», «Deccan Ltd» o «Ecc1» se admiten.
+--    por espacios o signos («E C C», «E-C-C», «E_C_C», «E / C / C», «Grupo ECC»). La coma, el punto y coma y & seguidos
+--    de espacio separan nombres y no unen letras («E, C & C Partners LLP», «E C, C» se admiten); pegados a la letra
+--    siguiente valen como un punto («E,C,C», «E&C&C», «E,C.C.» se bloquean). No cuenta dentro de otra palabra: «Ecco
+--    Shoes», «Deccan Ltd» o «Ecc1» se admiten.
+--  * Iniciales: e, c y c sueltas (cada una sin letra ni cifra pegada; «E.C.C. S.L.», «E.C.C.S.L.», «E. C. C. S. L.»,
+--    «E.C.C.1.») se bloquean SALVO que sean la cola de una serie de iniciales uniforme: justo antes, otra inicial de
+--    UNA letra con punto y la misma separación que entre e., c. y c (sin espacio en «J.E.C.C.», con espacios en
+--    «J. E. C. C. Holdings»), y, si van con espacios, esa inicial no pegada a un punto anterior. Así «A. E.C.C.»,
+--    «S.L. E.C.C.», «S.L. E. C. C.», «J. E.C.C.» y «1.E.C.C.» se bloquean. Las iniciales que siguen a e.c.c. nunca lo
+--    salvan: no se distinguen de una forma jurídica (S.L., S.A., B.V., S.p.A., G.m.b.H.…). Se mantiene la unión de
+--    iniciales en una palabra para la regla anterior; esta regla mira la cadena sin unir.
 create or replace function app_private.is_reserved_provider_name(p text) returns boolean
 language sql immutable set search_path = '' as $$
-  select case when p is null or length(p) > 200 then false else (
+  select case when p is null then false when length(p) > 200 then true else (
     with n as (
       select replace(replace(replace(replace(replace(replace(
-               regexp_replace(normalize(p, nfkd),
+               regexp_replace(normalize(translate(p, 'ϲϹ', 'cc'), nfkd),
                  '[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯­؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ\U000E0000-\U000E007F]',
                  '', 'g'),
                'Æ', 'ae'), 'æ', 'ae'), 'Œ', 'oe'), 'œ', 'oe'), 'ẞ', 'ss'), 'ß', 'ss') as x
     ), l as (
-      -- El mapa de homoglifos es largo y translate lo recorre por carácter: solo si queda algo fuera de ASCII.
-      select lower(case when octet_length(x) = length(x) then x else translate(x,
-               'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχϲϹØøĐđŁłıĦħŦŧᎬꭼꓰⲈⲉᴇЄєƐɛᏟꮯꓚⲤⲥᴄʀƦгꓣᎡꭱɑ⍺ᴀꓮᎪꭺⲀⲁᴘꓑᏢꮲⲢⲣᴛꓔᎢꭲⲦⲧᴏꓳⲞⲟɩɪꓲⲒⲓʟꓡᏞꮮᴍꓟᎷꮇⲘⲙɴꓠⲚⲛᴜꓴ│┃∣￨ǀ¦❘⏐🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿',
-               'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxccooddllihhtteeeeeeeeeeccccccrrrrrraaaaaaaappppppttttttooooiiiiillllmmmmmmnnnnuu||||||||abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz') end) as w
+      -- El mapa de homoglifos es largo y translate lo recorre por carácter: solo si queda algo fuera de ASCII. Dos
+      -- pasadas con lower() en medio: la mayúscula de una letra del mapa que no esté en él (con una colación que pase
+      -- a minúsculas fuera de ASCII) se recoge en la segunda.
+      select case when octet_length(x) = length(x) then lower(x) else translate(lower(translate(x,
+               'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχØøĐđŁłıĦħŦŧᎬꭼꓰⲈⲉᴇЄєƐɛᏟꮯꓚⲤⲥᴄʀƦгꓣᎡꭱɑ⍺ᴀꓮᎪꭺⲀⲁᴘꓑᏢꮲⲢⲣᴛꓔᎢꭲⲦⲧᴏꓳⲞⲟɩɪꓲⲒⲓʟꓡᏞꮮᴍꓟᎷꮇⲘⲙɴꓠⲚⲛᴜꓴ│┃∣ǀ¦❘⏐🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿ⴹ⋿℮ҽҼꬲɇɆᗴƈƇȼȻꞓꞒϾᑕօɾ⍴ηսƖⱭ',
+               'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxooddllihhtteeeeeeeeeeccccccrrrrrraaaaaaaappppppttttttooooiiiiillllmmmmmmnnnnuu|||||||abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzeeeeeeeeeccccccccorpnuia')),
+               'АаВвЕеКкМмНнОоРрСсТтУуХхІіЈјЅѕԀԁҺһҮүԚԛԜԝӀӏΑαΒβΕεΖΗΙιΚκΜΝνΟοΡρΤτΥυΧχØøĐđŁłıĦħŦŧᎬꭼꓰⲈⲉᴇЄєƐɛᏟꮯꓚⲤⲥᴄʀƦгꓣᎡꭱɑ⍺ᴀꓮᎪꭺⲀⲁᴘꓑᏢꮲⲢⲣᴛꓔᎢꭲⲦⲧᴏꓳⲞⲟɩɪꓲⲒⲓʟꓡᏞꮮᴍꓟᎷꮇⲘⲙɴꓠⲚⲛᴜꓴ│┃∣ǀ¦❘⏐🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿ⴹ⋿℮ҽҼꬲɇɆᗴƈƇȼȻꞓꞒϾᑕօɾ⍴ηսƖⱭ',
+               'aabbeekkmmhhooppccttyyxxiijjssddhhyyqqwwiiaabbeezhiikkmnvooppttyuxxooddllihhtteeeeeeeeeeccccccrrrrrraaaaaaaappppppttttttooooiiiiillllmmmmmmnnnnuu|||||||abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzeeeeeeeeeccccccccorpnuia') end as w
         from n
     ), s as (
-      select w, translate(w, '01l3457', 'oiieast') as v from l
+      select w, translate(w, '01l3457', 'oiieast') as v,
+             -- , ; & pegados a la letra siguiente no separan nombres: valen como un punto («E,C,C» = «E.C.C»).
+             ' ' || regexp_replace(w, '[,;&](?=[a-z0-9])', '.', 'g') as d
+        from l
     )
     select
-      (select regexp_replace(translate(v, '|!', 'ii'), '[^a-z0-9]', '', 'g') || ' ' || regexp_replace(v, '[^a-z0-9]', '', 'g') from s)
+      (select replace(regexp_replace(translate(v, '|!', 'ii'), '[^a-z0-9]', '', 'g') || ' ' || regexp_replace(v, '[^a-z0-9]', '', 'g'), 'rn', 'm') from s)
         ~ '(praetoria|europeancommercecompiiance)'
-      or (select regexp_replace(regexp_replace(w, '(?<![a-z0-9])([a-z0-9])\.\s*(?=[a-z0-9]\.)', '\1', 'g'), '[^a-z0-9,;&]+', ' ', 'g') from s)
+      or (select regexp_replace(regexp_replace(d, '(?<![a-z0-9])([a-z0-9])\.\s*(?=[a-z0-9]\.)', '\1', 'g'), '[^a-z0-9,;&]+', ' ', 'g') from s)
         ~ '(^|[^a-z0-9])e ?c ?c($|[^a-z0-9])'
+      or (select d from s)
+        ~ '(?<![a-z0-9])(?!e\.c\.c(?![a-z0-9]))(?!e\.\s+c\.\s+c(?![a-z0-9]))e[^a-z0-9,;&]*c[^a-z0-9,;&]*c(?![a-z0-9])|(?<![^a-z0-9][a-z]\.)(?<![a-z0-9])e\.c\.c(?![a-z0-9])|(?<![^a-z0-9.][a-z]\.\s+)(?<![a-z0-9])e\.\s+c\.\s+c(?![a-z0-9])'
   ) end
 $$;
 
@@ -1157,8 +1177,10 @@ begin
   perform app_private.assert_admin(p_admin);
   -- Mismo orden de bloqueo que country_registrations_guard (la fila del registro y luego el encargo FOR SHARE): primero
   -- los registros que lo citan, por id, y después el encargo. En el orden inverso, un UPDATE simultáneo de uno de esos
-  -- registros podía cruzarse con esta función en un interbloqueo. Un registro que pase a citarlo mientras tanto lo
-  -- recoge el UPDATE de abajo (READ COMMITTED: instantánea nueva por sentencia).
+  -- registros podía cruzarse con esta función en un interbloqueo. Una transacción que haga que un registro pase a
+  -- citar el encargo y quede en cola tras el FOR UPDATE del encargo (country_registrations_guard lo lee FOR SHARE)
+  -- confirma DESPUÉS del UPDATE de abajo y ese registro NO se devuelve. Falla del lado seguro: engagements_guard no
+  -- deja terminar, cancelar ni rechazar el encargo mientras un registro de ECC lo cite; se vuelve a llamar a esta función.
   perform 1 from public.country_registrations r where r.engagement_id = p_engagement order by r.id for update;
   perform 1 from public.engagements e where e.id = p_engagement for update;
   update public.country_registrations r set

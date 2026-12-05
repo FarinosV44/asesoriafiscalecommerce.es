@@ -937,6 +937,22 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
       "ᴇᴜʀᴏᴘᴇᴀɴ ᴄᴏᴍᴍᴇʀᴄᴇ ᴄᴏᴍᴘʟɪᴀɴᴄᴇ",
       // N6: iniciales con punto que forman «ecc», y & o coma pegados a la palabra.
       "E. C. C.", "E.C.C", "E.CC", "A. ECC", "Grupo ECC, S.L.", "ECC&Partners", "E#C#C",
+      // Cuarta auditoría: formas jurídicas con punto tras «E.C.C.» (la unión de iniciales hacía «eccsl»), iniciales que
+      // no forman una serie uniforme con las de delante, y separadores mixtos.
+      "E.C.C. S.L.", "E.C.C. S.A.", "E.C.C. S.L.U.", "E.C.C. B.V.", "E.C.C. N.V.", "E.C.C. S.p.A.", "E.C.C. S.r.l.", "E.C.C. S.E.",
+      "E.C.C. L.L.C.", "E.C.C. S.A.S.", "E.C.C. S.A.R.L.", "E.C.C. G.m.b.H.", "E.C.C. e.K.", "E.C.C.S.L.", "Grupo E.C.C. S.L.",
+      "E. C. C. S. L.", "Е.С.С. S.L." /* cirílico */, "ᴇ.ᴄ.ᴄ. s.ʟ.", "E.C.C.1.", "A. E.C.C.", "S.L. E.C.C.", "S.L. E. C. C.",
+      "J. E.C.C.", "1.E.C.C.", "E-C-C. S.L.", "Ec.c. S.L.", "E.C-C. S.L.", "E.C. C. S.L.",
+      // Sigma lunada (NFKD la convertía en σ/Σ antes del mapa).
+      "ΕϹϹ", "EϹϹ", "eϲϲ", "ЕϹϹ", "ΕϹϹ Spain SL",
+      // , ; & pegados a la letra siguiente valen como punto (también el signo de interrogación griego y la coma pequeña).
+      "E,C.C.", "E.C,C.", "E,C,C", "E;C;C", "E&C&C", "E\u037EC\u037EC", "E\uFE50C\uFE50C", "E,C.C. S.L.",
+      // Mayúsculas de letras del mapa, «rn» por «m» y más confusables.
+      "PRAETORƖA" /* Ɩ U+0196 */, "PRⱭETORIA" /* Ɑ U+2C6D */, "European Cornmerce Cornpliance", "Praetorla",
+      "ⴹCC", "⋿CC", "℮CC", "ҽCC", "ꬲCC", "ɇCC", "ᗴCC", "Eƈƈ", "Eȼȼ", "Eꞓꞓ", "EϾϾ", "Eᑕᑕ", "Praetօria" /* օ armenia */,
+      "Praetoɾia" /* ɾ */, "⍴raetoria" /* ⍴ */, "European Commerce Compliaηce" /* η */, "Eսropean Commerce Compliance" /* ս */,
+      // N7: más de 200 caracteres es reservado (falla del lado seguro); con relleno de espacios pasaba el check de longitud.
+      "ECC" + " ".repeat(198), "x".repeat(201),
     ];
     for (const name of blocked) expect(await reserved(name), JSON.stringify(name)).toBe(true);
     // Regla de «ecc»: palabra suelta (sus letras pueden ir separadas), nunca dentro de otra palabra.
@@ -947,14 +963,18 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
       // N6: sin cambiar cifras en la regla de «ecc», y la coma, & o las iniciales de otro nombre no unen letras.
       "3CC Logistics", "Studio 3CC", "E, C & C Partners LLP", "J. E. C. C. Holdings", "E C, C", "E.C. Consult", "Steuerberatung E.C.",
       "ECCO Sko A/S", "E C Collins & Co", "Lecce Servizi", "Cecco & Figli",
+      // Cuarta auditoría: series uniformes de iniciales, separadores seguidos de espacio, Σ griega y 200 caracteres justos.
+      "J.E.C.C.", "J.E.C.C. S.L.", "E, C; C", "Corn Trading", "Martin & Co", "ΕΣΣ Σύμβουλοι", "Σίσσυ ΑΕ", "x".repeat(200),
     ];
     for (const name of allowed) expect(await reserved(name), JSON.stringify(name)).toBe(false);
     expect(await reserved(null as unknown as string)).toBe(false);
-    // N7: más de 200 caracteres no se analiza (false sin coste); el check de longitud del nombre lo rechaza aparte.
     expect(await reserved("ECC" + " ".repeat(197))).toBe(true);
-    expect(await reserved("ECC" + " ".repeat(198))).toBe(false);
-    const t0 = performance.now();
-    expect(await reserved("a" + "́".repeat(20000) + "̣".repeat(20000))).toBe(false);
+    // Coste lineal: más de 200 caracteres no se analiza; el peor caso que sí se analiza es U+FDFA (18 caracteres tras NFKD).
+    let t0 = performance.now();
+    expect(await reserved("a" + "́".repeat(20000) + "̣".repeat(20000))).toBe(true);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    t0 = performance.now();
+    expect(await reserved("\uFDFA".repeat(200))).toBe(false);
     expect(performance.now() - t0).toBeLessThan(1000);
     // Y por el check, como cliente y como servidor.
     await t.db.query(`update public.profiles set privacy_accepted_at = now() where id = $1`, [U]);
@@ -965,6 +985,24 @@ describe("segunda auditoría de D1 (F1–F4)", () => {
       svc(`insert into public.country_registrations (entity_id, country, kind, managed_by, managed_by_name) values ($1, 'PL', 'vat', 'third_party', $2)`, [E, "ЕСС"]),
     ).rejects.toThrow(/reg_names_not_ecc/);
     await t.as(U, "aal1", `insert into public.country_registrations (entity_id, country, kind, representative, representative_name) values ($1, 'PL', 'vat', 'third_party', $2)`, [E, "Ecco Shoes"]);
+  });
+
+  it("F2 el mapa de homoglifos es 1:1, sin ASCII ni repetidos, y NFKD no cambia ningún carácter de su izquierda", async () => {
+    const src = (await t.one<{ src: string }>(`select prosrc as src from pg_proc where proname = 'is_reserved_provider_name'`)).src;
+    const maps = [...src.matchAll(/translate\((?:x|lower\(translate\(x),\s*'([^']*)',\s*'([^']*)'\)/g)].map((m) => [m[1], m[2]]);
+    const second = src.match(/\)\),\s*'([^']*)',\s*'([^']*)'\) end as w/);
+    expect(maps).toHaveLength(1);
+    expect(second?.slice(1)).toEqual(maps[0]); // las dos pasadas usan el mismo mapa
+    const [from, to] = maps[0].map((x) => [...x]);
+    expect(from.length).toBeGreaterThan(200);
+    expect(to).toHaveLength(from.length);
+    expect(from.filter((c, i) => from.indexOf(c) !== i)).toEqual([]);
+    expect(from.filter((c) => c.codePointAt(0)! < 128)).toEqual([]);
+    expect(to.filter((c) => !/^[a-z|]$/.test(c))).toEqual([]);
+    const unstable = await t.db.query<{ c: string }>(`select c from unnest($1::text[]) c where normalize(c, nfkd) <> c`, [from]);
+    expect(unstable.rows).toEqual([]);
+    // Lo que se traduce antes de NFKD (ϲ Ϲ) sí cambiaría con NFKD; por eso va antes.
+    expect((await t.one<{ n: string }>(`select normalize('ϲϹ', nfkd) as n`)).n).not.toBe("ϲϹ");
   });
 
   it("F3 la purga no borra un encargo con documentos enlazados (dejaría ver a cualquier miembro lo reservado)", async () => {
