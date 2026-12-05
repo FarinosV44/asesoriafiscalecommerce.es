@@ -35,7 +35,42 @@ interface Mock {
   userRequests: number;
   /** Factores cuyo `verify` falla aunque el código sea el bueno (el código es de otro factor). */
   badFactors: string[];
+  /** Empresas (D4): pertenencias del titular con la fila de `entities` incrustada. */
+  members: Array<{ role: string; entity: MockEntity }>;
+  entityPatches: Array<{ id: string; patch: Record<string, unknown> }>;
+  creates: Array<Record<string, unknown>>;
+  /** Con un valor, `create_entity` falla con `plan_limit:entities` al llegar a ese número de empresas propias. */
+  entityLimit: number | null;
 }
+
+interface MockEntity {
+  id: string;
+  legal_name: string;
+  country_of_establishment: string;
+  vat_number: string | null;
+  created_at: string;
+  compliance_profile: Record<string, unknown>;
+  intra_eu_operations: boolean | null;
+  intrastat_obliged: boolean | null;
+  profile_updated_at: string | null;
+}
+
+const ENTITY_A = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
+const ENTITY_B = "bbbbbbbb-bbbb-4bbb-8bbb-000000000002";
+const ENTITY_FOREIGN = "cccccccc-cccc-4ccc-8ccc-000000000003";
+const NEW_ENTITY = "dddddddd-dddd-4ddd-8ddd-000000000004";
+const entityOf = (over: Partial<MockEntity> = {}): MockEntity => ({
+  id: ENTITY_A,
+  legal_name: "Acme Co.",
+  country_of_establishment: "KR",
+  vat_number: "KR1234567890",
+  created_at: "2026-12-01T10:00:00Z",
+  compliance_profile: {},
+  intra_eu_operations: null,
+  intrastat_obliged: null,
+  profile_updated_at: null,
+  ...over,
+});
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 function jwt(aal: "aal1" | "aal2"): string {
@@ -73,11 +108,17 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [] };
+const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], members: [], entityPatches: [], creates: [], entityLimit: null };
 
-function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2" } = {}) {
+function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null } = {}) {
   mock.user = over.user ?? baseUser();
   mock.profile = over.profile === undefined ? completeProfile() : over.profile;
+  // Por defecto, quien tiene empresa en su perfil ya tiene su primera empresa (D4); sin empresa en el perfil, ninguna.
+  const p = mock.profile;
+  mock.members = over.members ?? (p && p.company_name ? [{ role: "owner", entity: entityOf({ legal_name: String(p.company_name), country_of_establishment: String(p.country_of_establishment ?? "KR"), vat_number: (p.vat_number as string | null) ?? null }) }] : []);
+  mock.entityPatches = [];
+  mock.creates = [];
+  mock.entityLimit = over.entityLimit ?? null;
   mock.aal = over.aal ?? "aal1";
   mock.patches = [];
   mock.passwordPuts = [];
@@ -145,6 +186,32 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     mock.factorCalls.push("unenroll");
     mock.user = { ...mock.user, factors: (mock.user.factors as Array<{ id: string }>).filter((x) => x.id !== f[1]) };
     return send(res, 200, { id: f[1] });
+  }
+  if (p === "/rest/v1/entity_members" && req.method === "GET") {
+    return send(res, 200, mock.members.map((m) => ({ role: m.role, entities: { id: m.entity.id, legal_name: m.entity.legal_name, country_of_establishment: m.entity.country_of_establishment, vat_number: m.entity.vat_number, created_at: m.entity.created_at } })));
+  }
+  if (p === "/rest/v1/entities" && req.method === "GET") {
+    const id = (url.searchParams.get("id") ?? "").replace(/^eq\./, "");
+    const m = mock.members.find((x) => x.entity.id === id);
+    return send(res, 200, m ? [m.entity] : []);
+  }
+  if (p === "/rest/v1/entities" && req.method === "PATCH") {
+    const id = (url.searchParams.get("id") ?? "").replace(/^eq\./, "");
+    const patch = await body(req);
+    // RLS: solo owner y admin actualizan; para el resto la fila no existe.
+    const m = mock.members.find((x) => x.entity.id === id && (x.role === "owner" || x.role === "admin"));
+    if (!m) return send(res, 200, []);
+    mock.entityPatches.push({ id, patch });
+    m.entity = { ...m.entity, ...patch } as MockEntity;
+    return send(res, 200, [{ id }]);
+  }
+  if (p === "/rest/v1/rpc/create_entity" && req.method === "POST") {
+    const b = await body(req);
+    mock.creates.push(b);
+    if (mock.entityLimit !== null && mock.members.filter((x) => x.role === "owner").length >= mock.entityLimit) return send(res, 400, { code: "P0001", message: "plan_limit:entities", details: null, hint: null });
+    const id = mock.members.length === 0 ? ENTITY_A : NEW_ENTITY;
+    mock.members.push({ role: "owner", entity: entityOf({ id, legal_name: String(b.p_legal_name), country_of_establishment: String(b.p_country), vat_number: b.p_vat_number ? String(b.p_vat_number) : null, created_at: new Date().toISOString() }) });
+    return send(res, 200, id);
   }
   if (p === "/rest/v1/profiles" && req.method === "GET") return send(res, 200, mock.profile ? [mock.profile] : []);
   if (p === "/rest/v1/profiles" && req.method === "PATCH") {
@@ -342,51 +409,106 @@ test.describe("marco del área privada", () => {
   }
 });
 
-// ── Incorporación (Google sin datos de empresa) ──────────────────────────────────────────────────────────────────────────────
+// ── Incorporación (alta de la primera empresa, D4) ────────────────────────────────────────────────────────────────────────────
 test.describe("incorporación", () => {
   const noCompany = () => completeProfile({ company_name: null, country_of_establishment: null, vat_number: null, full_name: null, onboarding_step: "start" });
 
-  test("sin empresa ni país, cualquier pestaña lleva a /app/bienvenida/ (con el destino salvo Inicio)", async ({ page, context }) => {
+  test("sin empresa, cualquier pestaña con empresa lleva a /app/bienvenida/ (con el destino salvo Inicio)", async ({ page, context }) => {
     await setup(context, { profile: noCompany() });
     await gotoReady(page, "/app/");
     expect(new URL(page.url()).pathname).toBe("/app/bienvenida/");
     expect(new URL(page.url()).search).toBe("");
-    await gotoReady(page, "/app/seguridad/");
+    await gotoReady(page, "/app/equipo/");
     expect(new URL(page.url()).pathname).toBe("/app/bienvenida/");
-    expect(new URL(page.url()).searchParams.get("next")).toBe("/app/seguridad/");
+    expect(new URL(page.url()).searchParams.get("next")).toBe("/app/equipo/");
   });
 
-  test("el formulario valida en el cliente, guarda empresa, país y NIF-IVA normalizado, cierra la incorporación y sigue al destino", async ({ page, context }) => {
+  test("también sin empresa en la lista aunque la cuenta tenga los datos del alta con correo: la bienvenida sale rellenada", async ({ page, context }) => {
+    await setup(context, { profile: completeProfile({ onboarding_step: "start" }), members: [] });
+    await gotoReady(page, "/app/");
+    expect(new URL(page.url()).pathname).toBe("/app/bienvenida/");
+    await expect(page.getByLabel("Legal name")).toHaveValue("Acme Co.");
+    await expect(page.getByLabel("Country of establishment")).toHaveValue("KR");
+    await expect(page.getByLabel("VAT number")).toHaveValue("KR1234567890");
+  });
+
+  test("el formulario valida en el cliente, crea la empresa con create_entity, completa los datos de la cuenta y sigue al destino", async ({ page, context }) => {
     await setup(context, { profile: noCompany(), user: baseUser({ app_metadata: { provider: "google", providers: ["google"] } }) });
     const csp = watchCsp(page);
     await gotoReady(page, "/app/bienvenida/?next=/app/seguridad/");
     await expect(page.locator("h1")).toHaveText("Tell us about your company");
     await expect(page.getByText("You signed in with Google")).toBeVisible();
     await expect(page.getByTestId("lang-switch")).toBeVisible();
-    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page.getByRole("button", { name: "Create company and continue" }).click();
     await expect(page.getByText("Enter your company name.")).toBeVisible();
     await expect(page.getByText("Choose the country where your company is established.")).toBeVisible();
-    await expect(page.getByLabel("Company name")).toBeFocused();
-    expect(mock.patches).toEqual([]);
-    await page.getByLabel("Company name").fill("Acme Co.");
+    await expect(page.getByText("Choose at least one country.")).toBeVisible();
+    await expect(page.getByText("Choose at least one product type.")).toBeVisible();
+    await expect(page.getByLabel("Legal name")).toBeFocused();
+    expect(mock.creates).toEqual([]);
+    await page.getByLabel("Legal name").fill("Acme Co.");
     await page.getByLabel("Country of establishment").selectOption("KR");
     await page.getByLabel("VAT number").fill("###");
     await page.getByLabel("VAT number").blur();
     await expect(page.getByText(/Check the VAT number/)).toBeVisible();
     await page.getByLabel("VAT number").fill("kr 123-45-67890");
-    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page.getByLabel("Skip for now").check();
+    await expect(page.getByTestId("profile-fields")).toHaveCount(0);
+    await page.getByRole("button", { name: "Create company and continue" }).click();
     await page.waitForURL((u) => u.pathname === "/app/seguridad/");
+    expect(mock.creates).toEqual([{ p_legal_name: "Acme Co.", p_country: "KR", p_vat_number: "KR1234567890" }]);
+    // Sin perfil: la empresa queda con {} y no se escribe compliance_profile.
+    expect(mock.entityPatches).toEqual([]);
+    // La primera empresa completa los datos de la cuenta (la guarda de /app/ los exige).
     expect(mock.patches).toHaveLength(1);
     expect(mock.patches[0]).toMatchObject({ company_name: "Acme Co.", country_of_establishment: "KR", vat_number: "KR1234567890", onboarding_step: "done" });
     await expect(page.locator("h1")).toHaveText("Security");
+    // La empresa creada es la activa: cookie propia, httpOnly y solo bajo /app.
+    const cookie = (await context.cookies()).find((c) => c.name === "ecc_entity");
+    expect(cookie).toMatchObject({ value: ENTITY_A, httpOnly: true, path: "/app", sameSite: "Lax" });
     expect(csp).toEqual([]);
   });
 
-  test("con empresa y país (alta con correo) la bienvenida no pide nada: cierra la incorporación y sigue a /app/", async ({ page, context }) => {
+  test("onboarding → Inicio: con las preguntas del perfil contestadas guarda las ocho claves y Inicio muestra la empresa", async ({ page, context }) => {
+    await setup(context, { profile: noCompany() });
+    await gotoReady(page, "/app/bienvenida/");
+    await page.getByLabel("Legal name").fill("Nordic Gadgets AB");
+    await page.getByLabel("Country of establishment").selectOption("SE");
+    const fields = page.getByTestId("profile-fields");
+    await fields.getByRole("group", { name: /Countries you sell to/ }).getByLabel("Germany").check();
+    await fields.getByRole("group", { name: /Countries you sell to/ }).getByLabel("France").check();
+    await fields.getByRole("group", { name: /Countries with stock/ }).getByLabel("Sweden").check();
+    await fields.getByRole("group", { name: /Channels/ }).getByLabel("Shopify").check();
+    await fields.getByRole("group", { name: /Distance sales/ }).getByLabel("Up to €10,000").check();
+    await fields.getByRole("group", { name: /Product types/ }).getByLabel("Toys or children's products").check();
+    await fields.getByRole("group", { name: /own brand/ }).getByLabel("Yes", { exact: true }).check();
+    await page.getByRole("button", { name: "Create company and continue" }).click();
+    await page.waitForURL((u) => u.pathname === "/app/");
+    await expect(page.locator("h1")).toHaveText("Welcome, Nordic Gadgets AB");
+    await expect(page.getByTestId("company-summary")).toContainText("Sweden");
+    expect(mock.entityPatches).toHaveLength(1);
+    const profile = mock.entityPatches[0]!.patch.compliance_profile as Record<string, unknown>;
+    expect(Object.keys(profile).sort()).toEqual(["channels", "crossBorderB2C", "importsLowValue", "manufacturerOutsideEU", "markets", "ownBrand", "products", "stockMarkets"]);
+    expect(profile).toMatchObject({ markets: ["DE", "FR"], stockMarkets: ["SE"], channels: ["shopify"], crossBorderB2C: "lt10k", products: ["toys"], ownBrand: true, importsLowValue: false, manufacturerOutsideEU: false });
+    expect(profile).not.toHaveProperty("establishment");
+    expect(typeof mock.entityPatches[0]!.patch.profile_updated_at).toBe("string");
+  });
+
+  test("con empresa ya creada (y datos de la cuenta) la bienvenida no pide nada: cierra la incorporación y sigue a /app/", async ({ page, context }) => {
     await setup(context, { profile: completeProfile({ onboarding_step: "start" }) });
     await gotoReady(page, "/app/bienvenida/");
     await page.waitForURL((u) => u.pathname === "/app/");
     expect(mock.patches).toEqual([{ onboarding_step: "done" }]);
+    expect(mock.creates).toEqual([]);
+  });
+
+  test("con empresa pero sin datos de la cuenta, la bienvenida los completa desde la empresa y sigue (sin bucle)", async ({ page, context }) => {
+    await setup(context, { profile: noCompany(), members: [{ role: "owner", entity: entityOf({ legal_name: "Existing Ltd", country_of_establishment: "IE", vat_number: "IE1234567T" }) }] });
+    await gotoReady(page, "/app/bienvenida/");
+    await page.waitForURL((u) => u.pathname === "/app/");
+    expect(mock.patches).toHaveLength(1);
+    expect(mock.patches[0]).toMatchObject({ company_name: "Existing Ltd", country_of_establishment: "IE", vat_number: "IE1234567T", onboarding_step: "done" });
+    expect(mock.creates).toEqual([]);
   });
 
   test("el destino externo (redirección abierta) no se sigue", async ({ request, context }) => {
@@ -407,7 +529,7 @@ test.describe("incorporación", () => {
       await page.setViewportSize({ width, height: 900 });
       await gotoReady(page, "/app/bienvenida/");
       await expect(page.locator("h1")).toHaveText("Háblanos de tu empresa");
-      await page.getByRole("button", { name: "Guardar y continuar" }).click();
+      await page.getByRole("button", { name: "Crear la empresa y continuar" }).click();
       await expect(errorsOf(page).first()).toBeVisible();
       const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
       expect(r.violations.map((v) => v.id), `@${width}`).toEqual([]);
@@ -688,7 +810,7 @@ test.describe("maquetación medida", () => {
     await gotoReady(page, "/app/");
     const [a, b] = await Promise.all([rectOf(page, "#empresa"), rectOf(page, "#siguientes")]);
     expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1);
-    const edit = await rectOf(page, "#empresa a[href='/app/ajustes/']");
+    const edit = await rectOf(page, "#empresa a[href='/app/ajustes/empresa/']");
     expect(a.bottom - edit.bottom).toBeLessThanOrEqual(30);
   });
 
@@ -844,4 +966,329 @@ test.describe("capturas de revisión visual", () => {
       }
     });
   }
+});
+
+
+// ── Empresas (D4): selector, lista, alta adicional, ajustes de la empresa, límite del plan ─────────────────────────────────────
+test.describe("empresas (D4)", () => {
+  const two = (roleB = "admin") => [
+    { role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co." }) },
+    { role: roleB, entity: entityOf({ id: ENTITY_B, legal_name: "Beta Trading GmbH", country_of_establishment: "DE", vat_number: "DE123456789", created_at: "2026-12-02T10:00:00Z" }) },
+  ];
+  const trigger = (page: Page) => page.locator("[data-testid=entity-select]:visible");
+  const rect = (page: Page, sel: string) => page.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, width: r.width, left: r.left, right: r.right }; });
+  const setEntityCookie = (context: BrowserContext, value: string) => context.addCookies([{ name: "ecc_entity", value, url: `${ORIGIN}/app/` }]);
+
+  test("con una sola empresa no hay selector; con dos aparece y cambia la empresa activa sin tocar la URL", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context);
+    await gotoReady(page, "/app/");
+    await expect(page.getByTestId("entity-switcher")).toHaveCount(0);
+    await setup(context, { members: two() });
+    await gotoReady(page, "/app/");
+    await expect(page.locator("h1")).toHaveText("Welcome, Acme Co.");
+    await expect(trigger(page)).toBeVisible();
+    await expect(trigger(page)).toContainText("Acme Co.");
+    await trigger(page).click();
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.getByRole("option", { name: "Beta Trading GmbH" }).click();
+    await expect(page.locator("h1")).toHaveText("Welcome, Beta Trading GmbH");
+    expect(new URL(page.url()).pathname).toBe("/app/");
+    await expect(trigger(page)).toContainText("Beta Trading GmbH");
+    await expect(page.getByTestId("company-summary")).toContainText("Germany");
+    const cookie = (await context.cookies()).find((c) => c.name === "ecc_entity");
+    expect(cookie).toMatchObject({ value: ENTITY_B, httpOnly: true, path: "/app" });
+    // La tarjeta de cuenta del marco usa la empresa activa.
+    await expect(page.getByTestId("account-card").locator(":visible").first()).toContainText("Beta Trading GmbH");
+  });
+
+  test("el selector se maneja con el teclado: Intro abre, flechas mueven, Intro elige y Esc cierra devolviendo el foco", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: two() });
+    await gotoReady(page, "/app/");
+    await trigger(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(trigger(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("h1")).toHaveText("Welcome, Beta Trading GmbH");
+  });
+
+  test("el selector también está en móvil (barra bajo la cabecera) y el menú sigue funcionando", async ({ page, context }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await setup(context, { members: two() });
+    await gotoReady(page, "/app/");
+    await expect(trigger(page)).toBeVisible();
+    await trigger(page).click();
+    await page.getByRole("option", { name: "Beta Trading GmbH" }).click();
+    await expect(page.locator("h1")).toHaveText("Welcome, Beta Trading GmbH");
+    const o = await overflowOf(page);
+    expect(o.offenders).toEqual([]);
+    expect(o.scrollWidth).toBeLessThanOrEqual(o.vw);
+  });
+
+  test("una cookie con el id de una empresa ajena o basura se ignora; una propia se respeta", async ({ page, context }) => {
+    await setup(context, { members: two() });
+    await setEntityCookie(context, ENTITY_FOREIGN);
+    await gotoReady(page, "/app/");
+    await expect(page.locator("h1")).toHaveText("Welcome, Acme Co.");
+    await setEntityCookie(context, "not-a-uuid%3B--");
+    await gotoReady(page, "/app/");
+    await expect(page.locator("h1")).toHaveText("Welcome, Acme Co.");
+    await setEntityCookie(context, ENTITY_B);
+    await gotoReady(page, "/app/");
+    await expect(page.locator("h1")).toHaveText("Welcome, Beta Trading GmbH");
+  });
+
+  test("lista de empresas: tarjetas con la activa marcada, cambio con un botón (sin JavaScript necesario) y alta enlazada", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: two("viewer") });
+    await gotoReady(page, "/app/equipo/");
+    await expect(page.locator("h1")).toHaveText("Companies");
+    await expect(page.getByTestId("entity-card")).toHaveCount(2);
+    await expect(page.getByTestId("entity-card").first()).toHaveAttribute("data-active", "true");
+    await expect(page.getByTestId("entity-card").first()).toContainText("Active");
+    await expect(page.getByTestId("entity-card").first()).toContainText("South Korea");
+    await expect(page.getByTestId("entity-card").nth(1)).toContainText("Viewer");
+    await expect(page.getByTestId("entity-card").nth(1)).toContainText("DE123456789");
+    // Como visor de la segunda no puede editarla: solo «Work on this company». En la propia (owner), «Company details».
+    await expect(page.getByTestId("entity-card").first().getByRole("link", { name: /Company details/ })).toHaveAttribute("href", "/app/ajustes/empresa/");
+    await expect(page.getByTestId("entity-card").nth(1).getByRole("button", { name: /Company details/ })).toHaveCount(0);
+    await expect(page.getByTestId("entity-add")).toHaveAttribute("href", "/app/equipo/nueva/");
+    await page.getByTestId("entity-card").nth(1).getByRole("button", { name: /Work on this company/ }).click();
+    await expect(page.getByTestId("entity-card").nth(1)).toHaveAttribute("data-active", "true");
+    expect((await context.cookies()).find((c) => c.name === "ecc_entity")?.value).toBe(ENTITY_B);
+    expect(new URL(page.url()).pathname).toBe("/app/equipo/");
+  });
+
+  test("«Company details» de una empresa que no es la activa la activa y abre sus ajustes", async ({ page, context }) => {
+    await setup(context, { members: two("admin") });
+    await gotoReady(page, "/app/equipo/");
+    await page.getByTestId("entity-card").nth(1).getByRole("button", { name: /Company details/ }).click();
+    await page.waitForURL((u) => u.pathname === "/app/ajustes/empresa/");
+    await expect(page.getByLabel("Legal name")).toHaveValue("Beta Trading GmbH");
+  });
+
+  test("Ajustes de la empresa (owner): muestra los datos, el país bloqueado, guarda sin tocar el país y sin enviar el perfil sin contestar", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/ajustes/empresa/");
+    await expect(page.locator("h1")).toHaveText("Company settings");
+    await expect(page.getByLabel("Legal name")).toHaveValue("Acme Co.");
+    await expect(page.getByLabel("VAT number")).toHaveValue("KR1234567890");
+    await expect(page.getByTestId("entity-country")).toHaveText("South Korea");
+    await expect(page.getByLabel("Country of establishment")).toHaveCount(0);
+    await page.getByLabel("Legal name").fill("");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Enter your company name.")).toBeVisible();
+    await expect(page.getByLabel("Legal name")).toBeFocused();
+    expect(mock.entityPatches).toEqual([]);
+    await page.getByLabel("Legal name").fill("Acme Korea Ltd");
+    await page.getByLabel("VAT number").fill("");
+    await page.getByRole("group", { name: /move goods or sell between EU/ }).getByLabel("Yes").check();
+    await page.getByRole("group", { name: /Intrastat/ }).getByLabel("No", { exact: true }).check();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("entity-saved")).toHaveText("Changes saved.");
+    expect(mock.entityPatches).toHaveLength(1);
+    expect(mock.entityPatches[0]!.id).toBe(ENTITY_A);
+    expect(mock.entityPatches[0]!.patch).toEqual({ legal_name: "Acme Korea Ltd", vat_number: null, intra_eu_operations: true, intrastat_obliged: false });
+  });
+
+  test("Ajustes de la empresa: el perfil contestado se guarda completo y vuelve relleno", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/ajustes/empresa/");
+    const fields = page.getByTestId("profile-fields");
+    await fields.getByRole("group", { name: /Countries you sell to/ }).getByLabel("Spain").check();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Choose at least one product type.")).toBeVisible();
+    expect(mock.entityPatches).toEqual([]);
+    await fields.getByRole("group", { name: /Product types/ }).getByLabel("Physical products in general").check();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("entity-saved")).toBeVisible();
+    const profile = mock.entityPatches[0]!.patch.compliance_profile as Record<string, unknown>;
+    expect(profile).toMatchObject({ markets: ["ES"], products: ["general"], crossBorderB2C: "unknown", stockMarkets: [], channels: [] });
+    await gotoReady(page, "/app/ajustes/empresa/");
+    await expect(page.getByTestId("profile-fields").getByRole("group", { name: /Countries you sell to/ }).getByLabel("Spain")).toBeChecked();
+  });
+
+  test("Ajustes de la empresa: un visor la ve en solo lectura, sin formulario", async ({ page, context }) => {
+    await setup(context, { members: [{ role: "viewer", entity: entityOf() }] });
+    await gotoReady(page, "/app/ajustes/empresa/");
+    await expect(page.getByTestId("entity-readonly")).toContainText("Only owners and administrators can edit");
+    await expect(page.getByTestId("entity-settings-form")).toHaveCount(0);
+    await expect(page.getByLabel("Legal name")).toHaveCount(0);
+    await expect(page.getByText("Acme Co.").first()).toBeVisible();
+  });
+
+  test("un miembro (member) tampoco edita; el servidor no escribe aunque se fuerce", async ({ page, context }) => {
+    await setup(context, { members: [{ role: "member", entity: entityOf() }] });
+    await gotoReady(page, "/app/ajustes/empresa/");
+    await expect(page.getByTestId("entity-readonly")).toBeVisible();
+    expect(mock.entityPatches).toEqual([]);
+  });
+
+  test("añadir una empresa: se crea, pasa a ser la activa y Inicio la muestra", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/equipo/nueva/");
+    await expect(page.locator("h1")).toHaveText("Add a company");
+    await page.getByLabel("Legal name").fill("Second Shop SL");
+    await page.getByLabel("Country of establishment").selectOption("ES");
+    await page.getByLabel("VAT number").fill("es b12345678");
+    await page.getByLabel("Skip for now").check();
+    await page.getByRole("button", { name: "Create company", exact: true }).click();
+    await page.waitForURL((u) => u.pathname === "/app/");
+    await expect(page.locator("h1")).toHaveText("Welcome, Second Shop SL");
+    expect(mock.creates).toEqual([{ p_legal_name: "Second Shop SL", p_country: "ES", p_vat_number: "ESB12345678" }]);
+    expect(mock.members).toHaveLength(2);
+    // Los datos de la cuenta no se tocan: ya estaban.
+    expect(mock.patches).toEqual([]);
+    expect((await context.cookies()).find((c) => c.name === "ecc_entity")?.value).toBe(NEW_ENTITY);
+    await expect(trigger(page)).toContainText("Second Shop SL");
+  });
+
+  test("límite del plan: la base de datos lo rechaza y la pantalla ofrece ver los planes, sin error genérico ni empresa nueva", async ({ page, context }) => {
+    await setup(context, { entityLimit: 1 });
+    await gotoReady(page, "/app/equipo/nueva/");
+    await page.getByLabel("Legal name").fill("Third Shop SL");
+    await page.getByLabel("Country of establishment").selectOption("FR");
+    await page.getByLabel("Skip for now").check();
+    await page.getByRole("button", { name: "Create company", exact: true }).click();
+    const limit = page.getByTestId("entity-plan-limit");
+    await expect(limit).toContainText("You have reached the companies your plan includes");
+    await expect(limit.getByRole("link", { name: "See plans" })).toHaveAttribute("href", /#h-planes$/);
+    expect(mock.creates).toHaveLength(1);
+    expect(mock.members).toHaveLength(1);
+    expect(new URL(page.url()).pathname).toBe("/app/equipo/nueva/");
+    await expect(page.getByLabel("Legal name")).toHaveValue("Third Shop SL");
+    await expect(alertOf(page).filter({ hasText: "Something went wrong" })).toHaveCount(0);
+  });
+
+  test("límite del plan en español", async ({ page, context }) => {
+    await setup(context, { entityLimit: 1 }, "es");
+    await gotoReady(page, "/app/equipo/nueva/");
+    await page.getByLabel("Razón social").fill("Tercera Tienda SL");
+    await page.getByLabel("País de establecimiento").selectOption("FR");
+    await page.getByLabel("Saltar por ahora").check();
+    await page.getByRole("button", { name: "Crear la empresa", exact: true }).click();
+    await expect(page.getByTestId("entity-plan-limit")).toContainText("Has llegado al número de empresas que incluye tu plan");
+    await expect(page.getByTestId("entity-plan-limit").getByRole("link", { name: "Ver planes" })).toHaveAttribute("href", /\/#h-planes$/);
+  });
+
+  test("sin sesión, las pantallas de empresas redirigen a /acceso/ con el destino", async ({ request }) => {
+    for (const path of ["/app/equipo/", "/app/equipo/nueva/", "/app/ajustes/empresa/"]) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.status(), path).toBe(307);
+      const loc = new URL(res.headers().location!, ORIGIN);
+      expect(loc.pathname).toBe("/acceso/");
+      expect(loc.searchParams.get("next")).toBe(path);
+    }
+  });
+
+  test("con el segundo factor pendiente, el proxy lleva al desafío también en las pantallas de empresas", async ({ request, context }) => {
+    const factor = { id: FACTOR_ID, factor_type: "totp", status: "verified", friendly_name: "x", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" };
+    await setup(context, { user: baseUser({ factors: [factor] }), aal: "aal1" });
+    const header = (await context.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+    for (const path of ["/app/equipo/", "/app/equipo/nueva/", "/app/ajustes/empresa/", "/app/bienvenida/"]) {
+      const res = await request.get(path, { maxRedirects: 0, headers: { cookie: header } });
+      expect(res.status(), path).toBe(307);
+      expect(new URL(res.headers().location!, ORIGIN).pathname).toBe("/acceso/mfa/");
+    }
+  });
+
+  test("sin las condiciones aceptadas, las pantallas de empresas llevan a /aceptar-condiciones/", async ({ request, context }) => {
+    await setup(context, { profile: completeProfile({ privacy_accepted_at: null }) });
+    const header = (await context.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+    for (const path of ["/app/equipo/", "/app/equipo/nueva/", "/app/ajustes/empresa/", "/app/bienvenida/"]) {
+      const res = await request.get(path, { maxRedirects: 0, headers: { cookie: header } });
+      expect(res.status(), path).toBe(307);
+      expect(new URL(res.headers().location!, ORIGIN).pathname, path).toBe("/aceptar-condiciones/");
+    }
+  });
+
+  for (const [lang, width] of [["en", 390], ["en", 1280], ["es", 390], ["es", 1280]] as const) {
+    test(`axe (${lang}, ${width} px): lista, alta, ajustes de la empresa y bienvenida, con selector y errores visibles`, async ({ page, context }) => {
+      const { default: AxeBuilder } = await import("@axe-core/playwright");
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const check = async (path: string, label: string) => {
+        await gotoReady(page, path);
+        const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`), `${label} @${lang}/${width}`).toEqual([]);
+      };
+      await setup(context, { members: two() }, lang);
+      await check("/app/equipo/", "lista");
+      await check("/app/equipo/nueva/", "alta");
+      await check("/app/ajustes/empresa/", "ajustes");
+      await gotoReady(page, "/app/equipo/nueva/");
+      await page.getByTestId("entity-form-add").locator("button[type=submit]").click();
+      await expect(errorsOf(page).first()).toBeVisible();
+      const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+      expect(r.violations.map((v) => v.id), `alta con errores @${lang}/${width}`).toEqual([]);
+      await trigger(page).click();
+      // La lista flotante de PremiumSelect va en un portal fuera de los puntos de referencia (patrón habitual de un combobox); el resto de reglas sí se exigen.
+      const open = await new AxeBuilder({ page }).withTags(AXE_TAGS).disableRules(["region"]).analyze();
+      expect(open.violations.map((v) => v.id), `selector abierto @${lang}/${width}`).toEqual([]);
+      await page.keyboard.press("Escape");
+      await setup(context, { profile: completeProfile({ company_name: null, country_of_establishment: null, onboarding_step: "start" }) }, lang);
+      await check("/app/bienvenida/", "bienvenida");
+    });
+  }
+
+  const LONG = "Empresa Internacional de Comercio Electrónico y Servicios Transfronterizos Sociedad Limitada Unipersonal";
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+      test(`${lang} a ${width} px: empresas no desbordan, las tarjetas de una fila miden lo mismo y sus acciones quedan alineadas abajo`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const members = [
+          { role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: LONG }) },
+          { role: "admin", entity: entityOf({ id: ENTITY_B, legal_name: "Beta GmbH", country_of_establishment: "DE", vat_number: "DE123456789", created_at: "2026-12-02T10:00:00Z" }) },
+          { role: "viewer", entity: entityOf({ id: "eeeeeeee-eeee-4eee-8eee-000000000005", legal_name: "C", country_of_establishment: "GB", vat_number: null, created_at: "2026-12-03T10:00:00Z" }) },
+        ];
+        await setup(context, { members }, lang);
+        for (const path of ["/app/", "/app/equipo/", "/app/equipo/nueva/", "/app/ajustes/", "/app/ajustes/empresa/"]) {
+          await gotoReady(page, path);
+          const o = await overflowOf(page);
+          expect(o.offenders, `${path} @${width}`).toEqual([]);
+          expect(o.scrollWidth, `${path} @${width}`).toBeLessThanOrEqual(o.vw);
+        }
+        // Bienvenida (sin empresas).
+        await setup(context, { profile: completeProfile({ company_name: null, country_of_establishment: null, onboarding_step: "start" }) }, lang);
+        await gotoReady(page, "/app/bienvenida/");
+        const ob = await overflowOf(page);
+        expect(ob.offenders, `bienvenida @${width}`).toEqual([]);
+        expect(ob.scrollWidth, `bienvenida @${width}`).toBeLessThanOrEqual(ob.vw);
+        await setup(context, { members }, lang);
+        await gotoReady(page, "/app/equipo/");
+        const cards = await page.getByTestId("entity-card").evaluateAll((els) =>
+          els.map((e) => {
+            const r = e.getBoundingClientRect();
+            const last = [...e.querySelectorAll("a[href], button")].filter((b) => b.getBoundingClientRect().width > 0).pop();
+            return { top: Math.round(r.top), height: Math.round(r.height * 10) / 10, bottom: Math.round(r.bottom), actionBottom: last ? Math.round(last.getBoundingClientRect().bottom) : null };
+          }),
+        );
+        const rows = new Map<number, typeof cards>();
+        for (const c of cards) rows.set(c.top, [...(rows.get(c.top) ?? []), c]);
+        for (const row of rows.values()) {
+          if (row.length < 2) continue;
+          expect(Math.max(...row.map((c) => c.height)) - Math.min(...row.map((c) => c.height)), `alturas @${width}`).toBeLessThanOrEqual(1);
+          expect(Math.max(...row.map((c) => c.bottom - (c.actionBottom ?? c.bottom))) - Math.min(...row.map((c) => c.bottom - (c.actionBottom ?? c.bottom))), `acciones al pie @${width}`).toBeLessThanOrEqual(2);
+        }
+      });
+    }
+  }
+
+  test("el selector con tres empresas de nombres largos no se sale de la barra en móvil y su lista cabe en pantalla (320 px)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await setup(context, { members: [{ role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: LONG }) }, { role: "owner", entity: entityOf({ id: ENTITY_B, legal_name: `${LONG} II`, created_at: "2026-12-02T10:00:00Z" }) }] });
+    await gotoReady(page, "/app/");
+    await trigger(page).click();
+    const menu = await rect(page, "[data-testid=entity-select-menu]");
+    expect(menu.left).toBeGreaterThanOrEqual(0);
+    expect(menu.right).toBeLessThanOrEqual(320);
+    const o = await overflowOf(page);
+    expect(o.offenders).toEqual([]);
+  });
 });

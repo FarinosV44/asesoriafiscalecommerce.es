@@ -3,7 +3,11 @@ import { AppIcon, AppLink, Card, PageHeader } from "@/components/app/ui";
 import { CompanyProfileForm } from "@/components/app/CompanyProfileForm";
 import { LanguageSwitcher } from "@/components/auth/LanguageSwitcher";
 import { appCopy } from "@/content/platform/app-copy";
+import { entityCopy } from "@/content/platform/entity-copy";
+import { countryName } from "@/lib/auth/company";
+import { buttonClasses } from "@/components/ui/button";
 import { platformLang } from "@/lib/platform-i18n";
+import { loadEntityState } from "@/server/app/entity";
 import { requireAppUser } from "@/server/app/guard";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,11 +20,32 @@ export const dynamic = "force-dynamic";
 export default async function Page() {
   const lang = await platformLang();
   const c = appCopy(lang).settings;
-  const { user, profile } = await requireAppUser("/app/ajustes/");
+  const { supabase, user, profile } = await requireAppUser("/app/ajustes/");
+  const e = entityCopy(lang).settings;
+  const { active } = await loadEntityState(supabase, user.id).catch(() => ({ active: null }));
   return (
     <div className="space-y-6">
       <PageHeader title={c.title} description={c.lead} />
-      <Card id="empresa" title={c.companyTitle} description={c.companyLead}>
+      <Card id="empresa-activa" title={e.summaryTitle} description={e.summaryLead} testId="settings-entity">
+        {active ? (
+          <>
+            <dl className="grid items-baseline gap-x-6 gap-y-3 sm:grid-cols-[auto_1fr]">
+              <dt className="text-ink-700 text-sm font-semibold">{entityCopy(lang).form.legalName}</dt>
+              <dd className="wrap-anywhere">{active.legalName}</dd>
+              <dt className="text-ink-700 text-sm font-semibold">{entityCopy(lang).form.country}</dt>
+              <dd>{countryName(active.country, lang)}</dd>
+            </dl>
+            <p className="mt-5">
+              <AppLink href="/app/ajustes/empresa/" className={buttonClasses({ className: "w-full sm:w-auto" })}>
+                {e.summaryCta}
+              </AppLink>
+            </p>
+          </>
+        ) : (
+          <p className="text-ink-700">{e.summaryEmpty}</p>
+        )}
+      </Card>
+      <Card id="empresa" title={e.billingTitle} description={e.billingLead}>
         <CompanyProfileForm
           lang={lang}
           mode="settings"
