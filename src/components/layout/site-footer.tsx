@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { Icon } from "@/components/ui/icon";
+import { legalFooterLinks } from "@/content/legal/visibility";
 import { pagesOf, pathOf } from "@/content/registry";
 import { site } from "@/content/site";
 import { tools } from "@/content/tools";
 
 const col = (title: string, items: { label: string; href: string }[]) => ({ title, items });
+
+/** Dirección partida en «@» para que pueda saltar de línea en pantallas estrechas. */
+const [emailLocal, emailDomain] = site.email.split("@");
 
 export function SiteFooter() {
   const cols = [
@@ -30,7 +34,11 @@ export function SiteFooter() {
             </p>
             <p className="text-cream-200/80 mt-3 text-sm">Te atendemos en español, inglés, francés, italiano, alemán y neerlandés.</p>
             <p className="text-cream-200/80 mt-4 text-sm">
-              Respaldo jurídico de {site.legalBacking}. Desarrollo tecnológico de {site.techPartner}.
+              Respaldo jurídico de{" "}
+              <a href={site.legalBackingUrl} className="text-cream-50 underline underline-offset-2 hover:no-underline">
+                {site.legalBacking}, abogados en Valencia
+              </a>
+              . Desarrollo tecnológico de {site.techPartner}.
             </p>
             <ul className="mt-6 grid gap-2">
               <li>
@@ -40,9 +48,11 @@ export function SiteFooter() {
                 </a>
               </li>
               <li>
-                <a href={`mailto:${site.email}`} className="text-cream-50 inline-flex items-center gap-2 font-semibold hover:underline">
-                  <Icon name="mail" className="text-coral-500 size-4.5" />
-                  {site.email}
+                <a href={`mailto:${site.email}`} className="text-cream-50 inline-flex items-center gap-2 font-semibold [overflow-wrap:anywhere] hover:underline">
+                  <Icon name="mail" className="text-coral-500 size-4.5 shrink-0" />
+                  <span>
+                    {emailLocal}@<wbr />{emailDomain}
+                  </span>
                 </a>
               </li>
             </ul>
@@ -70,6 +80,9 @@ export function SiteFooter() {
             <li><Link href="/aviso-legal/" className="hover:underline">Aviso legal</Link></li>
             <li><Link href="/privacidad/" className="hover:underline">Privacidad</Link></li>
             <li><Link href="/cookies/" className="hover:underline">Cookies</Link></li>
+            {legalFooterLinks("es").map((l) => (
+              <li key={l.href}><Link href={l.href} className="hover:underline">{l.label}</Link></li>
+            ))}
             <li><Link href="/tarifas/" className="hover:underline">Tarifas</Link></li>
             <li><Link href="/quienes-somos/" className="hover:underline">Quiénes somos</Link></li>
             <li><Link href="/contacto/" className="hover:underline">Contacto</Link></li>

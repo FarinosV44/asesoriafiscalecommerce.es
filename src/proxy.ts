@@ -1,15 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isProduction } from "@/content/site";
+import { limitIp } from "@/lib/client-ip";
+import { allow, exhausted } from "@/lib/leads/rate-limit";
+import { buildCsp, createNonce, isAnalyticsExcludedPath, isNoindexPath, isStrictCspPath } from "@/lib/security/csp";
+import { isInternalPath } from "@/lib/security/private-paths";
+import { BASIC_AUTH_MAX_FAILURES, BASIC_AUTH_WINDOW_MS, decideProxy, negotiatesMarkdown, proxyEnv } from "@/lib/security/proxy-decision";
+import { supabaseConfig } from "@/lib/supabase/config";
+import { ADMIN_FIXED_404, privateAreaProxy } from "@/lib/supabase/proxy";
 
-function authorized(req: NextRequest, user: string, pass: string): boolean {
-  const [scheme, encoded] = (req.headers.get("authorization") ?? "").split(" ");
-  if (scheme !== "Basic" || !encoded) return false;
-  try {
-    const [u, ...rest] = atob(encoded).split(":");
-    return u === user && rest.join(":") === pass;
-  } catch {
-    return false;
-  }
-}
+/** Cabeceras de petición con las que un cliente podría colar su propia CSP o su propio nonce. */
+const SPOOFABLE_REQUEST_HEADERS = ["content-security-policy", "content-security-policy-report-only", "x-nonce"];
 
 const challenge = (realm: string) =>
   new NextResponse("Autenticación requerida", {
@@ -18,41 +18,94 @@ const challenge = (realm: string) =>
   });
 
 /**
- * - /interno/* y /admin/* (panel de superadmin, D-028): con ADMIN_USER / ADMIN_PASSWORD.
- * - Resto: si STAGING_USER y STAGING_PASSWORD existen (staging), todo el sitio pide contraseña.
- *   El envío de formularios (/api/leads) queda dentro de la protección del navegador ya autenticado.
+ * Proxy único del sitio (ECC-U3, D-062). La decisión de ruta está en src/lib/security/proxy-decision.ts (función pura,
+ * probada en tests/unit/proxy.test.ts); aquí solo se ejecuta:
+ *  - CSP: las rutas estrictas reciben una política con nonce por petición que SUSTITUYE a la laxa de next.config.ts;
+ *    nunca se confía en una CSP o un nonce que traiga el cliente.
+ *  - Áreas privadas: /app y /admin pasan por privateAreaProxy (refresco de sesión, segundo factor, 404 fija en /admin).
+ *  - Rutas de la plataforma (isNoindexPath): siempre noindex y Cache-Control private, no-store.
+ *  - Basic Auth (/interno, /admin, staging): 10 fallos por IP en 10 minutos y esa IP recibe 429 hasta que acabe la ventana.
+ *  - Páginas públicas con Markdown por Accept: Vary: Accept en las dos variantes.
+ * El webhook de Stripe no pasa por aquí (ver `config.matcher`).
  */
-export function proxy(req: NextRequest) {
-  const { pathname } = req.nextUrl;
+export async function proxy(req: NextRequest) {
+  for (const h of SPOOFABLE_REQUEST_HEADERS) req.headers.delete(h);
+  const path = req.nextUrl.pathname;
 
-  if (pathname.startsWith("/interno") || pathname === "/admin" || pathname.startsWith("/admin/")) {
-    const user = process.env.ADMIN_USER;
-    const pass = process.env.ADMIN_PASSWORD;
-    if (!user || !pass) return new NextResponse("Listado desactivado: falta ADMIN_USER / ADMIN_PASSWORD.", { status: 404 });
-    if (!authorized(req, user, pass)) return challenge("ECC interno");
-    const res = NextResponse.next();
+  let csp: string | null = null;
+  if (isStrictCspPath(path)) {
+    // Next lee el nonce de la CSP de la PETICIÓN para marcar sus scripts; la misma CSP viaja en la respuesta.
+    // Origen de Supabase leído en tiempo de ejecución (supabaseConfig no lo incrusta el build), el mismo que usa privateAreaProxy.
+    csp = buildCsp({
+      nonce: createNonce(),
+      dev: process.env.NODE_ENV === "development",
+      production: isProduction,
+      analytics: !isAnalyticsExcludedPath(path),
+      supabaseUrl: supabaseConfig()?.url ?? "",
+    });
+    req.headers.set("content-security-policy", csp);
+  }
+
+  // Intentos fallidos de Basic Auth por IP (D-050: sin una IP identificable no se limita, como en /api/leads).
+  const authorization = req.headers.get("authorization");
+  const ip = limitIp(req.headers);
+  const failKey = ip ? `basic-auth:${ip}` : null;
+  const decision = decideProxy(
+    { pathname: path, method: req.method, accept: req.headers.get("accept"), authorization, authBlocked: !!failKey && exhausted(failKey, BASIC_AUTH_MAX_FAILURES) },
+    proxyEnv(),
+  );
+
+  let res: NextResponse;
+  switch (decision.action) {
+    case "challenge":
+      // Solo cuenta como fallo una contraseña enviada (la primera petición del navegador no la lleva).
+      if (failKey && authorization) allow(failKey, BASIC_AUTH_MAX_FAILURES, BASIC_AUTH_WINDOW_MS);
+      return challenge(decision.realm);
+    case "too-many-attempts":
+      return new NextResponse("Demasiados intentos. Vuelve a probar más tarde.", {
+        status: 429,
+        headers: { "Retry-After": String(BASIC_AUTH_WINDOW_MS / 1000), "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" },
+      });
+    case "internal-disabled":
+      return new NextResponse("Listado desactivado: falta ADMIN_USER / ADMIN_PASSWORD.", { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } });
+    case "admin-not-found": {
+      const url = new URL(req.url);
+      url.pathname = ADMIN_FIXED_404;
+      url.search = "";
+      res = NextResponse.rewrite(url, { request: { headers: req.headers } });
+      break;
+    }
+    case "private":
+      res = await privateAreaProxy(req, { redirectAnonymous: decision.area === "app" });
+      break;
+    case "markdown": {
+      const url = req.nextUrl.clone();
+      url.pathname = decision.target;
+      res = NextResponse.rewrite(url, { request: { headers: req.headers } });
+      break;
+    }
+    default:
+      res = NextResponse.next({ request: { headers: req.headers } });
+  }
+
+  if (csp) res.headers.set("content-security-policy", csp);
+  if (isNoindexPath(path) || decision.action === "private" || decision.action === "admin-not-found") {
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("Cache-Control", "private, no-store");
+  } else if (isInternalPath(path)) {
+    // /interno autorizado: las mismas cabeceras de siempre (D-028).
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     res.headers.set("Cache-Control", "no-store");
-    return res;
   }
-
-  // Comprobación de despliegue: solo booleanos, sin datos ni secretos (src/app/api/health).
-  if (pathname === "/api/health" || pathname === "/api/health/") return NextResponse.next();
-
-  const sUser = process.env.STAGING_USER;
-  const sPass = process.env.STAGING_PASSWORD;
-  if (sUser && sPass && !authorized(req, sUser, sPass)) return challenge("ECC staging");
-
-  // Agentes de IA: la misma URL en Markdown si lo piden con Accept: text/markdown (como en Mobility).
-  const accept = req.headers.get("accept") ?? "";
-  if (req.method === "GET" && /\btext\/markdown\b/.test(accept) && !pathname.startsWith("/api/") && !pathname.startsWith("/_next/") && !/\.[a-z0-9]+$/i.test(pathname)) {
-    const url = req.nextUrl.clone();
-    url.pathname = pathname === "/" ? "/api/md/index/" : `/api/md${pathname.endsWith("/") ? pathname : `${pathname}/`}`;
-    return NextResponse.rewrite(url);
-  }
-  return NextResponse.next();
+  // La misma URL da HTML o Markdown según Accept: ninguna caché debe servir una variante por la otra.
+  if (negotiatesMarkdown(path, req.method)) res.headers.append("Vary", "Accept");
+  return res;
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|brand/|og.png).*)"],
+  // El webhook de Stripe (solo esa ruta exacta, con o sin barra) no pasa por el proxy: así Next no copia su cuerpo con el
+  // tope de proxyClientMaxBodySize (128 KB), que truncaría en silencio un evento grande (Stripe envía hasta ~512 KB), y
+  // staging no le pide contraseña. La ruta valida la firma de Stripe por sí misma. Con trailingSlash, la URL registrada en
+  // Stripe debe acabar en barra.
+  matcher: ["/((?!_next/static|_next/image|brand/|og.png|api/stripe/webhook/?$).*)"],
 };

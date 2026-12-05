@@ -2,10 +2,20 @@
  * Versión de la política de privacidad que acepta quien se registra en la plataforma (se guarda con el consentimiento en
  * `profiles.privacy_policy_version`). Debe coincidir con `app_private.current_privacy_version()` en supabase/migrations
  * (lo comprueba tests/unit/privacy-acceptance.test.ts): si se cambia aquí, hace falta una migración que redefina esa
- * función. El alta solo registra la aceptación si envía exactamente esta versión. Fijada el 03/12/2026 (D-054); el texto de la política para la plataforma lo revisa la
+ * función. El alta solo registra la aceptación si envía exactamente esta versión. Fijada el 03/12/2026 (D-062); el texto de la política para la plataforma lo revisa la
  * unidad de acceso (U4) y su revisión jurídica sigue pendiente (docs/LEGAL-REVIEW.md).
  */
 export const PRIVACY_POLICY_VERSION = "2026-12-03";
+
+/**
+ * Versión de las condiciones de uso y contratación de la plataforma (/condiciones/ y /en/terms/) y del contrato de
+ * encargo de tratamiento que las acompaña (/encargo-tratamiento/ y /en/dpa/): una sola versión para los dos documentos.
+ * Es la que acepta quien se registra y la que queda congelada en cada oferta personalizada. Fecha de la última
+ * modificación del texto (AAAA-MM-DD). Quien guarde la aceptación (migración `terms`) debe usar exactamente este valor;
+ * cualquier cambio del texto de los dos documentos exige subirla, y subirla obliga a pedir una nueva aceptación.
+ * Texto pendiente de revisión jurídica (docs/LEGAL-REVIEW.md).
+ */
+export const TERMS_VERSION = "2026-12-05";
 
 export const site = {
   name: "European Commerce Compliance",
@@ -13,8 +23,10 @@ export const site = {
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://asesoriafiscalecommerce.es").replace(/\/$/, ""),
   phone: "+34 960 382 362",
   phoneHref: "tel:+34960382362",
-  email: "info@praetoriaabogados.es",
+  email: "comercial@asesoriafiscalecommerce.es",
   legalBacking: "Praetoria Abogados",
+  /** Web del despacho que presta los servicios jurídicos (enlace en pie y «Quiénes somos»). */
+  legalBackingUrl: "https://praetoriaabogados.es/",
   techPartner: "Praetoria Tecnológica",
   locale: "es-ES",
   /**

@@ -1,5 +1,5 @@
 /**
- * Utilidades portadas de AFD para la plataforma (D-054): destino seguro tras iniciar sesión, reglas puras del segundo
+ * Utilidades portadas de AFD para la plataforma (D-062): destino seguro tras iniciar sesión, reglas puras del segundo
  * factor en el servidor, validación de los formularios de acceso y configuración de Supabase.
  */
 import { describe, expect, it } from "vitest";

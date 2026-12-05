@@ -3,7 +3,7 @@ import { levelLabel, type Level } from "@/rules/engine";
 import type { StoredLead } from "./store";
 import { countryLabel, ui } from "@/content/intl/ui";
 
-const funnelLabel = { quick: "Presupuesto rápido", tool: "Herramienta gratuita", express: "Contacto exprés", intl: "Captación internacional" } as const;
+const funnelLabel = { quick: "Presupuesto rápido", tool: "Herramienta gratuita", express: "Contacto exprés", intl: "Captación internacional", notify: "Aviso de apertura de la plataforma" } as const;
 const langLabel = { es: "Español", en: "Inglés", fr: "Francés", de: "Alemán", it: "Italiano", nl: "Neerlandés" } as const;
 const esUi = ui.es.form; // etiquetas del equipo en español + código
 const lbl = (list: { code: string; label: string }[], code?: string) => (code ? `${list.find((o) => o.code === code)?.label ?? code} (${code})` : undefined);
@@ -142,7 +142,35 @@ Advocatenkantoor: Praetoria Abogados, Spanje`,
 };
 
 export function clientEmail(l: StoredLead) {
+  if (l.funnel === "notify" && l.locale === "en") {
+    return {
+      subject: `We'll let you know when the platform opens (${l.reference})`,
+      text: `Dear ${l.name},
+
+We have added your email to the list for the opening of the European Commerce Compliance platform. We will only use it for that notice.
+
+If you need help with a registration or a deadline in the meantime, reply to this email or call +34 960 382 362.
+
+Kind regards,
+European Commerce Compliance
+Legal backing: Praetoria Abogados, Spain`,
+    };
+  }
   if (l.locale && l.locale !== "es") return clientCopy[l.locale](l);
+  if (l.funnel === "notify") {
+    return {
+      subject: `Te avisaremos cuando abra la plataforma (${l.reference})`,
+      text: `Hola, ${l.name}:
+
+Hemos apuntado tu correo para avisarte cuando abra la plataforma de European Commerce Compliance. Solo lo usaremos para ese aviso.
+
+Si mientras tanto necesitas ayuda con un registro o un plazo, contesta a este correo o llámanos al +34 960 382 362.
+
+Un saludo,
+European Commerce Compliance
+Con el respaldo jurídico de Praetoria Abogados`,
+    };
+  }
   const subject = `Hemos recibido tu solicitud (${l.reference})`;
   const text = `Hola, ${l.name}:
 

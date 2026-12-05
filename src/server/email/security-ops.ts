@@ -12,6 +12,8 @@ const PASSWORD_FAILED = "No se ha podido cambiar. Pide un enlace nuevo.";
 const FACTOR_FAILED = "No se ha podido completar. Recarga la página e inténtalo de nuevo.";
 
 export interface PasswordOpsDeps {
+  /** Mensajes en el idioma de quien llama (por defecto, el texto en español de arriba): «no cumple los requisitos» y «no se ha podido cambiar». */
+  messages?: { invalid: string; failed: string };
   /** Política de contraseñas del servidor: mensaje de error o null si vale. */
   validatePassword(password: string): string | null;
   updatePassword(password: string): Promise<{ error: unknown | null }>;
@@ -19,7 +21,8 @@ export interface PasswordOpsDeps {
 }
 
 export async function changePasswordCore(deps: PasswordOpsDeps, raw: unknown): Promise<SecurityResult> {
-  if (typeof raw !== "string" || raw.length > 200) return { ok: false, message: PASSWORD_FAILED };
+  const failed = deps.messages?.failed ?? PASSWORD_FAILED;
+  if (typeof raw !== "string" || raw.length > 200) return { ok: false, message: deps.messages?.invalid ?? PASSWORD_FAILED };
   const invalid = deps.validatePassword(raw);
   if (invalid) return { ok: false, message: invalid };
   let error: unknown;
@@ -28,7 +31,7 @@ export async function changePasswordCore(deps: PasswordOpsDeps, raw: unknown): P
   } catch {
     error = true;
   }
-  if (error) return { ok: false, message: PASSWORD_FAILED };
+  if (error) return { ok: false, message: failed };
   deps.onChanged();
   return { ok: true };
 }

@@ -150,7 +150,7 @@ export const solutions = [
       },
     ],
     sources: [S.lucid],
-    related: ["/paises/alemania/", "/servicios/epr-registro-envases/"],
+    related: ["/blog/requisitos-vender-amazon-alemania/", "/paises/alemania/", "/servicios/epr-registro-envases/"],
     tools: ["evaluador-epr-envases"],
     quote: { services: ["epr"], markets: ["DE"] },
     review: pending("Alemania"),

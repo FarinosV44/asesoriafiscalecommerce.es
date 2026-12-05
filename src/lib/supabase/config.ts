@@ -1,5 +1,5 @@
 /**
- * Configuración de Supabase (portado de Asesoría Fiscal Digital, D-054). Proyecto PROPIO de ECC, nunca el de AFD.
+ * Configuración de Supabase (portado de Asesoría Fiscal Digital, D-062). Proyecto PROPIO de ECC, nunca el de AFD.
  * `null` = no configurado: las áreas privadas muestran un estado «no disponible» en lugar de datos falsos. La anon key es
  * pública por diseño; todas las tablas están protegidas por RLS (supabase/migrations).
  */

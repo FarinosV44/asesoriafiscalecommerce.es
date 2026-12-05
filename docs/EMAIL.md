@@ -1,6 +1,6 @@
 # Correo de la plataforma
 
-Estado: código y pruebas hechos en la unidad U5 (D-054). **Nada está activado**: no hay clave de Resend en ningún entorno, la tabla `email_log` y la función `email_log_claim` los aporta la migración de cimientos (unidad U2) y los envíos de acceso y de cuenta se conectan en las unidades de acceso (U4) y del área privada (U6).
+Estado: código y pruebas hechos en la unidad U5 (D-062). **Nada está activado**: no hay clave de Resend en ningún entorno, la tabla `email_log` y la función `email_log_claim` los aporta la migración de cimientos (unidad U2) y los envíos de acceso y de cuenta se conectan en las unidades de acceso (U4) y del área privada (U6).
 
 ## Un solo emisor
 
@@ -9,7 +9,7 @@ Todo el correo de ECC sale por **`src/server/email/resend.ts`** (API HTTP de Res
 Reglas comunes:
 
 - **Sin `RESEND_API_KEY` no se envía nada y nada falla.** Se registra `email_disabled` (solo el tipo de correo).
-- **Sin `EMAIL_FROM` tampoco.** No hay remitente por defecto: nunca se inventa una dirección que no esté verificada en Resend. La respuesta por defecto es `info@praetoriaabogados.es` (`site.email`, el buzón ya publicado en la web).
+- **Sin `EMAIL_FROM` tampoco.** No hay remitente por defecto: nunca se inventa una dirección que no esté verificada en Resend. La respuesta por defecto es `comercial@asesoriafiscalecommerce.es` (`site.email`, D-067: buzón de contacto único que el propietario debe crear en Hostinger antes de publicar).
 - Nunca se registra destinatario, asunto, contenido ni clave. Los registros técnicos (`console.info` JSON) llevan el tipo, el id de Resend o el código HTTP.
 - Los envíos de cuenta usan un intento con plazo de 8 s; el reintento lo decide el registro `email_log` (hasta 3 intentos por evento, con la misma cabecera `Idempotency-Key`).
 
@@ -19,7 +19,7 @@ Reglas comunes:
 
 | Correo | Cuándo | Destino |
 | --- | --- | --- |
-| Aviso al equipo | Entra una solicitud en `/api/leads` | `EMAIL_TEAM_TO` (por defecto `info@praetoriaabogados.es`); «Responder» va al cliente |
+| Aviso al equipo | Entra una solicitud en `/api/leads` | `EMAIL_TEAM_TO` (por defecto `comercial@asesoriafiscalecommerce.es`); «Responder» va al cliente |
 | Confirmación al cliente | Solo si `SEND_CLIENT_CONFIRMATION=true` | El cliente; respuesta a `EMAIL_REPLY_TO` |
 
 No cambian. Las solicitudes de encargo de ECC ya tienen sus dos correos en `src/lib/leads/format.ts`, por lo que **no se ha portado `advisory-emails.ts`** de la plataforma de origen: duplicaría el aviso al equipo y el acuse al cliente.
@@ -42,6 +42,7 @@ Criterios:
 - **Tras responder** (`after()` de `next/server`): un fallo de correo nunca rompe ni retrasa el flujo de la persona.
 - **Topes**: además de las ventanas, `email_log_claim` impone un máximo en 24 h por titular y tipo (20 por defecto, nunca más de 50).
 - **Aviso de inicio de sesión**: fecha y hora en Europe/Madrid, método y navegador y sistema aproximados deducidos del User-Agent (solo textos fijos de una lista, nunca el User-Agent en bruto). **Sin IP.**
+- **Idioma (D-066)**: los correos de acceso (`auth_signup`, `auth_recovery`) y los de cuenta (bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada) existen en inglés y en español. El idioma es el de la petición (cookie `ecc_lang`, si no `Accept-Language`, por defecto inglés): lo decide el servidor, nunca el cuerpo del formulario. Las funciones de `account-emails.ts` reciben `lang`; sin él, español, byte a byte igual que antes. Los correos de acceso van a la dirección guardada en la cuenta (la que devuelve Auth), no a la escrita en el formulario.
 - **Sin `SUPABASE_SERVICE_ROLE_KEY` no se envía** ningún correo de cuenta: sin registro no se puede garantizar «una sola vez». Los correos de acceso (`auth_*`) son la excepción prevista: si `email_log` no responde, `failOpenStore` los envía igualmente para no dejar a nadie sin enlace.
 - El texto de los correos no promete funciones que el área privada no tenga. La lista de la bienvenida y las rutas de los botones (`ACCOUNT_PATHS` en `src/server/email/templates.ts`) se ajustan en un solo sitio cuando U4 y U6 fijen las URL definitivas.
 
@@ -52,14 +53,14 @@ Criterios:
 | `src/server/email/resend.ts` | Transporte (`resendRequest`), `sendEmail`, remitente y validación de direcciones |
 | `src/server/email/layout.ts` | Plantilla base: tablas, botón VML de Outlook, preheader, modo oscuro, texto plano, escape |
 | `src/server/email/templates.ts` | Bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada; ejemplos para pruebas |
-| `src/server/email/auth-templates.ts` | Las seis plantillas de Supabase Auth y `renderAccessEmail` (alta y contraseña nueva con enlace a `/auth/confirm/`) |
+| `src/server/email/auth-templates.ts` | Las seis plantillas de Supabase Auth (en español) y `renderAccessEmail` (alta y contraseña nueva con enlace a `/auth/confirm/`, en inglés y en español según `lang`: el de la petición, cookie `ecc_lang`) |
 | `src/server/email/deliver.ts` | Reservar (`email_log_claim`) → enviar → anotar resultado; dependencias inyectadas |
 | `src/server/email/account-emails.ts` | Qué correo toca en cada evento y programación con `after()` |
 | `src/server/email/session-events.ts`, `amr.ts`, `user-agent.ts` | Reglas puras de cuándo avisar y descripción aproximada del navegador |
 | `src/server/email/security-ops.ts` | Cambio de contraseña y retirada del 2FA con aviso solo si salen bien (validación y llamadas a Auth inyectadas) |
 | `src/server/email/service-db.ts` | Cliente service role solo para `email_log` (provisional, ver «Pendiente») |
 
-Marca: nombre y buzón salen de `src/content/site.ts`. Colores del tema D-054: azul tinta `#12233f` con acento cobre `#a8541f` (blanco sobre cobre 5,31:1). Logotipo: `public/brand/icon-192.png`, el aprobado, a 40 px. Una prueba falla si cualquier asunto, HTML, texto plano, plantilla de Supabase o archivo del código de correo contiene la marca, el dominio o un remitente de la plataforma de origen.
+Marca: nombre y buzón salen de `src/content/site.ts`. Colores de la marca (el propietario mantuvo la paleta original): tinta `#1b1512`, coral `#f2462e` y crema `#fbf5ec`; el botón lleva texto tinta sobre coral (4,90:1, el blanco no llega a 4,5:1) y los enlaces coral oscuro `#c8341f` (5,29:1 sobre blanco). Contrastes en `tests/unit/email-brand-colors.test.ts`. Logotipo: `public/brand/icon-192.png`, el aprobado, a 40 px. Una prueba falla si cualquier asunto, HTML, texto plano, plantilla de Supabase o archivo del código de correo contiene la marca, el dominio o un remitente de la plataforma de origen.
 
 ## Variables de entorno
 
@@ -67,8 +68,8 @@ Marca: nombre y buzón salen de `src/content/site.ts`. Colores del tema D-054: a
 | --- | --- | --- |
 | `RESEND_API_KEY` | Clave de Resend con permiso **Sending access** y restringida al dominio | Secreto. Nunca en el repositorio. Sin ella no se envía nada. |
 | `EMAIL_FROM` | Remitente en un dominio verificado en Resend, p. ej. el que ya figura en `.env.example`: `European Commerce Compliance <solicitudes@asesoriafiscalecommerce.es>` | Obligatoria para enviar. Sin valor por defecto. |
-| `EMAIL_REPLY_TO` | `info@praetoriaabogados.es` | Opcional; es el valor por defecto. |
-| `EMAIL_TEAM_TO` | `info@praetoriaabogados.es` | Solo avisos del formulario. |
+| `EMAIL_REPLY_TO` | `comercial@asesoriafiscalecommerce.es` | Opcional; es el valor por defecto. |
+| `EMAIL_TEAM_TO` | `comercial@asesoriafiscalecommerce.es` | Solo avisos del formulario. |
 | `SEND_CLIENT_CONFIRMATION` | `true` o `false` | Solo avisos del formulario (D-013). |
 | `SUPABASE_SERVICE_ROLE_KEY` y `NEXT_PUBLIC_SUPABASE_URL` | Los del proyecto Supabase de ECC | Necesarias para el registro `email_log`. |
 | `NEXT_PUBLIC_SITE_URL` | `https://asesoriafiscalecommerce.es` | Base de los enlaces y del logotipo. |
@@ -79,7 +80,7 @@ Decisión para el propietario: los correos de cuenta saldrían con el mismo `EMA
 
 1. Entrar en resend.com y abrir **Domains → Add Domain**. Dominio: `asesoriafiscalecommerce.es`. Región: la de la Unión Europea, para que los datos de los correos se traten allí.
 2. Resend muestra los registros DNS exactos (SPF, DKIM y, opcionalmente, un MX de retorno). Copiarlos tal cual en la zona DNS del dominio (en hPanel de Hostinger, **Dominios → DNS / Servidores de nombres**). No inventar ni retocar valores.
-3. Añadir también un registro DMARC (`_dmarc`), por ejemplo `v=DMARC1; p=none; rua=mailto:info@praetoriaabogados.es`, y endurecerlo cuando se vea que los correos pasan SPF y DKIM.
+3. Añadir también un registro DMARC (`_dmarc`), por ejemplo `v=DMARC1; p=none; rua=mailto:comercial@asesoriafiscalecommerce.es`, y endurecerlo cuando se vea que los correos pasan SPF y DKIM.
 4. Volver a Resend y pulsar **Verify**. La propagación puede tardar desde minutos hasta unas horas.
 5. **API Keys → Create API Key** con permiso **Sending access** y restringida a ese dominio. Si se quiere poder revocar por separado, crear una clave distinta para el SMTP de Supabase (apartado siguiente).
 6. Cargar `RESEND_API_KEY` y `EMAIL_FROM` en las variables de entorno de la app Node (hPanel → Avanzado → Variables de entorno), nunca en el repositorio.

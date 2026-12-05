@@ -38,7 +38,7 @@ describe("plantillas de Supabase Auth", () => {
       expect(file).not.toContain("<!--");
       expect(file).not.toMatch(/class="ecc-button"[^>]*mso-hide/);
       if (name !== "reauthentication") expect(file).toContain('class="ecc-button"');
-      expect(file).toContain("#a8541f");
+      expect(file).toContain("#f2462e");
       expect(AUTH_TEMPLATES[name].subject).not.toMatch(/[\r\n{}]/);
     });
   }

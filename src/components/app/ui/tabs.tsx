@@ -15,7 +15,7 @@ export interface TabItem {
 export function RouteTabs({ label, items, current }: { label: string; items: readonly TabItem[]; current: string }) {
   return (
     <nav aria-label={label}>
-      <ul className="bg-paper-200 rounded-card inline-flex max-w-full flex-wrap gap-1 p-1">
+      <ul className="bg-cream-200 rounded-card inline-flex max-w-full flex-wrap gap-1 p-1">
         {items.map((t) => {
           const active = t.id === current;
           return (
@@ -23,7 +23,7 @@ export function RouteTabs({ label, items, current }: { label: string; items: rea
               <AppLink
                 href={t.href}
                 aria-current={active ? "page" : undefined}
-                className={cn("rounded-control flex min-h-10 items-center px-4 text-[0.95rem] font-semibold transition-colors", active ? "bg-paper-50 text-ink-900 shadow-soft" : "text-ink-700 hover:text-ink-900")}
+                className={cn("rounded-lg flex min-h-10 items-center px-4 text-[0.95rem] font-semibold transition-colors", active ? "bg-cream-50 text-ink-900 shadow-soft" : "text-ink-700 hover:text-ink-900")}
               >
                 {t.label}
               </AppLink>

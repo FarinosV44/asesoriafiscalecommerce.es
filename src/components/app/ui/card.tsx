@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 const SURFACE = {
-  default: "border-sand-300 bg-paper-50",
-  tint: "border-ink-100 bg-ink-50/70",
-  accent: "border-copper-100 bg-copper-50/70",
-  muted: "border-sand-300 bg-paper-100",
+  default: "border-sand-300 bg-cream-50",
+  tint: "border-sand-300 bg-cream-200/70",
+  accent: "border-coral-100 bg-coral-50/70",
+  muted: "border-sand-300 bg-cream-100",
 } as const;
 
 export type CardSurface = keyof typeof SURFACE;

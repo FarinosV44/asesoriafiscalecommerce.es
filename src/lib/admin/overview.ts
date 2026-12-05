@@ -43,6 +43,7 @@ export const funnelLabel: Record<string, string> = {
   tool: "Herramienta",
   express: "Contacto exprés",
   intl: "Internacional",
+  notify: "Aviso de apertura",
 };
 
 export function contentReview() {

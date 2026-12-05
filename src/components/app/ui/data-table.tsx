@@ -56,7 +56,7 @@ export function DataTable<T>({
   const cardsShow = cardsBelow === "lg" ? "lg:hidden" : "md:hidden";
   if (loading) {
     return (
-      <div aria-busy="true" className="border-sand-300 bg-paper-50 rounded-card space-y-2 border p-4">
+      <div aria-busy="true" className="border-sand-300 bg-cream-50 rounded-card space-y-2 border p-4">
         <p role="status" className="sr-only">
           Cargando…
         </p>
@@ -67,19 +67,19 @@ export function DataTable<T>({
     );
   }
   if (rows.length === 0) {
-    return <div className="border-sand-300 bg-paper-50 rounded-card border">{empty ?? <EmptyState title="Sin resultados" />}</div>;
+    return <div className="border-sand-300 bg-cream-50 rounded-card border">{empty ?? <EmptyState title="Sin resultados" />}</div>;
   }
   const title = columns.find((c) => c.primary) ?? columns[0];
   const rest = columns.filter((c) => c !== title && !c.hideOnCard);
   return (
     <div>
-      <div role="region" aria-label={`${caption} (se puede desplazar)`} tabIndex={0} className={cn(tableShow, maxHeight, "border-sand-300 bg-paper-50 shadow-soft rounded-card overflow-auto border")}>
+      <div role="region" aria-label={`${caption} (se puede desplazar)`} tabIndex={0} className={cn(tableShow, maxHeight, "border-sand-300 bg-cream-50 shadow-soft rounded-card overflow-auto border")}>
         <table className={cn("w-full border-separate border-spacing-0 text-left text-[0.95rem]", minWidth)}>
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
               {columns.map((c) => (
-                <th key={c.key} scope="col" className={cn("border-sand-300 bg-paper-200 text-ink-700 sticky top-0 z-10 border-b px-4 py-3 text-xs font-semibold tracking-wide uppercase", c.align === "right" && "text-right")}>
+                <th key={c.key} scope="col" className={cn("border-sand-300 bg-cream-200 text-ink-700 sticky top-0 z-10 border-b px-4 py-3 text-xs font-semibold tracking-wide uppercase", c.align === "right" && "text-right")}>
                   {c.header}
                 </th>
               ))}
@@ -87,9 +87,9 @@ export function DataTable<T>({
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={rowKey(r)} className={cn("group hover:bg-ink-50/50", rowClassName?.(r))}>
+              <tr key={rowKey(r)} className={cn("group hover:bg-cream-200/50", rowClassName?.(r))}>
                 {columns.map((c) => {
-                  const cls = cn("border-paper-200 px-4 py-3 align-top group-last:border-b-0 border-b", c.align === "right" ? "text-right whitespace-nowrap tabular-nums" : "wrap-anywhere", c.className);
+                  const cls = cn("border-cream-200 px-4 py-3 align-top group-last:border-b-0 border-b", c.align === "right" ? "text-right whitespace-nowrap tabular-nums" : "wrap-anywhere", c.className);
                   return c.rowHeader ? (
                     <th key={c.key} scope="row" className={cn(cls, "font-normal")}>
                       {c.cell(r)}
@@ -108,11 +108,11 @@ export function DataTable<T>({
               <tr className="font-semibold">
                 {columns.map((c, i) =>
                   i === 0 ? (
-                    <th key={c.key} scope="row" className="border-sand-300 bg-paper-200 sticky bottom-0 border-t px-4 py-3 text-left">
+                    <th key={c.key} scope="row" className="border-sand-300 bg-cream-200 sticky bottom-0 border-t px-4 py-3 text-left">
                       {footer.label}
                     </th>
                   ) : (
-                    <td key={c.key} className={cn("border-sand-300 bg-paper-200 sticky bottom-0 border-t px-4 py-3", c.align === "right" && "text-right whitespace-nowrap tabular-nums")}>
+                    <td key={c.key} className={cn("border-sand-300 bg-cream-200 sticky bottom-0 border-t px-4 py-3", c.align === "right" && "text-right whitespace-nowrap tabular-nums")}>
                       {footer.cells[c.key] ?? null}
                     </td>
                   ),
@@ -125,7 +125,7 @@ export function DataTable<T>({
 
       <ul className={cn(cardsShow, "space-y-3")} aria-label={caption}>
         {rows.map((r) => (
-          <li key={rowKey(r)} className={cn("border-sand-300 bg-paper-50 shadow-soft rounded-card border p-4", rowClassName?.(r))}>
+          <li key={rowKey(r)} className={cn("border-sand-300 bg-cream-50 shadow-soft rounded-card border p-4", rowClassName?.(r))}>
             <div className="wrap-anywhere font-semibold">{title.cell(r)}</div>
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[0.95rem]">
               {rest.map((c) => (
@@ -138,7 +138,7 @@ export function DataTable<T>({
           </li>
         ))}
         {footer && (
-          <li className="border-sand-300 bg-paper-200 rounded-card border p-4 font-semibold">
+          <li className="border-sand-300 bg-cream-200 rounded-card border p-4 font-semibold">
             <p>{footer.label}</p>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
               {columns

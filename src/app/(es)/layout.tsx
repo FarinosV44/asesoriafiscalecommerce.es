@@ -1,3 +1,5 @@
+import "@fontsource-variable/outfit";
+import "@fontsource-variable/inter";
 import "../globals.css";
 import type { Metadata, Viewport } from "next";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -19,7 +21,7 @@ export const metadata: Metadata = {
   icons: { icon: "/brand/favicon.svg?v=2", apple: "/brand/apple-touch-icon.png?v=2" },
 };
 
-export const viewport: Viewport = { themeColor: "#F5F6F6" };
+export const viewport: Viewport = { themeColor: "#FBF5EC" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const nav = buildNav();
