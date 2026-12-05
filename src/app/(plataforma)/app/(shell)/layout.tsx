@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { AccountCard } from "@/components/app/AccountCard";
 import { AppNav, MobileMenu } from "@/components/app/AppNav";
+import { EntitySwitcher } from "@/components/app/EntitySwitcher";
 import { Logo } from "@/components/brand/logo";
 import { authCopy } from "@/content/platform/auth-copy";
+import { entityCopy } from "@/content/platform/entity-copy";
 import { appCopy } from "@/content/platform/app-copy";
 import { platformLang } from "@/lib/platform-i18n";
+import { loadEntityState } from "@/server/app/entity";
 import { requireAppSession } from "@/server/app/guard";
 import { queueSessionEmails } from "@/server/email/account-emails";
 
@@ -23,12 +26,15 @@ export const dynamic = "force-dynamic";
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const lang = await platformLang();
-  const { user, amr, sessionId, profile } = await requireAppSession("/app/");
+  const { supabase, user, amr, sessionId, profile } = await requireAppSession("/app/");
   // Bienvenida (cuenta nueva) y aviso de inicio de sesión (sesión nueva), tras responder y sin IP: docs/EMAIL.md.
   queueSessionEmails({ lang, user, sessionId, amr, userAgent: (await headers()).get("user-agent") });
   const home = lang === "en" ? "/en/" : "/";
   const shell = appCopy(lang).shell;
-  const account = <AccountCard lang={lang} email={user.email ?? ""} company={profile?.company_name ?? null} />;
+  // Empresas de la persona y la activa (D4). Si no se pueden leer, el marco sigue sin selector: cada página que necesita la empresa falla por su cuenta.
+  const { entities, active } = await loadEntityState(supabase, user.id).catch(() => ({ entities: [], active: null }));
+  const account = <AccountCard lang={lang} email={user.email ?? ""} company={active?.legalName ?? profile?.company_name ?? null} />;
+  const switcher = entities.length > 1 && active ? <EntitySwitcher lang={lang} entities={entities.map((e) => ({ id: e.id, name: e.legalName }))} activeId={active.id} /> : null;
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -45,12 +51,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="mt-6">{account}</div>
         </MobileMenu>
       </header>
+      {switcher && (
+        <section aria-label={entityCopy(lang).switcher.label} className="border-sand-300 bg-cream-50 border-b px-4 py-3 lg:hidden">
+          {switcher}
+        </section>
+      )}
       <aside className="border-sand-300 bg-cream-50 hidden border-r lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
         <div className="flex h-20 shrink-0 items-center px-6">
           <a href={home} aria-label={shell.homeLink} className="rounded-md">
             <Logo className="h-9" />
           </a>
         </div>
+        {switcher && <div className="px-3 pb-2">{switcher}</div>}
         <div className="flex-1 px-3 pt-2">
           <AppNav lang={lang} />
         </div>
