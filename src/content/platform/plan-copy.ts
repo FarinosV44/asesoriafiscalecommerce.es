@@ -56,6 +56,10 @@ export interface PlanCopy {
     meters: { entities: string; seats: string; storage: string; imports: string };
     unlimited: string;
     noLimit: string;
+    /** Nota única bajo la lista cuando el cobro está cerrado y no se aplica ningún tope. */
+    noLimitNote: string;
+    /** Tope 0 (p. ej. importaciones en Gratis): en vez de «0 de 0». */
+    notIncluded: (plan: string) => string;
     of: (used: string, limit: string) => string;
     empty: string;
     unavailable: string;
@@ -71,7 +75,7 @@ export interface PlanCopy {
     included: string;
     periodLegend: string;
     monthly: (price: string) => string;
-    yearly: (price: string, saving: string) => string;
+    yearly: (price: string) => string;
     saves: (amount: string) => string;
     plusVat: string;
     subscribe: string;
@@ -161,6 +165,7 @@ const en: PlanCopy = {
     reactivate: "We could not reactivate the subscription. Try again or write to us.",
     not_subscribed: "There is no active subscription to change.",
     not_cancellable: "This subscription cannot be managed from here. Write to us and we will sort it out.",
+    staff_scheduled: "The end of this subscription was scheduled by our team, so it cannot be undone from here. Write to us and we will help.",
     "change-cancelling": "Your subscription is set to end: reactivate it before changing the billing period.",
     "change-not_subscribed": "There is no active subscription to change.",
     "change-same": "You are already billed yearly.",
@@ -212,6 +217,8 @@ const en: PlanCopy = {
     meters: { entities: "Companies", seats: "Users", storage: "Storage", imports: "Sales imports this month" },
     unlimited: "no limit",
     noLimit: "no limit applied",
+    noLimitNote: "No limits are applied to your account today.",
+    notIncluded: (p) => `Not included in ${p}`,
     of: (u, l) => `${u} of ${l}`,
     empty: "Nothing to show yet.",
     unavailable: "We could not read your usage just now.",
@@ -227,7 +234,7 @@ const en: PlanCopy = {
     included: "Included in your account",
     periodLegend: "Billing period",
     monthly: (p) => `Monthly: ${p} + VAT`,
-    yearly: (p, s) => `Yearly: ${p} + VAT (${s})`,
+    yearly: (p) => `Yearly: ${p} + VAT`,
     saves: (a) => `saves ${a}`,
     plusVat: "+ VAT",
     subscribe: "Subscribe to Control",
@@ -297,6 +304,7 @@ const en: PlanCopy = {
       price: "The price of this plan is being updated and we cannot charge it right now. Please try later or write to us.",
       preview: "We could not work out the amount, so nothing has changed. Please try again in a few minutes.",
       unavailable: "This change cannot be made here. Write to us and we will sort it out.",
+      rate: "Too many attempts in a short time. Please wait a few minutes and try again.",
     },
     errors: {
       amount_changed: "The amount has changed since you saw it. Check the new one and confirm again.",
@@ -337,6 +345,7 @@ const es: PlanCopy = {
     reactivate: "No hemos podido reactivar la suscripción. Inténtalo de nuevo o escríbenos.",
     not_subscribed: "No hay ninguna suscripción activa que cambiar.",
     not_cancellable: "Esta suscripción no se puede gestionar desde aquí. Escríbenos y lo resolvemos.",
+    staff_scheduled: "El fin de esta suscripción lo programó nuestro equipo, así que no se puede deshacer desde aquí. Escríbenos y te ayudamos.",
     "change-cancelling": "Tu suscripción está programada para terminar: reactívala antes de cambiar el periodo de pago.",
     "change-not_subscribed": "No hay ninguna suscripción activa que cambiar.",
     "change-same": "Ya pagas por años.",
@@ -388,6 +397,8 @@ const es: PlanCopy = {
     meters: { entities: "Empresas", seats: "Usuarios", storage: "Almacenamiento", imports: "Importaciones de ventas este mes" },
     unlimited: "sin límite",
     noLimit: "sin límite aplicado",
+    noLimitNote: "Hoy no se aplica ningún límite a tu cuenta.",
+    notIncluded: (p) => `No incluido en ${p}`,
     of: (u, l) => `${u} de ${l}`,
     empty: "Todavía no hay nada que mostrar.",
     unavailable: "No hemos podido leer tu uso ahora mismo.",
@@ -403,7 +414,7 @@ const es: PlanCopy = {
     included: "Incluido en tu cuenta",
     periodLegend: "Periodo de pago",
     monthly: (p) => `Mensual: ${p} + IVA`,
-    yearly: (p, s) => `Anual: ${p} + IVA (${s})`,
+    yearly: (p) => `Anual: ${p} + IVA`,
     saves: (a) => `ahorras ${a}`,
     plusVat: "+ IVA",
     subscribe: "Contratar Control",
@@ -473,6 +484,7 @@ const es: PlanCopy = {
       price: "El precio de este plan se está actualizando y no podemos cobrarlo ahora. Inténtalo más tarde o escríbenos.",
       preview: "No hemos podido calcular el importe, así que no se cambia nada. Inténtalo de nuevo en unos minutos.",
       unavailable: "Este cambio no se puede hacer desde aquí. Escríbenos y lo resolvemos.",
+      rate: "Demasiados intentos en poco tiempo. Espera unos minutos y vuelve a intentarlo.",
     },
     errors: {
       amount_changed: "El importe ha cambiado desde que lo viste. Revisa el nuevo y confirma de nuevo.",
@@ -499,3 +511,11 @@ const es: PlanCopy = {
 };
 
 export const planCopy = (lang: PlatformLang): PlanCopy => (lang === "es" ? es : en);
+
+/**
+ * Texto de un mapa por clave que viene de la URL (`?error=`): solo claves propias (F9). Con corchetes directos, `__proto__` o
+ * `constructor` devuelven un objeto del prototipo (verdadero) que React no puede pintar y la página se rompe.
+ */
+export function pick<T>(map: Record<string, T>, key: string | undefined): T | undefined {
+  return key !== undefined && Object.hasOwn(map, key) ? map[key] : undefined;
+}

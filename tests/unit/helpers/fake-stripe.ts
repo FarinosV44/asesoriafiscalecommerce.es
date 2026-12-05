@@ -75,6 +75,8 @@ export interface FakeStripeOptions {
   /** Error que lanza `subscriptions.update` / `invoices.createPreview` (p. ej. un pago rechazado). */
   failUpdate?: Error;
   failPreview?: Error;
+  /** Funciones del portal que se sobrescriben en `billingPortal.configurations.retrieve` (p. ej. `{ subscription_cancel: { enabled: true } }`). */
+  portalFeatures?: Record<string, unknown>;
 }
 
 /** Error que Stripe devuelve al reutilizar una clave de idempotencia con otros parámetros (HTTP 400, `idempotency_error`). */
@@ -167,7 +169,11 @@ export function fakeStripe(opts: FakeStripeOptions = {}) {
       },
     },
     paymentIntents: { retrieve: vi.fn(async (id: string) => ({ id, metadata: {} as Record<string, string> })) },
-    billingPortal: { sessions: { create: vi.fn(async (_p: unknown) => ({ url: "https://billing.stripe.com/p/session/test_1" })) } },
+    // Configuración del portal como la deja scripts/stripe-setup.mjs (sin baja, cambio de plan ni pausa); `opts.portalFeatures` la cambia.
+    billingPortal: {
+      sessions: { create: vi.fn(async (_p: unknown) => ({ url: "https://billing.stripe.com/p/session/test_1" })) },
+      configurations: { retrieve: vi.fn(async (id: string) => ({ id, features: { subscription_cancel: { enabled: false }, subscription_update: { enabled: false }, subscription_pause: { enabled: false }, ...(opts.portalFeatures ?? {}) } })) },
+    },
     subscriptions: {
       retrieve: vi.fn(async (id: string) => {
         const s = subscriptions[id];

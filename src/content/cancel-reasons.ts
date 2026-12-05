@@ -45,8 +45,10 @@ const Input = z.object({
   comment: z
     .string()
     .optional()
-    // El texto libre se normaliza: sin caracteres de control, sin espacios sobrantes y recortado al tope.
-    .transform((v) => (v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, CANCEL_COMMENT_MAX)),
+    // El texto libre se normaliza: sin mitades sueltas de pareja Unicode (el SDK de Stripe y JSON las rechazan), sin caracteres de
+    // control, sin espacios sobrantes y recortado al tope POR PUNTOS DE CÓDIGO (como `char_length` de la base de datos), no por
+    // unidades UTF-16, para no partir un emoji.
+    .transform((v) => Array.from((v ?? "").toWellFormed().replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim()).slice(0, CANCEL_COMMENT_MAX).join("").trim()),
 });
 
 export type CancelInput = { reason: CancelReason; comment: string | null };

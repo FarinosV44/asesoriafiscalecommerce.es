@@ -11,11 +11,16 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
  *   - por defecto (cobro CERRADO, lo que se despliega mientras falte alguna función de Control): sin botones de compra, sin «próximamente».
  *   - E2E_BILLING_OPEN=1: servidor compilado con todas las funciones de Control en `true` y arrancado con BILLING_ENABLED=true y una
  *     clave de Stripe falsa. Solo se enseñan y miden las pantallas; nada llega a Stripe.
+ * Con E2E_BILLING_OPEN=1 el servidor se arranca además con NODE_OPTIONS=--require tests/e2e/helpers/stripe-redirect.cjs y
+ * E2E_STRIPE_PORT=<puerto>: las llamadas del SDK de Stripe van a un Stripe SIMULADO de este spec (suscripción, Price anual, vista previa
+ * de factura y configuración del portal), solo de lectura; así se ve `/app/plan/cambiar/` con su vista previa. Las acciones que
+ * escriben en Stripe (baja, reactivar, cambio) se prueban con dobles en tests/unit.
  * Servidor: compilado con NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:<E2E_MOCK_PORT>; E2E_BASE_URL con su puerto.
  */
 const OPEN = !!process.env.E2E_BILLING_OPEN;
 const ORIGIN = (process.env.E2E_BASE_URL ?? "http://localhost:3431").replace(/[/]$/, "");
 const PORT = Number(process.env.E2E_MOCK_PORT ?? 54431);
+const STRIPE_PORT = Number(process.env.E2E_STRIPE_PORT ?? 54432);
 const USER_ID = "00000000-0000-4000-8000-0000000000a1";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
@@ -78,13 +83,40 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   return send(res, 404, { msg: `sin simular: ${req.method} ${p}` });
 }
 
+const PERIOD_END_S = Math.floor(Date.parse(PERIOD_END) / 1000);
+const stripePrice = (id: string, interval: "month" | "year") => ({ id, object: "price", active: true, unit_amount: interval === "month" ? 2900 : 29000, currency: "eur", tax_behavior: "exclusive", billing_scheme: "per_unit", transform_quantity: null, recurring: { interval, interval_count: 1, usage_type: "licensed" }, metadata: { ecc_plan: "control" } });
+/** Stripe simulado: solo lectura (lo que necesita pintar /app/plan/cambiar/). */
+function handleStripe(req: IncomingMessage, res: ServerResponse) {
+  const p = new URL(req.url ?? "/", `http://127.0.0.1:${STRIPE_PORT}`).pathname;
+  const s = mock.sub;
+  const json = (status: number, data: unknown) => {
+    res.writeHead(status, { "content-type": "application/json", "request-id": "req_e2e" });
+    res.end(JSON.stringify(data));
+  };
+  if (req.method === "GET" && p === "/v1/subscriptions/sub_test_1" && s) {
+    const interval = s.billing_interval === "year" ? "year" : "month";
+    return json(200, { id: "sub_test_1", object: "subscription", customer: "cus_test_1", status: s.status, cancel_at_period_end: s.cancel_at_period_end, cancel_at: s.cancel_at_period_end ? PERIOD_END_S : null, metadata: {}, schedule: null, items: { object: "list", data: [{ id: "si_1", current_period_end: PERIOD_END_S, price: stripePrice(interval === "month" ? "price_ctrlmonth01" : "price_ctrlyear001", interval) }] } });
+  }
+  if (req.method === "GET" && p === "/v1/prices/price_ctrlyear001") return json(200, stripePrice("price_ctrlyear001", "year"));
+  if (req.method === "POST" && p === "/v1/invoices/create_preview") {
+    return json(200, { object: "invoice", total: 28000, total_excluding_tax: 23141, lines: { object: "list", data: [{ description: "Unused time on Control after 10 Dec 2026", amount: -1000 }, { description: "Remaining time on Control after 10 Dec 2026", amount: 24141 }, { description: "VAT (21%)", amount: 4859 }] } });
+  }
+  return json(404, { error: { type: "invalid_request_error", message: `sin simular: ${req.method} ${p}` } });
+}
+
 let server: Server;
+let stripeServer: Server | null = null;
 test.beforeAll(async () => {
   server = createServer((req, res) => void handle(req, res).catch(() => send(res, 500, { msg: "error del simulado" })));
   await new Promise<void>((ok, fail) => server.once("error", fail).listen(PORT, "127.0.0.1", ok));
+  if (OPEN) {
+    stripeServer = createServer(handleStripe);
+    await new Promise<void>((ok, fail) => stripeServer!.once("error", fail).listen(STRIPE_PORT, "127.0.0.1", ok));
+  }
 });
 test.afterAll(async () => {
   await new Promise<void>((ok) => server.close(() => ok()));
+  if (stripeServer) await new Promise<void>((ok) => stripeServer!.close(() => ok()));
 });
 
 async function setup(context: BrowserContext, over: Parameters<typeof reset>[0] = {}, lang: "en" | "es" = "en") {
@@ -153,9 +185,12 @@ test.describe(OPEN ? "cobro abierto" : "cobro cerrado", () => {
     expect(await page.locator("main").innerText()).not.toMatch(COMING_SOON);
     // Uso: cuentas, sin topes aplicados (el cobro cerrado no aplica límites): sin barra de progreso.
     const meters = page.getByTestId("usage-meters");
-    await expect(meters.locator('[data-meter="entities"]')).toContainText("1 · no limit applied");
+    await expect(meters.locator('[data-meter="entities"]')).toContainText("1");
     await expect(meters.locator('[data-meter="storage"]')).toContainText("4 MB");
     await expect(meters.getByRole("progressbar")).toHaveCount(0);
+    // Sin repetir «no limit applied» en cada fila: una sola nota bajo la lista.
+    await expect(meters).not.toContainText("no limit");
+    await expect(page.getByTestId("usage-no-limit-note")).toHaveText("No limits are applied to your account today.");
     const nav = page.getByRole("navigation", { name: "Private area" });
     await expect(nav.getByRole("link", { name: "Plan and invoices" })).toHaveAttribute("aria-current", "page");
     expect(csp).toEqual([]);
@@ -193,7 +228,12 @@ test.describe(OPEN ? "cobro abierto" : "cobro cerrado", () => {
     await expect(page.getByTestId("cancel-access-until")).toHaveText("Your plan stays active until 14 March 2031.");
     await expect(page.getByTestId("cancel-flow-warning")).toContainText("cancelled at the end of the period you have already paid for");
     await expect(page.getByTestId("cancel-alt-free")).toBeVisible();
+    // «Quedarte en Gratis» no lleva a la página pública de planes (no mantiene Gratis): vuelve al plan de la cuenta.
+    await expect(page.getByTestId("cancel-alt-free")).toHaveAttribute("href", "/app/plan/");
+    expect((await page.getByTestId("cancel-alt-free").boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByTestId("cancel-alt-help")).toHaveCount(0);
+    // El formulario lleva un nonce por pintado (entra en la clave de idempotencia de Stripe).
+    expect(await page.locator('form input[name="nonce"]').inputValue()).toMatch(/^[a-f0-9]{32}$/);
     // Atrás conserva el motivo; otro motivo cambia la alternativa (ayuda para fallos o carencias).
     await page.getByTestId("cancel-flow-back").click();
     await expect(page.getByTestId("cancel-reason-too_expensive")).toBeChecked();
@@ -207,6 +247,44 @@ test.describe(OPEN ? "cobro abierto" : "cobro cerrado", () => {
     await expect(flow).toHaveCount(0);
     await expect(page.getByTestId("cancel-subscription-open")).toBeFocused();
     expect(csp).toEqual([]);
+  });
+
+  test("?error=__proto__ y ?error=constructor no rompen la página (solo se leen claves propias)", async ({ page, context }) => {
+    await setup(context, { sub: sub() });
+    for (const key of ["__proto__", "constructor", "toString"]) {
+      const res = await gotoReady(page, `/app/plan/?error=${key}`);
+      expect(res?.status(), key).toBe(200);
+      await expect(page.getByTestId("plan-name"), key).toHaveText("Control");
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    }
+  });
+
+  test("los avisos ?r= solo se enseñan si el estado guardado los respalda (una URL tocada no promete nada)", async ({ page, context }) => {
+    await setup(context, { sub: sub() });
+    await gotoReady(page, "/app/plan/?r=cancelled");
+    await expect(page.getByTestId("plan-result-cancelled")).toHaveCount(0);
+    await gotoReady(page, "/app/plan/?r=changed");
+    await expect(page.getByTestId("plan-result-changed")).toHaveCount(0);
+    await setup(context, { sub: sub({ cancel_at_period_end: true }) });
+    await gotoReady(page, "/app/plan/?r=reactivated");
+    await expect(page.getByTestId("plan-result-reactivated")).toHaveCount(0);
+  });
+
+  test("la baja en 375 px: «Back» centrado y los botones apilados con el mismo ancho", async ({ page, context }) => {
+    await setup(context, { sub: sub() });
+    await page.setViewportSize({ width: 375, height: 900 });
+    await gotoReady(page, "/app/plan/");
+    await page.getByTestId("cancel-subscription-open").click();
+    await page.getByTestId("cancel-reason-too_expensive").check();
+    await page.getByTestId("cancel-flow-next").click();
+    const [confirm, back, keep] = await Promise.all(["cancel-flow-confirm", "cancel-flow-back", "cancel-flow-keep-2"].map((id) => page.getByTestId(id).boundingBox()));
+    const flow = (await page.getByTestId("cancel-subscription-flow").boundingBox())!;
+    for (const b of [confirm!, back!, keep!]) expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(confirm!.width - keep!.width)).toBeLessThanOrEqual(1);
+    // «Back» (enlace) ocupa todo el ancho y su texto va centrado, como los botones.
+    const align = await page.getByTestId("cancel-flow-back").evaluate((el) => getComputedStyle(el).justifyContent);
+    expect(align).toBe("center");
+    expect(back!.x + back!.width).toBeLessThanOrEqual(flow.x + flow.width + 1);
   });
 
   test("el flujo de baja se maneja solo con el teclado", async ({ page, context }) => {
@@ -377,7 +455,11 @@ test.describe("con el cobro abierto", () => {
     await expect(page.getByTestId("current-free")).toHaveText("Your current plan");
     const form = page.getByTestId("available-plan-control");
     await expect(form.getByRole("radio", { name: /Monthly: €29 \+ VAT/ })).toBeChecked();
-    await expect(form.getByRole("radio", { name: /Yearly: €290 \+ VAT \(saves €58\)/ })).toBeVisible();
+    await expect(form.getByRole("radio", { name: /Yearly: €290 \+ VAT/ })).toBeVisible();
+    await expect(form.getByText(/saves €58/i)).toBeVisible();
+    // Las dos opciones de periodo miden lo mismo.
+    const [m, y] = await Promise.all(["month", "year"].map((v) => form.locator(`label:has(input[value="${v}"])`).boundingBox()));
+    expect(Math.abs(m!.height - y!.height), "misma altura").toBeLessThanOrEqual(1);
     await expect(page.getByTestId("checkout-control")).toHaveText("Subscribe to Control");
     // Los dos planes: misma fila, misma altura, y el pie (acción / estado) acaba a la misma altura.
     const cards = await Promise.all(["free", "control"].map((id) => page.getByTestId(`available-plan-${id}`).boundingBox()));
@@ -388,6 +470,12 @@ test.describe("con el cobro abierto", () => {
     // Uso con topes del plan (Gratis: 1 empresa, 1 usuario, 100 MB, 0 importaciones).
     await expect(page.locator('[data-meter="entities"]')).toContainText("1 of 1");
     await expect(page.locator('[data-meter="entities"]').getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    // Tope 0: «Not included in Free», no «0 of 0» ni barra. Al tope exacto: aviso, no peligro; relleno normal neutro.
+    await expect(page.locator('[data-meter="imports"]')).toContainText("Not included in Free");
+    await expect(page.locator('[data-meter="imports"]')).not.toContainText("0 of 0");
+    await expect(page.locator('[data-meter="imports"]').getByRole("progressbar")).toHaveCount(0);
+    expect(await page.locator('[data-meter="entities"] [role=progressbar] > div').evaluate((el) => el.className)).toContain("bg-warning-700");
+    expect(await page.locator('[data-meter="storage"] [role=progressbar] > div').evaluate((el) => el.className)).toContain("bg-ink-700");
     expect(csp).toEqual([]);
   });
 
@@ -397,6 +485,10 @@ test.describe("con el cobro abierto", () => {
     await expect(page.getByTestId("plan-name")).toHaveText("Control");
     await expect(page.getByTestId("open-portal")).toHaveText("Payment method and invoices");
     await expect(page.getByTestId("change-to-yearly")).toHaveAttribute("href", "/app/plan/cambiar/");
+    // Los botones de «Your plan» miden lo mismo (ancho mínimo común en pantallas anchas).
+    const widths = await Promise.all(["change-to-yearly", "open-portal"].map(async (id) => (await page.getByTestId(id).boundingBox())!.width));
+    expect(Math.abs(widths[0]! - widths[1]!)).toBeLessThanOrEqual(1);
+    expect(widths[0]).toBeGreaterThanOrEqual(272);
     await expect(page.getByTestId("checkout-control")).toHaveCount(0);
     await expect(page.getByTestId("current-control")).toHaveText("Your current plan");
     await expect(page.getByTestId("cancel-subscription-open")).toBeVisible();
@@ -415,10 +507,33 @@ test.describe("con el cobro abierto", () => {
     await expect(page.getByTestId("open-portal")).toBeVisible();
   });
 
-  test("/app/plan/cambiar/ sin la clave de servicio del servidor vuelve al plan sin romper", async ({ page, context }) => {
+  test("/app/plan/cambiar/: vista previa con lo que se cobra hoy y la renovación anual, en un ancho acotado", async ({ page, context }) => {
     await setup(context, { sub: sub() });
+    await page.setViewportSize({ width: 1280, height: 900 });
     await gotoReady(page, "/app/plan/cambiar/");
-    expect(new URL(page.url()).pathname).toBe("/app/plan/");
+    await expect(page.getByTestId("plan-change-summary")).toBeVisible();
+    await expect(page.getByTestId("plan-change-due")).toContainText("280");
+    await expect(page.getByTestId("plan-change-then")).toContainText("290");
+    await expect(page.getByTestId("plan-change-confirm")).toBeVisible();
+    expect((await page.getByTestId("plan-change-summary").boundingBox())!.width).toBeLessThanOrEqual(672 + 1);
+    expect(await noOverflow(page)).toBe(true);
+  });
+
+  test("/app/plan/cambiar/ con Control anual o con la baja programada no ofrece el cambio", async ({ page, context }) => {
+    await setup(context, { sub: sub({ billing_interval: "year" }) });
+    await gotoReady(page, "/app/plan/cambiar/");
+    await expect(page.getByTestId("plan-change-problem")).toBeVisible();
+    await expect(page.getByTestId("plan-change-confirm")).toHaveCount(0);
+    await setup(context, { sub: sub({ cancel_at_period_end: true }) });
+    await gotoReady(page, "/app/plan/cambiar/");
+    await expect(page.getByTestId("plan-change-problem")).toBeVisible();
+  });
+
+  test("/app/plan/cambiar/ no se rompe con ?error=__proto__", async ({ page, context }) => {
+    await setup(context, { sub: sub() });
+    const res = await gotoReady(page, "/app/plan/cambiar/?error=__proto__");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByTestId("plan-change-summary")).toBeVisible();
   });
 
   for (const [name, over] of [
@@ -462,5 +577,50 @@ test.describe("con el cobro abierto", () => {
         expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
       }
     });
+  }
+});
+
+// ── Capturas de revisión visual (solo con E2E_SHOTS=<carpeta>; no afirman nada) ──────────────────────────────────────────────
+test.describe("capturas", () => {
+  test.skip(!SHOTS || !OPEN, "requiere E2E_SHOTS y E2E_BILLING_OPEN=1");
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+      test(`${lang} ${width} px`, async ({ page, context }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width, height: 900 });
+        const at = (name: string) => shot(page, `${lang}-${width}-${name}`);
+        await setup(context, {}, lang);
+        await gotoReady(page, "/app/plan/");
+        await at("plan-gratis");
+        await setup(context, { sub: sub() }, lang);
+        await gotoReady(page, "/app/plan/");
+        await at("plan-control");
+        await page.getByTestId("cancel-subscription-open").click();
+        await at("baja-1-motivo");
+        await page.getByTestId("cancel-flow-next").click();
+        await at("baja-2-sin-motivo");
+        await page.getByTestId("cancel-reason-too_expensive").check();
+        await page.getByTestId("cancel-comment").fill("x");
+        await page.getByTestId("cancel-flow-next").click();
+        await at("baja-3-confirmar");
+        await page.getByTestId("cancel-flow-back").click();
+        await page.getByTestId("cancel-reason-technical").check();
+        await page.getByTestId("cancel-flow-next").click();
+        await at("baja-4-ayuda");
+        await setup(context, { sub: sub({ cancel_at_period_end: true }) }, lang);
+        await gotoReady(page, "/app/plan/?r=cancelled");
+        await at("plan-baja-programada");
+        await setup(context, { sub: sub() }, lang);
+        await gotoReady(page, "/app/plan/cambiar/");
+        await at("cambiar");
+        await gotoReady(page, "/app/suscripcion/?pago=ok");
+        await at("suscripcion-ok");
+        await setup(context, {}, lang);
+        await gotoReady(page, "/app/suscripcion/?pago=ok");
+        await at("suscripcion-confirmando");
+        await gotoReady(page, "/app/suscripcion/?pago=cancelado");
+        await at("suscripcion-cancelado");
+      });
+    }
   }
 });

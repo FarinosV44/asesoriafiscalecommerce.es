@@ -2,7 +2,7 @@ import "server-only";
 import type Stripe from "stripe";
 import { assertPriceMatches, PriceMismatchError } from "./checkout";
 import type { BillingDeps } from "./events";
-import { controlPriceId } from "./plans";
+import { controlPriceId, planOfPrice } from "./plans";
 import { loadOwnSubscription, SubscriptionError } from "./subscription";
 import { syncSubscription } from "./sync";
 
@@ -20,7 +20,7 @@ import { syncSubscription } from "./sync";
  *  - Si el cobro falla, la suscripción NO cambia (`payment_behavior: error_if_incomplete`).
  *  - No depende de la baja: una suscripción que ya se cancela al final del periodo no se cambia (se reactiva antes).
  */
-export type PeriodChangeErrorCode = "not_subscribed" | "cancelling" | "unavailable" | "same" | "yearly_only" | "price" | "preview" | "amount_changed" | "expired" | "payment_failed" | "sync_failed";
+export type PeriodChangeErrorCode = "not_subscribed" | "cancelling" | "unavailable" | "same" | "yearly_only" | "price" | "preview" | "amount_changed" | "expired" | "payment_failed" | "sync_failed" | "rate";
 
 export class PeriodChangeError extends Error {
   constructor(
@@ -82,6 +82,10 @@ async function load(deps: BillingDeps, userId: string) {
   const raw = own.item.price.recurring?.interval;
   if (raw === "year") throw new PeriodChangeError("same");
   if (raw !== "month") throw new PeriodChangeError("unavailable");
+  // Solo Control mensual (F3): el Price de la línea debe ser EL mensual de Control configurado, no cualquier Price con `ecc_plan`
+  // (una suscripción de Empresa acabaría en el Price anual de Control). La baja en la app sí vale para cualquier plan nuestro.
+  const monthlyId = controlPriceId("month");
+  if (planOfPrice(own.item.price) !== "control" || !monthlyId || own.item.price.id !== monthlyId) throw new PeriodChangeError("unavailable", "Not a Control monthly subscription");
   const priceId = controlPriceId("year");
   if (!priceId) throw new PeriodChangeError("price", "Missing Stripe price id for Control (year)");
   const price = await deps.stripe.prices.retrieve(priceId, { expand: ["currency_options"] });

@@ -45,27 +45,27 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <div className="space-y-6">
       <PageHeader title={c.back.title} />
       {pago === "ok" && activated && (
-        <Alert tone="success" title={c.back.activeTitle} testId="return-activated">
+        <Alert tone="success" title={c.back.activeTitle} className="max-w-2xl" testId="return-activated">
           {c.back.active}
         </Alert>
       )}
       {pago === "ok" && !activated && (
-        <Alert tone="info" title={c.back.confirmingTitle} testId="return-confirming">
+        <Alert tone="info" title={c.back.confirmingTitle} className="max-w-2xl" testId="return-confirming">
           {c.back.confirming}
         </Alert>
       )}
       {pago === "cancelado" && (
-        <Alert tone="info" title={c.back.cancelledTitle} testId="return-cancelled">
+        <Alert tone="info" title={c.back.cancelledTitle} className="max-w-2xl" testId="return-cancelled">
           {c.back.cancelled}
         </Alert>
       )}
       {portal && (
-        <Alert tone="info" title={c.back.portalTitle} testId="return-portal">
+        <Alert tone="info" title={c.back.portalTitle} className="max-w-2xl" testId="return-portal">
           {c.back.portal}
         </Alert>
       )}
       {readFailed && <Alert tone="error">{c.errors["1"]}</Alert>}
-      <Card title={c.back.currentPlan} testId="return-plan">
+      <Card title={c.back.currentPlan} testId="return-plan" className="max-w-2xl">
         <p className="text-xl font-semibold" data-testid="return-plan-name">
           {c.yourPlan[view.live ? view.subscriptionPlan : view.plan]}
         </p>

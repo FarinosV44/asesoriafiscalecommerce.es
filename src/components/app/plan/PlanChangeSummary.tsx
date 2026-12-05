@@ -32,7 +32,7 @@ function Rows({ base, tax, total, pct, copy, lang, testId, totalLabel }: { base:
 export function PlanChangeSummary({ preview, copy, lang, action, hidden }: { preview: PeriodChangePreview; copy: PlanCopy["change"]; lang: PlatformLang; action?: (form: FormData) => Promise<void>; hidden?: Record<string, string> }) {
   const due = preview.dueNow;
   return (
-    <Card title={copy.cardTitle} testId="plan-change-summary">
+    <Card title={copy.cardTitle} testId="plan-change-summary" className="max-w-2xl">
       <p className="text-ink-700">{copy.explain}</p>
 
       <div className="mt-5">

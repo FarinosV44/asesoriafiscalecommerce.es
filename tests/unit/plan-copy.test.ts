@@ -58,7 +58,7 @@ describe("plan-copy", () => {
     const planPart = src.slice(src.indexOf("export async function startCheckout"), src.indexOf("export async function startServiceCheckout"));
     const literal = [...planPart.matchAll(/\$\{PLAN\}\?error=([a-z_0-9-]+)/g)].map((m) => m[1]!).filter((c) => !c.endsWith("-"));
     // Códigos que la acción compone con un valor de error (SubscriptionError.code, `change-${code}`).
-    const dynamic = ["not_subscribed", "not_cancellable", "change-cancelling", "change-not_subscribed", "change-same", "change-price", "change-preview", "change-unavailable"];
+    const dynamic = ["not_subscribed", "not_cancellable", "staff_scheduled", "change-cancelling", "change-not_subscribed", "change-same", "change-price", "change-preview", "change-unavailable"];
     for (const code of new Set([...literal, ...dynamic])) {
       expect(en.errors[code], `en: ${code}`).toBeTruthy();
       expect(es.errors[code], `es: ${code}`).toBeTruthy();
@@ -70,7 +70,7 @@ describe("plan-copy", () => {
     }
   });
   it("cada problema que puede devolver la vista previa del cambio tiene mensaje", () => {
-    for (const code of ["cancelling", "not_subscribed", "same", "yearly_only", "price", "preview", "unavailable"]) {
+    for (const code of ["cancelling", "not_subscribed", "same", "yearly_only", "price", "preview", "unavailable", "rate"]) {
       expect(en.change.problems[code], code).toBeTruthy();
       expect(es.change.problems[code], code).toBeTruthy();
     }

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPeriodChange, moneyOf, PeriodChangeError, previewPeriodChange } from "@/server/billing/plan-change";
 import { FakeDb } from "./helpers/fake-supabase";
-import { fakeStripe, PRICE_YEAR, subscriptionObj } from "./helpers/fake-stripe";
+import { fakeStripe, PRICE_MONTH, PRICE_YEAR, subscriptionObj } from "./helpers/fake-stripe";
 
 const U = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date("2026-12-10T10:00:00Z");
@@ -15,6 +15,7 @@ const YEAR_PRICE = { unit_amount: 29000, recurring: { interval: "year", interval
 
 beforeEach(() => {
   vi.stubEnv("STRIPE_PRICE_CONTROL_YEARLY", PRICE_YEAR);
+  vi.stubEnv("STRIPE_PRICE_CONTROL_MONTHLY", PRICE_MONTH);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {

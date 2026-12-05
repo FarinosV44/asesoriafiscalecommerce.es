@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 import type Stripe from "stripe";
 import { STRIPE_FEEDBACK, type CancelInput } from "@/content/cancel-reasons";
 import type { PlanId } from "@/content/plans";
@@ -18,7 +19,7 @@ import { syncSubscription } from "./sync";
  * salir siempre. Lo que cambia en Stripe se refleja con `syncSubscription` (el mismo código que el webhook, idempotente) y se anota
  * en `subscription_events` (motivo y comentario para el admin).
  */
-export type SubscriptionErrorCode = "not_subscribed" | "not_cancellable" | "unavailable";
+export type SubscriptionErrorCode = "not_subscribed" | "not_cancellable" | "staff_scheduled" | "unavailable";
 
 export class SubscriptionError extends Error {
   constructor(
@@ -93,20 +94,44 @@ export async function loadOwnSubscription(deps: BillingDeps, userId: string): Pr
   if (!r?.stripe_subscription_id || !r.stripe_customer_id) throw new SubscriptionError("not_subscribed");
   const sub = await deps.stripe.subscriptions.retrieve(r.stripe_subscription_id);
   const item = sub.items.data[0];
-  // Cuotas de oferta (ecc_offer_id), de Gestión por enlace de pago o de otro cliente: nunca se dan de baja desde la plataforma.
-  if (customerOf(sub) !== r.stripe_customer_id || !item || planOfPrice(item.price) === null || sub.metadata?.ecc_offer_id) throw new SubscriptionError("not_cancellable");
+  // Cuotas de oferta (ecc_offer_id), de Gestión por enlace de pago o de otro cliente: nunca se dan de baja desde la plataforma. Y solo
+  // con UNA línea: si el equipo añadió otra a la suscripción de plan (una cuota), la baja de todo no es de la persona (F7).
+  if (customerOf(sub) !== r.stripe_customer_id || sub.items.data.length !== 1 || !item || planOfPrice(item.price) === null || sub.metadata?.ecc_offer_id) throw new SubscriptionError("not_cancellable");
   if (!LIVE_FOR_USER.has(sub.status)) throw new SubscriptionError("not_subscribed");
   return { sub, item, periodEnd: item.current_period_end };
 }
 
-const isCancelling = (s: Stripe.Subscription) => Boolean(s.cancel_at_period_end || s.cancel_at);
+/**
+ * ¿Está ya programada la baja al final DEL PERIODO PAGADO? `cancel_at` posterior al fin del periodo (un fin fijado por el equipo, tres
+ * renovaciones más tarde) NO cuenta: Stripe seguiría cobrando hasta entonces (F4).
+ */
+const isCancelling = (s: Stripe.Subscription, periodEnd: number) => Boolean(s.cancel_at_period_end || (s.cancel_at != null && s.cancel_at <= periodEnd));
 const iso = (sec: number) => new Date(sec * 1000).toISOString();
 
-/** Veces que la persona ha reactivado esta suscripción en este periodo: hace única la clave de idempotencia de cada baja y reactivación. */
-async function reactivations(db: SupabaseClient, subId: string, periodEnd: number): Promise<number> {
-  const { count, error } = await db.from("subscription_events").select("id", { count: "exact", head: true }).eq("stripe_subscription_id", subId).eq("kind", "reactivated").eq("period_end", iso(periodEnd));
-  if (error) throw new Error(`subscription_events lookup: ${error.message}`);
-  return count ?? 0;
+/** Nonce del formulario (uno por pintado de la pantalla): hexadecimal acotado; cualquier otra cosa se descarta. */
+const NONCE = /^[a-f0-9]{16,64}$/;
+const nonceOf = (n: string | null | undefined) => (n && NONCE.test(n) ? n : "0");
+
+const isIdempotencyError = (e: unknown) => (e as { code?: string } | null)?.code === "idempotency_error" || (e as { type?: string } | null)?.type === "StripeIdempotencyError";
+
+/**
+ * Pide el cambio a Stripe y COMPRUEBA que lo hizo (F1): tras `update` se relee la suscripción y solo se da por hecho si el estado leído
+ * es el pedido. Una clave de idempotencia ya usada devuelve la primera respuesta sin aplicar nada (o `idempotency_error` si cambian los
+ * parámetros): en los dos casos se reintenta UNA vez con una clave nueva. Devuelve el objeto releído, que es el que se sincroniza.
+ */
+async function updateVerified(deps: BillingDeps, own: Own, params: Stripe.SubscriptionUpdateParams, key: string, applied: (s: Stripe.Subscription) => boolean): Promise<Stripe.Subscription> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const idempotencyKey = attempt === 0 ? key : `${key}-r${randomBytes(6).toString("hex")}`;
+    try {
+      await deps.stripe.subscriptions.update(own.sub.id, params, { idempotencyKey });
+    } catch (e) {
+      if (attempt === 0 && isIdempotencyError(e)) continue;
+      throw e;
+    }
+    const fresh = await deps.stripe.subscriptions.retrieve(own.sub.id);
+    if (applied(fresh)) return fresh;
+  }
+  throw new SubscriptionError("unavailable", "Stripe did not apply the change");
 }
 
 /** Refleja en la fila lo que Stripe acaba de hacer. Si falla no es un fallo de la operación: el webhook y la conciliación lo harán. */
@@ -157,38 +182,46 @@ export interface CancelResult {
 
 /**
  * Da de baja AL FINAL del periodo pagado. Idempotente: si la baja ya está programada no vuelve a llamar a Stripe y solo actualiza el
- * motivo; la clave de idempotencia (suscripción + fin de periodo + reactivaciones) hace que un doble envío simultáneo sea una sola
- * operación y que una baja posterior a una reactivación no reciba la respuesta de la anterior.
+ * motivo. La clave de idempotencia lleva el nonce del formulario (un doble envío del mismo formulario es una sola operación y una baja
+ * posterior, desde otra pantalla, no recibe la respuesta de la anterior); no depende de la tabla de auditoría, que es best-effort.
+ * A Stripe solo va el CÓDIGO del motivo: el texto libre queda en nuestra tabla (puede llevar datos personales).
  */
-export async function cancelAtPeriodEnd(deps: BillingDeps, userId: string, input: CancelInput): Promise<CancelResult> {
+export async function cancelAtPeriodEnd(deps: BillingDeps, userId: string, input: CancelInput, nonce?: string | null): Promise<CancelResult> {
   const own = await loadOwnSubscription(deps, userId);
-  if (isCancelling(own.sub)) {
+  if (isCancelling(own.sub, own.periodEnd)) {
     await recordCancel(deps.db, userId, own, input);
     return { periodEnd: iso(own.periodEnd), alreadyCancelling: true };
   }
-  const n = await reactivations(deps.db, own.sub.id, own.periodEnd);
-  const updated = await deps.stripe.subscriptions.update(
-    own.sub.id,
-    {
-      cancel_at_period_end: true,
-      cancellation_details: { feedback: STRIPE_FEEDBACK[input.reason], ...(input.comment ? { comment: input.comment } : {}) },
-    },
-    { idempotencyKey: `ecc-cancel-${own.sub.id}-${own.periodEnd}-${n}` },
+  const fresh = await updateVerified(
+    deps,
+    own,
+    { cancel_at_period_end: true, cancellation_details: { feedback: STRIPE_FEEDBACK[input.reason] } },
+    `ecc-cancel-${own.sub.id}-${own.periodEnd}-${nonceOf(nonce)}`,
+    (s) => isCancelling(s, own.periodEnd),
   );
-  await reflect(deps, updated);
+  await reflect(deps, fresh);
   await recordCancel(deps.db, userId, own, input);
   return { periodEnd: iso(own.periodEnd), alreadyCancelling: false };
 }
 
-/** Deshace la baja programada mientras el periodo pagado siga vigente. Idempotente: sin baja programada no hace nada. */
-export async function reactivate(deps: BillingDeps, userId: string): Promise<{ reactivated: boolean }> {
+/** ¿Pidió la persona, en la app, la baja de ESTE periodo? Solo esa se puede deshacer desde la app (F2). */
+async function requestedInApp(db: SupabaseClient, subId: string, periodEnd: number): Promise<boolean> {
+  const { data, error } = await db.from("subscription_events").select("id").eq("stripe_subscription_id", subId).eq("kind", "cancel_requested").eq("period_end", iso(periodEnd)).limit(1);
+  if (error) throw new Error(`subscription_events lookup: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
+/**
+ * Deshace la baja programada mientras el periodo pagado siga vigente. Idempotente: sin baja programada no hace nada. Solo deshace una
+ * baja pedida en la app: la programada por el equipo (p. ej. tras una disputa) se queda y se pide contactar con ECC (F2).
+ */
+export async function reactivate(deps: BillingDeps, userId: string, nonce?: string | null): Promise<{ reactivated: boolean }> {
   const own = await loadOwnSubscription(deps, userId);
-  if (!isCancelling(own.sub)) return { reactivated: false };
-  const n = await reactivations(deps.db, own.sub.id, own.periodEnd);
-  const updated = await deps.stripe.subscriptions.update(own.sub.id, { cancel_at_period_end: false }, { idempotencyKey: `ecc-reactivate-${own.sub.id}-${own.periodEnd}-${n}` });
-  await reflect(deps, updated);
-  // Un fin programado por el equipo (cancel_at fijado desde el Dashboard) sigue en pie: no se promete una reactivación que no es.
-  if (updated.cancel_at) throw new SubscriptionError("unavailable", "The subscription still has a scheduled end set outside the app");
+  if (!isCancelling(own.sub, own.periodEnd)) return { reactivated: false };
+  if (!(await requestedInApp(deps.db, own.sub.id, own.periodEnd))) throw new SubscriptionError("staff_scheduled", "The scheduled end was not requested in the app");
+  // Si tras quitar la baja queda un `cancel_at` fijado desde fuera, no se promete una reactivación que no es (updateVerified falla).
+  const fresh = await updateVerified(deps, own, { cancel_at_period_end: false }, `ecc-reactivate-${own.sub.id}-${own.periodEnd}-${nonceOf(nonce)}`, (s) => !s.cancel_at_period_end && !s.cancel_at);
+  await reflect(deps, fresh);
   await record(deps.db, { user_id: userId, kind: "reactivated", stripe_subscription_id: own.sub.id, plan: planOfPrice(own.item.price), billing_interval: own.item.price.recurring?.interval === "year" ? "year" : "month", period_end: iso(own.periodEnd) });
   return { reactivated: true };
 }

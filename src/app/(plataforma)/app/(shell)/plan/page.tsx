@@ -1,11 +1,12 @@
+import { randomBytes } from "node:crypto";
 import type { Metadata } from "next";
 import { Alert, AppLink, Card, PageHeader, Pill } from "@/components/app/ui";
 import { CancelSubscriptionFlow } from "@/components/app/plan/CancelSubscriptionFlow";
-import { eur, longDate, yearlySaving } from "@/components/app/plan/format";
+import { agreedResult, eur, longDate, yearlySaving } from "@/components/app/plan/format";
 import { UsageMeters, type Meter } from "@/components/app/plan/PlanParts";
 import { buttonClasses } from "@/components/ui/button";
 import { CONTROL_PRICE, plans as planTiers, type PlanId } from "@/content/plans";
-import { planCopy } from "@/content/platform/plan-copy";
+import { pick, planCopy } from "@/content/platform/plan-copy";
 import { plansHref } from "@/lib/platform";
 import { platformLang } from "@/lib/platform-i18n";
 import { site } from "@/content/site";
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const btn = (variant: "primary" | "ghost") => buttonClasses({ variant, className: "w-full sm:w-auto" });
+const btn = (variant: "primary" | "ghost") => buttonClasses({ variant, className: "w-full sm:w-auto sm:min-w-[17rem]" });
 
 /**
  * Plan y facturas (PLANUI, portado de Asesoría Fiscal Digital): plan actual y estado, próxima renovación, uso, cambio de periodo,
@@ -71,14 +72,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   add("storage", usage.storageMb, limits?.storageMb, "mb");
   add("imports", usage.imports, limits?.importsPerMonth, "count");
 
+  // ?error= viene de la URL: solo claves propias (F9). Los avisos de éxito (?r=) solo si el estado guardado los respalda (F1, F9).
   const errorKey = first(sp.error);
-  const error = errorKey ? (c.errors[errorKey] ?? c.errors["1"]) : null;
-  const result = first(sp.r);
+  const error = errorKey ? (pick(c.errors, errorKey) ?? c.errors["1"]) : null;
+  const result = agreedResult(first(sp.r), view);
+  const changedLate = first(sp.r) === "changed" && first(sp.sync) === "late" && result === null;
+  // Un valor nuevo por pintado: va en el formulario y entra en la clave de idempotencia de Stripe (un doble envío es una sola operación).
+  const nonce = randomBytes(16).toString("hex");
   const planName = c.yourPlan[displayPlan];
   const statusPill = view.live ? (cancelling ? { tone: "warn" as const, text: c.yourPlan.statusEnding } : view.status === "past_due" ? { tone: "stop" as const, text: c.yourPlan.statusPastDue } : view.status === "unpaid" ? { tone: "stop" as const, text: c.yourPlan.statusUnpaid } : view.status === "trialing" ? { tone: "info" as const, text: c.yourPlan.statusTrialing } : { tone: "ok" as const, text: c.yourPlan.statusActive }) : null;
   const monthlyCents = CONTROL_PRICE.monthly * 100;
   const yearlyCents = CONTROL_PRICE.yearly * 100;
-  const canChangeToYearly = open && subscribed && view.interval === "month" && !cancelling && (view.status === "active" || view.status === "trialing");
+  const canChangeToYearly = open && subscribed && view.subscriptionPlan === "control" && view.interval === "month" && !cancelling && (view.status === "active" || view.status === "trialing");
   const canSubscribe = open && plan === "free" && !view.live;
   const helpHref = `mailto:${site.email}?subject=${encodeURIComponent(c.cancel.helpSubject)}`;
 
@@ -98,9 +103,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           {c.results.reactivated}
         </Alert>
       )}
-      {result === "changed" && (
+      {(result === "changed" || changedLate) && (
         <Alert tone="success" title={c.results.changedTitle} testId="plan-result-changed">
-          {first(sp.sync) === "late" ? c.results.changedLate : c.results.changed}
+          {changedLate ? c.results.changedLate : c.results.changed}
         </Alert>
       )}
       {view.status === "past_due" && view.live && <Alert tone="error" title={c.yourPlan.statusPastDue}>{c.yourPlan.pastDue}</Alert>}
@@ -153,6 +158,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <div className="mt-auto flex flex-col gap-3 pt-5 sm:flex-row sm:flex-wrap" data-testid="plan-actions">
             {cancelling && (
               <form action={reactivateSubscription} className="contents">
+                <input type="hidden" name="nonce" value={nonce} />
                 <button className={btn("primary")} data-testid="reactivate">
                   {c.yourPlan.reactivate}
                 </button>
@@ -180,7 +186,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </Card>
 
         <Card id="uso" title={c.usage.title} description={open ? c.usage.lead : c.usage.leadOpen} fill>
-          <UsageMeters meters={meters} copy={c.usage} lang={lang} open={!open} />
+          <UsageMeters meters={meters} copy={c.usage} lang={lang} closed={!open} planName={c.yourPlan[plan]} />
         </Card>
       </div>
 
@@ -225,13 +231,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                           <input type="hidden" name="locale" value={lang} />
                           <fieldset className="grid gap-2">
                             <legend className="sr-only">{c.plans.periodLegend}</legend>
-                            <label className="border-sand-300 has-[:checked]:border-coral-600 has-[:checked]:bg-coral-50 flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2">
+                            <label className="border-sand-300 has-[:checked]:border-coral-600 has-[:checked]:bg-coral-50 flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2">
                               <input type="radio" name="interval" value="month" defaultChecked className="accent-coral-600 size-5 shrink-0" />
                               <span className="min-w-0 text-sm tabular-nums">{c.plans.monthly(eur(monthlyCents, lang))}</span>
                             </label>
-                            <label className="border-sand-300 has-[:checked]:border-coral-600 has-[:checked]:bg-coral-50 flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2">
+                            <label className="border-sand-300 has-[:checked]:border-coral-600 has-[:checked]:bg-coral-50 flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2">
                               <input type="radio" name="interval" value="year" className="accent-coral-600 size-5 shrink-0" />
-                              <span className="min-w-0 text-sm tabular-nums">{c.plans.yearly(eur(yearlyCents, lang), c.plans.saves(eur(yearlySaving(CONTROL_PRICE.monthly, CONTROL_PRICE.yearly), lang)))}</span>
+                              <span className="min-w-0 text-sm tabular-nums">
+                                {c.plans.yearly(eur(yearlyCents, lang))}
+                                <span className="text-ink-700 block text-xs first-letter:uppercase">{c.plans.saves(eur(yearlySaving(CONTROL_PRICE.monthly, CONTROL_PRICE.yearly), lang))}</span>
+                              </span>
                             </label>
                           </fieldset>
                           <button className={`${buttonClasses({ variant: "primary", className: "mt-3 w-full" })}`} data-testid="checkout-control">
@@ -257,7 +266,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
 
       {subscribed && !cancelling && (
         <div className="pt-2">
-          <CancelSubscriptionFlow action={cancelSubscription} copy={cancelText} accessUntil={periodEnd ? c.cancel.accessUntil(periodEnd) : null} freeHref={plansHref(lang)} helpHref={helpHref} />
+          <CancelSubscriptionFlow action={cancelSubscription} copy={cancelText} accessUntil={periodEnd ? c.cancel.accessUntil(periodEnd) : null} nonce={nonce} freeHref="/app/plan/" helpHref={helpHref} />
         </div>
       )}
     </div>

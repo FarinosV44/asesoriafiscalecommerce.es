@@ -29,6 +29,7 @@ export function CancelSubscriptionFlow({
   action,
   copy,
   accessUntil,
+  nonce,
   freeHref,
   helpHref,
 }: {
@@ -37,6 +38,8 @@ export function CancelSubscriptionFlow({
   copy: Omit<PlanCopy["cancel"], "accessUntil">;
   /** Frase ya compuesta con la fecha exacta (null si no se conoce: se usa `accessUntilNoDate`). */
   accessUntil: string | null;
+  /** Generado por el servidor en cada pintado; entra en la clave de idempotencia de Stripe (un doble envío es una sola baja). */
+  nonce: string;
   freeHref: string;
   helpHref: string;
 }) {
@@ -136,6 +139,7 @@ export function CancelSubscriptionFlow({
         <form action={action} className="mt-3">
           <input type="hidden" name="reason" value={reason ?? ""} />
           <input type="hidden" name="comment" value={comment} />
+          <input type="hidden" name="nonce" value={nonce} />
           <p className="border-warning-700/35 bg-warning-50 rounded-card border p-3 text-[0.95rem]" data-testid="cancel-flow-warning">
             <strong className="block">{copy.warningTitle}</strong>
             {copy.warning}
@@ -145,7 +149,7 @@ export function CancelSubscriptionFlow({
               <p className="font-medium">{copy.alternativesTitle}</p>
               {alternatives.includes("free") && (
                 <p>
-                  <a href={freeHref} data-testid="cancel-alt-free" className="text-coral-600 hover:text-coral-700 font-semibold underline underline-offset-4">
+                  <a href={freeHref} data-testid="cancel-alt-free" className="text-coral-600 hover:text-coral-700 inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
                     {copy.altFreeLink}
                   </a>
                   <span className="text-ink-700 block">{copy.altFreeText}</span>
@@ -153,7 +157,7 @@ export function CancelSubscriptionFlow({
               )}
               {alternatives.includes("help") && (
                 <p>
-                  <a href={helpHref} data-testid="cancel-alt-help" className="text-coral-600 hover:text-coral-700 font-semibold underline underline-offset-4">
+                  <a href={helpHref} data-testid="cancel-alt-help" className="text-coral-600 hover:text-coral-700 inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
                     {copy.altHelpLink}
                   </a>
                   <span className="text-ink-700 block">{copy.altHelpText}</span>
@@ -167,7 +171,7 @@ export function CancelSubscriptionFlow({
           </p>
           <div className={cn("mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center")}>
             <ConfirmButton>{copy.confirm}</ConfirmButton>
-            <button type="button" onClick={() => setStep("reason")} data-testid="cancel-flow-back" className={link}>
+            <button type="button" onClick={() => setStep("reason")} data-testid="cancel-flow-back" className={cn(link, "justify-center sm:justify-start")}>
               {copy.back}
             </button>
             <button type="button" onClick={keep} data-testid="cancel-flow-keep-2" className={buttonClasses({ variant: "primary" })}>

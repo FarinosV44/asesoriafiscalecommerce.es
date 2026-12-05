@@ -90,7 +90,7 @@ export async function cancelSubscription(form: FormData): Promise<void> {
   if (!deps) redirect(`${PLAN}?error=unavailable`);
   if (limited("cancel", user.id)) redirect(`${PLAN}?error=rate`);
   try {
-    await cancelAtPeriodEnd(deps, user.id, input);
+    await cancelAtPeriodEnd(deps, user.id, input, nonceOf(form.get("nonce")));
   } catch (e) {
     console.error("[cancel]", e instanceof Error ? e.message : e);
     redirect(`${PLAN}?error=${e instanceof SubscriptionError && e.code !== "unavailable" ? e.code : "cancel"}`);
@@ -99,19 +99,22 @@ export async function cancelSubscription(form: FormData): Promise<void> {
 }
 
 /** Deshace la baja programada (mientras siga el periodo pagado). Idempotente. */
-export async function reactivateSubscription(): Promise<void> {
+export async function reactivateSubscription(form?: FormData): Promise<void> {
   const { user } = await requireSessionUser(PLAN);
   const deps = billingDeps();
   if (!deps) redirect(`${PLAN}?error=unavailable`);
   if (limited("cancel", user.id)) redirect(`${PLAN}?error=rate`);
   try {
-    await reactivate(deps, user.id);
+    await reactivate(deps, user.id, nonceOf(form?.get("nonce")));
   } catch (e) {
     console.error("[reactivate]", e instanceof Error ? e.message : e);
     redirect(`${PLAN}?error=${e instanceof SubscriptionError && e.code !== "unavailable" ? e.code : "reactivate"}`);
   }
   redirect(`${PLAN}?r=reactivated`);
 }
+
+/** Nonce del formulario (la pantalla lo genera en cada pintado): hexadecimal acotado, o nada. Va a la clave de idempotencia de Stripe. */
+const nonceOf = (v: FormDataEntryValue | null | undefined): string | null => (typeof v === "string" && /^[a-f0-9]{16,64}$/.test(v) ? v : null);
 
 const PeriodInput = z.object({ prorationDate: z.coerce.number().int().positive(), expectedCents: z.coerce.number().int().positive() });
 const CHANGE = "/app/plan/cambiar/";

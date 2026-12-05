@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Alert, AppLink, PageHeader } from "@/components/app/ui";
 import { PlanChangeSummary } from "@/components/app/plan/PlanChangeSummary";
-import { planCopy } from "@/content/platform/plan-copy";
+import { pick, planCopy } from "@/content/platform/plan-copy";
 import { platformLang } from "@/lib/platform-i18n";
 import { requireAppUser } from "@/server/app/guard";
 import { confirmPeriodChange } from "@/server/billing/actions";
 import { billingDeps } from "@/server/billing/deps";
 import { PeriodChangeError, previewPeriodChange, type PeriodChangePreview } from "@/server/billing/plan-change";
+import { billingLimited } from "@/server/billing/rate-limits";
 import { billingEnabled } from "@/server/billing/stripe";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -34,13 +35,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   let preview: PeriodChangePreview | null = null;
   let problem: string | null = null;
   try {
+    // Cada pintado calcula una vista previa en Stripe: tope por usuario ANTES de llamar (F5).
+    if (billingLimited("preview", user.id)) throw new PeriodChangeError("rate");
     preview = await previewPeriodChange(deps, user.id);
   } catch (e) {
     const code = e instanceof PeriodChangeError ? e.code : "preview";
-    problem = c.problems[code] ?? c.problems.preview ?? null;
+    problem = pick(c.problems, code) ?? c.problems.preview ?? null;
     if (!(e instanceof PeriodChangeError)) console.error("[period-change:page]", e instanceof Error ? e.message : e);
   }
-  const confirmError = c.errors[first(sp.error) ?? ""];
+  const confirmError = pick(c.errors, first(sp.error));
 
   return (
     <div className="space-y-6">

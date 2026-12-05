@@ -26,6 +26,8 @@ function setup(subOver: Record<string, unknown> = {}, priceOver: Record<string, 
   return { f, db, deps: { stripe: f.stripe, db: db as never, now: () => NOW } };
 }
 const events = (db: FakeDb) => db.table("subscription_events");
+/** La baja que la persona pidió en la app en este periodo (sin ella, reactivar no deshace nada: F2). */
+const inAppCancel = (db: FakeDb) => db.seed("subscription_events", [{ id: 99, user_id: U, kind: "cancel_requested", stripe_subscription_id: "sub_1", period_end: new Date(PERIOD_END * 1000).toISOString(), reason: "other" }]);
 const rowOf = (db: FakeDb) => db.table("subscriptions")[0]!;
 
 describe("parseCancelInput: motivo obligatorio, comentario opcional", () => {
@@ -66,7 +68,8 @@ describe("cancelAtPeriodEnd", () => {
     expect(r).toEqual({ periodEnd: new Date(PERIOD_END * 1000).toISOString(), alreadyCancelling: false });
     const [id, params] = f.mock.subscriptions.update.mock.calls[0] as [string, Record<string, unknown>];
     expect(id).toBe("sub_1");
-    expect(params).toEqual({ cancel_at_period_end: true, cancellation_details: { feedback: "too_expensive", comment: "Vendo poco" } });
+    // A Stripe solo va el código del motivo; el comentario libre (puede llevar datos personales) se queda en nuestra tabla.
+    expect(params).toEqual({ cancel_at_period_end: true, cancellation_details: { feedback: "too_expensive" } });
     expect(params).not.toHaveProperty("cancel_at");
     expect(f.mock.subscriptions.update.mock.calls).toHaveLength(1);
     expect(events(db)).toHaveLength(1);
@@ -88,21 +91,23 @@ describe("cancelAtPeriodEnd", () => {
     expect(events(db)).toHaveLength(1);
     expect(events(db)[0]).toMatchObject({ reason: "other", comment: "otro" });
   });
-  it("la clave de idempotencia lleva suscripción, fin de periodo y reactivaciones: dos envíos simultáneos comparten clave, una baja tras reactivar no", async () => {
+  it("la clave de idempotencia lleva suscripción, fin de periodo y el nonce del formulario: dos envíos simultáneos del mismo formulario comparten clave", async () => {
     const { f, deps } = setup();
-    await Promise.all([cancelAtPeriodEnd(deps, U, { reason: "other", comment: null }), cancelAtPeriodEnd(deps, U, { reason: "other", comment: null })]);
+    const nonce = "c".repeat(32);
+    await Promise.all([cancelAtPeriodEnd(deps, U, { reason: "other", comment: null }, nonce), cancelAtPeriodEnd(deps, U, { reason: "other", comment: null }, nonce)]);
     const keys = f.mock.subscriptions.update.mock.calls.map((c) => (c[2] as { idempotencyKey: string }).idempotencyKey);
-    expect(new Set(keys)).toEqual(new Set([`ecc-cancel-sub_1-${PERIOD_END}-0`]));
+    expect(new Set(keys)).toEqual(new Set([`ecc-cancel-sub_1-${PERIOD_END}-${nonce}`]));
   });
   it("baja, reactivación y baja otra vez en el mismo periodo: la segunda baja SÍ se aplica en Stripe (no recibe la respuesta cacheada de la primera)", async () => {
     const { f, db, deps } = setup();
-    await cancelAtPeriodEnd(deps, U, { reason: "temporary", comment: null });
-    await reactivate(deps, U);
+    const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(32));
+    await cancelAtPeriodEnd(deps, U, { reason: "temporary", comment: null }, a);
+    await reactivate(deps, U, b);
     expect(f.subscriptions.sub_1!.cancel_at_period_end).toBe(false);
-    await cancelAtPeriodEnd(deps, U, { reason: "other_solution", comment: null });
+    await cancelAtPeriodEnd(deps, U, { reason: "other_solution", comment: null }, c);
     expect(f.subscriptions.sub_1!.cancel_at_period_end).toBe(true);
     const keys = f.mock.subscriptions.update.mock.calls.map((c) => (c[2] as { idempotencyKey: string }).idempotencyKey);
-    expect(keys).toEqual([`ecc-cancel-sub_1-${PERIOD_END}-0`, `ecc-reactivate-sub_1-${PERIOD_END}-0`, `ecc-cancel-sub_1-${PERIOD_END}-1`]);
+    expect(keys).toEqual([`ecc-cancel-sub_1-${PERIOD_END}-${a}`, `ecc-reactivate-sub_1-${PERIOD_END}-${b}`, `ecc-cancel-sub_1-${PERIOD_END}-${c}`]);
     // Una sola fila de baja (el último motivo) y una de reactivación.
     expect(events(db).filter((e) => e.kind === "cancel_requested")).toHaveLength(1);
     expect(events(db).find((e) => e.kind === "cancel_requested")).toMatchObject({ reason: "other_solution" });
@@ -152,15 +157,17 @@ describe("cancelAtPeriodEnd", () => {
 describe("reactivate", () => {
   it("deshace la baja programada y lo anota; sin baja programada no hace nada", async () => {
     const { f, db, deps } = setup({ cancel_at_period_end: true, cancel_at: PERIOD_END }, {}, { cancel_at_period_end: true });
+    inAppCancel(db);
     expect(await reactivate(deps, U)).toEqual({ reactivated: true });
     expect(f.mock.subscriptions.update.mock.calls.at(-1)![1]).toEqual({ cancel_at_period_end: false });
     expect(rowOf(db).cancel_at_period_end).toBe(false);
-    expect(events(db).map((e) => e.kind)).toEqual(["reactivated"]);
+    expect(events(db).map((e) => e.kind)).toEqual(["cancel_requested", "reactivated"]);
     expect(await reactivate(deps, U)).toEqual({ reactivated: false });
     expect(f.mock.subscriptions.update).toHaveBeenCalledTimes(1);
   });
   it("no promete una reactivación si el equipo dejó un fin programado (cancel_at) fuera de la aplicación", async () => {
-    const { deps } = setup({ cancel_at_period_end: false, cancel_at: PERIOD_END });
+    const { deps, db } = setup({ cancel_at_period_end: false, cancel_at: PERIOD_END });
+    inAppCancel(db);
     // isCancelling es cierto por cancel_at; tras poner cancel_at_period_end=false, cancel_at sigue fijado: el doble no lo borra,
     // como Stripe cuando el fin no es de periodo. Se simula dejando el valor.
     const f = fakeStripe({ subscriptions: { sub_1: subscriptionObj({ cancel_at_period_end: false, cancel_at: PERIOD_END }) } });

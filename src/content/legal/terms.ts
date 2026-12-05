@@ -81,6 +81,7 @@ function es(): LegalDoc {
         p: [
           "Puedes cancelar Control cuando quieras desde la pantalla de tu plan en el área privada (/app/plan/), con efecto al final del periodo ya pagado. No hay permanencia. El portal de cliente de Stripe sirve para el método de pago, las facturas y los datos de facturación, no para dar de baja.",
           "La cancelación surte efecto al final del periodo ya pagado: hasta entonces conservas el acceso y no se vuelve a cobrar.",
+          "Si no puedes cancelar desde la plataforma, escríbenos a " + site.email + " y ECC gestiona la baja con el mismo efecto.",
         ],
         lawyer: "Efectos de la cancelación sobre los datos y las funciones al terminar el periodo (relacionado con el periodo de gracia, pregunta abierta del propietario).",
       },
@@ -295,6 +296,7 @@ function en(): LegalDoc {
         p: [
           "You can cancel Control at any time from your plan screen in the private area (/app/plan/), effective at the end of the period already paid. There is no minimum term. The Stripe customer portal is for your payment method, invoices and billing details, not for cancelling.",
           "Cancellation takes effect at the end of the period you have already paid for: until then you keep access and you are not charged again.",
+          `If you cannot cancel from the platform, write to ${site.email} and ECC will process the cancellation with the same effect.`,
         ],
         lawyer: "Effect of cancellation on data and features when the period ends (linked to the grace period, an open question for the owner).",
       },

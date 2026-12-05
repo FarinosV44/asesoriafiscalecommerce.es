@@ -219,6 +219,27 @@ export async function createControlCheckout(deps: CheckoutDeps, input: { userId:
  * aplicación (src/server/billing/subscription.ts) y las cuotas de ofertas solo las da de baja ECC. Lo que el portal permite se
  * configura en Stripe (STRIPE_PORTAL_CONFIGURATION, scripts/stripe-setup.mjs, docs/BILLING.md).
  */
+/** Configuraciones del portal ya comprobadas en este proceso (id → true): no se vuelve a consultar a Stripe en cada apertura. */
+const checkedPortalConfigs = new Set<string>();
+/** Solo para las pruebas. */
+export const resetPortalConfigCheck = () => checkedPortalConfigs.clear();
+
+/**
+ * El portal no puede dar de baja, cambiar de plan ni pausar el cobro (F8): la baja es de la app y las cuotas de oferta solo las da de
+ * baja ECC. Si alguien activa una de esas funciones en el Dashboard, no se abre el portal (y el operador lo ve en el registro).
+ */
+async function assertPortalConfiguration(stripe: Stripe, id: string): Promise<void> {
+  if (checkedPortalConfigs.has(id)) return;
+  const cfg = await stripe.billingPortal.configurations.retrieve(id);
+  const features = (cfg.features ?? {}) as unknown as Record<string, { enabled?: boolean } | undefined>;
+  const open = ["subscription_cancel", "subscription_update", "subscription_pause"].filter((f) => features[f]?.enabled !== false);
+  if (open.length > 0) {
+    console.error(`[portal:config] OPERATOR: the portal configuration ${id} allows ${open.join(", ")}; it must not (re-run scripts/stripe-setup.mjs). The portal stays closed.`);
+    throw new BillingConfigError(`Stripe portal configuration allows: ${open.join(", ")}`);
+  }
+  checkedPortalConfigs.add(id);
+}
+
 export async function createPortal(deps: CheckoutDeps, userId: string, locale: CheckoutLocale): Promise<string> {
   const { stripe, db } = deps;
   const { data: row, error: readErr } = await db.from("subscriptions").select("stripe_customer_id").eq("user_id", userId).maybeSingle();
@@ -229,6 +250,7 @@ export async function createPortal(deps: CheckoutDeps, userId: string, locale: C
   // Sin configuración propia Stripe usaría la del Dashboard por defecto (permite pausar o cambiar de plan por su cuenta, y la
   // app no lo sincroniza): con el cobro abierto no se abre el portal sin ella.
   if (billingRequested() && !configuration) throw new BillingConfigError("STRIPE_PORTAL_CONFIGURATION is required when billing is enabled");
+  if (configuration) await assertPortalConfiguration(stripe, configuration);
   const portal = await stripe.billingPortal.sessions.create({
     customer,
     return_url: `${site.url}/app/suscripcion/?portal=1`,

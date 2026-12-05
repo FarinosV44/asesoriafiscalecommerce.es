@@ -92,7 +92,9 @@ describe("cancelSubscription", () => {
   it("con motivo cancela al final del periodo, guarda motivo y comentario y vuelve con ?r=cancelled", async () => {
     const { cancelSubscription } = await actions();
     expect(await dest(() => cancelSubscription(form({ reason: "missing_feature", comment: "Falta Intrastat" })))).toBe("/app/plan/?r=cancelled");
-    expect(f.mock.subscriptions.update.mock.calls[0]![1]).toMatchObject({ cancel_at_period_end: true, cancellation_details: { feedback: "missing_features", comment: "Falta Intrastat" } });
+    expect(f.mock.subscriptions.update.mock.calls[0]![1]).toMatchObject({ cancel_at_period_end: true, cancellation_details: { feedback: "missing_features" } });
+    // El texto libre no sale hacia Stripe (queda en nuestra tabla).
+    expect(JSON.stringify(f.mock.subscriptions.update.mock.calls)).not.toContain("Intrastat");
     expect(db.table("subscription_events")).toEqual([expect.objectContaining({ user_id: U, kind: "cancel_requested", reason: "missing_feature", comment: "Falta Intrastat" })]);
   });
   it("no depende de la puerta de lanzamiento: con el cobro cerrado quien tiene una suscripción viva puede darse de baja", async () => {
@@ -136,11 +138,27 @@ describe("cancelSubscription", () => {
 describe("reactivateSubscription", () => {
   it("deshace la baja programada y vuelve con ?r=reactivated; sin baja es un no-op con el mismo destino", async () => {
     seed({ cancel_at_period_end: true, cancel_at: 1_800_000_000 });
+    db.seed("subscription_events", [{ id: 1, user_id: U, kind: "cancel_requested", stripe_subscription_id: "sub_1", period_end: new Date(1_800_000_000 * 1000).toISOString(), reason: "other" }]);
     const { reactivateSubscription } = await actions();
     expect(await dest(() => reactivateSubscription())).toBe("/app/plan/?r=reactivated");
     expect(f.mock.subscriptions.update.mock.calls[0]![1]).toEqual({ cancel_at_period_end: false });
     expect(await dest(() => reactivateSubscription())).toBe("/app/plan/?r=reactivated");
     expect(f.mock.subscriptions.update).toHaveBeenCalledTimes(1);
+  });
+  it("una baja programada por el equipo no se deshace desde la app: ?error=staff_scheduled y Stripe intacto", async () => {
+    seed({ cancel_at_period_end: true, cancel_at: 1_800_000_000 });
+    const { reactivateSubscription } = await actions();
+    expect(await dest(() => reactivateSubscription())).toBe("/app/plan/?error=staff_scheduled");
+    expect(f.mock.subscriptions.update).not.toHaveBeenCalled();
+  });
+  it("el nonce del formulario (hexadecimal acotado) entra en la clave de idempotencia; uno inválido se ignora", async () => {
+    const { cancelSubscription } = await actions();
+    const nonce = "d".repeat(32);
+    await dest(() => cancelSubscription(form({ reason: "other", nonce })));
+    expect((f.mock.subscriptions.update.mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey).toBe(`ecc-cancel-sub_1-1800000000-${nonce}`);
+    seed({});
+    await dest(() => cancelSubscription(form({ reason: "other", nonce: "../../etc/passwd" })));
+    expect((f.mock.subscriptions.update.mock.calls[0]![2] as { idempotencyKey: string }).idempotencyKey).toBe("ecc-cancel-sub_1-1800000000-0");
   });
   it("sin Stripe → ?error=unavailable; una cuota de oferta → ?error=not_cancellable", async () => {
     const { reactivateSubscription } = await actions();

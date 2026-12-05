@@ -27,3 +27,15 @@ export const integer = (n: number, lang: PlatformLang): string => new Intl.Numbe
 
 /** Ahorro del pago anual frente a doce meses, en céntimos. */
 export const yearlySaving = (monthly: number, yearly: number): number => Math.max(0, monthly * 12 - yearly) * 100;
+
+/**
+ * Aviso de éxito de `?r=` que se puede mostrar (F1, F9): solo si el estado GUARDADO lo respalda. Un valor desconocido, o un aviso que
+ * el estado no confirma (la sincronización va por detrás del webhook, o alguien tocó la URL), no se pinta: la pantalla no promete lo
+ * que no ve.
+ */
+export function agreedResult(r: string | undefined, view: { cancelAtPeriodEnd: boolean; interval: "month" | "year" | null }): "cancelled" | "reactivated" | "changed" | null {
+  if (r === "cancelled") return view.cancelAtPeriodEnd ? "cancelled" : null;
+  if (r === "reactivated") return view.cancelAtPeriodEnd ? null : "reactivated";
+  if (r === "changed") return view.interval === "year" ? "changed" : null;
+  return null;
+}
