@@ -5,6 +5,7 @@ import { platformLang } from "@/lib/platform-i18n";
 import { acceptanceDestination } from "@/lib/auth/terms";
 import { acceptTermsCore, type AcceptState } from "@/server/auth/accept-terms";
 import { queueWelcomeEmail } from "@/server/email/account-emails";
+import { assertSameOrigin } from "@/server/request-origin";
 import { readLegalProfile, requireSessionUser } from "@/server/session";
 
 /**
@@ -13,8 +14,10 @@ import { readLegalProfile, requireSessionUser } from "@/server/session";
  * privacidad (RPC accept_privacy_policy). La versión no viene del formulario: la fija el servidor (TERMS_VERSION). Siempre se vuelve
  * a comprobar en el servidor, incluida la sesión (requireSessionUser: sin sesión → /acceso/; con segundo factor pendiente →
  * desafío). Esta acción y su página son las únicas que dejan pasar a quien aún no ha aceptado (allowPendingTerms).
+ * Antes de nada, el origen de la petición (assertSameOrigin, como las acciones del panel): otro origen recibe la 404.
  */
 export async function acceptTerms(_prev: AcceptState, formData: FormData): Promise<AcceptState> {
+  await assertSameOrigin();
   const { supabase, user } = await requireSessionUser("/aceptar-condiciones/", { allowPendingTerms: true });
   const lang = await platformLang();
   const r = await acceptTermsCore(

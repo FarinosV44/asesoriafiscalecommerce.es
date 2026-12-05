@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { authCopy } from "@/content/platform/auth-copy";
-import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
 import { parseCompany } from "@/lib/auth/company";
 import { validateEmail, validateNewPassword } from "@/lib/auth/validate";
 import type { PlatformLang } from "@/lib/platform-lang";
@@ -47,22 +46,12 @@ const NEXT_MAX = 500;
 /** Claves de empresa a borrar de una cuenta sin confirmar que ya existía (en GoTrue, `null` en user_metadata borra la clave). */
 const EMPTY_COMPANY_DATA = { [SIGNUP_META_KEYS.company]: null, [SIGNUP_META_KEYS.country]: null, [SIGNUP_META_KEYS.vat]: null } as const;
 
-/**
- * Aceptación que viaja en los metadatos del alta (la base de datos la registra con su propia hora, solo si la versión es EXACTAMENTE
- * la vigente: handle_new_user). Condiciones de uso y encargo de tratamiento (una sola versión), declaración de uso empresarial y
- * política de privacidad.
+/*
+ * El alta no lleva ninguna aceptación (D-072): ni casillas en el formulario ni marcas en los metadatos. Quien rellena el alta puede no
+ * ser quien controla el buzón, así que las condiciones, la declaración empresarial y la política de privacidad se aceptan en
+ * /aceptar-condiciones/, ya con sesión (accept_terms y accept_privacy_policy). La base de datos tampoco lee esas marcas.
  */
-export const SIGNUP_METADATA = {
-  privacy_accepted: true,
-  privacy_policy_version: PRIVACY_POLICY_VERSION,
-  terms_accepted: true,
-  terms_version: TERMS_VERSION,
-  business_declared: true,
-} as const;
-/** Claves de la aceptación de condiciones a borrar de un pre-registro ajeno (LEGAL-2): quien confirma el correo las acepta en /aceptar-condiciones/. */
-const EMPTY_TERMS_DATA = { terms_accepted: null, terms_version: null, business_declared: null } as const;
-
-export type AccessResult = { ok: true } | { ok: false; field?: "email" | "password" | "consent" | "terms" | "business" | "company" | "country" | "vat"; message: string };
+export type AccessResult = { ok: true } | { ok: false; field?: "email" | "password" | "company" | "country" | "vat"; message: string };
 
 type AuthError = { message: string; code?: string; status?: number } | null;
 
@@ -229,7 +218,7 @@ const isRateLimited = (e: NonNullable<AuthError>) => e.status === 429 || /rate.?
 
 /**
  * Alta con correo y contraseña (y «Reenviar el correo» con `resend: true`). Entrada sin confiar en el cliente: { email,
- * password, consent: true, terms: true, business: true, companyName, country, vatNumber?, resend? }.
+ * password, companyName, country, vatNumber?, resend?, next? } (otras claves, como casillas antiguas, se ignoran).
  */
 export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promise<AccessResult> {
   const log = deps.log ?? defaultLog;
@@ -248,17 +237,14 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
   if (pwErr) return { ok: false, field: "password", message: pwErr };
   const company = parseCompany({ companyName: raw.companyName, country: raw.country, vatNumber: raw.vatNumber }, copy.validation);
   if (!company.ok) return { ok: false, field: company.field, message: company.message };
-  if (raw.consent !== true) return { ok: false, field: "consent", message: copy.validation.consentSignup };
-  if (raw.terms !== true) return { ok: false, field: "terms", message: copy.validation.termsSignup };
-  if (raw.business !== true) return { ok: false, field: "business", message: copy.validation.businessSignup };
   const admin = deps.admin;
   if (!admin) return { ok: false, message: copy.server.unavailable };
   if (limited(deps, "signup", email)) return TOO_MANY;
   const started = deps.now();
 
-  // Al crear el usuario solo viajan el consentimiento y el idioma: GoTrue mezcla estos datos en una cuenta ya existente sin
-  // confirmar, así que los de empresa se escriben después y SOLO si el usuario lo ha creado esta llamada (auditoría S1).
-  const data: Record<string, unknown> = { ...SIGNUP_METADATA, lang: deps.lang };
+  // Al crear el usuario solo viaja el idioma: GoTrue mezcla estos datos en una cuenta ya existente sin confirmar, así que los de
+  // empresa se escriben después y SOLO si el usuario lo ha creado esta llamada (auditoría S1). Ninguna marca de aceptación (D-072).
+  const data: Record<string, unknown> = { lang: deps.lang };
   const companyData: Record<string, unknown> = {
     [SIGNUP_META_KEYS.company]: company.value.companyName,
     [SIGNUP_META_KEYS.country]: company.value.country,
@@ -331,12 +317,12 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
       //
       // Orden (re-auditoría S1): la actualización de contraseña con auth.admin BORRA todos los tokens de un solo uso del usuario
       // (GoTrue UpdatePassword: admin.go:267-270, user.go:497-526, one_time_token.go:132-134). Por eso el enlace que se envía se
-      // genera DESPUÉS, con una segunda llamada a generateLink (el usuario ya existe: solo rota el token y mezcla consentimiento e
+      // genera DESPUÉS, con una segunda llamada a generateLink (el usuario ya existe: solo rota el token y mezcla el
       // idioma). El tope diario ya se comprobó antes de la primera llamada (limited): una dirección con el tope agotado no llega aquí.
       const random = randomBytes(32).toString("base64url");
       let updated: { error: AuthError };
       try {
-        updated = await admin.updateUserById(user.id, { password: random, user_metadata: { ...EMPTY_COMPANY_DATA, ...EMPTY_TERMS_DATA } });
+        updated = await admin.updateUserById(user.id, { password: random, user_metadata: { ...EMPTY_COMPANY_DATA } });
       } catch {
         updated = { error: { message: "network" } };
       }

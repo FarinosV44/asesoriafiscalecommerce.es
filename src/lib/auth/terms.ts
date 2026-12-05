@@ -8,7 +8,7 @@ import { safeNext } from "@/lib/safe-next";
 
 export const ACCEPT_TERMS_PATH = "/aceptar-condiciones/";
 
-/** Lo que se lee del perfil para decidir (columnas de supabase/migrations/20261206090000_terms.sql y de los cimientos). */
+/** Lo que se lee del perfil para decidir (columnas de supabase/migrations/20261206160000_terms.sql y de los cimientos). */
 export interface LegalAcceptanceProfile {
   privacy_accepted_at?: string | null;
   terms_version?: string | null;

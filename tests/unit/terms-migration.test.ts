@@ -1,34 +1,45 @@
 /**
- * LEGAL-2: aceptación de las condiciones y del encargo de tratamiento sobre PGlite (migración 20261206090000_terms.sql).
- * Alta con metadatos (handle_new_user), RPC accept_terms, historial de solo inserción, RLS (nadie escribe la aceptación de otro,
- * ni la propia a mano: ni fecha atrasada ni versión futura), subida de TERMS_VERSION y reversión.
+ * LEGAL-2: aceptación de las condiciones y del encargo de tratamiento sobre PGlite (migración 20261206160000_terms.sql).
+ * El alta no acepta nada (D-072: las casillas del formulario no cuentan; también la política de privacidad se acepta en
+ * /aceptar-condiciones/), RPC accept_terms, historial de solo inserción y acotado, anulación al confirmar el correo, RLS (nadie
+ * escribe la aceptación de otro, ni la propia a mano: ni fecha atrasada ni versión futura), subida de TERMS_VERSION y reversión.
+ * La exigencia de la aceptación para escribir (terms_required, terms_ok) está en tests/unit/terms-rls.test.ts.
  */
 import path from "node:path";
+import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
-import { createTestDb, readSql, rollbackDir, root, type TestDb } from "./helpers/pglite";
+import { createTestDb, migrationFiles, readSql, rollbackDir, root, type TestDb } from "./helpers/pglite";
 
-const MIGRATION = "20261206090000_terms";
+const MIGRATION = "20261206160000_terms";
 const A = "bbbbbbbb-0000-4000-8000-000000000001"; // alta con Google: perfil sin aceptación
 const B = "bbbbbbbb-0000-4000-8000-000000000002";
-const SIGNUP = "bbbbbbbb-0000-4000-8000-000000000003"; // alta con correo y casillas marcadas
+const SIGNUP = "bbbbbbbb-0000-4000-8000-000000000003"; // alta con correo y todas las casillas marcadas en los metadatos
 const MFA = "bbbbbbbb-0000-4000-8000-000000000004"; // con factor verificado
 const ANON = "bbbbbbbb-0000-4000-8000-000000000005";
 let t: TestDb;
 
-const user = (id: string, meta: object = {}) => t.db.query(`insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values ($1, $2, $3, null)`, [id, `${id}@example.test`, JSON.stringify(meta)]);
-const prof = (id: string, db: TestDb = t) => db.one<{ terms_version: string | null; terms_accepted_at: string | null; business_declared_at: string | null }>(`select terms_version, terms_accepted_at, business_declared_at from public.profiles where id = $1`, [id]);
+const user = (id: string, meta: object = {}, confirmed = true, db: TestDb = t) =>
+  db.db.query(`insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values ($1, $2, $3, ${confirmed ? "now()" : "null"})`, [id, `${id}@example.test`, JSON.stringify(meta)]);
+const prof = (id: string, db: TestDb = t) =>
+  db.one<{ terms_version: string | null; terms_accepted_at: string | null; business_declared_at: string | null }>(`select terms_version, terms_accepted_at, business_declared_at from public.profiles where id = $1`, [id]);
+const privacy = (id: string, db: TestDb = t) =>
+  db.one<{ privacy_accepted_at: string | null; privacy_policy_version: string | null }>(`select privacy_accepted_at, privacy_policy_version from public.profiles where id = $1`, [id]);
 const history = (id: string, db: TestDb = t) =>
-  db.db.query<{ terms_version: string; business_declared: boolean; source: string; accepted_at: string }>(`select terms_version, business_declared, source, accepted_at from public.terms_acceptances where user_id = $1 order by accepted_at, id`, [id]).then((r) => r.rows);
+  db.db.query<{ terms_version: string; business_declared: boolean; source: string; recorded_at: string }>(`select terms_version, business_declared, source, recorded_at from public.terms_acceptances where user_id = $1 order by recorded_at, id`, [id]).then((r) => r.rows);
 const accept = async (id: string, v: string | null, business: boolean | null, aal: "aal1" | "aal2" = "aal1", db: TestDb = t) =>
   (await db.as<{ ok: boolean }>(id, aal, `select public.accept_terms($1, $2) as ok`, [v, business]))[0].ok;
-const SIGNUP_META = { terms_accepted: true, terms_version: TERMS_VERSION, business_declared: true };
+const NOTHING = { terms_version: null, terms_accepted_at: null, business_declared_at: null };
+/** Lo que el formulario de alta enviaba antes de D-072 (y lo que cualquiera puede poner en sus metadatos con GoTrue). */
+const SIGNUP_META = {
+  privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, terms_accepted: true, terms_version: TERMS_VERSION, business_declared: true, lang: "en",
+};
 
 beforeAll(async () => {
   t = await createTestDb();
   await user(A);
   await user(B);
-  await user(SIGNUP, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, ...SIGNUP_META });
+  await user(SIGNUP, SIGNUP_META, false);
   await user(MFA);
   await user(ANON);
   await t.db.query(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified')`, [MFA]);
@@ -37,65 +48,98 @@ beforeAll(async () => {
 describe("versión vigente", () => {
   it("la base de datos y la aplicación hablan de la misma versión (subir TERMS_VERSION exige migración nueva)", async () => {
     expect((await t.one<{ v: string }>(`select app_private.current_terms_version() as v`)).v).toBe(TERMS_VERSION);
-    const src = (await t.one<{ s: string }>(`select string_agg(prosrc, ' ') as s from pg_proc where proname in ('handle_new_user', 'accept_terms')`)).s;
+    const src = (await t.one<{ s: string }>(`select string_agg(prosrc, ' ') as s from pg_proc where proname in ('handle_new_user', 'accept_terms', 'terms_ok')`)).s;
     expect(src).not.toMatch(/\d{4}-\d{2}-\d{2}/); // ninguna fecha escrita a mano en esas funciones
+  });
+
+  it("es la última migración: la política terms_required recorre las tablas que crean todas las anteriores", () => {
+    expect(path.basename(migrationFiles().at(-1)!)).toBe(`${MIGRATION}.sql`);
   });
 });
 
-describe("alta con correo: la aceptación consta solo con las tres marcas y la versión vigente", () => {
-  it("guarda versión, hora del servidor y declaración, y una fila de historial de origen «signup»", async () => {
-    const p = await prof(SIGNUP);
-    expect(p.terms_version).toBe(TERMS_VERSION);
-    expect(Math.abs(Date.now() - new Date(p.terms_accepted_at!).getTime())).toBeLessThan(60_000);
-    expect(p.business_declared_at).not.toBeNull();
-    const h = await history(SIGNUP);
-    expect(h).toHaveLength(1);
-    expect(h[0]).toMatchObject({ terms_version: TERMS_VERSION, business_declared: true, source: "signup" });
+describe("alta (D-072): las casillas del formulario no aceptan nada", () => {
+  it("con todas las marcas y las versiones vigentes en los metadatos: ni condiciones ni política, y sin historial", async () => {
+    expect(await prof(SIGNUP)).toEqual(NOTHING);
+    expect(await privacy(SIGNUP)).toEqual({ privacy_accepted_at: null, privacy_policy_version: null });
+    expect(await history(SIGNUP)).toEqual([]);
   });
 
-  it("sin alguna marca, con versión antigua, futura o inventada, o con fecha propia: no consta nada", async () => {
-    const metas: object[] = [
-      {},
-      { terms_accepted: true, terms_version: TERMS_VERSION },
-      { terms_accepted: true, business_declared: true },
-      { business_declared: true, terms_version: TERMS_VERSION },
-      { ...SIGNUP_META, terms_version: "1999-01-01" },
-      { ...SIGNUP_META, terms_version: "2999-12-31" },
-      { ...SIGNUP_META, terms_version: `${TERMS_VERSION} ` },
-      { ...SIGNUP_META, terms_accepted: "quizá" },
-      { ...SIGNUP_META, business_declared: "false" },
-      { terms_accepted: "true", terms_version: "x".repeat(500), business_declared: "true" },
-    ];
-    for (const [i, meta] of metas.entries()) {
-      const id = `bbbbbbbb-0000-4000-8000-0000000010${String(i).padStart(2, "0")}`;
-      await user(id, meta);
-      expect(await prof(id), JSON.stringify(meta)).toEqual({ terms_version: null, terms_accepted_at: null, business_declared_at: null });
-      expect(await history(id)).toEqual([]);
-    }
-  });
-
-  it("la fecha del cliente en los metadatos no se usa: manda now() del servidor", async () => {
+  it("tampoco con el alta ya confirmada (Google) ni con fechas propias en los metadatos", async () => {
     const id = "bbbbbbbb-0000-4000-8000-000000000030";
-    await user(id, { ...SIGNUP_META, terms_accepted_at: "2001-01-01", accepted_at: "2001-01-01" });
-    expect(Math.abs(Date.now() - new Date((await prof(id)).terms_accepted_at!).getTime())).toBeLessThan(60_000);
-    expect(Math.abs(Date.now() - new Date((await history(id))[0].accepted_at).getTime())).toBeLessThan(60_000);
+    await user(id, { ...SIGNUP_META, terms_accepted_at: "2001-01-01", privacy_accepted_at: "2001-01-01" }, true);
+    expect(await prof(id)).toEqual(NOTHING);
+    expect((await privacy(id)).privacy_accepted_at).toBeNull();
+    expect(await history(id)).toEqual([]);
   });
 
-  it("si el metadato pierde la marca (otra persona toma el control de la cuenta), la aceptación se borra del perfil", async () => {
-    const id = "bbbbbbbb-0000-4000-8000-000000000031";
-    await user(id, SIGNUP_META);
+  it("sonda P3 de la auditoría: pre-registro con la dirección de otra persona, que después confirma: no consta nada a su nombre", async () => {
+    const V = "bbbbbbbb-0000-4000-8000-000000000031";
+    await user(V, SIGNUP_META, false); // quien pre-registra la dirección ajena
+    await t.db.query(`update auth.users set raw_user_meta_data = raw_user_meta_data || $2 where id = $1`, [V, JSON.stringify(SIGNUP_META)]);
+    await t.db.query(`update auth.users set raw_user_meta_data = raw_user_meta_data - 'terms_accepted' - 'terms_version' - 'business_declared' where id = $1`, [V]);
+    await t.db.query(`update auth.users set raw_user_meta_data = raw_user_meta_data || $2 where id = $1`, [V, JSON.stringify(SIGNUP_META)]);
+    await t.db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [V]); // la víctima confirma
+    expect(await prof(V)).toEqual(NOTHING);
+    expect((await privacy(V)).privacy_accepted_at).toBeNull();
+    expect(await history(V)).toEqual([]);
+  });
+
+  it("sonda P4: quien controla el buzón confirma un alta hecha por otra persona con todas las marcas: tampoco consta nada", async () => {
+    const W = "bbbbbbbb-0000-4000-8000-000000000032";
+    await user(W, SIGNUP_META, false);
+    await t.db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [W]);
+    expect(await prof(W)).toEqual(NOTHING);
+    expect((await privacy(W)).privacy_accepted_at).toBeNull();
+  });
+
+  it("el alta ya no usa los metadatos de aceptación para nada (ni lee las claves)", async () => {
+    const src = (await t.one<{ s: string }>(`select prosrc as s from pg_proc where proname = 'handle_new_user'`)).s;
+    expect(src).not.toMatch(/raw_user_meta_data|privacy_accepted|terms_accepted|business_declared/);
+    const clear = (await t.one<{ s: string }>(`select prosrc as s from pg_proc where proname = 'clear_privacy_on_identity_change'`)).s;
+    expect(clear).not.toMatch(/raw_user_meta_data/);
+  });
+});
+
+describe("anulación al confirmar el correo (defensa en profundidad)", () => {
+  it("lo aceptado antes de confirmar el correo se borra del perfil y el historial anota «voided»", async () => {
+    const id = "bbbbbbbb-0000-4000-8000-000000000033";
+    await user(id, {}, false);
+    // Solo posible con la confirmación de correo desactivada (sesión antes de confirmar).
+    await t.as(id, "aal1", `select public.accept_privacy_policy($1)`, [PRIVACY_POLICY_VERSION]);
+    expect(await accept(id, TERMS_VERSION, true)).toBe(true);
+    await t.db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [id]);
+    expect(await prof(id)).toEqual(NOTHING);
+    expect((await privacy(id)).privacy_accepted_at).toBeNull();
+    expect((await history(id)).map((h) => h.source)).toEqual(["accept_page", "voided"]);
+    expect((await history(id))[1]).toMatchObject({ terms_version: TERMS_VERSION, business_declared: true });
+    // Quien controla ahora el buzón acepta de nuevo en la pantalla.
+    expect(await accept(id, TERMS_VERSION, true)).toBe(true);
     expect((await prof(id)).terms_version).toBe(TERMS_VERSION);
-    await t.db.query(`update auth.users set raw_user_meta_data = '{}' where id = $1`, [id]);
-    expect(await prof(id)).toEqual({ terms_version: null, terms_accepted_at: null, business_declared_at: null });
-    // El historial es de solo inserción: el hecho de que alguien aceptó en el alta sigue constando como tal.
+    // Es otra aceptación (quizá de otra persona): se anota aunque la anterior tenga menos de 10 minutos.
+    expect((await history(id)).map((h) => h.source)).toEqual(["accept_page", "voided", "accept_page"]);
+  });
+
+  it("cambiar los metadatos (lo que cualquiera hace con GoTrue) no borra ni repone ninguna aceptación", async () => {
+    const id = "bbbbbbbb-0000-4000-8000-000000000034";
+    await user(id, SIGNUP_META, true);
+    await t.as(id, "aal1", `select public.accept_privacy_policy($1)`, [PRIVACY_POLICY_VERSION]);
+    expect(await accept(id, TERMS_VERSION, true)).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      await t.db.query(`update auth.users set raw_user_meta_data = raw_user_meta_data - 'terms_accepted' - 'privacy_accepted' where id = $1`, [id]);
+      await t.db.query(`update auth.users set raw_user_meta_data = raw_user_meta_data || '{"terms_accepted": true, "privacy_accepted": true}' where id = $1`, [id]);
+    }
+    expect((await prof(id)).terms_version).toBe(TERMS_VERSION);
+    expect((await privacy(id)).privacy_accepted_at).not.toBeNull();
     expect(await history(id)).toHaveLength(1);
   });
 
-  it("confirmar el correo sin la marca de condiciones tampoco deja aceptación (cuenta creada antes por otra persona)", async () => {
-    const id = "bbbbbbbb-0000-4000-8000-000000000032";
-    await user(id, SIGNUP_META);
-    await t.db.query(`update auth.users set raw_user_meta_data = $2, email_confirmed_at = now() where id = $1`, [id, JSON.stringify({ lang: "en" })]);
-    expect((await prof(id)).terms_version).toBeNull();
+  it("una cuenta confirmada que vuelve a guardar la fecha de confirmación no pierde nada", async () => {
+    await t.db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [A]);
+    const id = "bbbbbbbb-0000-4000-8000-000000000035";
+    await user(id, {}, true);
+    expect(await accept(id, TERMS_VERSION, true)).toBe(true);
+    await t.db.query(`update auth.users set email_confirmed_at = now() + interval '1 second' where id = $1`, [id]);
+    expect((await prof(id)).terms_version).toBe(TERMS_VERSION);
   });
 });
 
@@ -128,7 +172,7 @@ describe("accept_terms", () => {
     ];
     for (const [v, b] of cases) {
       expect(await accept(B, v, b), `${v} ${b}`).toBe(false);
-      expect(await prof(B), `${v} ${b}`).toEqual({ terms_version: null, terms_accepted_at: null, business_declared_at: null });
+      expect(await prof(B), `${v} ${b}`).toEqual(NOTHING);
     }
     expect(await history(B)).toEqual([]);
   });
@@ -163,6 +207,34 @@ describe("accept_terms", () => {
   });
 });
 
+describe("historial acotado (auditoría L2)", () => {
+  it("25 aceptaciones de la misma versión seguidas (aceptación borrada entre medias) dejan UNA fila en 10 minutos", async () => {
+    const id = "bbbbbbbb-0000-4000-8000-000000000041";
+    await user(id);
+    for (let i = 0; i < 25; i++) {
+      expect(await accept(id, TERMS_VERSION, true), `vuelta ${i}`).toBe(true);
+      expect((await prof(id)).terms_version).toBe(TERMS_VERSION);
+      // Cualquier camino que borre la aceptación del perfil (aquí, el propietario de la base).
+      await t.db.query(`update public.profiles set terms_version = null, terms_accepted_at = null, business_declared_at = null where id = $1`, [id]);
+    }
+    expect(await history(id)).toHaveLength(1);
+  });
+
+  it("pasados 10 minutos, una nueva aceptación de la misma versión sí se anota; otra versión, siempre", async () => {
+    const id = "bbbbbbbb-0000-4000-8000-000000000042";
+    await user(id);
+    await t.db.query(`insert into public.terms_acceptances (user_id, terms_version, recorded_at, business_declared, source) values ($1, $2, now() - interval '11 minutes', true, 'accept_page')`, [id, TERMS_VERSION]);
+    expect(await accept(id, TERMS_VERSION, true)).toBe(true);
+    expect(await history(id)).toHaveLength(2);
+    const other = "bbbbbbbb-0000-4000-8000-000000000043";
+    await user(other);
+    await t.db.query(`insert into public.terms_acceptances (user_id, terms_version, business_declared, source) values ($1, '2026-01-01', true, 'accept_page')`, [other]);
+    expect(await accept(other, TERMS_VERSION, true)).toBe(true);
+    expect((await history(other)).map((h) => h.terms_version).sort()).toEqual(["2026-01-01", TERMS_VERSION].sort());
+  });
+
+});
+
 describe("RLS y privilegios: nadie escribe la aceptación a mano", () => {
   const C = "bbbbbbbb-0000-4000-8000-000000000050";
   beforeAll(async () => {
@@ -175,7 +247,6 @@ describe("RLS y privilegios: nadie escribe la aceptación a mano", () => {
       await expect(t.as(C, "aal1", `update public.profiles set ${col} where id = $1`, [A]), `${col} ajeno`).rejects.toThrow(/permission denied/i);
     }
     expect((await prof(C)).terms_version).toBeNull();
-    await t.as(C, "aal1", `update public.profiles set full_name = 'Carla' where id = $1`, [C]); // lo demás sigue editable
   });
 
   it("la fila del perfil exige las tres columnas a la vez (restricción)", async () => {
@@ -187,9 +258,9 @@ describe("RLS y privilegios: nadie escribe la aceptación a mano", () => {
     const own = await t.as<{ user_id: string }>(A, "aal1", `select user_id from public.terms_acceptances`);
     expect(own.map((r) => r.user_id)).toEqual([A]);
     for (const sql of [
-      `insert into public.terms_acceptances (user_id, terms_version, accepted_at, business_declared, source) values ($1, '2999-12-31', '2001-01-01', true, 'accept_page')`,
+      `insert into public.terms_acceptances (user_id, terms_version, recorded_at, business_declared, source) values ($1, '2999-12-31', '2001-01-01', true, 'accept_page')`,
       `insert into public.terms_acceptances (user_id, terms_version, business_declared, source) values ($1, '${TERMS_VERSION}', true, 'accept_page')`,
-      `update public.terms_acceptances set accepted_at = '2001-01-01' where user_id = $1`,
+      `update public.terms_acceptances set recorded_at = '2001-01-01' where user_id = $1`,
       `delete from public.terms_acceptances where user_id = $1`,
     ]) {
       await expect(t.as(C, "aal1", sql, [C]), sql).rejects.toThrow(/permission denied/i);
@@ -200,11 +271,16 @@ describe("RLS y privilegios: nadie escribe la aceptación a mano", () => {
     expect(await history(A)).toHaveLength(1);
   });
 
+  it("solo dos sucesos posibles en el historial: aceptación en la pantalla y anulación (ya no hay «signup»)", async () => {
+    await expect(t.db.query(`insert into public.terms_acceptances (user_id, terms_version, business_declared, source) values ($1, $2, true, 'signup')`, [C, TERMS_VERSION])).rejects.toThrow(/check constraint/i);
+    await expect(t.db.query(`insert into public.terms_acceptances (user_id, terms_version, business_declared, source) values ($1, $2, false, 'accept_page')`, [C, TERMS_VERSION])).rejects.toThrow(/check constraint/i);
+  });
+
   it("ni siquiera el servidor (service_role) las modifica; el historial solo se inserta: update bloqueado por disparador", async () => {
     expect((await t.asService(`select 1 from public.terms_acceptances where user_id = $1`, [A])).length).toBe(1);
     await expect(t.asService(`update public.terms_acceptances set terms_version = 'x' where user_id = $1`, [A])).rejects.toThrow(/permission denied/i);
     await expect(t.asService(`delete from public.terms_acceptances where user_id = $1`, [A])).rejects.toThrow(/permission denied/i);
-    await expect(t.db.query(`update public.terms_acceptances set accepted_at = now() where user_id = $1`, [A])).rejects.toThrow(/solo de inserción|append/i);
+    await expect(t.db.query(`update public.terms_acceptances set recorded_at = now() where user_id = $1`, [A])).rejects.toThrow(/solo de inserción|append/i);
   });
 
   it("con segundo factor y aal1 el historial propio no se lee (política restrictiva mfa_required)", async () => {
@@ -216,7 +292,8 @@ describe("RLS y privilegios: nadie escribe la aceptación a mano", () => {
 
   it("el borrado de la cuenta (cascada) elimina también su historial", async () => {
     const id = "bbbbbbbb-0000-4000-8000-000000000060";
-    await user(id, SIGNUP_META);
+    await user(id);
+    expect(await accept(id, TERMS_VERSION, true)).toBe(true);
     expect(await history(id)).toHaveLength(1);
     await t.db.query(`delete from public.profiles where id = $1`, [id]);
     expect(await history(id)).toEqual([]);
@@ -227,8 +304,8 @@ describe("subida de TERMS_VERSION: nueva aceptación para todos", () => {
   it("con una versión nueva vigente, quien aceptó la anterior no consta como actual y solo vale la nueva", async () => {
     const f = await createTestDb();
     const U = "bbbbbbbb-0000-4000-8000-000000000070";
-    await f.db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'u@example.test', $2)`, [U, JSON.stringify(SIGNUP_META)]);
-    expect((await prof(U, f)).terms_version).toBe(TERMS_VERSION);
+    await user(U, {}, true, f);
+    expect(await accept(U, TERMS_VERSION, true, "aal1", f)).toBe(true);
     // Lo que haría la migración siguiente: redefinir la función de versión vigente.
     await f.db.exec(`create or replace function app_private.current_terms_version() returns text language sql immutable set search_path = '' as $$ select '2999-01-01'::text $$`);
     expect((await prof(U, f)).terms_version).toBe(TERMS_VERSION); // sigue siendo lo que aceptó; ya no es la vigente
@@ -239,25 +316,43 @@ describe("subida de TERMS_VERSION: nueva aceptación para todos", () => {
   }, 60_000);
 });
 
+/** Lo que cambia esta migración: columnas, políticas, funciones (con su código), disparadores y privilegios. */
+async function snapshot(db: PGlite) {
+  const q = async (sql: string) => (await db.query(sql)).rows;
+  return {
+    columns: await q(`select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns where table_schema = 'public' order by 1, 2`),
+    constraints: await q(`select conrelid::regclass::text as rel, conname, pg_get_constraintdef(oid) as def from pg_constraint where connamespace = 'public'::regnamespace order by 1, 2`),
+    policies: await q(`select tablename, policyname, permissive, roles::text, cmd, qual, with_check from pg_policies order by 1, 2`),
+    functions: await q(`select n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) as args, replace(p.prosrc, chr(13), '') as prosrc, p.prosecdef, p.proconfig::text as cfg,
+                               has_function_privilege('authenticated', p.oid, 'execute') as auth
+                          from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'app_private') order by 1, 2, 3`),
+    triggers: await q(`select tgrelid::regclass::text as rel, tgname, pg_get_triggerdef(oid) as def from pg_trigger where not tgisinternal order by 1, 2`),
+    tableGrants: await q(`select grantee, table_name, privilege_type from information_schema.role_table_grants where table_schema = 'public' order by 1, 2, 3`),
+  };
+}
+
 describe("migración y reversión", () => {
   it("el archivo de reversión no está en supabase/migrations", () => {
     expect(path.relative(root, rollbackDir)).toBe(path.join("supabase", "rollback"));
     expect(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`))).toMatch(/drop table/);
   });
 
-  it("revertir deja el esquema anterior (el alta sigue funcionando) y volver a aplicar lo restituye", async () => {
+  it("revertir deja exactamente el esquema sin esta migración (el alta sigue funcionando) y volver a aplicar lo restituye", async () => {
+    const base = await createTestDb({ migrate: false });
+    for (const f of migrationFiles().filter((x) => path.basename(x) !== `${MIGRATION}.sql`)) await base.db.exec(readSql(f));
+    const expected = await snapshot(base.db);
+
     const r = await createTestDb();
-    const cols = async () => (await r.db.query(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and (column_name like 'terms%' or column_name = 'business_declared_at')`)).rows.length;
-    expect(await cols()).toBe(3);
+    await r.users("bbbbbbbb-0000-4000-8000-000000000081");
+    const applied = await snapshot(r.db);
     await r.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
-    expect(await cols()).toBe(0);
-    expect((await r.one<{ n: number }>(`select count(*)::int as n from pg_proc where proname in ('accept_terms', 'current_terms_version')`)).n).toBe(0);
-    expect((await r.one<{ n: number }>(`select count(*)::int as n from pg_tables where tablename = 'terms_acceptances'`)).n).toBe(0);
-    // El alta con metadatos de condiciones ya no rompe nada (el disparador volvió a la versión de los cimientos).
+    const got = await snapshot(r.db);
+    for (const k of Object.keys(expected) as (keyof typeof expected)[]) expect(got[k], k).toEqual(expected[k]);
+    // El alta vuelve a la de los cimientos (la política con la marca del formulario).
     const U = "bbbbbbbb-0000-4000-8000-000000000080";
-    await r.db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'x@example.test', $2)`, [U, JSON.stringify({ privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, ...SIGNUP_META })]);
+    await r.db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'x@example.test', $2)`, [U, JSON.stringify(SIGNUP_META)]);
     expect((await r.one<{ p: string | null }>(`select privacy_policy_version as p from public.profiles where id = $1`, [U])).p).toBe(PRIVACY_POLICY_VERSION);
     await r.db.exec(readSql(path.join(root, "supabase/migrations", `${MIGRATION}.sql`)));
-    expect(await cols()).toBe(3);
-  }, 60_000);
+    expect(await snapshot(r.db)).toEqual(applied);
+  }, 120_000);
 });

@@ -4,7 +4,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BusinessDeclarationCheck, TermsOfUseCheck } from "@/components/auth/ContractAcceptance";
+import { BusinessDeclarationCheck, SignupLegalNote, TermsOfUseCheck } from "@/components/auth/ContractAcceptance";
 import { authCopy } from "@/content/platform/auth-copy";
 import fs from "node:fs";
 import path from "node:path";
@@ -46,7 +46,7 @@ describe("casillas de condiciones y declaración empresarial", () => {
     expect(en.consent.business).toMatch(/business or professional activity/);
     expect(es.consent.business).toMatch(/actividad empresarial o profesional/);
     for (const c of [en, es]) {
-      const all = JSON.stringify([c.consent.business, c.consent.contract.terms, c.consent.contract.dpa, c.validation.termsSignup, c.validation.termsContinue, c.validation.businessSignup, c.validation.businessContinue, c.accept.lead]);
+      const all = JSON.stringify([c.consent.business, c.consent.contract.terms, c.consent.contract.dpa, c.validation.termsContinue, c.validation.businessContinue, c.accept.lead, c.signup.legalNote("a", "b", "c"), c.signup.googleNote]);
       expect(all).not.toMatch(/pr[óo]ximamente|coming soon/i);
     }
   });
@@ -59,8 +59,25 @@ describe("casillas de condiciones y declaración empresarial", () => {
     expect(src).toContain("action={signOut}");
   });
 
-  it("el alta pide las mismas casillas y las envía en el metadato y al servidor", () => {
+  it("D-072: el alta no lleva casillas de aceptación ni envía marcas en el metadato; muestra la nota informativa", () => {
     const src = fs.readFileSync(path.join(root, "src/components/auth/AuthForm.tsx"), "utf8");
-    for (const needle of ["useState(false)", "TermsOfUseCheck", "BusinessDeclarationCheck", "terms_accepted: true", "terms_version: TERMS_VERSION", "business_declared: true", "terms, business,"]) expect(src).toContain(needle);
+    for (const needle of ["TermsOfUseCheck", "BusinessDeclarationCheck", "TermsAcceptance", "privacy_accepted", "terms_accepted", "business_declared", "TERMS_VERSION", "PRIVACY_POLICY_VERSION", "consent"]) {
+      expect(src, needle).not.toContain(needle);
+    }
+    expect(src).toContain("<SignupLegalNote lang={lang} />");
+    const server = fs.readFileSync(path.join(root, "src/server/auth/email-access.ts"), "utf8");
+    for (const needle of ["privacy_accepted", "terms_accepted", "business_declared", "raw.consent", "raw.terms", "raw.business"]) expect(server, needle).not.toContain(needle);
+  });
+
+  it.each([
+    ["es", "/condiciones/", "/encargo-tratamiento/", "/privacidad/", /Cuando confirmes tu correo/],
+    ["en", "/en/terms/", "/en/dpa/", "/en/privacy-notice/", /After you confirm your email/],
+  ] as const)("%s: la nota del alta enlaza a condiciones, encargo y privacidad en pestaña nueva, sin casillas", (lang, terms, dpa, privacy, lead) => {
+    const html = renderToStaticMarkup(createElement(SignupLegalNote, { lang }));
+    expect(html).toMatch(lead);
+    for (const href of [terms, dpa, privacy]) expect(html).toContain(`href="${href}"`);
+    expect(html.match(/target="_blank"/g)).toHaveLength(3);
+    expect(html).not.toContain('type="checkbox"');
+    expect(html).toContain('data-testid="signup-legal-note"');
   });
 });

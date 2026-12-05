@@ -40,7 +40,8 @@ describe("rutas de /app (U6)", () => {
   const appDirs = ["src/app/app", "src/app/(plataforma)/app", "src/app/(app)", "src/app/(plataforma)/(app)"].map((d) => path.join(root, d));
   const files = appDirs.flatMap(walk).filter((f) => /\.(ts|tsx)$/.test(f));
   // Guardas que acaban en requireSessionUser (con aceptación vigente): sesión de páginas y layouts, y sesión de acciones.
-  const PAGE_GUARDS = /\b(requireSessionUser|requireAppUser|requireAppSession)\(/;
+  // requireEntity (D4) empieza por requireAppUser: la cadena la fija la prueba «requireEntity (D4) pasa por requireAppUser».
+  const PAGE_GUARDS = /\b(requireSessionUser|requireAppUser|requireAppSession|requireEntity)\(/;
   const ACTION_GUARDS = /\b(requireSessionUser|verifiedAcceptedSession)\(/;
   // Sin datos ni sesión propia: solo 404 (el layout del marco ya exige la guarda).
   const NO_DATA = new Set(["src/app/(plataforma)/app/(shell)/[...rest]/page.tsx"]);
@@ -91,6 +92,13 @@ describe("rutas de /app (U6)", () => {
     expect(g).not.toMatch(/requirePrivacyAccepted/);
     expect(g).toMatch(/hasCurrentAcceptance\(await readLegalProfile\(/);
     expect(g).not.toMatch(/privacy_accepted_at/);
+  });
+
+  it("requireEntity (D4) pasa por requireAppUser y requireEntityAccess por verifiedAcceptedSession", () => {
+    const e = read(path.join(src, "server/app/entity.ts"));
+    expect(e).toMatch(/export async function requireEntity\([^)]*\)[^{]*\{\s*const s = await requireAppUser\(next\);/);
+    expect(e).toMatch(/export async function requireEntityAccess\([\s\S]*?const s = await verifiedAcceptedSession\(\);\s*if \(!s\) return null;/);
+    expect(e).not.toMatch(/allowPendingTerms/);
   });
 
   it("las acciones de servidor del cobro llaman a requireSessionUser sin la excepción", () => {

@@ -23,6 +23,7 @@ const AUTHENTICATED_EXECUTE = [
   "app_private.my_accessible_entity_ids",
   "app_private.my_entity_ids",
   "app_private.not_anonymous",
+  "app_private.terms_ok", // LEGAL-2: la evalúan las políticas terms_required_*
   "public.accept_privacy_policy",
   "public.accept_terms",
   "public.create_entity",
