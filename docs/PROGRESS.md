@@ -4,6 +4,7 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 
 ## Plataforma, unidad CRON mantenimiento periódico (05/12/2026, rama de la unidad sobre feat/plataforma)
 - Hecho: `POST /api/cron/housekeeping/` protegida por `CRON_SECRET`, registro tipado de trabajos aislados (`src/server/cron/`), purgas de `email_log` y `advisory_requests`, exención en staging, `.env.example`, `docs/OPERATIONS.md` y pruebas unitarias (autenticación, 405, aislamiento, sin datos personales, proxy).
+- Revisión de seguridad aplicada (F1-F7): concesión `app_private.cron_runs` (migración nueva `20261205130000_cron.sql`, sin aplicar), `ctx.signal` con `.abortSignal()`, `CronJobError.detail` cerrado, `CRON_SECRET` recortado y sin espacios internos, 401 con `WWW-Authenticate`, `cron` en `/api/health`, `docs/OPERATIONS.md` corregido (reintentos, cabecera con `curl -H @archivo`).
 - Pendiente: que el propietario genere `CRON_SECRET` y programe la llamada diaria en Hostinger; aplicar la migración de U2 y probar las purgas contra el Supabase real (no verificado); añadir con una línea cada uno los trabajos de U10 (borrado reanudable) y D10 (avisos de plazos); U7 mantiene `/api/stripe/reconcile/` con `BILLING_CRON_SECRET`.
 
 ## Plataforma, U1 diseño y kit de interfaz (03/12/2026, rama feat/plataforma)

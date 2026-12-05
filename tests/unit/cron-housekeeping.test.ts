@@ -3,26 +3,45 @@
  * la respuesta no lleve datos personales. La base de datos es un doble en memoria (sin red ni Supabase real).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cronAuthorised } from "@/server/cron/auth";
-import { CronJobError, runHousekeeping, type CronContext, type CronDb, type CronJob } from "@/server/cron/housekeeping";
+import { cronAuthorised, cronSecretConfigured, normalizeCronSecret } from "@/server/cron/auth";
+import { CronJobError, runHousekeeping, type CronJob, type CronRunContext } from "@/server/cron/housekeeping";
 import { HOUSEKEEPING_JOBS } from "@/server/cron/registry";
 
 const SECRET = "s3cret-0123456789-abcdefghij-XYZ"; // 32 caracteres, solo de prueba
 
-/** Doble de la base: `rpc` devuelve lo que se programe por nombre. */
+/**
+ * Doble del cliente de Supabase: `rpc` devuelve un constructor con `abortSignal`, como el real, y responde lo que se programe
+ * por nombre. La concesión (cron_lease_*) se concede y libera sola salvo que se programe otra cosa. `calls` solo recoge las
+ * llamadas de los trabajos; `all` también las de la concesión.
+ */
 type RpcOutcome = { data: unknown; error: { code?: string; message?: string } | null };
 const fakeDb = (outcomes: Record<string, RpcOutcome>) => {
   const calls: string[] = [];
-  const db: CronDb = {
-    rpc: async (fn) => {
-      calls.push(fn);
-      return outcomes[fn] ?? { data: null, error: { code: "PGRST202", message: `sin función ${fn}` } };
+  const all: string[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
+  const client = {
+    rpc: (fn: string) => {
+      all.push(fn);
+      if (!fn.startsWith("cron_lease_")) calls.push(fn);
+      const outcome = outcomes[fn] ?? (fn === "cron_lease_acquire" ? { data: true, error: null } : fn === "cron_lease_release" ? { data: null, error: null } : { data: null, error: { code: "PGRST202", message: `sin función ${fn}` } });
+      let signal: AbortSignal | undefined;
+      const builder = {
+        abortSignal(s: AbortSignal) {
+          signal = s;
+          return builder;
+        },
+        then: (ok: (v: RpcOutcome) => unknown, ko?: (e: unknown) => unknown) => {
+          if (!fn.startsWith("cron_lease_")) signals.push(signal);
+          return Promise.resolve(outcome).then(ok, ko);
+        },
+      };
+      return builder;
     },
   };
-  return { db, calls };
+  return { db: client, calls, all, signals };
 };
 
-const holder: { db: CronDb | null } = { db: null };
+const holder: { db: unknown } = { db: null };
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: () => holder.db }));
 const { POST, GET } = await import("@/app/api/cron/housekeeping/route");
 
@@ -96,6 +115,7 @@ describe("POST /api/cron/housekeeping/: autenticación", () => {
       expect(await res.json()).toEqual({ error: "No autorizado" });
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      expect(res.headers.get("www-authenticate")).toBe("Bearer"); // F6
     }
     expect(calls).toEqual([]);
   });
@@ -177,14 +197,14 @@ describe("POST /api/cron/housekeeping/: aislamiento y respuesta sin datos person
 });
 
 describe("runHousekeeping (registro de trabajos)", () => {
-  const ctx = (now = () => 0): CronContext => ({ db: null, now });
+  const ctx = (now = () => 0): CronRunContext => ({ db: null, now });
   const quiet = () => {};
 
   it("ejecuta en orden y aísla: un trabajo que lanza, uno que falla con código y uno que se cuelga no frenan al siguiente", async () => {
     const order: string[] = [];
     const jobs: CronJob[] = [
       { name: "boom", run: async () => { order.push("boom"); throw new Error("detalle interno con juan@example.com"); } },
-      { name: "coded", run: async () => { order.push("coded"); throw new CronJobError("db_error", "sqlstate=XX000"); } },
+      { name: "coded", run: async () => { order.push("coded"); throw new CronJobError("db_error", { sqlstate: "XX000" }); } },
       { name: "hung", timeoutMs: 20, run: () => { order.push("hung"); return new Promise(() => {}); } },
       { name: "fine", run: async () => { order.push("fine"); return { count: 4 }; } },
       { name: "no_count", run: async () => ({}) },
@@ -221,5 +241,188 @@ describe("runHousekeeping (registro de trabajos)", () => {
   });
   it("el registro real: purgas de email_log y advisory_requests, con nombres únicos", () => {
     expect(HOUSEKEEPING_JOBS.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge"]);
+  });
+});
+
+describe("F3/F4: el secreto se recorta y no admite espacios internos", () => {
+  it("recorta espacios y saltos de línea de los extremos (el salto al pegar en el panel)", () => {
+    expect(normalizeCronSecret(`${SECRET}\n`)).toBe(SECRET);
+    expect(normalizeCronSecret(`  ${SECRET} \r\n`)).toBe(SECRET);
+    expect(cronAuthorised(`Bearer ${SECRET}`, `${SECRET}\n`)).toBe(true);
+  });
+  it("rechaza espacios, tabuladores o saltos DENTRO del secreto, aunque llegue idéntico", () => {
+    for (const bad of [`${SECRET.slice(0, 12)} ${SECRET.slice(12)}`, `${SECRET.slice(0, 12)}\t${SECRET.slice(12)}`, `${SECRET.slice(0, 12)}\n${SECRET.slice(12)}`]) {
+      expect(normalizeCronSecret(bad)).toBeNull();
+      expect(cronAuthorised(`Bearer ${bad}`, bad)).toBe(false);
+      expect(cronAuthorised(`Bearer ${bad.replace(/\s/g, "")}`, bad)).toBe(false);
+    }
+  });
+  it("el mínimo de 24 se mide tras recortar", () => {
+    expect(normalizeCronSecret(`${"x".repeat(23)}   `)).toBeNull();
+    expect(normalizeCronSecret(`${"x".repeat(24)}\n`)).toBe("x".repeat(24));
+  });
+  it("cronSecretConfigured es un booleano: válido o no, nunca el valor", () => {
+    expect(cronSecretConfigured(SECRET)).toBe(true);
+    expect(cronSecretConfigured(undefined)).toBe(false);
+    expect(cronSecretConfigured("corto")).toBe(false);
+    expect(cronSecretConfigured(`${SECRET} ${SECRET}`)).toBe(false);
+  });
+  it("la ruta autoriza con el secreto configurado con salto de línea final y no con espacios internos", async () => {
+    holder.db = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 1, error: null } }).db;
+    vi.stubEnv("CRON_SECRET", `${SECRET}\n`);
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
+    const spaced = `${SECRET.slice(0, 12)} ${SECRET.slice(12)}`;
+    vi.stubEnv("CRON_SECRET", spaced);
+    expect((await post(`Bearer ${spaced}`)).status).toBe(401);
+  });
+});
+
+describe("F1: concesión, un solo run a la vez", () => {
+  it("reserva la concesión antes de los trabajos y la libera después, con el nombre y un TTL acotado", async () => {
+    const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 1, error: null } });
+    holder.db = f.db;
+    const rpcArgs: unknown[] = [];
+    const orig = f.db.rpc;
+    f.db.rpc = ((fn: string, args?: unknown) => (rpcArgs.push([fn, args]), orig(fn))) as typeof orig;
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
+    expect(f.all).toEqual(["cron_lease_acquire", "email_log_purge", "advisory_requests_purge", "cron_lease_release"]);
+    expect(rpcArgs[0]).toEqual(["cron_lease_acquire", { p_name: "housekeeping", p_ttl_seconds: 360 }]);
+    expect(rpcArgs[3]).toEqual(["cron_lease_release", { p_name: "housekeeping" }]);
+  });
+  it("con la concesión ocupada responde 409 busy sin ejecutar ni liberar nada (no es de esta ejecución)", async () => {
+    const f = fakeDb({ cron_lease_acquire: { data: false, error: null } });
+    holder.db = f.db;
+    const res = await post(`Bearer ${SECRET}`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, error: "busy" });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(f.all).toEqual(["cron_lease_acquire"]);
+  });
+  it("si la reserva falla o devuelve algo raro, 500 sin ejecutar nada (falla cerrado) y sin texto libre en el registro", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const out of [
+      { data: null, error: { code: "42501", message: "permission denied for maria@example.com" } },
+      { data: "true", error: null },
+      { data: null, error: null },
+    ]) {
+      const f = fakeDb({ cron_lease_acquire: out });
+      holder.db = f.db;
+      const res = await post(`Bearer ${SECRET}`);
+      expect(res.status).toBe(500);
+      expect(f.all).toEqual(["cron_lease_acquire"]);
+    }
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("maria@example.com");
+  });
+  it("libera la concesión aunque los trabajos fallen, y un fallo al liberar no cambia la respuesta", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = fakeDb({ email_log_purge: { data: null, error: { code: "42501" } }, advisory_requests_purge: { data: 2, error: null }, cron_lease_release: { data: null, error: { code: "XX000", message: "boom" } } });
+    holder.db = f.db;
+    const res = await post(`Bearer ${SECRET}`);
+    expect(res.status).toBe(500);
+    expect(f.all.at(-1)).toBe("cron_lease_release");
+  });
+  it("una segunda llamada solapada recibe 409 y la primera sigue; al terminar, la concesión vuelve a estar libre", async () => {
+    // Doble con estado: la concesión es un booleano compartido, como la fila de app_private.cron_runs.
+    let held = false;
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((r) => (releaseFirst = r));
+    const mk = (fn: string) => {
+      const builder = {
+        abortSignal: () => builder,
+        then: (ok: (v: RpcOutcome) => unknown, ko?: (e: unknown) => unknown) => {
+          const run = async (): Promise<RpcOutcome> => {
+            if (fn === "cron_lease_acquire") {
+              if (held) return { data: false, error: null };
+              held = true;
+              return { data: true, error: null };
+            }
+            if (fn === "cron_lease_release") {
+              held = false;
+              return { data: null, error: null };
+            }
+            if (fn === "email_log_purge") await gate; // el primero se queda aquí
+            return { data: 0, error: null };
+          };
+          return run().then(ok, ko);
+        },
+      };
+      return builder;
+    };
+    holder.db = { rpc: mk };
+    const first = post(`Bearer ${SECRET}`);
+    await new Promise((r) => setTimeout(r, 10));
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(409);
+    releaseFirst();
+    expect((await first).status).toBe(200);
+    expect(held).toBe(false);
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
+  });
+  it("sin cliente de servicio no hay concesión que reservar y los trabajos informan not_configured", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    holder.db = null;
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(500);
+  });
+});
+
+describe("F1: señal de aborto", () => {
+  const ctx: CronRunContext = { db: null, now: () => 0 };
+  it("el contexto de cada trabajo lleva una señal que se aborta al agotar el tope, y la siguiente tarea recibe una nueva", async () => {
+    const seen: AbortSignal[] = [];
+    const jobs: CronJob[] = [
+      { name: "hung", timeoutMs: 20, run: (c) => { seen.push(c.signal); return new Promise(() => {}); } },
+      { name: "next", run: async (c) => { seen.push(c.signal); return { count: 1 }; } },
+    ];
+    const r = await runHousekeeping(jobs, ctx, () => {});
+    expect(r.jobs.map((j) => j.error)).toEqual(["timeout", undefined]);
+    expect(seen[0]!.aborted).toBe(true);
+    expect(seen[1]!.aborted).toBe(false);
+  });
+  it("un trabajo que acaba a tiempo no se aborta", async () => {
+    let signal!: AbortSignal;
+    await runHousekeeping([{ name: "quick", run: async (c) => { signal = c.signal; return {}; } }], ctx, () => {});
+    expect(signal.aborted).toBe(false);
+  });
+  it("las purgas pasan la señal al cliente de Supabase (.abortSignal) y esa señal se aborta con el tope", async () => {
+    const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null } });
+    holder.db = f.db;
+    expect((await post(`Bearer ${SECRET}`)).status).toBe(200);
+    expect(f.signals).toHaveLength(2);
+    for (const s of f.signals) expect(s).toBeInstanceOf(AbortSignal);
+    expect(f.signals[0]).not.toBe(f.signals[1]);
+  });
+});
+
+describe("F2: detalle de error de forma cerrada", () => {
+  it("CronJobError solo conserva un sqlstate válido; el texto libre se descarta", () => {
+    expect(new CronJobError("db_error", { sqlstate: "42501" }).detail).toEqual({ sqlstate: "42501" });
+    expect(new CronJobError("db_error", { sqlstate: "PGRST202" }).detail).toEqual({ sqlstate: "PGRST202" });
+    for (const bad of ["juan@example.com", "permission denied", "", "x".repeat(17), "42 501", "a\nb"]) {
+      expect(new CronJobError("db_error", { sqlstate: bad }).detail).toBeUndefined();
+    }
+    // Una cadena libre (la forma antigua) o un objeto con otras claves tampoco pasa.
+    expect(new CronJobError("db_error", "sqlstate=XX000" as never).detail).toBeUndefined();
+    expect(new CronJobError("db_error", { sqlstate: "XX000", extra: "juan@example.com" } as never).detail).toEqual({ sqlstate: "XX000" });
+    expect(new CronJobError("timeout").detail).toBeUndefined();
+  });
+  it("el ejecutor nunca registra texto libre de un detalle, ni del nombre de un error ajeno", async () => {
+    const lines: string[] = [];
+    const evil = new Error("detalle");
+    evil.name = "juan@example.com";
+    await runHousekeeping(
+      [
+        { name: "a", run: async () => { throw new CronJobError("db_error", { sqlstate: "maria@example.com" }); } },
+        { name: "b", run: async () => { throw new CronJobError("db_error", "otra cosa libre" as never); } },
+        { name: "c", run: async () => { throw evil; } },
+        { name: "d", run: async () => { throw new CronJobError("db_error", { sqlstate: "42501" }); } },
+      ],
+      { db: null, now: () => 0 },
+      (l) => lines.push(l),
+    );
+    const text = lines.join("\n");
+    expect(text).not.toContain("example.com");
+    expect(text).not.toContain("libre");
+    expect(lines[0]).toBe("[cron] a failed code=db_error");
+    expect(lines[3]).toBe("[cron] d failed code=db_error sqlstate=42501");
+    expect(lines[2]).toBe("[cron] c failed code=unexpected type=object");
   });
 });

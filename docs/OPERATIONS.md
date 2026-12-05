@@ -17,7 +17,7 @@ Las dos rutas comparten reglas: solo `POST` (un `GET` responde 405), `Authorizat
 
 **Variables del servidor** (en el panel de Hostinger, nunca en el repositorio):
 
-- `CRON_SECRET`: cadena aleatoria de al menos 24 caracteres, distinta de `BILLING_CRON_SECRET`. Para generarla: `openssl rand -hex 32`.
+- `CRON_SECRET`: cadena aleatoria de al menos 24 caracteres (tras recortar espacios de los extremos) y **sin espacios ni saltos de línea dentro**; distinta de `BILLING_CRON_SECRET`. Para generarla: `openssl rand -hex 32` (64 caracteres hexadecimales). Un secreto con espacios internos o de menos de 24 caracteres hace que la ruta responda 401 a todos. `GET /api/health` informa con un booleano `cron` de si hay un `CRON_SECRET` válido (nunca el valor).
 - `SUPABASE_SERVICE_ROLE_KEY` y `NEXT_PUBLIC_SUPABASE_URL`: ya necesarias para el resto del servidor. Sin ellas, cada purga falla con `not_configured`.
 
 **Programación.** Una vez al día, mejor de madrugada y fuera de la hora punta de los envíos de correo. Ejemplo para un cron de Linux o el «Cron Jobs» de hPanel (03:30 todos los días):
@@ -29,8 +29,10 @@ Las dos rutas comparten reglas: solo `POST` (un `GET` responde 405), `Authorizat
 - La URL lleva la **barra final** (el sitio usa `trailingSlash`); sin ella Next responde 308 y `curl` no sigue redirecciones por defecto.
 - `--fail` hace que `curl` salga con error si la ruta responde 4xx o 5xx (401 por secreto equivocado, 500 si algún trabajo falla), y así el planificador lo registra como fallo.
 - No está verificado que el cron de hPanel vea las variables de entorno de la aplicación: en el ejemplo, `$CRON_SECRET` debe sustituirse por el valor, escrito en el comando del cron (o definido en él). Quien tenga acceso a hPanel lo ve; no lo copies a tickets, correos ni al repositorio. Si se filtra, se cambia `CRON_SECRET` en la aplicación y en el comando del cron.
-- Si el cron corre en otra máquina, guarda el secreto en un archivo con permisos solo del usuario y léelo desde ahí (`-H "Authorization: Bearer $(cat /ruta/secreto)"`).
-- Es seguro llamar a la ruta más de una vez al día o a mano: las purgas son idempotentes.
+- Si el cron corre en otra máquina, guarda la cabecera entera en un archivo con permisos `0600` (`umask 077; printf 'Authorization: Bearer %s
+' "$SECRETO" > /ruta/cabecera`) y pásala con `curl -H @/ruta/cabecera ...`. No uses `-H "Authorization: Bearer $(cat ...)"`: el valor queda en la línea de comandos y se ve en la lista de procesos (`ps`).
+- **Una sola ejecución a la vez.** La ruta reserva una concesión en la base de datos (`app_private.cron_runs`, funciones `cron_lease_acquire` y `cron_lease_release` de la migración `20261205130000_cron.sql`) antes de ejecutar y la libera al terminar; caduca sola a los 360 s si la ejecución muere. Si otra ejecución la tiene, responde `409 {"ok":false,"error":"busy"}` sin ejecutar nada (con `curl --fail` el planificador lo registra como fallo: si ocurre una sola vez, es un solape; si ocurre cada día, hay una ejecución colgada o dos planificadores).
+- **Repetir la llamada es seguro solo porque los trabajos actuales son purgas** (borrar lo caducado dos veces deja el mismo resultado). Todo trabajo nuevo debe ser idempotente y seguro de reintentar (contrato de `CronJob`). Aun así, no programes una segunda entrada del cron para esta ruta ni llames a mano mientras corre la diaria: recibirás `409`.
 
 **Qué hace cada trabajo** (en orden; cada uno es independiente y, si uno falla, los demás se ejecutan igualmente):
 
@@ -55,17 +57,17 @@ Las dos funciones SQL exigen el rol `service_role` en el JWT, por eso se llaman 
   - `not_configured`: falta `SUPABASE_SERVICE_ROLE_KEY` o la URL de Supabase en el servidor.
   - `db_error`: la base de datos rechazó la llamada (permisos, función sin migrar, caída). El código SQL queda en el registro del servidor.
   - `bad_result`: la función devolvió algo que no es un número de filas (migración distinta de la esperada).
-  - `timeout`: el trabajo tardó más de 90 s y se abandonó.
+  - `timeout`: el trabajo tardó más de 90 s y se abandonó. Se aborta la petición a la base de datos, pero **el trabajo de la base puede terminar igualmente** (la función SQL ya recibida sigue ejecutándose): al abandonar un trabajo, lo que hizo puede completarse después. Por eso los trabajos deben ser idempotentes.
   - `unexpected`: error no previsto; el tipo queda en el registro.
-- HTTP 401: secreto equivocado, ausente o de menos de 24 caracteres (o `CRON_SECRET` sin configurar en el servidor). HTTP 405: se llamó con `GET`.
-- En el registro de la aplicación, los fallos aparecen como `[cron] <trabajo> failed code=<código>`, sin mensajes de la base de datos ni datos de filas.
+- HTTP 401 (con `WWW-Authenticate: Bearer`): secreto equivocado, ausente o de menos de 24 caracteres (o `CRON_SECRET` sin configurar o con espacios internos en el servidor). HTTP 405: se llamó con `GET`. HTTP 409 `busy`: otra ejecución tiene la concesión (ver arriba). HTTP 500 sin lista de trabajos (`{"ok":false,"error":"Error interno"}`): no se pudo reservar la concesión (migración sin aplicar o base de datos caída); no se ejecutó ningún trabajo.
+- En el registro de la aplicación, los fallos aparecen como `[cron] <trabajo> failed code=<código>` y, si lo hay, `sqlstate=<código SQL>` (forma cerrada: solo caracteres de código, nunca texto libre), sin mensajes de la base de datos ni datos de filas.
 - Una llamada manual para probar (con el secreto en una variable de tu terminal, no en el historial compartido): el mismo `curl` sin `--silent`, y se lee el JSON.
 - Si el cron no deja rastro ninguna mañana, el fallo está en el planificador (la llamada no llega), no en la ruta: la ruta siempre contesta algo.
 
 ### Cómo añadir un trabajo (para el equipo de desarrollo)
 
-1. Crear un `CronJob` (`name` en minúsculas con guiones bajos, `run(ctx)` que devuelve `{ count }`) en `src/server/cron/jobs/`. Los errores esperados se lanzan con `CronJobError(código)`; el resto se registra como `unexpected`.
+1. Crear un `CronJob` (`name` en minúsculas con guiones bajos, `run(ctx)` que devuelve `{ count }`) en `src/server/cron/jobs/`. **Debe ser idempotente y seguro de reintentar** (puede ejecutarse dos veces seguidas, o solaparse con lo que quedó a medias de un `timeout`) y pasar `ctx.signal` a toda llamada de red o de base de datos. Los errores esperados se lanzan con `CronJobError(código, { sqlstate })`; el resto se registra como `unexpected`.
 2. Añadir **una línea** a `HOUSEKEEPING_JOBS` en `src/server/cron/registry.ts`.
 3. Una prueba en `tests/unit/` y una fila en la tabla de arriba.
 
-Previstos: reanudar borrados de cuenta a medias (U10) y avisos de plazos (D10). Los borrados a medias conviene reanudarlos con más frecuencia que una vez al día: como las purgas son idempotentes, al incorporarlos se puede añadir una segunda entrada del cron (p. ej. cada 15 minutos) que llame a la misma ruta, o decidir entonces una ruta aparte.
+Previstos: reanudar borrados de cuenta a medias (U10) y avisos de plazos (D10). Los borrados a medias conviene reanudarlos con más frecuencia que una vez al día, pero **no** con una segunda entrada del cron que llame a esta ruta (la concesión haría que choque con la diaria y la pasada completa de purgas no es lo que se quiere cada pocos minutos): al incorporarlos se decide entonces una ruta propia o una concesión por trabajo.
