@@ -55,7 +55,7 @@ const view = async (hash: string) => (await svc<{ r: Record<string, unknown> | n
 const accept = async (hash: string, user: string, ent: string | null = null) =>
   (await svc<{ r: Record<string, unknown> }>(`select public.offer_accept($1, $2, $3) as r`, [hash, user, ent]))[0]!.r;
 const cancel = async (id: string, reason = "x") =>
-  (await svc<{ r: { changed: boolean; open_session_id: string | null } }>(`select public.admin_offer_cancel($1, 'admin@ecc.test', $2, $3) as r`, [ADMIN, id, reason]))[0]!.r;
+  (await svc<{ r: { changed: boolean; open_session_ids: string[] } }>(`select public.admin_offer_cancel($1, 'admin@ecc.test', $2, $3) as r`, [ADMIN, id, reason]))[0]!.r;
 const row = (id: string) => t.one<Record<string, unknown>>(`select * from public.offers where id = $1`, [id]);
 const sessions = async (id: string) => (await t.db.query<{ session_id: string; state: string }>(`select session_id, state from app_private.offer_sessions where offer_id = $1 order by created_at, session_id`, [id])).rows;
 const audit = async (action: string, target?: string) =>
@@ -73,8 +73,11 @@ const pay = async (id: string, s: string | null, over: { amount?: number | null;
   const o = await row(id);
   const amount = over.amount === undefined ? o.amount_cents : over.amount;
   const payer = over.payer === undefined ? o.accepted_by : over.payer;
-  return (await svc<{ r: string }>(`select public.offer_mark_paid($1, $2, null, $3, $4, $5, $6) as r`, [id, s, `pi_${++piSeq}`, amount, over.currency ?? "eur", payer]))[0]!.r;
+  return (await svc<{ r: string }>(`select public.offer_mark_paid($1, $2, null, $3, $4, $5, $6, 'paid') as r`, [id, s, `pi_${++piSeq}`, amount, over.currency ?? "eur", payer]))[0]!.r;
 };
+/** Devolución del cobro registrado de la oferta (su PaymentIntent) o de otro. */
+const refundOf = async (id: string, re: string, full = true, pi?: string) =>
+  (await svc<{ r: string }>(`select public.offer_mark_refunded($1, $2, $3, $4) as r`, [id, pi ?? ((await row(id)).stripe_payment_intent_id as string), re, full]))[0]!.r;
 /** Oferta aceptada por CLIENT con una sesión de Checkout abierta. */
 const acceptedWithSession = async (extra: object = {}) => {
   const o = await sent(extra);
@@ -128,7 +131,7 @@ describe("fichero y reversión", () => {
     const t2 = await createTestDb();
     await t2.db.exec(down);
     const left = await t2.db.query<{ n: number }>(
-      `select (select count(*) from pg_tables where tablename in ('offers', 'offer_counters', 'offer_sessions'))
+      `select (select count(*) from pg_tables where tablename in ('offers', 'offer_counters', 'offer_sessions', 'offer_refunds'))
             + (select count(*) from pg_proc where proname like 'offer%' or proname like 'admin_offer%' or proname = 'next_offer_reference' or proname = 'valid_offer_items'
                                                 or proname in ('norm_email', 'mask_email', 'require_token_hash', 'require_session_id'))
             + (select count(*) from information_schema.columns where column_name = 'offer_id') as n`,
@@ -362,7 +365,7 @@ describe("máquina de estados", () => {
     if (state === "declined" || state === "refunded") {
       const o = await paidOffer();
       if (state === "declined") await svc(`select public.admin_offer_decline($1, 'a@b.test', $2, 'x')`, [ADMIN, o.id]);
-      else await svc(`select public.offer_mark_refunded($1, $2)`, [o.id, `re_${o.id.replace(/-/g, "")}`]);
+      else await refundOf(o.id, `re_${o.id.replace(/-/g, "")}`);
       return o;
     }
     const o = await sent();
@@ -372,7 +375,7 @@ describe("máquina de estados", () => {
 
   // Matriz completa por SQL directo (el disparador guarda cualquier camino). Los campos exigidos por las restricciones se aportan.
   const extra: Record<string, string> = {
-    sent: `token_hash = md5(random()::text) || md5(random()::text), send_count = send_count + 1, sent_at = coalesce(sent_at, now()), last_sent_at = now(), expires_at = now() + interval '1 day', terms_version = coalesce(terms_version, 'v1'), content_sha256 = coalesce(content_sha256, repeat('e', 64))`,
+    sent: `token_hash = md5(random()::text) || md5(random()::text), send_count = send_count + 1, sent_at = coalesce(sent_at, now()), last_sent_at = now(), expires_at = now() + interval '1 day', terms_version = coalesce(terms_version, 'v1'), content_sha256 = coalesce(content_sha256, repeat('e', 64)), content_salt = coalesce(content_salt, repeat('e', 32))`,
     viewed: `first_viewed_at = now()`,
     accepted: `accepted_at = now(), accepted_by = '${CLIENT}'`,
     paid: `paid_at = now()`,
@@ -388,6 +391,7 @@ describe("máquina de estados", () => {
       it(`${from} → ${to}: ${ok ? "permitida" : "rechazada"}`, async () => {
         const o = await reach(from);
         expect((await row(o.id)).status).toBe(from);
+        if (to === "expired" && ok) await age(o.id, 400); // solo caduca una oferta con el enlace vencido
         const sets = [`status = '${to}'`, extra[to]].filter(Boolean).join(", ");
         const q = t.db.query(`update public.offers set ${sets} where id = $1`, [o.id]);
         if (ok) await expect(q).resolves.toBeDefined();
@@ -474,7 +478,7 @@ describe("cancelar y rechazar", () => {
     for (const make of [() => create(), () => sent(), async () => { const o = await sent(); await view(o.hash); return o; }, async () => { const o = await sent(); await accept(o.hash, CLIENT); return o; }]) {
       const o = await make();
       const first = await cancel(o.id, "Motivo interno confidencial");
-      expect(first).toEqual({ changed: true, open_session_id: null });
+      expect(first).toEqual({ changed: true, open_session_ids: [] });
       expect(await row(o.id)).toMatchObject({ status: "cancelled", cancelled_by: ADMIN, cancel_reason: "Motivo interno confidencial" });
       expect((await cancel(o.id, "otra vez")).changed).toBe(false);
       const a = await audit("offer.cancel", o.id);
@@ -485,11 +489,11 @@ describe("cancelar y rechazar", () => {
 
   it("al cancelar una aceptada con sesión abierta devuelve esa sesión para que se caduque en Stripe", async () => {
     const o = await acceptedWithSession();
-    expect(await cancel(o.id)).toEqual({ changed: true, open_session_id: o.session });
-    expect((await audit("offer.cancel", o.id))[0]!.meta).toMatchObject({ open_session: true });
-    expect(await cancel(o.id)).toEqual({ changed: false, open_session_id: o.session });
+    expect(await cancel(o.id)).toEqual({ changed: true, open_session_ids: [o.session] });
+    expect((await audit("offer.cancel", o.id))[0]!.meta).toMatchObject({ open_sessions: 1 });
+    expect(await cancel(o.id)).toEqual({ changed: false, open_session_ids: [o.session] });
     await recordSession(o.id, o.session, "expired");
-    expect((await cancel(o.id)).open_session_id).toBeNull();
+    expect((await cancel(o.id)).open_session_ids).toEqual([]);
   });
 
   it("una oferta pagada no se cancela; un enlace cancelado se ve como cancelado y ya no se acepta", async () => {
@@ -510,21 +514,21 @@ describe("cancelar y rechazar", () => {
     const a = await audit("offer.decline", o.id);
     expect(a).toHaveLength(1);
     expect(JSON.stringify(a[0]!.meta)).not.toContain("Conflicto");
-    const refund = async (id: string) => (await svc<{ r: string }>(`select public.offer_mark_refunded($1, $2) as r`, [o.id, id]))[0]!.r;
+    const refund = (id: string, pi?: string) => refundOf(o.id, id, true, pi);
     await expect(refund("no-es-devolucion")).rejects.toThrow(/offer_invalid_data/);
     expect(await refund("re_ABC123")).toBe("refunded");
     expect(await refund("re_ABC123")).toBe("already_refunded");
-    expect(await refund("re_OTRA")).toBe("refunded_other");
+    expect(await refund("re_OTRA", "pi_otrocobro1")).toBe("recorded_other");
     expect(await row(o.id)).toMatchObject({ status: "refunded", stripe_refund_id: "re_ABC123" });
     expect(await dec()).toBe(false);
     const sentOnly = await sent();
     await expect(svc(`select public.admin_offer_decline($1, 'a@b.test', $2, 'x')`, [ADMIN, sentOnly.id])).rejects.toThrow(/offer_not_declinable/);
-    await expect(svc(`select public.offer_mark_refunded($1, 're_X1')`, [sentOnly.id])).rejects.toThrow(/offer_not_refundable/);
+    expect(await refundOf(sentOnly.id, "re_X1", true, "pi_cualquiera1")).toBe("recorded_other"); // sin cobro propio: solo se registra
   });
 
   it("paid → refunded directo (devolución por otro motivo) también vale", async () => {
     const o = await paidOffer();
-    expect((await svc<{ r: string }>(`select public.offer_mark_refunded($1, 're_DIRECT1') as r`, [o.id]))[0]!.r).toBe("refunded");
+    expect(await refundOf(o.id, "re_DIRECT1")).toBe("refunded");
   });
 });
 
@@ -555,7 +559,7 @@ describe("búsqueda por token (destinatario)", () => {
     await svc(`select public.admin_offer_decline($1, 'a@b.test', $2, 'x')`, [ADMIN, declined.id]);
     const refunded = await acceptedWithSession({ recipient_name: "Ana Pérez" });
     await pay(refunded.id, refunded.session);
-    await svc(`select public.offer_mark_refunded($1, 're_FINAL1')`, [refunded.id]);
+    await refundOf(refunded.id, "re_FINAL1");
     for (const [o, status] of [[cancelled, "cancelled"], [expired, "expired"], [paid, "paid"], [declined, "declined"], [refunded, "refunded"]] as const) {
       expect(await lookup(o.hash), status).toEqual({ reference: o.reference, status });
     }
@@ -587,12 +591,12 @@ describe("búsqueda por token (destinatario)", () => {
     expect((await row(o.id)).status).toBe("sent");
   });
 
-  it("el correo completo solo sale por offer_recipient_email (enviada vigente o aceptada), no de estados finales ni anonimizadas", async () => {
+  it("el correo completo solo sale por offer_recipient_email (enviada o vista con el enlace vigente), no de aceptadas, estados finales ni anonimizadas", async () => {
     const email = async (hash: string) => (await svc<{ r: string | null }>(`select public.offer_recipient_email($1) as r`, [hash]))[0]!.r;
     const o = await sent();
     expect(await email(o.hash)).toBe(emailOf(CLIENT));
     await accept(o.hash, CLIENT);
-    expect(await email(o.hash)).toBe(emailOf(CLIENT));
+    expect(await email(o.hash)).toBeNull();
     expect(await email("mal")).toBeNull();
     expect(await email(generateLinkToken().hash)).toBeNull();
     const stale = await sentExpired();
@@ -836,7 +840,7 @@ describe("anonimización y purga (privacidad)", () => {
     expect(await anonymise(c.id)).toBe(true);
     expect(await row(c.id)).toMatchObject({
       recipient_email: erased(c.id), recipient_name: null, conditions: null, cancel_reason: null, accepted_by: null, status: "cancelled",
-      title: "Representación fiscal en España", amount_cents: TOTAL,
+      title: "[erased]", amount_cents: TOTAL, content_salt: null,
     });
     expect((await row(c.id)).anonymised_at).not.toBeNull();
     expect(await anonymise(c.id)).toBe(false); // idempotente
@@ -870,7 +874,7 @@ describe("anonimización y purga (privacidad)", () => {
     expect(await row(p.id)).toMatchObject({ status: "paid", recipient_email: erased(p.id), accepted_by: null });
     expect(await lookup(p.hash)).toEqual({ reference: p.reference, status: "paid" });
     const r = await paidOffer();
-    await svc(`select public.offer_mark_refunded($1, 're_PLAZO1')`, [r.id]);
+    await refundOf(r.id, "re_PLAZO1");
     await age(r.id, 2191);
     expect(await anonymise(r.id)).toBe(true);
   });
@@ -973,8 +977,10 @@ describe("RLS y privilegios", () => {
     offer_checkout_data: `select public.offer_checkout_data('${ZERO}', '${CLIENT}')`,
     offer_set_checkout_session: `select public.offer_set_checkout_session('${ZERO}', '${CLIENT}', 'cs_test_1', null)`,
     offer_record_session: `select public.offer_record_session('${ZERO}', 'cs_test_1', 'expired')`,
-    offer_mark_paid: `select public.offer_mark_paid('${ZERO}', 'cs_test_1', null, null, 1, 'eur', '${CLIENT}')`,
-    offer_mark_refunded: `select public.offer_mark_refunded('${ZERO}', 're_1')`,
+    offer_mark_paid: `select public.offer_mark_paid('${ZERO}', 'cs_test_1', null, null, 1, 'eur', '${CLIENT}', 'paid')`,
+    offer_mark_refunded: `select public.offer_mark_refunded('${ZERO}', 'pi_1', 're_1', true)`,
+    offer_bind_payment_intent: `select public.offer_bind_payment_intent('${ZERO}', 'sub_1', 'pi_1')`,
+    offer_lookup_by_stripe: `select public.offer_lookup_by_stripe('cs_test_1', null, null)`,
   };
   it("ninguna función de ofertas la ejecuta anon ni un usuario autenticado (ni el administrador desde el navegador)", async () => {
     for (const [name, sql] of Object.entries(calls)) {

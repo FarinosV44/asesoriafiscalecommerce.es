@@ -40,6 +40,8 @@ const uuid = z.uuid();
 /** Id de sesión de Checkout de Stripe: solo letras y cifras tras el prefijo (la base lo comprueba igual). */
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]{1,200}$/;
 const REFUND_ID = /^re_[A-Za-z0-9]{1,200}$/;
+const PAYMENT_INTENT_ID = /^pi_[A-Za-z0-9]{1,200}$/;
+const SUBSCRIPTION_ID = /^sub_[A-Za-z0-9]{1,200}$/;
 
 async function call<T = unknown>(deps: OfferDeps, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await deps.db.rpc(fn, args);
@@ -139,23 +141,23 @@ export interface CancelResult {
   /** false si ya estaba cancelada. */
   changed: boolean;
   /**
-   * Sesión de Checkout que la oferta aún tenía abierta: QUIEN CANCELA DEBE CADUCARLA en Stripe (`stripe.checkout.sessions.expire`) y
-   * registrarlo con `recordOfferSession(..., "expired")`. Si aun así se pagara, `markOfferPaid` devuelve `not_payable` y el webhook
-   * devuelve el importe.
+   * TODAS las sesiones de Checkout que la oferta aún tenía abiertas: QUIEN CANCELA DEBE CADUCAR CADA UNA en Stripe
+   * (`stripe.checkout.sessions.expire`) y registrarlo con `recordOfferSession(..., "expired")`. Si aun así se pagara una,
+   * `markOfferPaid` devuelve `not_payable` y el webhook devuelve el importe.
    */
-  openSessionId: string | null;
+  openSessionIds: string[];
 }
 
 /** Cancela (idempotente). Una oferta pagada no se cancela: se rechaza con `declineOffer` o se devuelve. */
 export async function cancelOffer(deps: OfferDeps, actor: Actor, id: string, reason: string | null): Promise<CancelResult> {
   const a = parseActor(actor);
-  const r = await call<{ changed: boolean; open_session_id: string | null }>(deps, "admin_offer_cancel", {
+  const r = await call<{ changed: boolean; open_session_ids: string[] | null }>(deps, "admin_offer_cancel", {
     p_admin: a.id,
     p_admin_email: a.email,
     p_id: parseId(id),
     p_reason: reason === null ? null : String(reason).slice(0, 300),
   });
-  return { changed: r.changed === true, openSessionId: r.open_session_id ?? null };
+  return { changed: r.changed === true, openSessionIds: r.open_session_ids ?? [] };
 }
 
 /**
@@ -324,9 +326,15 @@ export async function linkOfferCheckoutSession(deps: OfferDeps, offerId: string,
   });
 }
 
-/** Estado de una sesión del historial según Stripe (`checkout.session.completed` o `.expired`). Una completada no vuelve atrás. */
-export async function recordOfferSession(deps: OfferDeps, offerId: string, sessionId: string, state: "completed" | "expired"): Promise<"open" | "completed" | "expired"> {
-  if (state !== "completed" && state !== "expired") throw new OfferError("invalid", "state");
+export type OfferSessionState = "open" | "completed" | "expired" | "failed";
+
+/**
+ * Estado de una sesión del historial según Stripe: `completed` (checkout.session.completed, también de un método asíncrono aún sin
+ * cobrar), `expired` (checkout.session.expired) o `failed` (checkout.session.async_payment_failed: no se cobró y NO impide abrir otra).
+ * Una completada solo pasa a `failed`, y no si es la sesión que ya cobró la oferta. Devuelve el estado resultante.
+ */
+export async function recordOfferSession(deps: OfferDeps, offerId: string, sessionId: string, state: "completed" | "expired" | "failed"): Promise<OfferSessionState> {
+  if (state !== "completed" && state !== "expired" && state !== "failed") throw new OfferError("invalid", "state");
   return call(deps, "offer_record_session", { p_id: parseId(offerId), p_session_id: parseSession(sessionId), p_state: state });
 }
 
@@ -337,16 +345,26 @@ export type PaidOutcome =
   | "not_payable"; // oferta cancelada o no aceptada: DEVOLVER
 
 /**
- * Pago confirmado por un evento FIRMADO de Stripe, con lo que dice Stripe de la sesión (subtotal sin IVA en céntimos, moneda y
- * `client_reference_id`). Idempotente. `payment_mismatch` = importe, moneda o pagador no coinciden: el cobro hay que devolverlo.
- * `duplicate` y `not_payable` también exigen devolver. Pagar NO activa el encargo (D-045).
+ * Pago confirmado por un evento FIRMADO de Stripe, con lo que dice Stripe de la sesión: `payment_status` (solo `paid`: con `unpaid` el
+ * pago es asíncrono y se espera a async_payment_succeeded; `payment_not_settled` si no es `paid`), subtotal sin IVA en céntimos, moneda
+ * y `client_reference_id`. Idempotente. `payment_mismatch` = importe, moneda o pagador no coinciden (o la cuenta ya no existe): el
+ * cobro hay que devolverlo. `duplicate` y `not_payable` también exigen devolver. Pagar NO activa el encargo (D-045).
  */
 export async function markOfferPaid(
   deps: OfferDeps,
   offerId: string,
-  p: { sessionId: string; amountSubtotalCents: number; currency: string; payerId: string; subscriptionId?: string | null; paymentIntentId?: string | null },
+  p: {
+    sessionId: string;
+    paymentStatus: string;
+    amountSubtotalCents: number;
+    currency: string;
+    payerId: string;
+    subscriptionId?: string | null;
+    paymentIntentId?: string | null;
+  },
 ): Promise<PaidOutcome> {
   if (!Number.isSafeInteger(p.amountSubtotalCents) || p.amountSubtotalCents < 0) throw new OfferError("invalid", "amount");
+  if (p.paymentStatus !== "paid") throw new OfferError("payment_not_settled");
   return call<PaidOutcome>(deps, "offer_mark_paid", {
     p_id: parseId(offerId),
     p_session_id: parseSession(p.sessionId),
@@ -355,11 +373,52 @@ export async function markOfferPaid(
     p_amount_subtotal: p.amountSubtotalCents,
     p_currency: String(p.currency).slice(0, 10),
     p_payer: parseId(p.payerId),
+    p_payment_status: p.paymentStatus,
   });
 }
 
-/** Devolución confirmada por Stripe: paid | declined → refunded. Idempotente con el mismo id de devolución. */
-export async function markOfferRefunded(deps: OfferDeps, offerId: string, refundId: string): Promise<"refunded" | "already_refunded" | "refunded_other"> {
-  if (!REFUND_ID.test(refundId)) throw new OfferError("invalid", "refund");
-  return call(deps, "offer_mark_refunded", { p_id: parseId(offerId), p_refund_id: refundId });
+export type RefundOutcome =
+  | "refunded" // devolución total del cobro de la oferta: oferta cerrada
+  | "already_refunded" // reintento
+  | "partial" // devolución parcial del cobro de la oferta: registrada, sin cambio de estado (la revisa una persona)
+  | "recorded_other"; // devolución de otro cobro (duplicado, oferta cancelada): registrada, sin cambio de estado
+
+/**
+ * Devolución confirmada por Stripe (`charge.refunded`): `paymentIntentId` es el del cargo devuelto, `refundId` el de la devolución y
+ * `full` el `charge.refunded` del cargo (devuelto por completo). Solo la devolución TOTAL del PaymentIntent registrado de la oferta la
+ * pasa a `refunded`; las demás se registran sin cambiar su estado. Si el pago de la oferta aún no consta lanza `not_refundable`: el
+ * evento debe fallar para que Stripe lo reintente (como `markServicePaymentRefunded`).
+ */
+export async function markOfferRefunded(deps: OfferDeps, offerId: string, p: { paymentIntentId: string; refundId: string; full: boolean }): Promise<RefundOutcome> {
+  if (!REFUND_ID.test(p.refundId) || !PAYMENT_INTENT_ID.test(p.paymentIntentId) || typeof p.full !== "boolean") throw new OfferError("invalid", "refund");
+  return call(deps, "offer_mark_refunded", {
+    p_id: parseId(offerId),
+    p_payment_intent_id: p.paymentIntentId,
+    p_refund_id: p.refundId,
+    p_full: p.full,
+  });
+}
+
+/**
+ * PaymentIntent de la primera factura de una oferta RECURRENTE (el Checkout en modo suscripción no tiene PaymentIntent propio): el
+ * webhook de esa factura, resuelta por la suscripción, lo enlaza. Una sola vez; false si ya había uno.
+ */
+export async function bindOfferPaymentIntent(deps: OfferDeps, offerId: string, subscriptionId: string, paymentIntentId: string): Promise<boolean> {
+  if (!SUBSCRIPTION_ID.test(subscriptionId) || !PAYMENT_INTENT_ID.test(paymentIntentId)) throw new OfferError("invalid", "stripe id");
+  return call<boolean>(deps, "offer_bind_payment_intent", { p_id: parseId(offerId), p_subscription_id: subscriptionId, p_payment_intent_id: paymentIntentId });
+}
+
+/**
+ * Oferta a la que pertenece un id de Stripe (sesión del historial, suscripción o PaymentIntent de la oferta o de una devolución ya
+ * registrada), para los eventos sin metadata. null si ninguno es de una oferta.
+ */
+export async function lookupOfferByStripe(deps: OfferDeps, ids: { sessionId?: string | null; subscriptionId?: string | null; paymentIntentId?: string | null }): Promise<string | null> {
+  if (ids.sessionId != null) parseSession(ids.sessionId);
+  if (ids.subscriptionId != null && !SUBSCRIPTION_ID.test(ids.subscriptionId)) throw new OfferError("invalid", "subscription");
+  if (ids.paymentIntentId != null && !PAYMENT_INTENT_ID.test(ids.paymentIntentId)) throw new OfferError("invalid", "payment_intent");
+  return call<string | null>(deps, "offer_lookup_by_stripe", {
+    p_session_id: ids.sessionId ?? null,
+    p_subscription_id: ids.subscriptionId ?? null,
+    p_payment_intent_id: ids.paymentIntentId ?? null,
+  });
 }

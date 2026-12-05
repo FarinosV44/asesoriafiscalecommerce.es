@@ -17,6 +17,7 @@ export type OfferErrorCode =
   | "session_mismatch"
   | "session_unknown" // la sesión de Checkout no es una de las abiertas para esta oferta
   | "session_completed" // ya hay una sesión completada: no se abre otra (regla de reusableSession de U7)
+  | "payment_not_settled" // la sesión completada aún no está cobrada (método asíncrono): no se marca pagada
   | "payment_mismatch" // importe, moneda o pagador de Stripe no coinciden con la oferta: devolver
   | "email_mismatch" // la cuenta no es la del destinatario ni administra la empresa de la oferta
   | "entity_forbidden"
@@ -56,6 +57,7 @@ const BY_MESSAGE: [RegExp, OfferErrorCode][] = [
   [/offer_session_mismatch/, "session_mismatch"],
   [/offer_session_unknown/, "session_unknown"],
   [/offer_session_completed/, "session_completed"],
+  [/offer_payment_not_settled/, "payment_not_settled"],
   [/offer_payment_mismatch/, "payment_mismatch"],
   [/offer_email_mismatch/, "email_mismatch"],
   [/offer_entity_forbidden/, "entity_forbidden"],
@@ -70,11 +72,11 @@ const BY_MESSAGE: [RegExp, OfferErrorCode][] = [
  */
 const scrub = (m: string) => (/^[A-Za-z0-9_ .:-]{1,80}$/.test(m) ? m : "[redacted]");
 
-/** Traduce el error de una RPC. Los de restricción o de rango (22003, 22023, 23514, 23505, 22P02) son datos no válidos. */
+/** Traduce el error de una RPC. Los de restricción, rango o fecha mal escrita (22003, 22007, 22008, 22023, 23514, 23505, 22P02) son datos no válidos. */
 export function offerErrorFrom(fn: string, error: DbError): OfferError {
   const message = error.message ?? "";
   for (const [re, code] of BY_MESSAGE) if (re.test(message)) return new OfferError(code, error.hint);
-  if (["22003", "22023", "23514", "23505", "22P02"].includes(error.code ?? "")) return new OfferError("invalid");
+  if (["22003", "22007", "22008", "22023", "23514", "23505", "22P02"].includes(error.code ?? "")) return new OfferError("invalid");
   console.error("[offers]", fn, error.code ?? "", scrub(message));
   return new OfferError("unavailable");
 }

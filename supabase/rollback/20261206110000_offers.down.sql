@@ -8,8 +8,10 @@
 -- Probada en PGlite: tests/unit/offers-migration.test.ts.
 -- =====================================================================
 
-drop function if exists public.offer_mark_refunded(uuid, text);
-drop function if exists public.offer_mark_paid(uuid, text, text, text, bigint, text, uuid);
+drop function if exists public.offer_lookup_by_stripe(text, text, text);
+drop function if exists public.offer_bind_payment_intent(uuid, text, text);
+drop function if exists public.offer_mark_refunded(uuid, text, text, boolean);
+drop function if exists public.offer_mark_paid(uuid, text, text, text, bigint, text, uuid, text);
 drop function if exists public.offer_record_session(uuid, text, text);
 drop function if exists public.offer_set_checkout_session(uuid, uuid, text, text);
 drop function if exists public.offer_checkout_data(uuid, uuid);
@@ -39,6 +41,7 @@ drop index if exists public.user_plan_overrides_offer_idx;
 alter table public.service_payments drop column if exists offer_id;
 alter table public.user_plan_overrides drop column if exists offer_id;
 
+drop table if exists app_private.offer_refunds;
 drop table if exists app_private.offer_sessions;
 drop table if exists public.offers;
 
@@ -50,6 +53,9 @@ drop function if exists app_private.next_offer_reference(timestamptz);
 drop table if exists app_private.offer_counters;
 drop function if exists app_private.mask_email(text);
 drop function if exists app_private.norm_email(text);
+drop function if exists app_private.offer_items_erased(jsonb);
+drop function if exists app_private.offer_draft_stale_days();
+drop function if exists app_private.offer_accepted_unpaid_days();
 drop function if exists app_private.offer_paid_retention_days();
 drop function if exists app_private.offer_unpaid_retention_days();
 drop function if exists app_private.offer_items_total(jsonb);

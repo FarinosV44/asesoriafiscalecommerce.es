@@ -10,6 +10,7 @@ import { OfferError } from "@/server/offers/errors";
 import {
   acceptOffer,
   anonymiseOffer,
+  bindOfferPaymentIntent,
   cancelOffer,
   createOfferDraft,
   declineOffer,
@@ -18,6 +19,7 @@ import {
   linkOfferCheckoutSession,
   listOffers,
   loadOfferForCheckout,
+  lookupOfferByStripe,
   lookupOfferByToken,
   markOfferPaid,
   markOfferRefunded,
@@ -126,8 +128,8 @@ describe("validación en la frontera (antes de tocar la base)", () => {
     expect((await code(updateOfferDraft(deps(), actor, "no-uuid", { title: "x" })))!.code).toBe("invalid");
     expect((await code(updateOfferDraft(deps(), actor, "e9999999-0000-4000-8000-000000000000", {})))!.code).toBe("invalid"); // cambio vacío
     expect((await code(linkOfferCheckoutSession(deps(), "e9999999-0000-4000-8000-000000000000", CLIENT, "cs_test_a-b", null)))!.code).toBe("invalid");
-    expect((await code(markOfferPaid(deps(), "e9999999-0000-4000-8000-000000000000", { sessionId: "cs_test_1", amountSubtotalCents: 1.5, currency: "eur", payerId: CLIENT })))!.code).toBe("invalid");
-    expect((await code(markOfferRefunded(deps(), "e9999999-0000-4000-8000-000000000000", "xx")))!.code).toBe("invalid");
+    expect((await code(markOfferPaid(deps(), "e9999999-0000-4000-8000-000000000000", { paymentStatus: "paid", sessionId: "cs_test_1", amountSubtotalCents: 1.5, currency: "eur", payerId: CLIENT })))!.code).toBe("invalid");
+    expect((await code(markOfferRefunded(deps(), "e9999999-0000-4000-8000-000000000000", { paymentIntentId: "pi_1", refundId: "xx", full: true })))!.code).toBe("invalid");
   });
 
   it("un usuario sin rol de administrador recibe 'forbidden' desde la base (también en el listado y la ficha)", async () => {
@@ -178,7 +180,7 @@ describe("ciclo completo por la capa de servicio", () => {
     expect(await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_svc1", null)).toBe(true);
     expect(await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_svc2", null)).toBe(false);
     expect((await code(linkOfferCheckoutSession(deps(), o.id, OTHER, "cs_test_svc3", "cs_test_svc1")))!.code).toBe("not_found");
-    const paid = { sessionId: "cs_test_svc1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT, paymentIntentId: "pi_svc1" };
+    const paid = { paymentStatus: "paid", sessionId: "cs_test_svc1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT, paymentIntentId: "pi_svc1" };
     expect((await code(markOfferPaid(deps(), o.id, { ...paid, amountSubtotalCents: 49_999 })))!.code).toBe("payment_mismatch");
     expect((await code(markOfferPaid(deps(), o.id, { ...paid, payerId: OTHER })))!.code).toBe("payment_mismatch");
     expect((await code(markOfferPaid(deps(), o.id, { ...paid, sessionId: "cs_test_otra" })))!.code).toBe("session_unknown");
@@ -192,8 +194,8 @@ describe("ciclo completo por la capa de servicio", () => {
     // ECC rechaza el encargo y se devuelve el importe (D-045).
     expect(await declineOffer(deps(), actor, o.id, "Conflicto de intereses")).toBe(true);
     expect(await declineOffer(deps(), actor, o.id, "otra vez")).toBe(false);
-    expect(await markOfferRefunded(deps(), o.id, "re_svc1")).toBe("refunded");
-    expect(await markOfferRefunded(deps(), o.id, "re_svc1")).toBe("already_refunded");
+    expect(await markOfferRefunded(deps(), o.id, { paymentIntentId: "pi_svc1", refundId: "re_svc1", full: true })).toBe("refunded");
+    expect(await markOfferRefunded(deps(), o.id, { paymentIntentId: "pi_svc1", refundId: "re_svc1", full: true })).toBe("already_refunded");
     expect(await row(o.id)).toMatchObject({ status: "refunded", stripe_refund_id: "re_svc1" });
   });
 
@@ -205,7 +207,7 @@ describe("ciclo completo por la capa de servicio", () => {
     await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_new1", "cs_test_old1");
     expect(await recordOfferSession(deps(), o.id, "cs_test_old1", "completed")).toBe("completed");
     expect((await code(linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_new2", "cs_test_new1")))!.code).toBe("session_completed");
-    const base = { amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT };
+    const base = { paymentStatus: "paid", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT };
     expect(await markOfferPaid(deps(), o.id, { ...base, sessionId: "cs_test_old1" })).toBe("paid");
     expect(await markOfferPaid(deps(), o.id, { ...base, sessionId: "cs_test_new1" })).toBe("duplicate");
     expect((await code(recordOfferSession(deps(), o.id, "cs_test_zzz", "expired")))!.code).toBe("session_unknown");
@@ -216,9 +218,9 @@ describe("ciclo completo por la capa de servicio", () => {
     const s = await sendOffer(deps(), actor, o.id, { termsVersion: "v1" });
     await acceptOffer(deps(), s.token, CLIENT);
     await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_cancel1", null);
-    expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionId: "cs_test_cancel1" });
-    expect(await cancelOffer(deps(), actor, o.id, "otra vez")).toEqual({ changed: false, openSessionId: "cs_test_cancel1" });
-    expect(await markOfferPaid(deps(), o.id, { sessionId: "cs_test_cancel1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT })).toBe("not_payable");
+    expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionIds: ["cs_test_cancel1"] });
+    expect(await cancelOffer(deps(), actor, o.id, "otra vez")).toEqual({ changed: false, openSessionIds: ["cs_test_cancel1"] });
+    expect(await markOfferPaid(deps(), o.id, { paymentStatus: "paid", sessionId: "cs_test_cancel1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT })).toBe("not_payable");
   });
 
   it("un token mal formado o desconocido: null/not_found, sin consultar la base con basura", async () => {
@@ -253,7 +255,7 @@ describe("ciclo completo por la capa de servicio", () => {
     const o = await createOfferDraft(deps(), actor, input());
     await sendOffer(deps(), actor, o.id, { termsVersion: "v1" });
     expect((await code(updateOfferDraft(deps(), actor, o.id, { title: "Otro" })))!.code).toBe("not_editable");
-    expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionId: null });
+    expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionIds: [] });
     expect((await cancelOffer(deps(), actor, o.id, "otra vez")).changed).toBe(false);
     expect((await code(sendOffer(deps(), actor, o.id, { termsVersion: "v1" })))!.code).toBe("not_sendable");
     expect((await code(cancelOffer(deps(), actor, "e9999999-0000-4000-8000-000000000000", null)))!.code).toBe("not_found");
@@ -280,10 +282,43 @@ describe("ciclo completo por la capa de servicio", () => {
     const s = await sendOffer(deps(), actor, p.id, { termsVersion: "v1" });
     await acceptOffer(deps(), s.token, CLIENT);
     await linkOfferCheckoutSession(deps(), p.id, CLIENT, "cs_test_priv1", null);
-    await markOfferPaid(deps(), p.id, { sessionId: "cs_test_priv1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT });
+    await markOfferPaid(deps(), p.id, { paymentStatus: "paid", sessionId: "cs_test_priv1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT });
     expect((await code(anonymiseOffer(deps(), actor, p.id)))!.code).toBe("not_erasable");
     expect(await purgeDueOffers(deps())).toBeGreaterThanOrEqual(0);
     expect((await row(p.id)).anonymised_at).toBeNull();
+  });
+
+  it("ronda 2: solo se marca pagada con payment_status paid; devoluciones por PaymentIntent; sesión failed; búsqueda por ids de Stripe", async () => {
+    const o = await createOfferDraft(deps(), actor, input({ billing_interval: "month" }));
+    const s = await sendOffer(deps(), actor, o.id, { termsVersion: "v1" });
+    await acceptOffer(deps(), s.token, CLIENT);
+    await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_r2a", null);
+    const spy = vi.spyOn(db, "rpc");
+    const pay = { sessionId: "cs_test_r2a", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT, subscriptionId: "sub_r2a" };
+    expect((await code(markOfferPaid(deps(), o.id, { ...pay, paymentStatus: "unpaid" })))!.code).toBe("payment_not_settled");
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(await recordOfferSession(deps(), o.id, "cs_test_r2a", "completed")).toBe("completed");
+    expect(await recordOfferSession(deps(), o.id, "cs_test_r2a", "failed")).toBe("failed"); // async_payment_failed
+    expect(await loadOfferForCheckout(deps(), o.id, CLIENT)).toMatchObject({ has_completed_session: false });
+    expect(await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_r2b", "cs_test_r2a")).toBe(true);
+    expect(await markOfferPaid(deps(), o.id, { ...pay, sessionId: "cs_test_r2b", paymentStatus: "paid" })).toBe("paid");
+    expect(await lookupOfferByStripe(deps(), { sessionId: "cs_test_r2a" })).toBe(o.id);
+    expect(await lookupOfferByStripe(deps(), { subscriptionId: "sub_r2a" })).toBe(o.id);
+    expect(await lookupOfferByStripe(deps(), { subscriptionId: "sub_otra" })).toBeNull();
+    expect((await code(lookupOfferByStripe(deps(), { paymentIntentId: "no vale" })))!.code).toBe("invalid");
+    expect(await bindOfferPaymentIntent(deps(), o.id, "sub_r2a", "pi_r2first")).toBe(true);
+    expect(await lookupOfferByStripe(deps(), { paymentIntentId: "pi_r2first" })).toBe(o.id);
+    expect(await markOfferRefunded(deps(), o.id, { paymentIntentId: "pi_r2dup", refundId: "re_r2dup", full: true })).toBe("recorded_other");
+    expect(await markOfferRefunded(deps(), o.id, { paymentIntentId: "pi_r2first", refundId: "re_r2part", full: false })).toBe("partial");
+    expect((await row(o.id)).status).toBe("paid");
+    expect(await markOfferRefunded(deps(), o.id, { paymentIntentId: "pi_r2first", refundId: "re_r2full", full: true })).toBe("refunded");
+    expect((await code(markOfferRefunded(deps(), o.id, { paymentIntentId: "no vale", refundId: "re_x1", full: true })))!.code).toBe("invalid");
+  });
+
+  it("un cursor de fecha mal escrito (22007) sale como 'invalid', no como fallo de infraestructura", async () => {
+    const broken: OfferDb = { rpc: async () => ({ data: null, error: { message: 'invalid input syntax for type timestamp with time zone: "zzz"', code: "22007" } }) };
+    expect((await code(listOffers({ db: broken }, actor, { afterCreated: "zzz" })))!.code).toBe("invalid");
   });
 
   it("la URL del enlace sale siempre del origen del sitio (no se acepta otro)", () => {
