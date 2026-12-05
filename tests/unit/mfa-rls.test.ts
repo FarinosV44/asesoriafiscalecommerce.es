@@ -17,9 +17,17 @@ const entityOf: Record<string, string> = {};
 const MFA_TABLES = [
   "profiles", "cases", "case_messages", "subscriptions", "usage_counters", "stripe_webhook_events", "email_log",
   "admin_audit_log", "admin_backup_attempts", "advisory_requests",
+  // Cobro (U7, *_billing.sql).
+  "plan_config", "user_plan_overrides", "billing_config", "billing_reconciliation_runs", "billing_discrepancies",
   // Dominio del área privada (D1, *_app_domain.sql).
   "entities", "entity_members", "provider_capabilities", "engagements", "country_registrations", "deadline_marks",
   "custom_deadlines", "sales_imports", "oss_sales", "documents", "service_payments", "deadline_alert_prefs",
+  // Ofertas personalizadas (OFFERS, *_offers.sql).
+  "offers",
+  // Usuarios de la empresa (TEAM, *_team.sql).
+  "entity_invitations", "entity_team_events",
+  // Control EPR y GPSR (*_epr.sql, *_products.sql).
+  "epr_quantities", "products",
 ];
 
 beforeAll(async () => {

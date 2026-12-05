@@ -63,10 +63,9 @@ describe("pantallas de empresas (D4): lo que no se muestra no se promete", () =>
     expect(settings).toContain("entityId: initial.entityId");
     for (const f of mine) expect(readFileSync(f, "utf8"), f).not.toContain("ecc_entity");
   });
-  it("ninguna acción de entidades usa la cookie como autorización: solo requireEntityAccess o la lista de pertenencias", () => {
+  it("ninguna acción de entidades usa la cookie como autorización: solo la lista de pertenencias del titular (listMyEntities)", () => {
     const actions = readFileSync(path.join(root, "app/(plataforma)/app/entity-actions.ts"), "utf8");
     expect(actions).not.toMatch(/cookies\(\)\)\.get/);
-    expect(actions).toContain("requireEntityAccess");
     expect(actions).toContain("listMyEntities");
   });
 });

@@ -4,12 +4,25 @@ import { getScriptNonceFromHeader } from "next/dist/server/app-render/get-script
 import { basicAuthorized, decideProxy, negotiatesMarkdown, type ProxyEnv, type ProxyInput } from "@/lib/security/proxy-decision";
 
 /** Sesión simulada de Supabase para privateAreaProxy (sin red). */
-const session: { user: null | { id: string; factors?: { factor_type: string; status: string }[] }; aal: string | null } = { user: null, aal: null };
+const session: {
+  user: null | { id: string; email?: string; email_confirmed_at?: string; factors?: { id?: string; factor_type: string; status: string }[] };
+  aal: string | null;
+  amr?: unknown;
+  /** Fila de staff del propio usuario (la lee el proxy con su sesión, por RLS); null = sin fila. */
+  staff: { role: string; active: boolean; totp_factor_id: string | null } | null;
+  /** Veces que se leyó la tabla staff. */
+  staffReads: number;
+} = { user: null, aal: null, staff: null, staffReads: 0 };
 vi.mock("@supabase/ssr", () => ({
   createServerClient: () => ({
     auth: {
       getUser: async () => ({ data: { user: session.user } }),
-      getClaims: async () => ({ data: session.user ? { claims: { aal: session.aal, session_id: "s1" } } : null }),
+      getClaims: async () => ({ data: session.user ? { claims: { aal: session.aal, amr: session.amr, session_id: "s1" } } : null }),
+    },
+    from: (table: string) => {
+      if (table !== "staff") throw new Error(`el proxy solo debe leer staff, no ${table}`);
+      session.staffReads++;
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: session.staff, error: null }) }) }) };
     },
   }),
 }));
@@ -114,6 +127,9 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
     session.user = null;
     session.aal = null;
+    session.amr = undefined;
+    session.staff = null;
+    session.staffReads = 0;
   });
   afterEach(() => vi.unstubAllEnvs());
 
@@ -167,16 +183,76 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     expect(ok.headers.get("content-security-policy")).toContain("connect-src 'self' https://proyecto.supabase.co");
   });
 
-  it("con Supabase configurado: /admin con Basic Auth y sin sesión, 404 fija; con sesión pasa a la guarda del servidor", async () => {
+  it("con Supabase configurado: /admin con Basic Auth y sin sesión, 404 fija; con sesión de admin verificado pasa a la guarda del servidor", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
     const auth = { authorization: basic("adm", "a:pw") };
     expect(new URL(rewriteOf(await proxy(req("/admin/", auth)))!).pathname).toBe("/nf-404/");
-    session.user = { id: "staff-1", factors: [] };
-    session.aal = "aal1";
+    // Administrador activo con su factor vinculado y aal2 con TOTP reciente: pasa.
+    const nowS = Math.floor(Date.now() / 1000);
+    session.user = { id: "staff-1", email: "admin@example.test", email_confirmed_at: "2026-01-01T00:00:00Z", factors: [{ id: "f1", factor_type: "totp", status: "verified" }] };
+    session.staff = { role: "admin", active: true, totp_factor_id: "f1" };
+    session.aal = "aal2";
+    session.amr = [{ method: "totp", timestamp: nowS - 60 }];
     const res = await proxy(req("/admin/", auth));
     expect(res.headers.get("x-middleware-next")).toBe("1");
     expect(rewriteOf(res)).toBeNull();
+    // Administrador verificado al que solo le falta el segundo factor: el propio proxy lo redirige al desafío con un destino
+    // FIJO (/admin/), igual para cualquier ruta /admin/... (no revela cuáles existen). La guarda lo repite como segunda capa.
+    session.aal = "aal1";
+    session.amr = [];
+    for (const p of ["/admin/", "/admin/usuarios/", "/admin/zzz/", "/admin/expedientes/x/?q=1"]) {
+      const needsMfa = await proxy(req(p, auth));
+      expect(needsMfa.status, p).toBe(307);
+      expect(needsMfa.headers.get("x-middleware-next"), p).toBeNull();
+      expect(rewriteOf(needsMfa), p).toBeNull();
+      const loc = new URL(needsMfa.headers.get("location")!);
+      expect(loc.pathname, p).toBe("/acceso/mfa/");
+      expect(loc.search, p).toBe("?next=%2Fadmin%2F");
+      expect(needsMfa.headers.get("cache-control"), p).toBe("private, no-store");
+      expect(needsMfa.headers.get("x-robots-tag"), p).toBe("noindex, nofollow");
+    }
+  });
+
+  it("/admin con sesión que NO es de un administrador verificado: la misma 404 fija que el anónimo (paridad), no llega al servidor", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
+    const auth = { authorization: basic("adm", "a:pw") };
+    const nowS = Math.floor(Date.now() / 1000);
+    const confirmed = { email: "u@example.test", email_confirmed_at: "2026-01-01T00:00:00Z" };
+    const cases: [string, () => void][] = [
+      ["cliente sin fila de staff", () => { session.user = { id: "u1", ...confirmed, factors: [] }; session.staff = null; }],
+      ["soporte", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "support", active: true, totp_factor_id: "f1" }; }],
+      ["profesional", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "professional", active: true, totp_factor_id: "f1" }; }],
+      ["administrador desactivado", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "admin", active: false, totp_factor_id: "f1" }; }],
+      ["administrador con correo sin confirmar", () => { session.user = { id: "u1", email: "u@example.test", factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "admin", active: true, totp_factor_id: "f1" }; }],
+      ["administrador con un factor de más", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }, { id: "f2", factor_type: "totp", status: "verified" }] }; session.staff = { role: "admin", active: true, totp_factor_id: "f1" }; }],
+      ["administrador sin factor vinculado", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "admin", active: true, totp_factor_id: null }; }],
+    ];
+    const anonymous = await proxy(req("/admin/usuarios/", auth));
+    for (const [name, setup] of cases) {
+      session.aal = "aal2";
+      session.amr = [{ method: "totp", timestamp: nowS - 60 }];
+      setup();
+      for (const p of ["/admin/", "/admin/usuarios/", "/admin/zzz/"]) {
+        const res = await proxy(req(p, auth));
+        expect(new URL(rewriteOf(res)!).pathname, `${name} ${p}`).toBe("/nf-404/");
+        expect(res.headers.get("x-middleware-next"), name).toBeNull();
+        expect(res.headers.get("cache-control")).toBe(anonymous.headers.get("cache-control"));
+        expect(res.headers.get("x-robots-tag")).toBe(anonymous.headers.get("x-robots-tag"));
+      }
+    }
+    expect(session.staffReads).toBeGreaterThan(0);
+  });
+
+  it("el anónimo no lee staff; /app con sesión tampoco (la lectura es solo del ramal /admin)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
+    await proxy(req("/admin/", { authorization: basic("adm", "a:pw") }));
+    session.user = { id: "u1", factors: [] };
+    session.aal = "aal1";
+    await proxy(req("/app/"));
+    expect(session.staffReads).toBe(0);
   });
 
   it("descarta la CSP y el nonce que envía el cliente y pone uno propio en la petición", async () => {
@@ -202,6 +278,14 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     const planes = await proxy(req("/planes/"));
     expect(planes.headers.get("content-security-policy")).toContain("https://www.googletagmanager.com");
     expect(planes.headers.get("x-robots-tag")).toBeNull();
+    // /en/plans: la misma política que /planes (estricta con nonce, form-action a Stripe, indexable, con analítica); /en/ sigue laxa.
+    const plans = await proxy(req("/en/plans/"));
+    const csp = plans.headers.get("content-security-policy") ?? "";
+    expect(csp).toMatch(/script-src[^;]*'nonce-[A-Za-z0-9+/]+={0,2}'[^;]*'strict-dynamic'/);
+    expect(csp).toContain("form-action 'self' https://checkout.stripe.com https://billing.stripe.com");
+    expect(csp).toContain("https://www.googletagmanager.com");
+    expect(plans.headers.get("x-robots-tag")).toBeNull();
+    expect((await proxy(req("/en/"))).headers.get("content-security-policy")).toBeNull();
   });
 
   it("/auth/callback y /auth/confirm: noindex y private aunque no lleven sesión; en staging, sin contraseña", async () => {

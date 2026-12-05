@@ -132,7 +132,7 @@ export function EntitySettingsForm({ lang, initial, labels }: { lang: PlatformLa
           {ec.settings.saved}
         </p>
       )}
-      <div className="sm:max-w-xs">
+      <div>
         <SubmitButton loading={loading} loadingLabel={ec.form.saving}>
           {ec.form.save}
         </SubmitButton>

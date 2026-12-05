@@ -8,6 +8,15 @@ import { CronJobError, DEFAULT_JOB_TIMEOUT_MS, runHousekeeping, type CronJob, ty
 import { LEASE_NAME, LEASE_RPC_TIMEOUT_MS, LEASE_TTL_SECONDS } from "@/server/cron/lease";
 import { HOUSEKEEPING_JOBS } from "@/server/cron/registry";
 
+// Las pruebas de la ruta y de la concesión ejercitan el marco con las dos purgas originales; cada trabajo que añaden unidades posteriores
+// (p. ej. el barrido de invitaciones de TEAM) se prueba en su propio fichero. El registro REAL (con todos) se comprueba aparte con
+// `vi.importActual`: su lista exacta, que corren todos con sus llamadas y que la concesión cubre el peor caso.
+vi.mock("@/server/cron/registry", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/server/cron/registry")>();
+  return { ...real, HOUSEKEEPING_JOBS: real.HOUSEKEEPING_JOBS.filter((j) => j.name !== "team_invitations_expire") };
+});
+const realRegistry = () => vi.importActual<typeof import("@/server/cron/registry")>("@/server/cron/registry").then((m) => m.HOUSEKEEPING_JOBS);
+
 const SECRET = "s3cret-0123456789-abcdefghij-XYZ"; // 32 caracteres, solo de prueba
 
 /**
@@ -249,8 +258,13 @@ describe("runHousekeeping (registro de trabajos)", () => {
     await expect(runHousekeeping([j("a"), j("a")], ctx(), quiet)).rejects.toThrow();
     await expect(runHousekeeping([j("Mal Nombre")], ctx(), quiet)).rejects.toThrow();
   });
-  it("el registro real: purgas de email_log y advisory_requests, con nombres únicos", () => {
-    expect(HOUSEKEEPING_JOBS.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge"]);
+  it("el registro real: purgas de email_log y advisory_requests y el barrido de invitaciones (TEAM), con nombres únicos y todos se ejecutan", async () => {
+    const REAL = await realRegistry();
+    expect(REAL.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire"]);
+    const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null }, team_invitations_expire_due: { data: 3, error: null } });
+    const r = await runHousekeeping(REAL, { db: f.db as never, now: () => 0 }, quiet);
+    expect(r.ok).toBe(true);
+    expect(f.calls).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire_due"]);
   });
 });
 
@@ -383,8 +397,8 @@ describe("F1: concesión, un solo run a la vez", () => {
     expect(err.mock.calls).toEqual([["[cron] housekeeping", "error"]]);
     expect(JSON.stringify(err.mock.calls)).not.toContain("maria@example.com");
   });
-  it("la concesión cubre el peor caso: topes de todos los trabajos + 2 llamadas de la concesión + 60 s <= TTL", () => {
-    const worst = HOUSEKEEPING_JOBS.reduce((n, j) => n + (j.timeoutMs ?? DEFAULT_JOB_TIMEOUT_MS), 0) + 2 * LEASE_RPC_TIMEOUT_MS + 60_000;
+  it("la concesión cubre el peor caso: topes de todos los trabajos + 2 llamadas de la concesión + 60 s <= TTL", async () => {
+    const worst = (await realRegistry()).reduce((n, j) => n + (j.timeoutMs ?? DEFAULT_JOB_TIMEOUT_MS), 0) + 2 * LEASE_RPC_TIMEOUT_MS + 60_000;
     expect(worst).toBeLessThanOrEqual(LEASE_TTL_SECONDS * 1000);
     expect(LEASE_NAME).toBe("housekeeping");
   });

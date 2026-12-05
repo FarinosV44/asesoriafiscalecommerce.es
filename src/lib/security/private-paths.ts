@@ -9,7 +9,8 @@
 
 /** Rutas con la CSP estricta (nonce por petición). Toda página bajo ellas debe renderizarse en dinámico. */
 // /interno: listado de solicitudes con datos personales de los leads (D-028); se renderiza por petición.
-export const STRICT_CSP_PREFIXES = ["/app", "/admin", "/interno", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/auth/confirm", "/planes"] as const;
+// /planes y /en/plans: públicas e indexables, pero con CSP estricta (form-action a Stripe) y render por petición (U7).
+export const STRICT_CSP_PREFIXES = ["/app", "/admin", "/interno", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/auth/confirm", "/planes", "/en/plans"] as const;
 
 /**
  * Rutas de la plataforma que nunca se indexan ni se cachean en compartido (X-Robots-Tag noindex y Cache-Control

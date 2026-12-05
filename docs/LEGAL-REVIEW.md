@@ -85,6 +85,16 @@ Para el letrado, además:
 - IOSS de empresas del Reino Unido y de Noruega: hoy reciben el requisito IOSS a nivel UE con la nota del intermediario, como cualquier empresa de fuera de la UE. Confirmar si Noruega (acuerdo de asistencia mutua con la UE) queda exenta del intermediario y si el Reino Unido no.
 - Último 303 tras la baja del registro de IVA en España (hoy no se genera nada después de la baja).
 
+## Control EPR y GPSR (unidades EPR y GPSR, 06/12/2026), pendiente
+`src/rules/epr-summary.ts` (`EPR_SUMMARY_VERSION 2026.12-e1`) y `src/rules/gpsr-checklist.ts` (`GPSR_CHECKLIST_VERSION 2026.12-g1`), revisión pendiente (no se muestra, D-005). Textos en inglés y español. Puntos a confirmar:
+- **GPSR, artículos citados**: Reglamento (UE) 2023/988, art. 9 apartados 2 (documentación técnica), 5 (tipo, lote o serie), 6 (nombre y dirección del fabricante) y 7 (instrucciones e información de seguridad); art. 16 apartados 1 y 3 (operador económico en la UE); art. 19 letras a) a d) (venta a distancia). Comprobados en EUR-Lex (CELEX 32023R0988) el 05/12/2026 con una consulta que resume la página, no con una lectura literal del texto: el revisor debe verificar la numeración y la redacción antes de aprobar.
+- **GPSR, redacción**: la lista no dice nunca que un producto sea conforme, seguro, certificado ni aprobado; con los seis puntos marcados dice «no es una valoración del producto». ¿Es suficiente el aviso (no es dictamen, certificación ni valoración; el operador depende del papel de cada uno)? ¿Se quiere citar plazo de conservación de la documentación técnica? No se cita porque no se ha comprobado.
+- **GPSR, lógica del operador en la UE**: «persona responsable en la UE» o «fabricante en la UE» cuentan como presentes; fabricante fuera de la UE sin persona responsable, ausente; el resto, sin responder. Confirmar el criterio.
+- **EPR, periodicidad**: no hay periodicidad de declaración verificada por país y flujo. Manda la que indica el usuario, luego la que se deduce de las cantidades y, sin datos, la anual **supuesta** (se marca `periodicityAssumed`). Confirmar que es una presentación aceptable o aportar el cuadro por país y flujo.
+- **EPR, categorías**: no hay lista verificada de categorías por país y flujo; envases sugiere los seis materiales del formulario de presupuesto (paper, plastic, glass, metal, wood, composite). RAEE, pilas, textiles y otros, sin lista.
+- **EPR, pasos y avisos**: los textos de los pasos (registrar, completar cantidades, revisar solapes, comprobar plazos) son genéricos y no citan plazos, tasas ni importes (una prueba lo vigila). Confirmar redacción.
+- **EPR, quién está obligado**: el resumen reutiliza `planForEntity` (`status.ts`) y solo marca como esperados los requisitos EPR «identificados» o «posibles»; hereda la revisión pendiente de `STATUS_VERSION`.
+
 ## Canales (D-042)
 Amazon FBM, Etsy, eBay, dropshipping y productos digitales: notas de revisión en cada página (`src/content/pages/channels.ts`).
 
@@ -102,7 +112,14 @@ Textos nuevos de `src/app/(es)/page.tsx`, `src/content/commitments.ts` (español
 - Pregunta frecuente «¿Quién presenta las declaraciones en otros países?»: las españolas, ECC; en otros países, un colaborador local identificado en el presupuesto antes de empezar.
 - «Lo que nunca hacemos» / «What we never do» (seis puntos, misma redacción en los dos idiomas): aceptación previa del encargo; el IVA lo paga el cliente a cada Administración; declaraciones fuera de España por colaborador local identificado en el presupuesto; no se certifica la conformidad de productos y ECC solo figura como persona responsable GPSR tras evaluar el producto, firmar el mandato y confirmar el seguro (LEGAL-MATRIX 7 y 8); no se actúa como intermediario IOSS (D-029); no se publican testimonios ni cifras inventadas.
 - Aviso de apertura de la plataforma (`funnel: "notify"`, formulario en / y /en/): base art. 6.1.b RGPD; se conserva hasta enviar el aviso y nunca más de doce meses (política de privacidad española y traducción inglesa). No hay borrado automático de solicitudes en el código: el plazo se cumple a mano, como el del resto de solicitudes. Si la plataforma tarda más de doce meses en abrir, las más antiguas se borran sin aviso.
-- Planes en inglés: «Managed» (Gestión) y «Enterprise» (Empresa); precios sin IVA; Control «€19/month or €190/year».
+- Planes en inglés: «Managed» (Gestión) y «Enterprise» (Empresa); precios sin IVA; Control «€29/month or €290/year» (D-070).
+
+## Cobro y /planes/ (U7, 05/12/2026), pendiente
+Ninguno revisado todavía; ninguno se usa en cobros reales hasta que lo revise el letrado (D-065).
+- Preguntas frecuentes de `/planes/` y `/en/plans/` (`src/components/plans/plans-page.tsx`, español e inglés): «¿Los precios llevan IVA?» (IVA según país de facturación y NIF-IVA; empresa de la UE con NIF-IVA válido «normalmente» sin IVA español e inversión del sujeto pasivo; Stripe Tax lo calcula), cancelación «cuando quieras» con el plan activo hasta el final del periodo pagado, «¿Pagar un servicio lo activa?» (aceptación previa del encargo y devolución íntegra si no se acepta) y «¿Gestión es una suscripción?» (Control incluido si el encargo incluye la app).
+- Texto de Checkout que ve el cliente (`SUBMIT_TEXT` de `src/server/billing/checkout.ts` y `TEXT.submit` de `src/server/billing/service-checkout.ts`, en español e inglés): aceptación de «las condiciones de contratación» (no hay condiciones publicadas todavía: hay que redactarlas y enlazarlas), cancelación al final del periodo, IVA con los datos de facturación y devolución íntegra si no se acepta el encargo.
+- Descripción del producto Control que ve el cliente en Checkout, portal y factura (`scripts/stripe-setup.mjs`, inglés).
+- Cobro del servicio sin activarlo ni constituir mandato (D-045) y facturación (Stripe Invoicing o factura propia, número y datos del prestador): decisión fiscal de D-065 pendiente.
 
 ## Correo de contacto comercial@asesoriafiscalecommerce.es (D-067), pendiente
 Las páginas de privacidad y el aviso legal (español e idiomas) ya muestran `comercial@asesoriafiscalecommerce.es` como contacto y canal de derechos RGPD, en lugar de `info@praetoriaabogados.es`. `PRIVACY_POLICY_VERSION` (`src/content/site.ts`, hoy 2026-12-03) **no se ha subido**: decide el propietario con el letrado si el cambio de dirección exige nueva versión y nuevo aviso a quienes aceptaron la anterior.
@@ -167,7 +184,7 @@ Las condiciones y el encargo no son públicos mientras estén pendientes: `index
 - Idioma: el texto no decide qué versión prevalece (T6). Decisión del letrado y del propietario.
 - **Reglamento (UE) 2023/2854 (Ley de Datos), capítulo VI** (cambio entre servicios de tratamiento de datos): ¿se aplica a la plataforma como servicio de tratamiento de datos para clientes empresa?, ¿exige reflejar derechos de cambio, plazo de preaviso y portabilidad de datos en las condiciones y en el encargo (T8)? No está en el texto: solo aquí.
 - Garantías del encargado (G): instrucciones y Derecho de la Unión, transferencias solo con instrucción documentada, garantías del responsable (base jurídica, información del art. 14 a compradores), auditorías incluso por auditor designado (preaviso y coste por fijar), «inmediatamente» ante instrucciones ilícitas, traslado a subencargados con acuerdos estándar, caducidad de copias de seguridad y bloqueo (art. 32 LOPDGDD).
-
+- Usuarios de la empresa (TEAM, ronda de seguridad y privacidad, 06/12/2026): el correo invitado se guarda como huella sha256 (`email_key`, seudonimizada, no anónima) y como pista (`email_hint`, primera letra y dominio) durante la invitación y 90 días después de decidirse; la traza (quién actuó sobre quién, solo identificadores) se conserva 90 días; los envíos de correo de invitación por dirección, 2 días. Confirmar base jurídica (interés legítimo del responsable, la empresa cliente, que invita), mención en el aviso de privacidad y en el registro de tratamientos, y si basta la supresión por borrado a los 90 días o hace falta un canal propio. Ver docs/TEAM.md.
 
 ## Aprobados (D-053, 02/12/2026)
 Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisión: 02/06/2027.

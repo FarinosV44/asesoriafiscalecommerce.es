@@ -111,7 +111,7 @@ export function EntityForm({ lang, mode, next = "/app/", initial, labels, plansH
       <div className="border-sand-300 space-y-5 border-t pt-6">
         <div>
           <h2 className="text-lg font-semibold">{ec.profile.title}</h2>
-          <p className="text-ink-700 mt-1">{ec.profile.lead}</p>
+          <p className="text-ink-700 mt-1 text-pretty">{ec.profile.lead}</p>
         </div>
         <CheckField
           label={
@@ -136,7 +136,7 @@ export function EntityForm({ lang, mode, next = "/app/", initial, labels, plansH
         </Alert>
       )}
       {failed && <FormAlert>{failed}</FormAlert>}
-      <div className="flex flex-col gap-3 sm:max-w-md">
+      <div className="flex flex-col gap-3">
         <SubmitButton loading={loading} loadingLabel={ec.form.saving}>
           {mode === "onboarding" ? ec.onboarding.submit : ec.onboarding.submitAdd}
         </SubmitButton>

@@ -2,7 +2,7 @@
 
 import { authCopy } from "@/content/platform/auth-copy";
 import { site } from "@/content/site";
-import { translateMfaError } from "@/lib/auth/errors";
+import { isMfaInvalidCode, translateMfaError } from "@/lib/auth/errors";
 import { validateTotp } from "@/lib/auth/validate";
 import { unenrollFactor, verifyCode, type MfaApi } from "@/lib/mfa";
 import { platformLang } from "@/lib/platform-i18n";
@@ -17,7 +17,7 @@ import { disableTwoFactorCore, type SecurityResult } from "@/server/email/securi
  * Retirada del segundo factor desde la pestaña Seguridad. Se hace AQUÍ, con el cliente de sesión del titular: los factores son los
  * TOTP verificados suyos según Auth (no según el navegador) y se exige un código vigente (Supabase pide aal2 para retirarlos).
  * El código se prueba contra cada TOTP verificado hasta que uno coincide (la persona no sabe cuál de sus aplicaciones lo genera);
- * entonces se retiran TODOS, y el aviso por correo solo sale si Auth confirma todas las retiradas. La activación la completa el
+ * entonces se retiran TODOS (primero los demás y el que coincidió al final: GoTrue baja la sesión a aal1 al retirar ese), y el aviso por correo solo sale si Auth confirma todas las retiradas. La activación la completa el
  * navegador (`notifyMfaEnabled` en `/acceso/mfa/activar/actions.ts`). Solo recibe el código: ningún id llega del navegador.
  */
 export async function disableTwoFactor(code: string): Promise<SecurityResult> {
@@ -35,6 +35,7 @@ export async function disableTwoFactor(code: string): Promise<SecurityResult> {
       verifyCode: (id, c) => verifyCode(mfa, id, c),
       removeFactor: (id) => unenrollFactor(mfa, id),
       translateError: (m) => translateMfaError(m, copy.errors),
+      isInvalidCode: isMfaInvalidCode,
       onDisabled: (id) => queueMfaDisabledEmail(s.user, id, lang),
     },
     code,

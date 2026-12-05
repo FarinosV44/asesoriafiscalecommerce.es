@@ -124,6 +124,8 @@ export interface CreateEntityDeps {
 }
 
 export type CreateEntityResult = { ok: true; entityId: string; profileSaved: boolean; profileMessage?: string } | EntityFailure;
+/** Lo que devuelve el núcleo a la acción: además, la empresa ya validada y normalizada (para completar la cuenta; no sale al navegador). */
+export type CreateEntityCoreResult = (Extract<CreateEntityResult, { ok: true }> & { account: AccountCompany }) | EntityFailure;
 
 const fail = (code: EntityFailureCode, message: string, field?: EntityFieldName): EntityFailure => ({ ok: false, code, message, field });
 
@@ -132,7 +134,7 @@ const fail = (code: EntityFailureCode, message: string, field?: EntityFieldName)
  * (`profile` nulo) la empresa queda con `{}`; con perfil inválido NO se crea nada (se avisa antes de gastar el cupo de empresas).
  * Si el perfil no se puede guardar tras crear, la empresa existe y se avisa: se puede completar en los ajustes.
  */
-export async function createEntityCore(deps: CreateEntityDeps, raw: unknown): Promise<CreateEntityResult> {
+export async function createEntityCore(deps: CreateEntityDeps, raw: unknown): Promise<CreateEntityCoreResult> {
   const copy = authCopy(deps.lang);
   const ec = entityCopy(deps.lang);
   if (!deps.signedIn) return fail("sign_in", copy.server.signInAgain);
@@ -160,7 +162,8 @@ export async function createEntityCore(deps: CreateEntityDeps, raw: unknown): Pr
     return fail("failed", copy.server.failed);
   }
   const entityId = created.id.toLowerCase();
-  if (!profile) return { ok: true, entityId, profileSaved: false };
+  const account: AccountCompany = { name: company.value.companyName, country: company.value.country, vat: company.value.vatNumber ?? null };
+  if (!profile) return { ok: true, entityId, profileSaved: false, account };
   let saved = false;
   try {
     const r = await deps.saveProfile(entityId, { compliance_profile: profile, profile_updated_at: deps.now().toISOString() });
@@ -168,7 +171,7 @@ export async function createEntityCore(deps: CreateEntityDeps, raw: unknown): Pr
   } catch {
     saved = false;
   }
-  return saved ? { ok: true, entityId, profileSaved: true } : { ok: true, entityId, profileSaved: false, profileMessage: ec.server.profileNotSaved };
+  return saved ? { ok: true, entityId, profileSaved: true, account } : { ok: true, entityId, profileSaved: false, profileMessage: ec.server.profileNotSaved, account };
 }
 
 /* ---------- Edición ---------- */
@@ -254,12 +257,53 @@ export async function updateEntityCore(deps: UpdateEntityDeps, raw: unknown): Pr
   return error || !Array.isArray(rows) || rows.length === 0 ? fail("failed", copy.server.failed) : { ok: true };
 }
 
+/** Empresa ya validada y normalizada (la salida de `parseCompany`), nunca la entrada cruda del formulario. */
+export interface AccountCompany {
+  name: string;
+  country: string;
+  vat: string | null;
+}
+
+export interface AccountProfileSnapshot {
+  company_name: string | null;
+  country_of_establishment: string | null;
+  vat_number: string | null;
+}
+
+export interface AccountFillPlan {
+  patch: Record<string, string>;
+  /** Columnas que se escriben y deben seguir vacías en la base de datos en el momento de escribir (`.is(col, null)`). */
+  onlyIfNull: string[];
+}
+
 /**
- * Datos de la cuenta (`profiles.company_*`) a partir de la primera empresa: quien entró con Google no los aportó y la guarda de
+ * Datos de la cuenta (`profiles.company_*`) a partir de una empresa propia: quien entró con Google no los aportó y la guarda de
  * /app/ los exige. Después son independientes (D1: «la primera entidad se crea con ellos y desde entonces son independientes»).
+ * Solo se rellena lo que falta y solo con un perfil leído sin error: una cuenta completa (o sin fila) no se toca, y un valor ya
+ * escrito nunca se sobrescribe. Quien aplica el plan lo hace con la condición «sigue vacío» en la propia escritura, para que una
+ * lectura vieja o dos pestañas a la vez no pisen datos. El NIF-IVA se escribe solo si la empresa lo tiene (nunca texto vacío).
  */
-export function accountPatchFromCompany(c: { name: string; country: string; vat: string | null }): Record<string, string | null> {
-  return { company_name: c.name.trim(), country_of_establishment: c.country, vat_number: c.vat ? normalizeVat(c.vat) || null : null, onboarding_step: ONBOARDING_DONE };
+export function accountFillPlan(profile: AccountProfileSnapshot | null | undefined, c: AccountCompany): AccountFillPlan | null {
+  if (!profile) return null;
+  const blank = (v: string | null | undefined) => !v || !v.trim();
+  if (!blank(profile.company_name) && profile.country_of_establishment) return null;
+  const patch: Record<string, string> = {};
+  const onlyIfNull: string[] = [];
+  if (blank(profile.company_name)) {
+    patch.company_name = c.name.trim();
+    onlyIfNull.push("company_name");
+  }
+  if (!profile.country_of_establishment) {
+    patch.country_of_establishment = c.country;
+    onlyIfNull.push("country_of_establishment");
+  }
+  const vat = c.vat ? normalizeVat(c.vat) : "";
+  if (blank(profile.vat_number) && vat) {
+    patch.vat_number = vat;
+    onlyIfNull.push("vat_number");
+  }
+  patch.onboarding_step = ONBOARDING_DONE;
+  return { patch, onlyIfNull };
 }
 
 /* ---------- Selección ---------- */

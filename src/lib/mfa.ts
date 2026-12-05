@@ -106,13 +106,6 @@ export async function unenrollFactor(mfa: MfaApi, factorId: string): Promise<voi
   if (error) throw new Error(error.message);
 }
 
-/** Desactiva el 2FA: pide un código vigente (Supabase exige aal2 para retirar un factor verificado). */
-export async function disableTotp(mfa: MfaApi, factorId: string, code: string): Promise<void> {
-  await verifyCode(mfa, factorId, code);
-  const { error } = await mfa.unenroll({ factorId });
-  if (error) throw new Error(error.message);
-}
-
 /** Cancela una inscripción a medias (factor aún sin verificar). */
 export async function cancelEnrollment(mfa: MfaApi, factorId: string): Promise<void> {
   await mfa.unenroll({ factorId });

@@ -183,14 +183,14 @@ describe("createEntityCore", () => {
   });
   it("crea con los datos normalizados y sin perfil deja la empresa en {}", async () => {
     const { deps, calls } = createDeps();
-    expect(await createEntityCore(deps, goodInput)).toEqual({ ok: true, entityId: A, profileSaved: false });
+    expect(await createEntityCore(deps, goodInput)).toMatchObject({ ok: true, entityId: A, profileSaved: false });
     expect(calls.create).toEqual([{ name: "Acme Trading GmbH", country: "DE", vat: "DE123456789" }]);
     expect(calls.saveProfile).toEqual([]);
   });
   it("con perfil lo guarda con sus ocho claves y la fecha", async () => {
     const { deps, calls } = createDeps();
     const r = await createEntityCore(deps, { ...goodInput, profile: PROFILE });
-    expect(r).toEqual({ ok: true, entityId: A, profileSaved: true });
+    expect(r).toMatchObject({ ok: true, entityId: A, profileSaved: true });
     const saved = calls.saveProfile[0] as { id: string; patch: { compliance_profile: Record<string, unknown>; profile_updated_at: string } };
     expect(saved.id).toBe(A);
     expect(saved.patch.profile_updated_at).toBe("2026-12-05T10:00:00.000Z");

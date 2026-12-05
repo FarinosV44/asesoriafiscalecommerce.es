@@ -18,6 +18,10 @@ export function buildLangMap(): Record<string, Record<string, string>> {
     map[intlPath(p)] = eq;
     if (p.esPath) map[p.esPath] = eq;
   }
+  // Planes: solo existen en español e inglés; el resto de idiomas va a su portada.
+  const plansEq = { ...hubs, en: "/en/plans/", es: "/planes/" };
+  map["/planes/"] = plansEq;
+  map["/en/plans/"] = plansEq;
   // Herramientas gratuitas: la española y la inglesa son equivalentes; el resto de idiomas no tiene herramientas y va a su portada.
   map[TOOLS_EN_HUB] = { ...hubs, en: TOOLS_EN_HUB, es: "/herramientas/" };
   map["/herramientas/"] = map[TOOLS_EN_HUB];

@@ -2,6 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { defaultLog, isValidAddress, type OutgoingEmail, type SendResult } from "./resend";
 import type { EmailKind, RenderedEmail } from "./templates";
 
+/** Tipos de correo con plantilla propia fuera de templates.ts (los admite email_log.kind): cada unidad añade el suyo aquí. */
+export type ExternalEmailKind = "entity_invite";
+
 /**
  * Orquestación de un envío con registro (email_log): reservar (idempotencia y límite, atómico en SQL) → enviar → anotar el
  * resultado. Sin Next ni Supabase concretos: recibe el almacén y el envío, así que se prueba con dobles.
@@ -10,7 +13,7 @@ export type ClaimOutcome = "claimed" | "duplicate" | "suppressed";
 
 export interface ClaimRequest {
   userId: string;
-  kind: EmailKind;
+  kind: EmailKind | ExternalEmailKind;
   dedupeKey: string;
   /** Ventana del límite en segundos (null = sin límite). */
   windowSeconds?: number | null;
@@ -42,27 +45,46 @@ export interface DeliverRequest extends ClaimRequest {
   render(ctx: { at: Date }): RenderedEmail;
 }
 
-export async function deliverAccountEmail(deps: DeliverDeps, req: DeliverRequest): Promise<DeliverOutcome> {
+export type EmailClaim = Awaited<ReturnType<EmailLogStore["claim"]>>;
+export type ReserveResult = { ok: true; claim: EmailClaim } | { ok: false; outcome: Exclude<DeliverOutcome, "sent"> };
+
+/**
+ * Primera mitad de un envío: comprueba que se puede enviar y RESERVA el hueco en email_log (idempotencia y tope diario). Permite
+ * reservar ANTES de dar un paso que no se puede deshacer (p. ej. generar un enlace que rota el token de la cuenta) y no darlo si el
+ * presupuesto lo rechaza. La entrega con la reserva es `sendReservedEmail`. Nunca lanza.
+ */
+export async function reserveAccountEmail(deps: DeliverDeps, req: Omit<DeliverRequest, "render">): Promise<ReserveResult> {
   const log = deps.log ?? defaultLog;
   try {
     if (!deps.isConfigured()) {
       log("email_disabled", { kind: req.kind, reason: "RESEND_API_KEY ausente" });
-      return "disabled";
+      return { ok: false, outcome: "disabled" };
     }
     if (!deps.store) {
       log("email_disabled", { kind: req.kind, reason: "sin registro de envíos (SUPABASE_SERVICE_ROLE_KEY)" });
-      return "disabled";
+      return { ok: false, outcome: "disabled" };
     }
-    const to = req.to?.trim() ?? "";
-    if (!isValidAddress(to)) {
+    if (!isValidAddress(req.to?.trim() ?? "")) {
       log("email_skipped", { kind: req.kind, reason: "sin destinatario válido" });
-      return "skipped";
+      return { ok: false, outcome: "skipped" };
     }
     const claim = await deps.store.claim(req);
     if (claim.outcome !== "claimed") {
       log(`email_${claim.outcome}`, { kind: req.kind });
-      return claim.outcome;
+      return { ok: false, outcome: claim.outcome };
     }
+    return { ok: true, claim };
+  } catch (e) {
+    log("email_error", { kind: req.kind, error: e instanceof Error ? e.name : "unknown", stage: "claim" });
+    return { ok: false, outcome: "failed" };
+  }
+}
+
+/** Segunda mitad: genera el contenido con la fecha de la reserva, envía y anota el resultado. Nunca lanza. */
+export async function sendReservedEmail(deps: DeliverDeps, req: Pick<DeliverRequest, "to" | "kind" | "render">, claim: EmailClaim): Promise<DeliverOutcome> {
+  const log = deps.log ?? defaultLog;
+  try {
+    if (!deps.store) return "disabled";
     let email: RenderedEmail;
     try {
       email = req.render({ at: claim.createdAt });
@@ -73,7 +95,7 @@ export async function deliverAccountEmail(deps: DeliverDeps, req: DeliverRequest
       return "failed";
     }
     // Una clave de idempotencia por reserva: si un reintento repite un envío que Resend ya aceptó, no sale dos veces.
-    const r = await deps.send({ to, subject: email.subject, html: email.html, text: email.text, kind: req.kind, idempotencyKey: `ecc-${claim.id}` });
+    const r = await deps.send({ to: req.to?.trim() ?? "", subject: email.subject, html: email.html, text: email.text, kind: req.kind, idempotencyKey: `ecc-${claim.id}` });
     await deps.store.finish(claim.id, r.status === "sent" ? { status: "sent", providerId: r.id } : { status: "failed" });
     return r.status === "sent" ? "sent" : r.status === "disabled" ? "disabled" : "failed";
   } catch (e) {
@@ -81,6 +103,16 @@ export async function deliverAccountEmail(deps: DeliverDeps, req: DeliverRequest
     log("email_error", { kind: req.kind, error: e instanceof Error ? e.name : "unknown" });
     return "failed";
   }
+}
+
+/** Anota como fallida una reserva que no se va a usar (el paso posterior falló): un reintento con la misma clave puede volver a intentarlo. */
+export async function releaseReservedEmail(deps: DeliverDeps, claim: EmailClaim): Promise<void> {
+  await deps.store?.finish(claim.id, { status: "failed" }).catch(() => {});
+}
+
+export async function deliverAccountEmail(deps: DeliverDeps, req: DeliverRequest): Promise<DeliverOutcome> {
+  const reserved = await reserveAccountEmail(deps, req);
+  return reserved.ok ? sendReservedEmail(deps, req, reserved.claim) : reserved.outcome;
 }
 
 /**
