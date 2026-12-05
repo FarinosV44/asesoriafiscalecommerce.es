@@ -251,9 +251,16 @@ function parseDate(s: string | null | undefined): number | null {
  */
 const parseMadridDay = (s: string | null | undefined): number | null => {
   if (typeof s !== "string") return null;
+  const v = s.trim();
+  // Forma ISO estricta: sin ella `new Date` acepta cosas como «1», «Jan 12 2027» o «12/01/2027» según el motor.
+  if (!/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)?$/.test(v)) return null;
+  if (parseDate(v.slice(0, 10)) === null) return null;
   // Postgres: `2026-12-03 10:00:00+00` (espacio y desfase corto). Sin desfase se lee como UTC, no como hora del servidor.
-  let iso = s.trim().replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T").replace(/(T[\d:.]+)([+-]\d{2})$/, "$1$2:00");
-  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(iso)) iso += "Z";
+  // Solo la parte horaria lleva desfase: «2027-01-13» termina en «-13», que no es un desfase.
+  const time = v.slice(10).trim().replace(/^T/, "").replace(/\s+(?=Z|[+-]\d{2})/, "");
+  const [clock, zone] = time ? (time.match(/^([\d:.]+)(.*)$/) ?? ["", "", ""]).slice(1) : ["00:00:00", "Z"];
+  const offset = !zone ? "Z" : /^[+-]\d{2}$/.test(zone) ? zone + ":00" : /^[+-]\d{2}\d{2}$/.test(zone) ? zone.slice(0, 3) + ":" + zone.slice(3) : zone;
+  const iso = v.slice(0, 10) + "T" + clock + offset;
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? null : parseDate(todayInMadrid(at));
 };
@@ -560,12 +567,6 @@ const WARNING_ORDER: readonly ThresholdWarning[] = [
   "invalid_rows_ignored",
 ];
 
-/**
- * Contador del umbral de 10.000 € (art. 73 LIVA; art. 59 quater de la Directiva 2006/112/CE): ventas a distancia a
- * consumidores de otros Estados de la UE del año en curso y del anterior. Solo para establecidos en la UE. No cuentan las
- * ventas al propio país ni fuera de la UE; las B2B y las del proveedor presunto no llegan a `oss_sales` (las excluye la
- * importación). Un total anual (`month = null`) sustituye a las filas mensuales del mismo país, año y origen.
- */
 /** Irlanda del Norte: sigue en el territorio del IVA de la UE para las entregas de bienes (Protocolo/Marco de Windsor). */
 const NORTHERN_IRELAND = "XI";
 /**
@@ -577,6 +578,12 @@ const ossDestination = (code: string): string => {
   return c === "MC" ? "FR" : c;
 };
 
+/**
+ * Contador del umbral de 10.000 € (art. 73 LIVA; art. 59 quater de la Directiva 2006/112/CE): ventas a distancia a
+ * consumidores de otros Estados de la UE del año en curso y del anterior. Solo para establecidos en la UE. No cuentan las
+ * ventas al propio país ni fuera de la UE; las B2B y las del proveedor presunto no llegan a `oss_sales` (las excluye la
+ * importación). Un total anual (`month = null`) sustituye a las filas mensuales del mismo país, año y origen.
+ */
 export function ossThreshold(input: ThresholdInput): ThresholdStatus {
   const t = requireToday(input.today);
   const now = new Date(t);
@@ -622,13 +629,15 @@ export function ossThreshold(input: ThresholdInput): ThresholdStatus {
   const groups = new Map<string, { year: number; dest: string; source: OssSaleSource; annual: number | null; monthly: number[] }>();
   let previousYearRows = 0;
   for (const raw of input.sales) {
-    const dest = typeof raw.destination_country === "string" ? ossDestination(raw.destination_country) : "";
+    // `entered` es el país tal como se introdujo (MC sigue siendo MC) y agrupa; `dest` (MC → FR) solo sirve para el propio país y los totales por destino.
+    const entered = typeof raw.destination_country === "string" ? normaliseCountry(raw.destination_country) : "";
+    const dest = ossDestination(entered);
     const valid =
       Number.isInteger(raw.year) &&
       (raw.month === null || (Number.isInteger(raw.month) && raw.month >= 1 && raw.month <= 12)) &&
       Number.isSafeInteger(raw.net_amount_cents) &&
       raw.net_amount_cents >= 0 &&
-      isIsoCountry(dest) &&
+      isIsoCountry(entered) &&
       (raw.source === "manual" || raw.source === "csv_generic");
     if (!valid) {
       warnings.add("invalid_rows_ignored");
@@ -649,7 +658,7 @@ export function ossThreshold(input: ThresholdInput): ThresholdStatus {
       ex.outsideEu += raw.net_amount_cents;
       continue;
     }
-    const key = `${raw.year}|${dest}|${raw.source}`;
+    const key = `${raw.year}|${entered}|${raw.source}`;
     let g = groups.get(key);
     if (!g) groups.set(key, (g = { year: raw.year, dest, source: raw.source, annual: null, monthly: new Array(13).fill(0) }));
     if (raw.month === null) g.annual = (g.annual ?? 0) + raw.net_amount_cents;
@@ -796,7 +805,7 @@ function assess(req: Requirement, reg: RegistrationSnapshot | undefined, t: numb
     req.level === "identified" ? { code: "missing_identified", ref: req.findingId, severity: "red" } : { code: "missing_possible", ref: req.findingId, severity: "amber" };
   if (!reg) {
     // Empresa de la UE con el NIF-IVA de su país de establecimiento en la ficha: ese IVA está cubierto aunque no haya fila de
-    // registro (D4/D5 la proponen). Solo sin fila: una fila (ES, vat) en cualquier estado (planificada, suspendida, baja…) manda sobre la ficha.
+    // registro (D4/D5 la proponen). Solo sin fila: una fila (país, vat) en cualquier estado (planificada, suspendida, baja…) manda sobre la ficha.
     if (req.kind === "vat" && !req.needsRepresentative && entityVatCoversEstablishment(entity, req.country)) return { satisfied: true, via: "entity_vat_number" };
     return { satisfied: false, reason: missing() };
   }

@@ -197,6 +197,21 @@ describe("revisión final de D2", () => {
     expect(codes(at("2027-01-12T10:00:00+00:00"))).toContain("deadline_unconfirmed:intrastat-2026-12");
   });
 
+  describe("created_at: solo instantes ISO estrictos", () => {
+    const at = (created_at: string) =>
+      byCountry(countryStatuses({ entity: entity("ES", profileOf(), { intrastat_obliged: true, created_at }), registrations: [reg("ES", "vat")], today: "2027-01-13" }), "ES");
+    // Un alta ilegible se trata como ausente: el vencimiento del 12/01 sigue dentro de la ventana. Un alta posterior al 12/01 lo dejaría fuera.
+    it.each(["2027-02-30T10:00:00Z", "1", "Jan 13 2027", "12/13/2027", "2027-01-13 garbage", "2027-13-01T00:00:00Z", ""])("%j se ignora", (created_at) => {
+      expect(codes(at(created_at))).toContain("deadline_unconfirmed:intrastat-2026-12");
+    });
+    it.each(["2027-01-13", "2027-01-13T09:00:00Z", "2027-01-13 09:00:00+00", "2027-01-13T09:00", "2027-01-13T09:00:00.123+01:00", "2027-01-13T09:00:00+0100", " 2027-01-13T09:00:00Z "])(
+      "%j se acepta (alta el 13/01, después del vencimiento)",
+      (created_at) => {
+        expect(codes(at(created_at))).not.toContain("deadline_unconfirmed:intrastat-2026-12");
+      },
+    );
+  });
+
   describe("F2: NIF-IVA de la ficha en el país de establecimiento de la UE", () => {
     const run = (country: string, vat_number: string, extra: Partial<Requirement> = {}) => {
       const prof = profileOf({ markets: ["FR"], stockMarkets: [country] });
@@ -248,6 +263,28 @@ describe("revisión final de D2", () => {
     const r = ossThreshold({ entity: entity("FR", profileOf({ markets: ["DE"], stockMarkets: ["FR"] })), registrations: [], sales: [sale(2027, 1, "MC", 2_000)], today: TODAY });
     expect(r.currentYearCents).toBe(0);
     expect(r.excludedCents.currentYear.ownCountry).toBe(200_000);
+  });
+});
+
+describe("D2 re-revisión: Mónaco no se funde con Francia al agrupar", () => {
+  const run = (sales: ReturnType<typeof sale>[]) =>
+    ossThreshold({ entity: entity("DE", profileOf({ markets: ["FR"], stockMarkets: ["DE"] })), registrations: [], sales, today: TODAY });
+  it("total anual de Francia más filas mensuales de Mónaco: ambos cuentan", () => {
+    const r = run([sale(2027, null, "FR", 9_500), sale(2027, 2, "MC", 1_000)]);
+    expect(r.state).toBe("exceeded_current_year");
+    expect(r.currentYearCents).toBe(1_050_000);
+    expect(r.warnings).not.toContain("annual_and_monthly_mixed");
+  });
+  it("total anual de Mónaco más filas mensuales de Francia: ambos cuentan", () => {
+    const r = run([sale(2027, null, "MC", 100), sale(2027, 2, "FR", 9_500)]);
+    // 960.000 céntimos son 9.600 EUR: el 96 % del umbral, aún sin superarlo. Con la fusión MC→FR el anual de Mónaco pisaba los 9.500 EUR de Francia (10.000 céntimos).
+    expect(r.state).toBe("near");
+    expect(r.currentYearCents).toBe(960_000);
+    expect(r.warnings).not.toContain("annual_and_monthly_mixed");
+  });
+  it("por destino siguen sumados como Francia", () => {
+    const r = run([sale(2027, null, "FR", 9_500), sale(2027, 2, "MC", 1_000)]);
+    expect(r.byDestination).toEqual([{ country: "FR", cents: 1_050_000 }]);
   });
 });
 
