@@ -63,7 +63,13 @@ export function SiteHeader({
       ref={ref}
       className={cn(
         "sticky top-0 z-50 border-b transition-[background-color,border-color] duration-300",
-        scrolled || open !== null || mobile ? "bg-cream-100/95 border-sand-300 backdrop-blur" : "border-transparent bg-cream-100",
+        // Con el menú móvil abierto, sin backdrop-blur: el filtro convierte la cabecera en el bloque contenedor del
+        // panel `fixed` y lo dejaba con altura 0 (pantalla bloqueada en móvil, 05/12/2026).
+        mobile
+          ? "bg-cream-100 border-sand-300"
+          : scrolled || open !== null
+            ? "bg-cream-100/95 border-sand-300 backdrop-blur"
+            : "border-transparent bg-cream-100",
       )}
     >
       {/* Cabecera algo más ancha que el contenido para que menú, idioma y presupuesto quepan en una línea (D-036). */}

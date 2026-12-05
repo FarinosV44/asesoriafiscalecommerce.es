@@ -3,6 +3,9 @@
 ## 0.12.1 — 2026-12-04
 - Seguridad: el panel (/admin) y el listado interno (/interno) piden contraseña también con rutas codificadas (/%61dmin/, /%69nterno/), mayúsculas o barras repetidas. Antes Next enrutaba la ruta decodificada y el proxy solo miraba la ruta en bruto. Comprobado en local antes y después; sin datos expuestos en las pruebas.
 
+## 0.12.7 — 2026-12-05
+- Arreglado el menú móvil, que se abría vacío y bloqueaba la pantalla (D-059).
+
 ## 0.12.6 — 2026-12-05
 - Artículos: plazos de OSS, IOSS, 349 e Intrastat en 2027; etiquetado en castellano (D-058).
 
