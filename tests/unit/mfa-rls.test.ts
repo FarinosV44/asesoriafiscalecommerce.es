@@ -10,11 +10,16 @@ const MFA = "11111111-1111-4111-8111-111111111111"; // con factor verificado
 const PLAIN = "22222222-2222-4222-8222-222222222222"; // sin factor
 const HALF = "33333333-3333-4333-8333-333333333333"; // factor sin verificar
 let t: TestDb;
+/** Empresa de cada usuario: open_client_case es por entidad desde D1. */
+const entityOf: Record<string, string> = {};
 
 /** Todas las tablas de public salvo staff (la guarda de /admin necesita leer la propia fila con aal1). */
 const MFA_TABLES = [
   "profiles", "cases", "case_messages", "subscriptions", "usage_counters", "stripe_webhook_events", "email_log",
   "admin_audit_log", "admin_backup_attempts", "advisory_requests",
+  // Dominio del área privada (D1, *_app_domain.sql).
+  "entities", "entity_members", "provider_capabilities", "engagements", "country_registrations", "deadline_marks",
+  "custom_deadlines", "sales_imports", "oss_sales", "documents", "service_payments", "deadline_alert_prefs",
 ];
 
 beforeAll(async () => {
@@ -24,8 +29,10 @@ beforeAll(async () => {
   for (const id of [MFA, PLAIN, HALF]) {
     await t.db.query(`insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'Alta OSS')`, [id]);
     await t.db.query(`insert into public.subscriptions (user_id) values ($1)`, [id]);
-    await t.db.query(`insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'cases_opened', 1)`, [id]);
+    await t.db.query(`insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'sales_imports', 1)`, [id]);
     await t.db.query(`insert into public.email_log (user_id, kind, dedupe_key, status) values ($1, 'welcome', 'welcome', 'sent')`, [id]);
+    entityOf[id] = (await t.one<{ id: string }>(`insert into public.entities (billing_owner_id, legal_name, country_of_establishment) values ($1, 'Empresa', 'DE') returning id`, [id])).id;
+    await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [entityOf[id], id]);
   }
   await t.db.query(`insert into public.case_messages (case_id, author_id, body) select id, client_id, 'Hola' from public.cases`);
 }, 60_000);
@@ -38,7 +45,8 @@ describe("segundo factor exigido en la base de datos", () => {
     await expect(t.as(MFA, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'x')`, [MFA])).rejects.toThrow();
     expect(await t.as(MFA, "aal1", `update public.profiles set full_name = 'x' where id = $1 returning id`, [MFA])).toEqual([]);
     expect((await t.one<{ full_name: string | null }>(`select full_name from public.profiles where id = $1`, [MFA])).full_name).toBeNull();
-    await expect(t.as(MFA, "aal1", `select public.open_client_case('oss', 'x', 'y')`)).rejects.toThrow();
+    await expect(t.as(MFA, "aal1", `select public.open_client_case($1, 'oss', 'x', 'y')`, [entityOf[MFA]])).rejects.toThrow();
+    expect(await t.as(MFA, "aal1", `select id from public.entities`)).toEqual([]);
   });
 
   it("tampoco cambia su consentimiento comercial con aal1", async () => {
@@ -77,7 +85,7 @@ describe("segundo factor exigido en la base de datos", () => {
     }
     expect(await t.as(PLAIN, "aal1", `update public.profiles set company_name = 'Anon Ltd' where id = $1 returning id`, [PLAIN], anon)).toEqual([]);
     await expect(t.as(PLAIN, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'x')`, [PLAIN], anon)).rejects.toThrow();
-    await expect(t.as(PLAIN, "aal1", `select public.open_client_case('oss', 'Anon', 'spam spam')`, [], anon)).rejects.toThrow(/not authenticated/);
+    await expect(t.as(PLAIN, "aal1", `select public.open_client_case($1, 'oss', 'Anon', 'spam spam')`, [entityOf[PLAIN]], anon)).rejects.toThrow(/not authenticated/);
     await t.as(PLAIN, "aal1", `select public.set_marketing_consent(true)`, [], anon);
     expect((await t.one<{ m: unknown }>(`select marketing_consent_at as m from public.profiles where id = $1`, [PLAIN])).m).toBeNull();
     expect((await t.as<{ ok: boolean }>(PLAIN, "aal1", `select public.accept_privacy_policy($1) as ok`, [PRIVACY_POLICY_VERSION], anon))[0].ok).toBe(false);
