@@ -1,12 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseConfig } from "./config";
+import { supabaseCookieOptions } from "./cookie-options";
 import { sessionMfaState } from "./mfa-session";
 
 /**
  * Ruta fija (siempre 404 y fuera de /admin) a la que se reescribe toda petición de /admin SIN sesión (cualquier método):
  * la respuesta es idéntica para cualquier ruta /admin/... de un anónimo. La página la crea la unidad U3 junto con el
- * cableado de src/proxy.ts; esta función es solo la librería (portada de AFD, D-054).
+ * cableado de src/proxy.ts; esta función es solo la librería (portada de AFD, D-062).
  */
 export const ADMIN_FIXED_404 = "/nf-404/";
 
@@ -37,6 +38,7 @@ export async function privateAreaProxy(request: NextRequest, opts: { redirectAno
 
   let response = NextResponse.next({ request });
   const supabase = createServerClient(config.url, config.anonKey, {
+    cookieOptions: supabaseCookieOptions(),
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (toSet, headers) => {

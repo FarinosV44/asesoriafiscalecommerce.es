@@ -3,7 +3,7 @@ import { getScriptNonceFromHeader } from "next/dist/server/app-render/get-script
 import { buildCsp, createNonce, cspOrigin, isAnalyticsExcludedPath, isNoindexPath, isPrivateAreaPath, isStrictCspPath } from "@/lib/security/csp";
 import { isStagingExemptPath } from "@/lib/security/private-paths";
 
-// Portado de AFD (tests/unit/csp.test.ts) con las rutas de ECC (ECC-U3, D-054).
+// Portado de AFD (tests/unit/csp.test.ts) con las rutas de ECC (ECC-U3, D-062).
 const directive = (csp: string, name: string) => csp.split(";").map((d) => d.trim()).find((d) => d.split(" ")[0] === name);
 const SUPABASE = "https://proyecto.supabase.co";
 

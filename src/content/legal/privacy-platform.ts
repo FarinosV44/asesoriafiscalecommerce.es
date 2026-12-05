@@ -1,0 +1,96 @@
+import { site } from "../site";
+import type { LegalLocale } from "./types";
+
+/**
+ * Parte de la política de privacidad que cubre la plataforma (área privada, D-062): cuenta, inicio de sesión con Google,
+ * proveedores, bases jurídicas, conservación, derechos y papel de encargado. La leen la página española
+ * (src/app/(es)/privacidad/page.tsx) y el aviso inglés (src/content/intl/privacy.ts), para que no se separen.
+ * Pendiente de revisión jurídica (docs/LEGAL-REVIEW.md, «Privacidad de la plataforma»). No se ha subido
+ * `PRIVACY_POLICY_VERSION`: hacerlo exige decisión del propietario y del letrado y la migración de aceptación de la política.
+ * Cada dato de este texto sale de lo que existe en el repositorio (supabase/migrations, docs/EMAIL.md, docs/APP-DESIGN.md);
+ * lo que no consta (acuerdos de tratamiento, ubicación de servidores, plazo del registro de auditoría) se dice como pendiente.
+ */
+export type PrivacyPlatformSection = { h2: string; p: string[] };
+
+export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]> = {
+  es: () => [
+    {
+      h2: "Plataforma: cuenta, inicio de sesión y pagos",
+      p: [
+        "Si creas una cuenta en la plataforma, tratamos como responsables el correo, el nombre, el nombre de la empresa, el país de establecimiento y el NIF-IVA que nos das, tu idioma, tus consentimientos (con la versión y la fecha de lo que aceptas), los datos de acceso y seguridad (por ejemplo, los avisos de inicio de sesión y si has activado el segundo factor) y los datos de tu suscripción y de facturación. No vemos tu contraseña ni la guardamos en claro: la gestiona el sistema de autenticación.",
+        "Si inicias sesión con Google, recibimos de Google el identificador de tu cuenta, tu nombre y tu correo. No enviamos a Google ningún dato de ventas ni documentos. Google trata los datos de tu cuenta de Google como responsable, según su propia política.",
+        "Los pagos de planes, honorarios y ofertas los procesa Stripe. No guardamos los datos de tu tarjeta. Stripe actúa como encargado nuestro para cobrar y como responsable independiente de una parte de los datos (por ejemplo, para prevenir el fraude y cumplir sus propias obligaciones regulatorias), según su política de privacidad.",
+      ],
+    },
+    {
+      h2: "Proveedores de la plataforma",
+      p: [
+        "Para prestar la plataforma usamos como encargados de tratamiento a Supabase (base de datos, autenticación y, cuando esa función esté disponible, almacenamiento de archivos), Hostinger (alojamiento de la aplicación), Resend (correos de la plataforma) y Stripe (pagos). Supabase y Resend son empresas de Estados Unidos y Hostinger puede tener su centro de datos fuera del Espacio Económico Europeo: las transferencias se amparan en las garantías del capítulo V del RGPD que se detallan en el contrato de encargo de tratamiento. El acuerdo de tratamiento con cada proveedor, la región de sus servidores y esas garantías están pendientes de verificar y se confirmarán antes de abrir la plataforma.",
+      ],
+    },
+    {
+      h2: "Bases jurídicas en la plataforma",
+      p: [
+        "Contrato (art. 6.1.b RGPD): crear y mantener tu cuenta, darte las funciones de tu plan, cobrar y gestionar suscripciones y ofertas, y enviarte los avisos del servicio.",
+        "Obligación legal (art. 6.1.c RGPD): emitir facturas y cumplir las obligaciones contables y tributarias.",
+        "Interés legítimo (art. 6.1.f RGPD): la seguridad de tu cuenta y de la plataforma, la prevención de abusos y del fraude y los registros de auditoría de las operaciones de administración.",
+      ],
+    },
+    {
+      h2: "Cuánto conservamos en la plataforma",
+      p: [
+        "Los datos de tu cuenta, mientras la tengas. Cuando la cierres, los eliminamos, salvo lo que la ley nos obligue a conservar.",
+        "Los datos de facturación, durante los plazos que fijan las normas tributarias y mercantiles.",
+        "El registro de correos enviados guarda solo el tipo de correo, a quién corresponde, su estado y las fechas, no el destinatario ni el contenido, y se elimina a los doce meses.",
+        "El registro de las operaciones de administración (quién las hizo, cuándo y sobre qué, sin datos fiscales ni contenido) se conserva el tiempo necesario para la seguridad y la auditoría; el plazo concreto se fijará antes de abrir la plataforma.",
+      ],
+    },
+    {
+      h2: "Tus derechos y nuestro papel de encargados",
+      p: [
+        `Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad sobre los datos de tu cuenta escribiendo a ${site.email}, y reclamar ante la Agencia Española de Protección de Datos (aepd.es).`,
+        "Si usas la plataforma como empresa y subes datos personales de terceros (por ejemplo, ventas o documentos), tu empresa es la responsable y ECC es encargada: los tratamos solo para prestarte el servicio y siguiendo tus instrucciones, conforme al contrato de encargo de tratamiento. Si una persona nos pide acceso a esos datos, se lo trasladamos a tu empresa.",
+      ],
+    },
+  ],
+  en: () => [
+    {
+      h2: "Platform: account, sign-in and payments",
+      p: [
+        "If you create an account on the platform, we process as controller the email, name, company name, country of establishment and VAT number you give us, your language, your consents (with the version and the date of what you accept), sign-in and security data (for example sign-in alerts and whether you have turned on two-factor authentication) and your subscription and billing data. We do not see your password and we do not store it in plain text: the authentication system manages it.",
+        "If you sign in with Google, we receive from Google your account identifier, name and email. We send Google no sales data or documents. Google processes your Google account data as controller, under its own policy.",
+        "Payments for plans, fees and offers are processed by Stripe. We do not store your card details. Stripe acts as our processor to collect payments and as an independent controller for part of the data (for example to prevent fraud and meet its own regulatory duties), under its own privacy policy.",
+      ],
+    },
+    {
+      h2: "Platform providers",
+      p: [
+        "To provide the platform we use as processors Supabase (database, authentication and, when that feature is available, file storage), Hostinger (hosting of the application), Resend (the platform's emails) and Stripe (payments). Supabase and Resend are United States companies and Hostinger may have its data centre outside the European Economic Area: transfers rely on the Chapter V GDPR safeguards set out in the data processing agreement. The processing agreement with each provider, the region of its servers and those safeguards are still to be verified and will be confirmed before the platform opens.",
+      ],
+    },
+    {
+      h2: "Legal bases on the platform",
+      p: [
+        "Contract (Article 6(1)(b) GDPR): creating and keeping your account, giving you the features of your plan, collecting payment and managing subscriptions and offers, and sending you service notices.",
+        "Legal obligation (Article 6(1)(c) GDPR): issuing invoices and meeting accounting and tax obligations.",
+        "Legitimate interest (Article 6(1)(f) GDPR): the security of your account and of the platform, preventing abuse and fraud, and audit logs of administrative operations.",
+      ],
+    },
+    {
+      h2: "How long we keep data on the platform",
+      p: [
+        "Your account data, for as long as you have the account. When you close it, we delete the data, except what the law requires us to keep.",
+        "Billing data, for the periods set by tax and commercial law.",
+        "The log of emails sent keeps only the type of email, whom it belongs to, its status and the dates, not the recipient or the content, and is deleted after twelve months.",
+        "The log of administrative operations (who did what, when and on what, with no tax data or content) is kept for as long as security and audit require; the specific period will be set before the platform opens.",
+      ],
+    },
+    {
+      h2: "Your rights, and our role as processor",
+      p: [
+        `You can exercise your rights of access, rectification, erasure, objection, restriction and portability over your account data by writing to ${site.email}, and you can complain to the Spanish Data Protection Agency (aepd.es) or to the authority of your own country.`,
+        "If you use the platform as a business and upload personal data about third parties (for example sales or documents), your business is the controller and ECC is the processor: we process that data only to provide the service to you and on your instructions, under the data processing agreement. If an individual asks us for access to that data, we pass the request on to your business.",
+      ],
+    },
+  ],
+};

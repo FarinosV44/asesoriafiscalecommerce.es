@@ -8,7 +8,7 @@ import { meta } from "@/lib/seo";
 export const metadata = meta({
   title: "Inserta nuestras herramientas gratuitas en tu web | ECC",
   description:
-    "Código para insertar en tu web, blog o área de clientes el calendario fiscal, la calculadora de IVA y los evaluadores de obligaciones ecommerce. Gratis y sin registro.",
+    "Inserta en tu web, blog o área de clientes el calendario fiscal, la calculadora de IVA y los evaluadores de obligaciones ecommerce. Gratis y sin registro.",
   path: "/herramientas/integrar/",
 });
 

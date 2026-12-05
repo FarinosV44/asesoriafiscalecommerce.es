@@ -63,6 +63,8 @@ export function ButtonLink({
   return (
     <Link
       href={href}
+      // D-057: los enlaces con parámetros (?need=, ?desde=) duplican páginas con canonical; no gastar rastreo en ellos.
+      rel={typeof href === "string" && href.includes("?") ? "nofollow" : undefined}
       data-variant={variant ?? "primary"}
       className={buttonClasses({ variant, size, className })}
       {...rest}

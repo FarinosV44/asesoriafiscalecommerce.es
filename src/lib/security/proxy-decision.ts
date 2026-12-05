@@ -2,12 +2,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { isAdminAreaPath, isInternalPath, isNoindexPath, isPrivateAreaPath, isStagingExemptPath } from "./private-paths";
 
 /**
- * Decisión del proxy (src/proxy.ts) como función pura, para probarla sin Next ni Supabase (ECC-U3, D-054). Solo servidor
+ * Decisión del proxy (src/proxy.ts) como función pura, para probarla sin Next ni Supabase (ECC-U3, D-062). Solo servidor
  * (runtime Node del proxy: usa node:crypto).
  *
  * Orden:
  *  1. /interno: Basic Auth con ADMIN_USER / ADMIN_PASSWORD (D-028). Sin credenciales configuradas, 404.
- *  2. /admin: doble guarda durante la transición (D-054). Primero la misma Basic Auth; después, la sesión de Supabase
+ *  2. /admin: doble guarda durante la transición (D-062). Primero la misma Basic Auth; después, la sesión de Supabase
  *     (privateAreaProxy), que al anónimo le reescribe una 404 fija. Sin ADMIN_* configurado, la misma 404 (falla cerrado).
  *     /interno y /admin no piden además la contraseña de staging: el navegador solo envía una cabecera Authorization.
  *  3. Staging (STAGING_USER y STAGING_PASSWORD): todo pide contraseña salvo STAGING_EXEMPT_PATHS.

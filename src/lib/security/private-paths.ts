@@ -1,5 +1,5 @@
 /**
- * Clasificación de rutas para el proxy, la CSP, robots y la analítica (portado de AFD, D-054; ECC-U3).
+ * Clasificación de rutas para el proxy, la CSP, robots y la analítica (portado de AFD, D-062; ECC-U3).
  * Módulo puro, sin imports: lo usan `src/proxy.ts`, `src/lib/security/csp.ts`, `next.config.ts` (por ruta relativa),
  * robots.txt, el catálogo de agentes y el cargador de analítica del navegador.
  *
@@ -21,24 +21,35 @@ export const PRIVATE_ROBOTS_PREFIXES = ["/app", "/admin", "/acceso", "/registro"
 
 /**
  * Rutas que staging (STAGING_USER / STAGING_PASSWORD) deja pasar sin Basic Auth: las llaman Supabase (enlaces de correo,
- * vuelta de Google), Stripe o la comprobación de despliegue, que no conocen la contraseña de staging. Cada una se
+ * vuelta de Google), Stripe, el planificador de tareas (CRON_SECRET) o la comprobación de despliegue, que no conocen la contraseña de staging. Cada una se
  * protege por sí misma (firma de Stripe, secreto de la tarea, código de un solo uso). Coincidencia exacta.
  */
-export const STAGING_EXEMPT_PATHS = ["/api/health", "/auth/callback", "/auth/confirm", "/api/stripe/webhook", "/api/stripe/reconcile"] as const;
+export const STAGING_EXEMPT_PATHS = ["/api/health", "/auth/callback", "/auth/confirm", "/api/stripe/webhook", "/api/stripe/reconcile", "/api/cron/housekeeping"] as const;
 
-/** Variantes de la ruta que Next podría enrutar: tal cual, decodificada una vez, en minúsculas y sin barras repetidas. */
+/**
+ * Variantes de la ruta que Next podría enrutar: tal cual y decodificada hasta tres veces (`/%2561dmin/`), cada una
+ * también en minúsculas, con las barras invertidas como barras normales y sin barras repetidas (hotfix 0.12.1).
+ */
 export function pathVariants(pathname: string): string[] {
-  let decoded = pathname;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    // Secuencia mal formada: se queda la ruta en bruto.
+  const raw: string[] = [pathname];
+  let current = pathname;
+  for (let i = 0; i < 3; i++) {
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      break; // Secuencia mal formada: se quedan las variantes ya obtenidas.
+    }
+    if (next === current) break;
+    raw.push(next);
+    current = next;
   }
-  return [pathname, decoded].flatMap((p) => [p, p.toLowerCase().replace(/\/{2,}/g, "/")]);
+  return [...new Set(raw.flatMap((p) => [p, p.toLowerCase().replace(/\\/g, "/").replace(/\/{2,}/g, "/")]))];
 }
 
 function matchesPrefix(pathname: string, prefixes: readonly string[]): boolean {
-  return pathVariants(pathname).some((v) => prefixes.some((p) => v === p || v.startsWith(`${p}/`)));
+  // Por segmento (`/applet/` no es `/app`), y también `/admin.rsc` o `/admin;x` por si algún enrutador los normaliza.
+  return pathVariants(pathname).some((v) => prefixes.some((p) => v === p || v.startsWith(`${p}/`) || v.startsWith(`${p}.`) || v.startsWith(`${p};`)));
 }
 
 /** ¿Recibe la política estricta con nonce? */

@@ -156,7 +156,7 @@ describe("planes de la plataforma (D-063)", () => {
     expect(planText(getPlan("gestion"), "en").name).toBe("Managed");
   });
 
-  it("ninguna cifra inventada: los números de los textos son límites de D-055 o el umbral OSS", () => {
+  it("ninguna cifra inventada: los números de los textos son límites de D-063 o el umbral OSS", () => {
     const allowed = new Set(["2", "3", "10.000"]);
     const texts = [
       ...plans.flatMap((p) => [p.name, p.audience, p.en.name, p.en.audience, ...p.features.flatMap((f) => [f.label, f.en])]),

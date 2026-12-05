@@ -40,9 +40,9 @@ export const organizationLd = {
   email: site.email,
   areaServed: ["ES", "EU"],
   knowsAbout: ["IVA ecommerce", "OSS", "IOSS", "DAC7", "Intrastat", "EPR", "Registro de envases", "GPSR", "Amazon FBA", "Derecho del comercio electrónico"],
-  // Mismo perfil externo verificado que usa Mobility; no se inventan perfiles sociales.
-  parentOrganization: { "@type": "LegalService", name: site.legalBacking, url: "https://praetoriaabogados.es" },
-  sameAs: ["https://praetoriaabogados.es"],
+  // ECC es una línea de PRAETORIA SL con respaldo de Praetoria Abogados: se referencia la entidad del despacho
+  // por su @id estable. Sin sameAs: praetoriaabogados.es no es otra URL de ECC, sino otra entidad.
+  parentOrganization: { "@type": "LegalService", "@id": "https://praetoriaabogados.es/#despacho", name: site.legalBacking, url: site.legalBackingUrl },
 };
 
 export function breadcrumbLd(items: { name: string; path: string }[]) {

@@ -39,7 +39,7 @@ describe("decideProxy: /interno (D-028, sin cambios)", () => {
   });
 });
 
-describe("decideProxy: /admin (doble guarda D-054: Basic Auth y después sesión)", () => {
+describe("decideProxy: /admin (doble guarda D-062: Basic Auth y después sesión)", () => {
   it("sin ADMIN_* configurado, la 404 fija (falla cerrado), también con la contraseña de staging", () => {
     expect(decideProxy(input("/admin/"), {})).toEqual({ action: "admin-not-found" });
     expect(decideProxy(input("/admin/", { authorization: basic("stg", "spw") }), STAGING)).toEqual({ action: "admin-not-found" });
@@ -64,7 +64,7 @@ describe("decideProxy: staging", () => {
     expect(decideProxy(input("/acceso/"), STAGING)).toEqual({ action: "challenge", realm: "ECC staging" });
     expect(decideProxy(input("/api/leads/", { method: "POST" }), STAGING)).toEqual({ action: "challenge", realm: "ECC staging" });
   });
-  it.each(["/api/health/", "/api/health", "/auth/callback/", "/auth/confirm/", "/api/stripe/webhook/", "/api/stripe/reconcile/"])("%s no pide contraseña de staging", (p) => {
+  it.each(["/api/health/", "/api/health", "/auth/callback/", "/auth/confirm/", "/api/stripe/webhook/", "/api/stripe/reconcile/", "/api/cron/housekeeping/", "/api/cron/housekeeping"])("%s no pide contraseña de staging", (p) => {
     expect(decideProxy(input(p, { method: "POST" }), STAGING)).toEqual({ action: "next" });
   });
   it("con la contraseña de staging, /app sigue pidiendo sesión", () => {
@@ -99,7 +99,7 @@ describe("matcher: el webhook de Stripe no pasa por el proxy (tope de cuerpo de 
   it.each(["/api/stripe/webhook/", "/api/stripe/webhook", "/_next/static/chunks/a.js", "/brand/logo.svg", "/og.png"])("%s queda fuera", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url, nextConfig })).toBe(false);
   });
-  it.each(["/", "/app/", "/admin/", "/api/stripe/reconcile/", "/api/stripe/webhooks-test/", "/api/stripe/webhook/x/", "/api/stripe/webhookx/", "/api/leads/", "/acceso/", "/embed/x/"])("%s pasa por el proxy", (url) => {
+  it.each(["/", "/app/", "/admin/", "/api/stripe/reconcile/", "/api/cron/housekeeping/", "/api/stripe/webhooks-test/", "/api/stripe/webhook/x/", "/api/stripe/webhookx/", "/api/leads/", "/acceso/", "/embed/x/"])("%s pasa por el proxy", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url, nextConfig })).toBe(true);
   });
 });
@@ -223,6 +223,21 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     }
     expect((await proxy(req("/"))).status).toBe(401);
     expect((await proxy(req("/api/stripe/reconcile/", {}, "POST"))).status).toBe(200);
+  });
+
+  it("/api/cron/housekeeping/ (unidad CRON): en staging pasa sin Basic Auth, pero solo la ruta exacta; fuera de staging pasa igual", async () => {
+    vi.stubEnv("STAGING_USER", "stg");
+    vi.stubEnv("STAGING_PASSWORD", "spw");
+    for (const p of ["/api/cron/housekeeping/", "/api/cron/housekeeping"]) expect((await proxy(req(p, {}, "POST"))).status, p).toBe(200);
+    // Ni subrutas, ni variantes codificadas, ni otras rutas de cron quedan exentas: piden la contraseña de staging.
+    for (const p of ["/api/cron/housekeeping/x/", "/api/cron/housekeepin/", "/api/cron/", "/api/%63ron/housekeeping/", "/api/cron/housekeeping%2f"]) {
+      expect((await proxy(req(p, {}, "POST"))).status, p).toBe(401);
+    }
+    vi.unstubAllEnvs();
+    expect((await proxy(req("/api/cron/housekeeping/", {}, "POST"))).status).toBe(200);
+    // El proxy no la reescribe a Markdown aunque lo pida un agente (es /api/).
+    const md = await proxy(req("/api/cron/housekeeping/", { accept: "text/markdown" }, "GET"));
+    expect(rewriteOf(md)).toBeFalsy();
   });
 
   it("/interno autorizado conserva noindex y no-store y ahora lleva CSP estricta sin analítica", async () => {

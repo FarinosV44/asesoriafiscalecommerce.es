@@ -109,7 +109,7 @@ export const pagesFr: IntlPageInput[] = [
     keyword: "enregistrement emballages Espagne",
     metaTitle: "Enregistrement des emballages en Espagne pour vendeurs étrangers",
     metaDescription:
-      "Inscription au registre espagnol des producteurs (emballages), adhésion à un système collectif et déclarations annuelles pour les entreprises qui vendent en Espagne.",
+      "Inscription au registre espagnol des producteurs (emballages), adhésion à un éco-organisme et déclarations annuelles des entreprises vendant en Espagne.",
     eyebrow: "Espagne · Emballages",
     h1: "Enregistrer vos emballages en Espagne quand vous vendez depuis l'étranger",
     intro:
@@ -208,7 +208,7 @@ export const pagesFr: IntlPageInput[] = [
     keyword: "numéro de TVA espagnol / immatriculation TVA Espagne",
     metaTitle: "Numéro de TVA espagnol : immatriculation pour entreprises étrangères",
     metaDescription:
-      "Quand une entreprise étrangère doit obtenir un numéro de TVA espagnol, ce que couvre le guichet unique OSS et comment nous gérons l'immatriculation et les déclarations.",
+      "Quand une entreprise étrangère doit obtenir un numéro de TVA espagnol, ce que couvre le guichet unique OSS et comment nous gérons les déclarations.",
     eyebrow: "Espagne · TVA",
     h1: "Obtenir un numéro de TVA espagnol quand on vend en Espagne depuis l'étranger",
     intro:
@@ -308,7 +308,7 @@ export const pagesFr: IntlPageInput[] = [
     keyword: "représentant fiscal Espagne",
     metaTitle: "Représentant fiscal en Espagne pour les entreprises étrangères",
     metaDescription:
-      "Quand le droit espagnol impose un représentant fiscal pour la TVA, quand il est facultatif, et comment nous étudions votre dossier avant d'accepter la représentation.",
+      "Quand l'Espagne impose un représentant fiscal pour la TVA, quand il est facultatif, et comment nous étudions votre dossier avant d'accepter le mandat.",
     eyebrow: "Espagne · Représentation fiscale",
     h1: "Représentant fiscal en Espagne : dans quels cas et comment ça fonctionne",
     intro:
@@ -503,7 +503,7 @@ export const pagesFr: IntlPageInput[] = [
     keyword: "avocat e-commerce Espagne / avocat en Espagne pour entreprise",
     metaTitle: "Avocat e-commerce en Espagne pour les entreprises étrangères",
     metaDescription:
-      "Avocats en Espagne pour e-commerçants étrangers : conditions de vente, données personnelles, contrats de distribution et logistique, litiges avec les marketplaces.",
+      "Avocats en Espagne pour e-commerçants étrangers : CGV, données personnelles, contrats de distribution et de logistique, litiges avec les marketplaces.",
     eyebrow: "Espagne · Services juridiques",
     h1: "Avocat e-commerce en Espagne pour les entreprises qui s'y implantent",
     intro:

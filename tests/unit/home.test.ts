@@ -17,8 +17,9 @@ describe("portada española", () => {
     const d = /description:\s*"([^"]+)"/.exec(esHome)?.[1] ?? "";
     expect(d.length).toBeGreaterThan(80);
     expect(d.length).toBeLessThanOrEqual(160);
-    for (const k of ["IVA internacional", "OSS", "EPR", "envases", "GPSR", "Amazon", "Praetoria Abogados"]) expect(d).toContain(k);
-    expect(esHome).toContain('title: "Asesoría fiscal y jurídica para ecommerce internacional | ECC"');
+    // Title y meta de la portada según D-054 y D-057 de main (Search Console): «Amazon» en el title, «IVA en la UE» en la meta.
+    for (const k of ["IVA en la UE", "OSS", "EPR", "envases", "GPSR", "Amazon", "Praetoria Abogados"]) expect(d).toContain(k);
+    expect(esHome).toContain('title: "Asesoría fiscal para ecommerce y Amazon: IVA UE, EPR y GPSR | ECC"');
   });
 
   it("conserva todo lo que enlazaba la portada anterior", () => {
@@ -102,7 +103,7 @@ describe("adelanto de planes", () => {
 
 describe("rutas de la plataforma", () => {
   it("REGISTER_ROUTE_READY y PLANS_PAGE coinciden con las rutas que existen", () => {
-    expect(REGISTER_ROUTE_READY).toBe(existsSync(join(root, "src/app/(es)/registro/page.tsx")));
+    expect(REGISTER_ROUTE_READY).toBe(existsSync(join(root, "src/app/(plataforma)/(acceso)/registro/page.tsx")));
     expect(PLANS_PAGE !== null).toBe(existsSync(join(root, "src/app/(es)/planes/page.tsx")));
     expect(PLANS_PAGE_EN !== null).toBe(existsSync(join(root, "src/app/(intl)/[locale]/plans/page.tsx")));
   });

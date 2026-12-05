@@ -41,6 +41,13 @@ export default function About() {
             <p className="text-ink-700 mt-5 leading-relaxed">
               Despacho de abogados que presta y firma los servicios jurídicos y fiscales. Cuando un trámite exige un profesional del país de destino, lo coordinamos y te decimos quién interviene antes de empezar.
             </p>
+            <p className="text-ink-700 mt-3 leading-relaxed">
+              Puedes conocer el despacho y sus otras áreas en la web de{" "}
+              <a href={site.legalBackingUrl} className="text-coral-700 font-semibold underline underline-offset-4">
+                Praetoria Abogados en Valencia
+              </a>
+              .
+            </p>
           </div>
           <div>
             <SectionHeading eyebrow="Tecnología" title={site.techPartner} />

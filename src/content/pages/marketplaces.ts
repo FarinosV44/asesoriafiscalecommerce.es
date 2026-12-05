@@ -9,7 +9,7 @@ export const marketplaces = [
     navLabel: "Amazon FBA",
     metaTitle: "Gestoría y asesoría fiscal para vendedores de Amazon FBA",
     metaDescription:
-      "Asesoría fiscal y jurídica para vendedores de Amazon FBA: IVA de las ventas, informes de transacciones, almacenes en otros países, EPR, GPSR e incidencias de cuenta.",
+      "Asesoría fiscal y jurídica para vendedores de Amazon FBA: IVA, informes de transacciones, stock en otros países, EPR, GPSR e incidencias de cuenta.",
     eyebrow: "Marketplace · Amazon FBA",
     h1: "Asesoría fiscal y legal para vendedores de Amazon FBA",
     intro:
@@ -56,7 +56,7 @@ export const marketplaces = [
       },
     ],
     sources: [S.ivaDirective, S.amazonVat, S.gpsr],
-    related: ["/blog/facturas-amazon-iva/", "/marketplaces/amazon-paneuropeo/", "/soluciones/cuenta-amazon-suspendida/", "/servicios/iva-internacional/"],
+    related: ["/blog/es-rentable-vender-en-amazon/", "/blog/facturas-amazon-iva/", "/marketplaces/amazon-paneuropeo/", "/soluciones/cuenta-amazon-suspendida/", "/servicios/iva-internacional/"],
     tools: ["calculadora-margen-marketplace", "evaluador-amazon-fba", "evaluador-oss-ioss"],
     quote: { services: ["vat", "tax"], channel: "amazon_fba" },
     review: pending("UE"),

@@ -5,7 +5,7 @@ import { llmsTxt } from "@/lib/agent/markdown";
 import { robotsTxt } from "@/lib/robots";
 import { PRIVATE_ROBOTS_PREFIXES } from "@/lib/security/private-paths";
 
-// ECC-U3 (D-054): las rutas de la plataforma no se anuncian nunca a buscadores ni agentes, con o sin HOLD_UNREVIEWED.
+// ECC-U3 (D-062): las rutas de la plataforma no se anuncian nunca a buscadores ni agentes, con o sin HOLD_UNREVIEWED.
 const PLATFORM = ["/app/", "/admin/", "/acceso/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/auth/", "/nf-404/"];
 
 describe("robots.txt", () => {

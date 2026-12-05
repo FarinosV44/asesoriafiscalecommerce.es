@@ -17,7 +17,7 @@ export const amazonArticles = [
     navLabel: "Cómo vender tus productos en Amazon desde España",
     metaTitle: "Cómo vender en Amazon desde España: guía paso a paso",
     metaDescription:
-      "Qué necesitas para vender tus productos en Amazon desde España: forma jurídica, alta en Seller Central, plan, FBA o FBM, costes, IVA, envases y GPSR, con checklist.",
+      "Qué necesitas para vender en Amazon desde España: forma jurídica, alta en Seller Central, plan, FBA o FBM, costes, IVA, envases y GPSR, con checklist.",
     eyebrow: "Guía Amazon",
     h1: "Cómo vender mis productos en Amazon desde España: guía paso a paso",
     intro:
@@ -205,7 +205,7 @@ export const amazonArticles = [
     navLabel: "Fichas y anuncios en Amazon: lo que puedes y no puedes decir",
     metaTitle: "Optimizar fichas de Amazon sin incumplir la ley",
     metaDescription:
-      "Cómo mejorar títulos, imágenes y anuncios en Amazon sin riesgos legales: alegaciones, marcas ajenas, precios tachados, mensajes ecológicos, datos GPSR y etiquetado.",
+      "Mejora títulos, imágenes y anuncios en Amazon sin riesgos legales: alegaciones, marcas ajenas, precios tachados, mensajes ecológicos, GPSR y etiquetado.",
     eyebrow: "Guía Amazon",
     h1: "Cómo optimizar mis fichas y anuncios en Amazon sin meterme en problemas legales",
     intro:
@@ -488,7 +488,7 @@ export const amazonArticles = [
       },
     ],
     sources: [S.amazonPricing, S.amazonFba, S.liva],
-    related: ["/servicios/asesoria-fiscal-ecommerce/", "/marketplaces/amazon-fba/", "/blog/gestion-stock-inventario-amazon-fba/"],
+    related: ["/blog/es-rentable-vender-en-amazon/", "/servicios/asesoria-fiscal-ecommerce/", "/marketplaces/amazon-fba/", "/blog/gestion-stock-inventario-amazon-fba/"],
     tools: ["evaluador-amazon-fba", "calculadora-iva-paises-ue"],
     quote: { services: ["tax"], channel: "amazon_fba" },
     review: amazonReview("Comprobar entidad facturadora de Amazon y base de la comisión por venta."),
@@ -698,7 +698,7 @@ export const amazonArticles = [
     navLabel: "Requisitos para vender en Amazon Alemania desde España",
     metaTitle: "Vender en Amazon Alemania desde España: IVA, LUCID y RAEE",
     metaDescription:
-      "Qué necesita un vendedor español para Amazon.de: registro en LUCID y sistema dual, aparatos eléctricos y pilas, IVA alemán si hay stock, GPSR y fichas en alemán.",
+      "Qué necesita un vendedor español en Amazon.de: LUCID y sistema dual, aparatos eléctricos y pilas, IVA alemán si hay stock, GPSR y fichas en alemán.",
     eyebrow: "Guía Amazon · Alemania",
     h1: "Requisitos para vender en Amazon Alemania desde España",
     intro:
@@ -830,7 +830,7 @@ export const amazonArticles = [
     navLabel: "Requisitos para vender en Amazon Reino Unido desde España",
     metaTitle: "Vender en Amazon UK desde España tras el Brexit",
     metaDescription:
-      "Qué necesita un vendedor español para Amazon.co.uk: EORI, aduanas, IVA británico según el valor y el stock, Irlanda del Norte, EPR británica y seguridad de producto.",
+      "Qué necesita un vendedor español en Amazon.co.uk: EORI y aduanas, IVA británico según valor y stock, Irlanda del Norte, EPR y seguridad de producto.",
     eyebrow: "Guía Amazon · Reino Unido",
     h1: "Requisitos para vender en Amazon Reino Unido desde España después del Brexit",
     intro:
