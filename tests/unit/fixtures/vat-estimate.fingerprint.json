@@ -1,9 +1,9 @@
 {
-  "version": "2026.12-v3",
+  "version": "2026.12-v4",
   "sections": {
     "constants": "6bc35444b2cb6ef0",
     "texts": "e15c39f0c87ad5e3",
-    "scenarios": "32b0482fcd1824f8",
-    "reduced": "d9826f92341c4b9e"
+    "scenarios": "08f1139963f857aa",
+    "reduced": "622787d244291f01"
   }
 }

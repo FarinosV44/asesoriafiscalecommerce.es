@@ -580,9 +580,9 @@ describe("revisión: año en curso sin filas, salida desde otro Estado y local",
     expect(r.threshold.current.state).toBe("exceeded_previous_year");
   });
 
-  it("venta desde otro Estado hacia el propio país: suma al total (pregunta abierta para el fiscalista)", () => {
+  it("venta desde otro Estado hacia el propio país: no suma al total (art. 59 quater: solo bienes a otro Estado), pero sí apaga el límite ese año (pregunta abierta)", () => {
     const r = estimateVat(input({ aggregates: [agg({ period: "2026-01", departureCountry: "DE", arrivalCountry: "ES", scheme: "intra_eu_b2c_distance", netCents: 10_000 })] }));
-    expect(r.threshold.years[0].crossBorderCents).toBe(10_000);
+    expect(r.threshold.years[0]).toMatchObject({ crossBorderCents: 0, applicable: false });
   });
 
   it("salida desde el país de establecimiento o sin informar sí suma al umbral", () => {
@@ -777,6 +777,30 @@ describe("re-revisión (v3): motivo de no aplicable, B2B local, TBE, indicacione
     expect(r.caveats).toContain("non_eu_marketplace_deemed_supplier_likely");
     expect(r.caveats).not.toContain("marketplace_deemed_supplier_unknown");
     expect(VAT_ESTIMATE_TEXT_EN.non_eu_marketplace_deemed_supplier_likely).toMatch(/art\. 14a\(2\)/);
+  });
+
+  it("D2: proveedor presunto probable solo para B2C; la B2B local de un vendedor de fuera de la UE se queda en la estimación con su aviso", () => {
+    const r = estimateVat(
+      input({
+        establishmentCountry: "CN",
+        aggregates: [agg({ period: "2026-01", departureCountry: "DE", arrivalCountry: "DE", source: "amazon_vtr", customer: "b2b", netCents: 100_000 })],
+      }),
+    );
+    expect(r.excluded.likelyDeemedSupplier.rows).toBe(0);
+    expect(r.lines[0]).toMatchObject({ country: "DE", regime: "local_stock", vatCents: 19_000 });
+    expect(r.caveats).toContain("b2b_local_reverse_charge_possible");
+    expect(r.caveats).not.toContain("non_eu_marketplace_deemed_supplier_likely");
+  });
+
+  it("D2: una fila B2C excluida como proveedor presunto probable no activa el aviso de B2B local", () => {
+    const r = estimateVat(
+      input({
+        establishmentCountry: "CN",
+        aggregates: [agg({ period: "2026-01", departureCountry: "DE", arrivalCountry: "DE", source: "amazon_vtr", netCents: 100_000 })],
+      }),
+    );
+    expect(r.excluded.likelyDeemedSupplier.rows).toBe(1);
+    expect(r.caveats).not.toContain("b2b_local_reverse_charge_possible");
   });
 
   it("límite conocido de la comprobación del IVA informado: mismo tipo en otro país no se detecta", () => {

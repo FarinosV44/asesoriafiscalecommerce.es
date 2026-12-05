@@ -21,7 +21,7 @@ import { OSS_NEAR_PERCENT, OSS_THRESHOLD_CENTS, OSS_THRESHOLD_SOURCE_URLS } from
 import type { ThresholdState } from "./status-text";
 import { VAT_RATES_CHECKED, VAT_RATES_REVIEW, vatRates } from "./vat-rates";
 
-export const VAT_ESTIMATE_VERSION = "2026.12-v3";
+export const VAT_ESTIMATE_VERSION = "2026.12-v4";
 export const VAT_ESTIMATE_REVIEW_STATUS: "pending" | "approved" = "pending";
 
 /* ---------- Contrato de entrada (espejo en camelCase de `sales_aggregates`, APP-DESIGN §2.8 y §4.8) ---------- */
@@ -186,7 +186,10 @@ export type ThresholdSummary = {
   current: {
     year: number;
     state: ThresholdState;
-    /** Porcentaje alcanzado este año, redondeado hacia abajo y acotado a 0 o más. */
+    /**
+     * Porcentaje alcanzado este año, redondeado hacia abajo y acotado a 0 o más. La pantalla lo oculta cuando `reason` es
+     * `foreign_dispatch` (el límite no rige ese año y el porcentaje no significa nada).
+     */
     percent: number;
     crossBorderCents: number;
     crossedInMonth: number | null;
@@ -434,7 +437,7 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
   const rows: Row[] = [];
   /**
    * Aportaciones al umbral de 10.000 EUR: TODA venta de bienes a distancia a consumidores de la UE (salida en la UE y llegada en
-   * otro Estado, salga de donde salga; art. 59 quater de la Directiva y art. 73.Uno LIVA) y los servicios TBE.
+   * un Estado distinto del de establecimiento, salga de donde salga; art. 59 quater de la Directiva y art. 73.Uno LIVA) y los servicios TBE.
    */
   const thresholdRows: { year: number; month: number; cents: number }[] = [];
   const yearsWithData = new Set<number>();
@@ -525,12 +528,12 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
         bump(excluded.b2b, net);
         continue;
       }
-      if (customer === "b2b" && local) b2bLocal = true;
       // Vendedor de fuera de la UE vendiendo B2C en un mercado sin cobrador informado: proveedor presunto probable (art. 14a(2)).
-      if (!estEu && raw.source === "amazon_vtr" && (raw.collectedBy === undefined || raw.collectedBy === "unknown")) {
+      if (!estEu && customer !== "b2b" && raw.source === "amazon_vtr" && (raw.collectedBy === undefined || raw.collectedBy === "unknown")) {
         bump(excluded.likelyDeemedSupplier, net);
         continue;
       }
+      if (customer === "b2b" && local) b2bLocal = true; // solo las filas que se quedan en la estimación
       // Venta a distancia desde otro Estado distinto del de establecimiento: el límite no se aplica ese año (art. 73.Uno LIVA).
       const distance = !local;
       if (estEu && distance && dep !== null && dep !== est) foreignDispatchYears.add(year);
@@ -541,8 +544,9 @@ export function estimateVat(input: VatEstimateInput): VatEstimate {
       else kind = estEu ? "cross" : "destination_nonEu";
       if (kind === "stock") localRows = true;
       if (dest === "ES") spainArrival = true;
-      // Cuenta al total del umbral toda venta a distancia (llegada distinta de la salida), y la del propio país si sale de otro Estado.
-      if (estEu && (kind === "cross" || (kind === "domestic" && dep !== null && dep !== dest))) {
+      // Cuenta al total del umbral toda venta a distancia a un Estado distinto del de establecimiento, salga de donde salga
+      // (art. 59 quater: la venta que sale de otro Estado hacia el propio país no suma, aunque sí apaga el límite ese año).
+      if (estEu && kind === "cross") {
         thresholdRows.push({ year, month, cents: net });
         distanceYears.add(year);
       }
