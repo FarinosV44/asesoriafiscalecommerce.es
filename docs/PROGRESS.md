@@ -3,7 +3,7 @@
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
 ## Plataforma, VATEST módulo de estimación de IVA (05/12/2026, rama de la unidad sobre feat/plataforma + D1)
-- Hecho: `src/rules/vat-estimate.ts` (puro, `VAT_ESTIMATE_VERSION 2026.12-v1`) y `tests/unit/vat-estimate.test.ts`; contrato de entrada `SalesAggregate` para IMPORTS y descripción en docs/APP-DESIGN.md §4.8. Sin pantalla ni base de datos.
+- Hecho: `src/rules/vat-estimate.ts` (puro, `VAT_ESTIMATE_VERSION 2026.12-v2`, con huella en `tests/unit/vat-estimate-fingerprint.test.ts` tras la revisión independiente) y `tests/unit/vat-estimate.test.ts`; contrato de entrada `SalesAggregate` para IMPORTS y descripción en docs/APP-DESIGN.md §4.8. Sin pantalla ni base de datos.
 - Pendiente: la pantalla (tras el marco `/app/` y IMPORTS); textos en fr, de, it y nl; preguntas de §4.8 ya anotadas en LEGAL-REVIEW (artículo del umbral en la LIVA, mes del cruce, stock en otro Estado, tipos reducidos, contraste de los 27 tipos con TEDB).
 - Nota de integración: con D1 fusionada sobre feat/plataforma falla `tests/unit/app-domain-migration.test.ts` (reversión: la instantánea del esquema incluye `cron_lease_acquire` de la migración de CRON); no depende de VATEST, lo resuelve quien integre D1.
 

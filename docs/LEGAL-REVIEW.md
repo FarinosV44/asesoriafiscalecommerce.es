@@ -25,7 +25,7 @@ En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status
 - Etiquetado ambiental de envases en Italia y umbrales de Afvalfonds.
 - Reino Unido: umbral de 135 £ y EPR de envases británica.
 - Qué servicios presta Praetoria directamente y cuáles con colaboradores (campo `provider` de cada página).
-- Estimación de IVA por país (`src/rules/vat-estimate.ts`, `2026.12-v1`, docs/APP-DESIGN.md §4.8): artículo de la LIVA del umbral de 10.000 € (73 frente a 14), mes del cruce gravado entero en destino, stock en otro Estado miembro, tipos reducidos (ninguno verificado) y contraste de los 27 tipos generales con TEDB.
+- Estimación de IVA por país (`src/rules/vat-estimate.ts`, `2026.12-v2`, docs/APP-DESIGN.md §4.8). Cerrada: el umbral de 10.000 € es el art. 73 LIVA (no el 14). Abiertas: (a) versión de cada otro Estado miembro de la regla del art. 73 (el límite no rige si la salida es de otro Estado); (b) reembolsos frente a superación del umbral; (c) fecha de alta en el OSS; (d) B2B desde un país con stock: inversión del sujeto pasivo; (e) Canarias, Ceuta y Melilla llegan como ES (IMPORTS debe sacarlas por código postal); (f) vendedor establecido en Irlanda del Norte; (g) qué declara el vendedor por su entrega al mercado cuando este es proveedor presunto; y, de la primera versión, mes del cruce gravado entero en destino, tipos reducidos (ninguno verificado) y contraste de los 27 tipos generales con TEDB.
 
 ## Páginas internacionales (#40–#47)
 21 páginas en `src/content/intl/pages-{en,fr,de}.ts` y avisos de privacidad en `src/content/intl/privacy.ts`. Cada página tiene cuatro campos en `review`: `legal`, `linguistic`, `capacity` y `status`. Para indexar hacen falta los cuatro aprobados y `reviewer`.
