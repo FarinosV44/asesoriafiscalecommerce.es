@@ -4,7 +4,7 @@
  */
 import { renderToReadableStream } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN_OK, harness, type Harness } from "./helpers/admin-session";
+import { ADMIN_OK, NOW_S, harness, type Harness } from "./helpers/admin-session";
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 vi.mock("server-only", () => ({}));
@@ -194,7 +194,11 @@ describe("/admin/planes/ tras la auditoría de seguridad", () => {
   it("el selector de fecha de una cortesía empieza HOY EN MADRID, no hoy en UTC", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
-      vi.setSystemTime(new Date("2026-12-05T23:30:00Z"));
+      const pinned = new Date("2026-12-05T23:30:00Z");
+      vi.setSystemTime(pinned);
+      // El TOTP del administrador, un minuto antes del reloj fijado (no del real): si no, pasado ese instante real la sesión
+      // parece del futuro, la guarda la rechaza y la página redirige.
+      h = harness({ ...ADMIN_OK, totpAgeS: NOW_S - Math.floor(pinned.getTime() / 1000) + 60 });
       seed({ enforce: false });
       expect(await render()).toMatch(/<input(?=[^>]*type="date")(?=[^>]*min="2026-12-06")/);
     } finally {
