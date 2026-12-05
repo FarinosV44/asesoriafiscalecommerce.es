@@ -9,7 +9,7 @@ Todo el correo de ECC sale por **`src/server/email/resend.ts`** (API HTTP de Res
 Reglas comunes:
 
 - **Sin `RESEND_API_KEY` no se envía nada y nada falla.** Se registra `email_disabled` (solo el tipo de correo).
-- **Sin `EMAIL_FROM` tampoco.** No hay remitente por defecto: nunca se inventa una dirección que no esté verificada en Resend. La respuesta por defecto es `info@praetoriaabogados.es` (`site.email`, el buzón ya publicado en la web).
+- **Sin `EMAIL_FROM` tampoco.** No hay remitente por defecto: nunca se inventa una dirección que no esté verificada en Resend. La respuesta por defecto es `comercial@asesoriafiscalecommerce.es` (`site.email`, el buzón ya publicado en la web).
 - Nunca se registra destinatario, asunto, contenido ni clave. Los registros técnicos (`console.info` JSON) llevan el tipo, el id de Resend o el código HTTP.
 - Los envíos de cuenta usan un intento con plazo de 8 s; el reintento lo decide el registro `email_log` (hasta 3 intentos por evento, con la misma cabecera `Idempotency-Key`).
 
@@ -19,7 +19,7 @@ Reglas comunes:
 
 | Correo | Cuándo | Destino |
 | --- | --- | --- |
-| Aviso al equipo | Entra una solicitud en `/api/leads` | `EMAIL_TEAM_TO` (por defecto `info@praetoriaabogados.es`); «Responder» va al cliente |
+| Aviso al equipo | Entra una solicitud en `/api/leads` | `EMAIL_TEAM_TO` (por defecto `comercial@asesoriafiscalecommerce.es`); «Responder» va al cliente |
 | Confirmación al cliente | Solo si `SEND_CLIENT_CONFIRMATION=true` | El cliente; respuesta a `EMAIL_REPLY_TO` |
 
 No cambian. Las solicitudes de encargo de ECC ya tienen sus dos correos en `src/lib/leads/format.ts`, por lo que **no se ha portado `advisory-emails.ts`** de la plataforma de origen: duplicaría el aviso al equipo y el acuse al cliente.
@@ -67,8 +67,8 @@ Marca: nombre y buzón salen de `src/content/site.ts`. Colores de la marca (el p
 | --- | --- | --- |
 | `RESEND_API_KEY` | Clave de Resend con permiso **Sending access** y restringida al dominio | Secreto. Nunca en el repositorio. Sin ella no se envía nada. |
 | `EMAIL_FROM` | Remitente en un dominio verificado en Resend, p. ej. el que ya figura en `.env.example`: `European Commerce Compliance <solicitudes@asesoriafiscalecommerce.es>` | Obligatoria para enviar. Sin valor por defecto. |
-| `EMAIL_REPLY_TO` | `info@praetoriaabogados.es` | Opcional; es el valor por defecto. |
-| `EMAIL_TEAM_TO` | `info@praetoriaabogados.es` | Solo avisos del formulario. |
+| `EMAIL_REPLY_TO` | `comercial@asesoriafiscalecommerce.es` | Opcional; es el valor por defecto. |
+| `EMAIL_TEAM_TO` | `comercial@asesoriafiscalecommerce.es` | Solo avisos del formulario. |
 | `SEND_CLIENT_CONFIRMATION` | `true` o `false` | Solo avisos del formulario (D-013). |
 | `SUPABASE_SERVICE_ROLE_KEY` y `NEXT_PUBLIC_SUPABASE_URL` | Los del proyecto Supabase de ECC | Necesarias para el registro `email_log`. |
 | `NEXT_PUBLIC_SITE_URL` | `https://asesoriafiscalecommerce.es` | Base de los enlaces y del logotipo. |
@@ -79,7 +79,7 @@ Decisión para el propietario: los correos de cuenta saldrían con el mismo `EMA
 
 1. Entrar en resend.com y abrir **Domains → Add Domain**. Dominio: `asesoriafiscalecommerce.es`. Región: la de la Unión Europea, para que los datos de los correos se traten allí.
 2. Resend muestra los registros DNS exactos (SPF, DKIM y, opcionalmente, un MX de retorno). Copiarlos tal cual en la zona DNS del dominio (en hPanel de Hostinger, **Dominios → DNS / Servidores de nombres**). No inventar ni retocar valores.
-3. Añadir también un registro DMARC (`_dmarc`), por ejemplo `v=DMARC1; p=none; rua=mailto:info@praetoriaabogados.es`, y endurecerlo cuando se vea que los correos pasan SPF y DKIM.
+3. Añadir también un registro DMARC (`_dmarc`), por ejemplo `v=DMARC1; p=none; rua=mailto:comercial@asesoriafiscalecommerce.es`, y endurecerlo cuando se vea que los correos pasan SPF y DKIM.
 4. Volver a Resend y pulsar **Verify**. La propagación puede tardar desde minutos hasta unas horas.
 5. **API Keys → Create API Key** con permiso **Sending access** y restringida a ese dominio. Si se quiere poder revocar por separado, crear una clave distinta para el SMTP de Supabase (apartado siguiente).
 6. Cargar `RESEND_API_KEY` y `EMAIL_FROM` en las variables de entorno de la app Node (hPanel → Avanzado → Variables de entorno), nunca en el repositorio.

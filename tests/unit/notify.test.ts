@@ -28,15 +28,15 @@ describe("notify (Resend)", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
-  it("envía al equipo con respuesta al cliente y confirma al cliente con respuesta a info@", async () => {
+  it("envía al equipo con respuesta al cliente y confirma al cliente con respuesta a comercial@", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
     const r = await notify(lead, { RESEND_API_KEY: "re_test", EMAIL_FROM: "ECC <s@asesoriafiscalecommerce.es>", SEND_CLIENT_CONFIRMATION: "true" });
     expect(r).toEqual({ team: "enviado", client: "enviado" });
     const bodies = f.mock.calls.map((c) => JSON.parse(String((c[1] as RequestInit).body)));
-    const team = bodies.find((b) => b.to[0] === "info@praetoriaabogados.es");
+    const team = bodies.find((b) => b.to[0] === "comercial@asesoriafiscalecommerce.es");
     const client = bodies.find((b) => b.to[0] === "ana@example.com");
     expect(team.reply_to).toBe("ana@example.com");
     expect(team.subject).toContain("[URGENTE]");
-    expect(client.reply_to).toBe("info@praetoriaabogados.es");
+    expect(client.reply_to).toBe("comercial@asesoriafiscalecommerce.es");
   });
 });

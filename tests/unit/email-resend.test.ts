@@ -49,7 +49,7 @@ describe("envío por la API de Resend", () => {
     expect(body).toEqual({
       from: FROM,
       to: ["ana@ejemplo.es"],
-      reply_to: "info@praetoriaabogados.es",
+      reply_to: "comercial@asesoriafiscalecommerce.es",
       subject: "Nuevo inicio de sesión en tu cuenta",
       html: "<p>h</p>",
       text: "t",

@@ -6,7 +6,7 @@ import { meta } from "@/lib/seo";
 
 export const metadata = meta({
   title: "Contacto | European Commerce Compliance",
-  description: "Habla con un especialista en fiscalidad y derecho del ecommerce. Teléfono +34 960 382 362, correo info@praetoriaabogados.es o formulario de contacto exprés.",
+  description: "Habla con un especialista en fiscalidad y derecho del ecommerce: teléfono +34 960 382 362, correo comercial@asesoriafiscalecommerce.es o formulario exprés.",
   path: "/contacto/",
 });
 

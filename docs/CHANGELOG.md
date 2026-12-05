@@ -1,6 +1,7 @@
 # Changelog
 
 ## Sin publicar — plataforma (D-062)
+- Correo de contacto único (D-067): comercial@asesoriafiscalecommerce.es sustituye a info@praetoriaabogados.es en contacto, aviso legal, privacidad, datos estructurados, llms.txt, MCP, errores del formulario en seis lenguas, respuesta y destino por defecto de los correos, plantillas de Supabase Auth y `.env.example`. Meta description de /contacto/ ajustada a 155 caracteres. Pruebas actualizadas.
 - Estado por país del área privada (D2, `STATUS_VERSION 2026.12-s1`, revisión jurídica pendiente): semáforo por país, calendario personal sobre `calendar.ts` y contador del umbral OSS de 10.000 €, en inglés y español. Módulo puro en `src/rules/status.ts` con prueba de grafo de imports y huella de criterio.
 - Diseño (D-066): se mantienen los colores y el aspecto del sitio (coral, crema y tinta; Outfit e Inter; botones en píldora). La paleta azul tinta y cobre de D-064 se probó y se retiró antes de publicarse. El panel /admin conserva su aspecto.
 - Kit de interfaz de la plataforma (`src/components/app/ui/*`, `src/components/ui/form.tsx`) con pruebas de contraste de la paleta (`tests/unit/design-tokens.test.ts`).
