@@ -143,7 +143,7 @@ describe("tipografía original autoalojada", () => {
 describe("panel /admin con su paleta propia", () => {
   const root = path.resolve(import.meta.dirname, "../../src");
   const adminCss = readFileSync(path.join(root, "app/admin/admin.css"), "utf8");
-  const adminFiles = ["app/admin/page.tsx", "app/admin/seo/page.tsx", "app/admin/solicitudes/page.tsx", "app/admin/solicitudes/[ref]/page.tsx", "components/admin/shell.tsx", "components/admin/sidebar-nav.tsx", "components/admin/ui.tsx"];
+  const adminFiles = ["app/admin/(panel)/page.tsx", "app/admin/(panel)/seo/page.tsx", "app/admin/(panel)/solicitudes/page.tsx", "app/admin/(panel)/solicitudes/[ref]/page.tsx", "components/admin/shell.tsx", "components/admin/sidebar-nav.tsx", "components/admin/ui.tsx"];
   const start = adminCss.indexOf(".adm {");
   const block = adminCss.slice(start, adminCss.indexOf("}", start));
   const adm = new Map([...block.matchAll(/--color-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1], m[2]]));

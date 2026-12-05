@@ -1,22 +1,25 @@
-import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { setLeadStatus } from "@/app/admin/actions";
+import { setLeadStatus } from "@/app/admin/(panel)/actions";
 import { AdminShell } from "@/components/admin/shell";
 import { buttonPrimary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { leadRows } from "@/lib/leads/format";
 import { getLead, leadStatuses } from "@/lib/leads/store";
+import { logAdmin } from "@/server/admin/audit";
+import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
-export const metadata: Metadata = { title: "Solicitud" };
+export const generateMetadata = adminMetadata("Solicitud web");
 
 type Props = { params: Promise<{ ref: string }>; searchParams: Promise<{ guardado?: string }> };
 
 export default async function LeadDetail({ params, searchParams }: Props) {
   await connection();
+  const admin = await requireAdmin();
   const { ref } = await params;
   const { guardado } = await searchParams;
   const l = await getLead(ref);
   if (!l) notFound();
+  await logAdmin(admin, "lead.view", `/admin/solicitudes/${l.reference}/`, { targetId: l.reference });
 
   return (
     <AdminShell current="leads">

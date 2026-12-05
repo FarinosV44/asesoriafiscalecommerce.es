@@ -1,17 +1,23 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { buttonSecondary, PageHeader, Panel, Pill, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
 import { configChecks, contentReview, funnelLabel, leadStats, seoState } from "@/lib/admin/overview";
 import { listLeads } from "@/lib/leads/store";
+import { logAdmin } from "@/server/admin/audit";
+import { getOverview, type Overview } from "@/server/admin/data";
+import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
-export const metadata: Metadata = { title: "Resumen" };
+export const generateMetadata = adminMetadata("Resumen");
 
 const fmt = new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
 
 export default async function AdminOverview() {
   await connection();
+  const admin = await requireAdmin();
+  await logAdmin(admin, "overview.view", "/admin/");
+  // Las cifras de la plataforma salen de la base: si la migración aún no está aplicada, el resto del resumen sigue.
+  const platform: Overview | null = await getOverview(admin).catch(() => null);
   const leads = await listLeads();
   const s = leadStats(leads);
   const c = contentReview();
@@ -31,6 +37,21 @@ export default async function AdminOverview() {
         <StatCard label="Correo pendiente" value={s.emailPending} tone={s.emailPending ? "danger" : "neutral"} href="/admin/solicitudes/" hint="aviso al equipo sin enviar" />
         <StatCard label="Páginas indexables" value={seo.catalog.length} href="/admin/seo/" hint={`${seo.hidden} en noindex`} />
       </StatGrid>
+
+      <div className="mt-5">
+        {platform ? (
+          <StatGrid columns={6} label="Plataforma">
+            <StatCard label="Cuentas" value={platform.users_total} href="/admin/usuarios/" hint={`${platform.signups_7d} en 7 días · ${platform.signups_30d} en 30`} />
+            <StatCard label="Expedientes abiertos" value={platform.cases_open} href="/admin/expedientes/" tone={platform.cases_open ? "warning" : "neutral"} />
+            <StatCard label="Encargos por atender" value={platform.advisory_requests_open} href="/admin/encargos/" tone={platform.advisory_requests_open ? "warning" : "neutral"} />
+            <StatCard label="Plan Control" value={platform.users_by_plan.control ?? 0} href="/admin/suscripciones/" hint="al corriente de pago" />
+            <StatCard label="Plan Empresa" value={platform.users_by_plan.empresa ?? 0} href="/admin/suscripciones/" hint="al corriente de pago" />
+            <StatCard label="Plan Gratis" value={platform.users_by_plan.free ?? 0} />
+          </StatGrid>
+        ) : (
+          <p role="status" className="border-sand-300 border bg-white p-3 text-sm">Las cifras de la plataforma no están disponibles: revisa Sistema (Supabase, clave de servicio y migraciones).</p>
+        )}
+      </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-3">
         <Panel title="Últimas solicitudes" className="xl:col-span-2" actions={<Link href="/admin/solicitudes/" className={buttonSecondary}>Ver todas</Link>} flush>

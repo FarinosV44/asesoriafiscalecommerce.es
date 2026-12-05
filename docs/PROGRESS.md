@@ -2,6 +2,10 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, U8 superadmin sobre Supabase (05/12/2026, rama de la unidad, sin integrar)
+- Hecho: `requireAdmin()` (staff `admin` activo, aal2 con TOTP de menos de 12 h, factor anterior al rol) en layout, páginas, acciones y handlers de `/admin`; secciones de usuarios, suscripciones, expedientes, encargos, auditoría y sistema; migración `20261205120000_admin.sql` con reversión; pruebas de rechazo a no-staff y aal1 en cada punto de entrada y 39 sobre PGlite. Typecheck, 1441 unitarias y build en verde. Detalle en docs/PLATFORM-PORT.md (U8).
+- Pendiente: aplicar las dos migraciones en el proyecto Supabase de ECC y dar de alta al primer administrador (procedimiento en PLATFORM-PORT); sección Planes y cortesías al integrar U7; envío de correo al responder un expediente; retirar la Basic Auth de `/admin` cuando el propietario lo decida; E2E con sesión de personal (U11); migrar los leads en ficheros a una tabla.
+
 ## Plataforma, U4 acceso, registro, Google y recuperación (05/12/2026, rama de la unidad, sin integrar)
 - Hecho: rutas de acceso, registro con datos de empresa, recuperación, segundo factor, aceptación legal, confirmación y callback, en inglés y español, con raíz de layout propia. Detalle en docs/PLATFORM-PORT.md (U4). Typecheck, 1002 unitarias y build en verde; E2E `auth-platform.spec.ts` 33/33 con un GoTrue simulado.
 - Pendiente: probar contra Supabase y Google reales (docs/AUTH-GOOGLE.md); incorporación de empresa para quien entra con Google (U6); revisión jurídica de los textos de aceptación; integrar y abrir la plataforma.

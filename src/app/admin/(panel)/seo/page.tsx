@@ -1,14 +1,17 @@
-import type { Metadata } from "next";
 import { AdminShell } from "@/components/admin/shell";
 import { DefinitionList, PageHeader, Panel, Pill, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
 import { site } from "@/content/site";
 import { seoState } from "@/lib/admin/overview";
+import { logAdmin } from "@/server/admin/audit";
+import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
-export const metadata: Metadata = { title: "SEO e IA" };
+export const generateMetadata = adminMetadata("SEO e IA");
 
 const ext = "text-coral-700 font-semibold hover:underline";
 
-export default function SeoPage() {
+export default async function SeoPage() {
+  const admin = await requireAdmin();
+  await logAdmin(admin, "seo.view", "/admin/seo/");
   const s = seoState();
   const gsc = `https://search.google.com/search-console?resource_id=${encodeURIComponent(`${site.url}/`)}`;
   return (
