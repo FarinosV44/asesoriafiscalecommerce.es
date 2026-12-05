@@ -3,6 +3,9 @@
  * esté abierta, las portadas (/ y /en/) la presentan «En preparación» y la llamada a la acción es «Avísame cuando abra»
  * (formulario propio, `funnel: "notify"`, sin urgencia ni promesa de llamada), no /registro/.
  * Se enciende con NEXT_PUBLIC_PLATFORM_OPEN=true en el entorno de compilación, sin tocar código.
+ *
+ * NO encenderlo antes de que exista el área privada (/app/, unidad U6): abierto, las portadas enlazan a /registro/ y /acceso/,
+ * y quien se registra o entra acaba en /app/bienvenida/ o /app/, que daría 404. Hasta U6, apagado.
  */
 export function parsePlatformOpen(value: string | undefined): boolean {
   return value === "true";
@@ -14,7 +17,7 @@ export const platformOpen = parsePlatformOpen(process.env.NEXT_PUBLIC_PLATFORM_O
  * Rutas de la plataforma que todavía no existen. Quien las cree (U4 para /registro/, U7 para /planes/) pone aquí `true`
  * o la ruta: tests/unit/home.test.ts comprueba que cada valor coincide con lo que hay en src/app y falla si no.
  */
-export const REGISTER_ROUTE_READY = false;
+export const REGISTER_ROUTE_READY = true;
 export const PLANS_PAGE: string | null = null;
 
 /** Ancla del adelanto de planes en cada portada (id del h2 de esa sección). */

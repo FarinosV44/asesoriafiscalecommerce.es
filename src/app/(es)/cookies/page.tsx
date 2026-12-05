@@ -7,6 +7,12 @@ export default function Page() {
   return (
     <LegalPage title="Política de cookies" path="/cookies/">
       <p>Este sitio no instala cookies de publicidad. Las de analítica solo se instalan si las aceptas.</p>
+      <h2>Cookies funcionales</h2>
+      <p>No necesitan consentimiento porque son imprescindibles para prestar lo que pides. Las usa la plataforma (acceso, registro y área privada), no el sitio público.</p>
+      <ul>
+        <li><code>ecc_lang</code> (cookie propia, un año, solo la lee el servidor): guarda el idioma de la plataforma que has elegido, inglés o español.</li>
+        <li>Cookies de sesión de Supabase Auth (cookie propia, solo se envían por conexión cifrada): mantienen abierta tu sesión una vez que entras en tu cuenta. No se instalan antes de entrar ni de registrarte.</li>
+      </ul>
       <h2>Almacenamiento técnico</h2>
       <ul>
         <li><code>ecc-consent-v1</code> (localStorage): guarda tu elección sobre cookies.</li>

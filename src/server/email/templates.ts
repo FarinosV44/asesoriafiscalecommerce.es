@@ -1,5 +1,5 @@
 import { site } from "@/content/site";
-import { absoluteUrl, renderEmailHtml, renderEmailText, type EmailContent, type RenderOptions } from "./layout";
+import { absoluteUrl, renderEmailHtml, renderEmailText, type EmailContent, type EmailLang, type RenderOptions } from "./layout";
 import { oneLine } from "./escape";
 import { renderAccessEmail } from "./auth-templates";
 
@@ -22,8 +22,16 @@ export interface RenderedEmail {
   text: string;
 }
 
-/** «3 de diciembre de 2026, 18:42 (hora de Madrid)»: siempre en Europe/Madrid, también en verano. */
-export function formatMadridDateTime(d: Date): string {
+/**
+ * «3 de diciembre de 2026, 18:42 (hora de Madrid)» (en inglés, «3 December 2026, 18:42 (Madrid time)»): siempre en
+ * Europe/Madrid, también en verano. Sin idioma, español.
+ */
+export function formatMadridDateTime(d: Date, lang: EmailLang = "es"): string {
+  if (lang === "en") {
+    const date = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", day: "numeric", month: "long", year: "numeric" }).format(d);
+    const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+    return `${date}, ${time} (Madrid time)`;
+  }
   const date = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "long", year: "numeric" }).format(d);
   const time = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
   return `${date}, ${time} (hora de Madrid)`;
@@ -35,8 +43,9 @@ export function formatMadridDate(d: Date): string {
 }
 
 /** Saludo con el nombre si lo hay (máx. 60 caracteres, en una línea; se escapa al pintar). */
-export function greeting(name?: string | null): string {
+export function greeting(name?: string | null, lang: EmailLang = "es"): string {
   const n = oneLine(name ?? "").slice(0, 60).trim();
+  if (lang === "en") return n ? `Hello ${n},` : "Hello,";
   return n ? `Hola, ${n}:` : "Hola:";
 }
 
@@ -57,6 +66,24 @@ function build(subject: string, content: EmailContent, opts?: RenderOptions): Re
 }
 
 export function renderWelcomeEmail(input: { name?: string | null }, opts?: RenderOptions): RenderedEmail {
+  if (opts?.lang === "en") {
+    return build(
+      `Welcome to ${site.name}`,
+      {
+        preheader: "Your account is ready. Here are the first steps.",
+        heading: "Your account is ready",
+        paragraphs: [greeting(input.name, "en"), `Thanks for creating your account with ${site.name}. From your private area you can:`],
+        checks: [
+          "Complete the details of your company and of the countries where you sell",
+          "See your plan and what it includes",
+          "Protect your account with two-step verification",
+        ],
+        primary: { label: "Go to my account", href: absoluteUrl(ACCOUNT_PATHS.home, opts) },
+        note: "We recommend turning on two-step verification under Settings → Security: that way nobody can sign in with your password alone.",
+      },
+      opts,
+    );
+  }
   return build(
     `Te damos la bienvenida a ${site.name}`,
     {
@@ -86,7 +113,41 @@ const METHOD_LABEL: Record<LoginMethod, string> = {
   other: "Otro",
 };
 
+const METHOD_LABEL_EN: Record<LoginMethod, string> = {
+  password: "Email and password",
+  google: "Google",
+  oauth: "External provider",
+  email_link: "Link sent to your email",
+  recovery: "Password recovery link",
+  other: "Other",
+};
+
 export function renderLoginAlertEmail(input: { at: Date; method: LoginMethod; device: string }, opts?: RenderOptions): RenderedEmail {
+  if (opts?.lang === "en") {
+    return build(
+      "New sign-in to your account",
+      {
+        preheader: `Someone signed in to your ${site.name} account.`,
+        heading: "New sign-in",
+        paragraphs: ["Hello,", `Someone signed in to your ${site.name} account. If it was you, there is nothing to do.`],
+        card: {
+          rows: [
+            { label: "Date and time", value: formatMadridDateTime(input.at, "en") },
+            { label: "Method", value: METHOD_LABEL_EN[input.method] },
+            { label: "Device", value: `${input.device} (approximate)` },
+          ],
+        },
+        primary: { label: "Review my account security", href: absoluteUrl(ACCOUNT_PATHS.security, opts) },
+        alert: {
+          title: "Was it not you?",
+          text: "Change your password right away and turn on two-step verification.",
+          link: { label: "Change my password", href: absoluteUrl(ACCOUNT_PATHS.reset, opts) },
+        },
+        note: "The device is inferred from what the browser sends and may not be exact. If you sign in several times in a row, we only alert you once.",
+      },
+      opts,
+    );
+  }
   return build(
     "Nuevo inicio de sesión en tu cuenta",
     {
@@ -113,6 +174,23 @@ export function renderLoginAlertEmail(input: { at: Date; method: LoginMethod; de
 }
 
 export function renderPasswordChangedEmail(input: { at: Date }, opts?: RenderOptions): RenderedEmail {
+  if (opts?.lang === "en") {
+    return build(
+      "Your password was changed",
+      {
+        preheader: `The password of your ${site.name} account has changed.`,
+        heading: "Your password was changed",
+        paragraphs: ["Hello,", `The password of your ${site.name} account was changed on ${formatMadridDateTime(input.at, "en")}. If it was you, there is nothing to do.`],
+        primary: { label: "See my account security", href: absoluteUrl(ACCOUNT_PATHS.security, opts) },
+        alert: {
+          title: "Was it not you?",
+          text: "Request a link now to choose another password, and reply to this email so we can review your account.",
+          link: { label: "Choose another password", href: absoluteUrl(ACCOUNT_PATHS.reset, opts) },
+        },
+      },
+      opts,
+    );
+  }
   return build(
     "Tu contraseña se ha cambiado",
     {
@@ -131,6 +209,23 @@ export function renderPasswordChangedEmail(input: { at: Date }, opts?: RenderOpt
 }
 
 export function renderMfaEnabledEmail(input: { at: Date }, opts?: RenderOptions): RenderedEmail {
+  if (opts?.lang === "en") {
+    return build(
+      "Two-step verification turned on",
+      {
+        preheader: "Your account now asks for a code as well as the password.",
+        heading: "Two-step verification turned on",
+        paragraphs: [
+          "Hello,",
+          `On ${formatMadridDateTime(input.at, "en")} two-step verification was turned on for your account. From now on, signing in will also ask for the code from your authenticator app.`,
+          "Keep access to that app: without it you will not be able to sign in.",
+        ],
+        primary: { label: "See my account security", href: absoluteUrl(ACCOUNT_PATHS.security, opts) },
+        alert: { title: "Was it not you?", text: "Reply to this email right away so we can review your account." },
+      },
+      opts,
+    );
+  }
   return build(
     "Verificación en dos pasos activada",
     {
@@ -149,6 +244,27 @@ export function renderMfaEnabledEmail(input: { at: Date }, opts?: RenderOptions)
 }
 
 export function renderMfaDisabledEmail(input: { at: Date }, opts?: RenderOptions): RenderedEmail {
+  if (opts?.lang === "en") {
+    return build(
+      "Two-step verification turned off",
+      {
+        preheader: "Your account no longer asks for a code when you sign in.",
+        heading: "Two-step verification turned off",
+        paragraphs: [
+          "Hello,",
+          `On ${formatMadridDateTime(input.at, "en")} two-step verification was turned off for your account. From now on we will no longer ask for the code when you sign in.`,
+          "We recommend turning it back on.",
+        ],
+        primary: { label: "Turn it back on", href: absoluteUrl(ACCOUNT_PATHS.security, opts) },
+        alert: {
+          title: "Was it not you?",
+          text: "Change your password now and turn two-step verification back on.",
+          link: { label: "Change my password", href: absoluteUrl(ACCOUNT_PATHS.reset, opts) },
+        },
+      },
+      opts,
+    );
+  }
   return build(
     "Verificación en dos pasos desactivada",
     {

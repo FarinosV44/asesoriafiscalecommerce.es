@@ -87,7 +87,7 @@ describe("adelanto de planes", () => {
 
 describe("rutas de la plataforma", () => {
   it("REGISTER_ROUTE_READY y PLANS_PAGE coinciden con las rutas que existen", () => {
-    expect(REGISTER_ROUTE_READY).toBe(existsSync(join(root, "src/app/(es)/registro/page.tsx")));
+    expect(REGISTER_ROUTE_READY).toBe(existsSync(join(root, "src/app/(plataforma)/(acceso)/registro/page.tsx")));
     expect(PLANS_PAGE !== null).toBe(existsSync(join(root, "src/app/(es)/planes/page.tsx")));
   });
 });
