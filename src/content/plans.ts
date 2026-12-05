@@ -65,7 +65,7 @@ const managementFee = pricesByEsSlug["iva-internacional"]?.find((i) => i.label =
 if (!managementFee || managementFee.unit !== "month") throw new Error(`prices.ts: falta «${MANAGEMENT_FEE_LABEL}» con cuota mensual en iva-internacional`);
 
 /**
- * Contenido de las tarjetas fijado por el propietario (D-067): nombres, importes, subtítulos y funciones de los cuatro planes.
+ * Contenido de las tarjetas fijado por el propietario (D-068): nombres, importes, subtítulos y funciones de los cuatro planes.
  * La fase de cada función sigue mandando: lo que no existe sale «Próximamente», nunca con tic (D-065).
  */
 export const plans: readonly PlanTier[] = [

@@ -3,7 +3,7 @@
  * (src/content/plan-limits.ts). Sin red: la sesión, Stripe y la base de datos son dobles; redirect() lanza como en Next.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FEATURE_MIN_PLAN, FREE_ENTITLEMENTS, LIMIT_KEYS, limitReached, mergeLimits, OPEN_ENTITLEMENTS, parseEntitlements, parseLimits, PLAN_LIMITS, planAllows, planLimitMessage, resolveEntitlements,
 } from "@/content/plan-limits";
@@ -60,6 +60,11 @@ afterEach(() => {
 });
 
 const actions = () => import("@/server/billing/actions");
+
+// Carga fría del módulo (Stripe, Supabase, zod) con toda la suite en paralelo: no debe contar en el tiempo de la primera prueba.
+beforeAll(async () => {
+  await actions();
+}, 60_000);
 
 describe("startCheckout", () => {
   it("exige sesión: sin ella (o sin el segundo factor) la política de sesión corta antes de llegar a Stripe", async () => {

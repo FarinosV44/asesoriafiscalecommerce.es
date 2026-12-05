@@ -46,7 +46,7 @@ describe("planes de la plataforma (D-063)", () => {
     const p = getPlan("gestion").price;
     expect(p.kind === "fees" && p.fee).toBe(item!.fee);
     expect(planPriceText(getPlan("gestion")).detail).toContain(formatFee(item!.fee, "es").replace(/\s*\+ IVA$/, ""));
-    // La tarjeta dice «Según país» (D-067); la cuota de prices.ts sale en el detalle.
+    // La tarjeta dice «Según país» (D-068); la cuota de prices.ts sale en el detalle.
     expect(planPriceText(getPlan("gestion")).amount).toBe("Según país");
     expect(planPriceText(getPlan("gestion"), "en").amount).toBe("Depends on country");
     expect(nbsp(planPriceText(getPlan("gestion")).detail)).toContain("desde 119 €/mes por país");
@@ -54,7 +54,7 @@ describe("planes de la plataforma (D-063)", () => {
     expect(planPriceText(getPlan("gestion"), "en").detail).toMatch(/Excluding VAT/);
   });
 
-  it("contenido de las cuatro tarjetas fijado por el propietario (D-067), en español e inglés, cada función con su fase", () => {
+  it("contenido de las cuatro tarjetas fijado por el propietario (D-068), en español e inglés, cada función con su fase", () => {
     const view = (id: "free" | "control" | "gestion" | "empresa", l: "es" | "en") => {
       const p = getPlan(id);
       const t = planText(p, l);

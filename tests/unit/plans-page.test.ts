@@ -76,7 +76,7 @@ describe("página de planes", () => {
     });
 
     it("las demás filas, que sí existen, llevan sus cifras de PLAN_LIMITS (Gestión, las de Control)", () => {
-      // La importación de Amazon y Shopify tampoco existe aún (D-067): sin cifra.
+      // La importación de Amazon y Shopify tampoco existe aún (D-068): sin cifra.
       expect(row(es, "control")).toEqual([String(PLAN_LIMITS.control.entities), "Próximamente", "2 GB", "Próximamente"]);
       expect(row(es, "gestion")).toEqual(row(es, "control"));
       expect(row(en, "free")).toEqual(["1", "Coming soon", "100 MB", "Coming soon"]);
