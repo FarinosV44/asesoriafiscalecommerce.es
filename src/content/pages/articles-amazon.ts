@@ -488,7 +488,7 @@ export const amazonArticles = [
       },
     ],
     sources: [S.amazonPricing, S.amazonFba, S.liva],
-    related: ["/servicios/asesoria-fiscal-ecommerce/", "/marketplaces/amazon-fba/", "/blog/gestion-stock-inventario-amazon-fba/"],
+    related: ["/blog/es-rentable-vender-en-amazon/", "/servicios/asesoria-fiscal-ecommerce/", "/marketplaces/amazon-fba/", "/blog/gestion-stock-inventario-amazon-fba/"],
     tools: ["evaluador-amazon-fba", "calculadora-iva-paises-ue"],
     quote: { services: ["tax"], channel: "amazon_fba" },
     review: amazonReview("Comprobar entidad facturadora de Amazon y base de la comisión por venta."),

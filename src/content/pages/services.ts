@@ -256,7 +256,7 @@ export const services = [
       },
     ],
     sources: [S.liva, S.ivaDirective, { label: "Agencia Tributaria, Intrastat", url: "https://sede.agenciatributaria.gob.es/Sede/estadisticas/intrastat.html" }],
-    related: ["/blog/numero-iva-intracomunitario/", "/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/", "/servicios/oss-ioss/"],
+    related: ["/blog/intrastat-que-es-umbral/", "/blog/numero-iva-intracomunitario/", "/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/", "/servicios/oss-ioss/"],
     tools: ["evaluador-fiscalidad-internacional"],
     quote: { services: ["vat", "tax"] },
     review: pending("España / UE", "Confirmar umbrales Intrastat vigentes y periodicidad del 349."),
