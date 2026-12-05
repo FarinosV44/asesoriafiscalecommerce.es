@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PRIVACY_POLICY_VERSION } from "@/content/site";
+import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
 import { validateNewPassword } from "@/lib/auth/validate";
 import { authCopy } from "@/content/platform/auth-copy";
 import {
@@ -82,7 +82,7 @@ function setup(
   return { deps, queued, generateLink, updateUserById, sleep, allowCalls, events, order, elapsed: () => clock - 1_000_000 };
 }
 
-const signup = (over: Record<string, unknown> = {}) => ({ email: "Ana@Example.com ", password: PW, consent: true, companyName: " Acme GmbH ", country: "DE", vatNumber: "DE 123.456-789", ...over });
+const signup = (over: Record<string, unknown> = {}) => ({ email: "Ana@Example.com ", password: PW, consent: true, terms: true, business: true, companyName: " Acme GmbH ", country: "DE", vatNumber: "DE 123.456-789", ...over });
 
 describe("confirmLink", () => {
   it("enlace propio a /auth/confirm/ con token_hash, tipo y next saneado", () => {
@@ -123,7 +123,7 @@ describe("registro con Resend (generateLink + nuestro correo)", () => {
       email: "Ana@Example.com",
       password: PW,
       options: {
-        data: { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, lang: "en" },
+        data: { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, terms_accepted: true, terms_version: TERMS_VERSION, business_declared: true, lang: "en" },
         redirectTo: `${SITE}/auth/callback/?${NEXT_Q}`,
       },
     });
@@ -175,13 +175,14 @@ describe("registro con Resend (generateLink + nuestro correo)", () => {
     expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
     // generateLink solo lleva consentimiento e idioma: ningún dato de empresa que GoTrue pudiera mezclar en la cuenta ajena.
     const data = (f.generateLink.mock.calls[0]![0] as { options: { data: Record<string, unknown> } }).options.data;
-    expect(Object.keys(data).sort()).toEqual(["lang", "privacy_accepted", "privacy_policy_version"]);
+    expect(Object.keys(data).sort()).toEqual(["business_declared", "lang", "privacy_accepted", "privacy_policy_version", "terms_accepted", "terms_version"]);
     // Una sola escritura: la contraseña aleatoria (32 bytes en base64url), distinta de la escrita, y los datos de empresa del
     // pre-registro borrados (null); nunca los de quien escribe ahora.
     expect(f.updateUserById).toHaveBeenCalledTimes(1);
     const [id, attrs] = f.updateUserById.mock.calls[0] as unknown as [string, { password?: string; user_metadata?: unknown }];
     expect(id).toBe("user-9");
-    expect(attrs.user_metadata).toEqual({ company_name: null, country_of_establishment: null, vat_number: null });
+    // También la aceptación de condiciones del pre-registro (LEGAL-2): quien confirma el correo la da en /aceptar-condiciones/.
+    expect(attrs.user_metadata).toEqual({ company_name: null, country_of_establishment: null, vat_number: null, terms_accepted: null, terms_version: null, business_declared: null });
     expect(attrs.password).toMatch(/^[A-Za-z0-9_-]{43,}$/);
     expect(attrs.password).not.toBe(PW);
     // Re-auditoría S1: la actualización de contraseña borra los tokens de un solo uso, así que el enlace que se envía sale de una
@@ -362,6 +363,12 @@ describe("registro: validación en el servidor (mismas reglas que el formulario)
     [{ password: "x".repeat(201) }, "password"],
     [{ consent: false }, "consent"],
     [{ consent: "true" }, "consent"],
+    [{ terms: false }, "terms"],
+    [{ terms: "true" }, "terms"],
+    [{ terms: undefined }, "terms"],
+    [{ business: false }, "business"],
+    [{ business: 1 }, "business"],
+    [{ business: undefined }, "business"],
     [{ companyName: "   " }, "company"],
     [{ companyName: 7 }, "company"],
     [{ companyName: "x".repeat(161) }, "company"],

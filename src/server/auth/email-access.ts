@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { authCopy } from "@/content/platform/auth-copy";
-import { PRIVACY_POLICY_VERSION } from "@/content/site";
+import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
 import { parseCompany } from "@/lib/auth/company";
 import { validateEmail, validateNewPassword } from "@/lib/auth/validate";
 import type { PlatformLang } from "@/lib/platform-lang";
@@ -40,9 +40,22 @@ const NEXT_MAX = 500;
 /** Claves de empresa a borrar de una cuenta sin confirmar que ya existía (en GoTrue, `null` en user_metadata borra la clave). */
 const EMPTY_COMPANY_DATA = { [SIGNUP_META_KEYS.company]: null, [SIGNUP_META_KEYS.country]: null, [SIGNUP_META_KEYS.vat]: null } as const;
 
-export const SIGNUP_METADATA = { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION } as const;
+/**
+ * Aceptación que viaja en los metadatos del alta (la base de datos la registra con su propia hora, solo si la versión es EXACTAMENTE
+ * la vigente: handle_new_user). Condiciones de uso y encargo de tratamiento (una sola versión), declaración de uso empresarial y
+ * política de privacidad.
+ */
+export const SIGNUP_METADATA = {
+  privacy_accepted: true,
+  privacy_policy_version: PRIVACY_POLICY_VERSION,
+  terms_accepted: true,
+  terms_version: TERMS_VERSION,
+  business_declared: true,
+} as const;
+/** Claves de la aceptación de condiciones a borrar de un pre-registro ajeno (LEGAL-2): quien confirma el correo las acepta en /aceptar-condiciones/. */
+const EMPTY_TERMS_DATA = { terms_accepted: null, terms_version: null, business_declared: null } as const;
 
-export type AccessResult = { ok: true } | { ok: false; field?: "email" | "password" | "consent" | "company" | "country" | "vat"; message: string };
+export type AccessResult = { ok: true } | { ok: false; field?: "email" | "password" | "consent" | "terms" | "business" | "company" | "country" | "vat"; message: string };
 
 type AuthError = { message: string; code?: string; status?: number } | null;
 
@@ -196,7 +209,7 @@ const isRateLimited = (e: NonNullable<AuthError>) => e.status === 429 || /rate.?
 
 /**
  * Alta con correo y contraseña (y «Reenviar el correo» con `resend: true`). Entrada sin confiar en el cliente: { email,
- * password, consent: true, companyName, country, vatNumber?, resend? }.
+ * password, consent: true, terms: true, business: true, companyName, country, vatNumber?, resend? }.
  */
 export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promise<AccessResult> {
   const log = deps.log ?? defaultLog;
@@ -216,6 +229,8 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
   const company = parseCompany({ companyName: raw.companyName, country: raw.country, vatNumber: raw.vatNumber }, copy.validation);
   if (!company.ok) return { ok: false, field: company.field, message: company.message };
   if (raw.consent !== true) return { ok: false, field: "consent", message: copy.validation.consentSignup };
+  if (raw.terms !== true) return { ok: false, field: "terms", message: copy.validation.termsSignup };
+  if (raw.business !== true) return { ok: false, field: "business", message: copy.validation.businessSignup };
   const admin = deps.admin;
   if (!admin) return { ok: false, message: copy.server.unavailable };
   if (limited(deps, "signup", email)) return TOO_MANY;
@@ -301,7 +316,7 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
       const random = randomBytes(32).toString("base64url");
       let updated: { error: AuthError };
       try {
-        updated = await admin.updateUserById(user.id, { password: random, user_metadata: { ...EMPTY_COMPANY_DATA } });
+        updated = await admin.updateUserById(user.id, { password: random, user_metadata: { ...EMPTY_COMPANY_DATA, ...EMPTY_TERMS_DATA } });
       } catch {
         updated = { error: { message: "network" } };
       }

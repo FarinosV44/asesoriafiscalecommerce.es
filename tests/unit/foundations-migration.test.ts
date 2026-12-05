@@ -24,6 +24,7 @@ const AUTHENTICATED_EXECUTE = [
   "app_private.my_entity_ids",
   "app_private.not_anonymous",
   "public.accept_privacy_policy",
+  "public.accept_terms",
   "public.create_entity",
   "public.delete_entity",
   "public.entity_contacts",

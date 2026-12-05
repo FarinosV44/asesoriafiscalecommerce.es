@@ -3,11 +3,12 @@
  * destino validado, segundo factor y alta nueva. Devuelve la ruta interna a la que redirigir; la ruta (route.ts) solo
  * la convierte en respuesta sin caché. Sin Next: se prueba con un doble de Supabase.
  */
+import { acceptTermsUrl, hasCurrentAcceptance, isAppPath, LEGAL_PROFILE_COLUMNS, type LegalAcceptanceProfile } from "@/lib/auth/terms";
 import { mfaChallengeUrl } from "@/lib/mfa-gate";
 import { safeNext } from "@/lib/safe-next";
 import type { SessionMfaState } from "@/lib/supabase/mfa-session";
 
-export interface ProfileProbe {
+export interface ProfileProbe extends LegalAcceptanceProfile {
   onboarding_step: string | null;
 }
 
@@ -79,8 +80,14 @@ export async function landAfterSession(next: string, deps: { supabase: Pick<Call
     // silencioso
   }
 
+  // Fuera de /app (p. ej. /recuperar/nueva/ de una recuperación) se respeta el destino: no entra en la plataforma.
+  if (!isAppHome(next) && !isAppPath(next)) return next;
+  // Perfil: lo crea el trigger de alta (también para Google). La aceptación de las condiciones (LEGAL-2) va ANTES que la
+  // incorporación y que cualquier destino de /app: sin aceptación vigente (alta con Google, inicio de sesión, subida de
+  // TERMS_VERSION) → /aceptar-condiciones/, que luego devuelve a este destino. Sin perfil legible, también (falla cerrado). Es una
+  // comodidad del retorno: la guarda real está en requireSessionUser.
+  const { data: profile } = await deps.supabase.from("profiles").select(`onboarding_step, ${LEGAL_PROFILE_COLUMNS}`).eq("id", state.user.id).maybeSingle();
+  if (!hasCurrentAcceptance(profile)) return acceptTermsUrl(next);
   if (!isAppHome(next)) return next;
-  // Perfil: lo crea el trigger de alta (también para Google). Sin perfil o sin terminar la incorporación → bienvenida.
-  const { data: profile } = await deps.supabase.from("profiles").select("onboarding_step").eq("id", state.user.id).maybeSingle();
   return !profile || profile.onboarding_step !== "done" ? ONBOARDING : next;
 }

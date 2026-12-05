@@ -24,6 +24,8 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   subscriptions: () => [`select user_id from public.subscriptions where user_id = $1`, [A]],
   usage_counters: () => [`select user_id from public.usage_counters where user_id = $1`, [A]],
   email_log: () => [`select id from public.email_log where user_id = $1`, [A]],
+  // Aceptación de condiciones (*_terms.sql): historial de solo inserción, solo lo lee su titular.
+  terms_acceptances: () => [`select id from public.terms_acceptances where user_id = $1`, [A]],
   staff: () => [`select user_id from public.staff where user_id = $1`, [S1]],
   // Cobro (*_billing.sql): el titular lee su propia excepción de plan (sin la nota).
   user_plan_overrides: () => [`select user_id from public.user_plan_overrides where user_id = $1`, [A]],
@@ -53,6 +55,7 @@ beforeAll(async () => {
   await t.db.query(`insert into public.subscriptions (user_id, plan, status) values ($1, 'control', 'active')`, [A]);
   await t.db.query(`insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'sales_imports', 1)`, [A]);
   await t.db.query(`insert into public.email_log (user_id, kind, dedupe_key, status) values ($1, 'welcome', 'welcome', 'sent')`, [A]);
+  await t.db.query(`insert into public.terms_acceptances (user_id, terms_version, business_declared, source) values ($1, '2026-12-05', true, 'accept_page')`, [A]);
   await t.db.query(`insert into public.stripe_webhook_events (event_id, type) values ('evt_a', 'checkout.session.completed')`);
   await t.db.query(`insert into public.admin_audit_log (admin_id, action) values ($1, 'overview.view')`, [S1]);
   await t.db.query(`insert into public.admin_backup_attempts (user_id) values ($1)`, [S1]);

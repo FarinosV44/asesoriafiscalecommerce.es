@@ -31,7 +31,7 @@ export function LanguageSwitcher({ lang }: { lang: PlatformLang }) {
             value={i.code}
             lang={i.code}
             aria-pressed={i.code === lang}
-            className={`min-h-11 min-w-11 px-3.5 font-medium ${i.code === lang ? "bg-ink-900 text-cream-50" : "text-ink-900 hover:bg-cream-200"}`}
+            className={`min-h-11 min-w-11 px-3 font-medium sm:px-3.5 ${i.code === lang ? "bg-ink-900 text-cream-50" : "text-ink-900 hover:bg-cream-200"}`}
           >
             {i.label}
           </button>

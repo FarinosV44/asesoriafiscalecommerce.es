@@ -21,6 +21,12 @@ export interface ValidationMessages {
   totpFormat: string;
   consentSignup: string;
   consentContinue: string;
+  /** Condiciones de uso y encargo de tratamiento (LEGAL-2): en el alta y al continuar tras iniciar sesión. */
+  termsSignup: string;
+  termsContinue: string;
+  /** Declaración de uso empresarial o profesional (B2B). */
+  businessSignup: string;
+  businessContinue: string;
 }
 
 export interface ServerMessages {
@@ -73,7 +79,15 @@ export interface AuthCopy {
   google: { button: string; busy: string; failed: string; separator: string };
   urlErrors: Record<"enlace" | "google" | "google_cancelado", string>;
   verify: { title: string; sent: (email: string) => [string, string, string]; steps: string[]; openMail: string; resend: string; resendNote: string; resending: string; wait: (s: number) => string; resent: string; resendFailed: string; resendLimit: string; wrongEmail: string; spam: string };
-  consent: { label: (legal: string, privacy: string) => [string, string, string, string, string]; legal: string; privacy: string };
+  consent: {
+    label: (legal: string, privacy: string) => [string, string, string, string, string];
+    legal: string;
+    privacy: string;
+    /** Condiciones de uso y encargo de tratamiento (una sola versión, TERMS_VERSION). */
+    contract: { label: (terms: string, dpa: string) => [string, string, string, string, string]; terms: string; dpa: string };
+    /** Declaración de que se usa la plataforma en el ámbito de una actividad empresarial o profesional. */
+    business: string;
+  };
   protection: { controller: string; purpose: string; purposeText: string; basis: string; basisText: string; rights: string; rightsText: string; more: string; policy: string };
   reset: { title: string; lead: string; footer: [string, string]; submit: string; sentTitle: string; sentText: string };
   newPassword: { title: string; lead: string; submit: string; failed: string };
@@ -132,6 +146,10 @@ const en: AuthCopy = {
     totpFormat: "The code has 6 digits, no letters.",
     consentSignup: "To create your account you need to accept the legal notice and the privacy notice.",
     consentContinue: "To continue you need to accept the legal notice and the privacy notice.",
+    termsSignup: "To create your account you need to accept the terms of use and the data processing agreement.",
+    termsContinue: "To continue you need to accept the terms of use and the data processing agreement.",
+    businessSignup: "To create your account you need to confirm that you use the platform for a business or professional activity.",
+    businessContinue: "To continue you need to confirm that you use the platform for a business or professional activity.",
   },
   server: {
     unavailable: "Sign-in is not available in this environment.",
@@ -215,6 +233,12 @@ const en: AuthCopy = {
     label: (legal, privacy) => ["I have read and accept the ", legal, " and the ", privacy, "."],
     legal: "legal notice",
     privacy: "privacy notice",
+    contract: {
+      label: (terms, dpa) => ["I have read and accept the ", terms, " and the ", dpa, "."],
+      terms: "terms of use",
+      dpa: "data processing agreement",
+    },
+    business: "I confirm that I will use the platform in the course of a business or professional activity, not as a consumer.",
   },
   protection: {
     controller: "Controller:",
@@ -254,7 +278,7 @@ const en: AuthCopy = {
   },
   accept: {
     title: "Before you continue",
-    lead: "To use your account we need you to accept the legal notice and to know how we handle your data.",
+    lead: "To use your account you need to accept our terms of use and data processing agreement, and confirm that you act as a business. We ask again whenever they change.",
     signedInAs: "You are signed in as",
     submit: "Accept and continue",
     rejected: "We could not record your acceptance. Please try again; if it keeps failing, sign out and sign in again.",
@@ -332,6 +356,10 @@ const es: AuthCopy = {
     totpFormat: "El código tiene 6 dígitos, sin letras.",
     consentSignup: "Para crear la cuenta tienes que aceptar el aviso legal y la política de privacidad.",
     consentContinue: "Para continuar tienes que aceptar el aviso legal y la política de privacidad.",
+    termsSignup: "Para crear la cuenta tienes que aceptar las condiciones de uso y el encargo de tratamiento.",
+    termsContinue: "Para continuar tienes que aceptar las condiciones de uso y el encargo de tratamiento.",
+    businessSignup: "Para crear la cuenta tienes que declarar que usas la plataforma en el ámbito de una actividad empresarial o profesional.",
+    businessContinue: "Para continuar tienes que declarar que usas la plataforma en el ámbito de una actividad empresarial o profesional.",
   },
   server: {
     unavailable: "El acceso no está disponible en este entorno.",
@@ -415,6 +443,12 @@ const es: AuthCopy = {
     label: (legal, privacy) => ["He leído y acepto el ", legal, " y la ", privacy, "."],
     legal: "aviso legal",
     privacy: "política de privacidad",
+    contract: {
+      label: (terms, dpa) => ["He leído y acepto las ", terms, " y el ", dpa, "."],
+      terms: "condiciones de uso",
+      dpa: "encargo de tratamiento",
+    },
+    business: "Declaro que usaré la plataforma en el ámbito de una actividad empresarial o profesional, y no como consumidor.",
   },
   protection: {
     controller: "Responsable:",
@@ -454,7 +488,7 @@ const es: AuthCopy = {
   },
   accept: {
     title: "Antes de continuar",
-    lead: "Para usar tu cuenta necesitamos que aceptes el aviso legal y conozcas cómo tratamos tus datos.",
+    lead: "Para usar tu cuenta tienes que aceptar las condiciones de uso y el encargo de tratamiento, y declarar que actúas como empresa o profesional. Te lo volveremos a pedir cuando cambien.",
     signedInAs: "Has entrado como",
     submit: "Aceptar y continuar",
     rejected: "No hemos podido registrar tu aceptación. Inténtalo de nuevo; si sigue fallando, cierra la sesión y vuelve a entrar.",

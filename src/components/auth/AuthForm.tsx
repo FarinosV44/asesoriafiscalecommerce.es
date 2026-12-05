@@ -6,12 +6,13 @@ import { signUpWithEmail } from "@/app/(plataforma)/(acceso)/registro/actions";
 import { AUTH_LINK } from "@/components/auth/AuthShell";
 import { DataProtectionNotice } from "@/components/auth/DataProtectionNotice";
 import { GoogleButton, OrDivider } from "@/components/auth/GoogleButton";
+import { BusinessDeclarationCheck, TermsOfUseCheck } from "@/components/auth/ContractAcceptance";
 import { TermsAcceptance } from "@/components/auth/TermsAcceptance";
 import { VerifyEmailScreen, type ResendResult } from "@/components/auth/VerifyEmailScreen";
 import { FormAlert, SelectField, SubmitButton, TextField } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { authCopy } from "@/content/platform/auth-copy";
-import { PRIVACY_POLICY_VERSION } from "@/content/site";
+import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
 import { countryOptions, normalizeVat, validateCompanyName, validateCountry, validateVat } from "@/lib/auth/company";
 import { translateAuthError } from "@/lib/auth/errors";
 import { authErrorMessage, callbackUrl, startGoogleSignIn } from "@/lib/auth/google";
@@ -23,7 +24,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
 import { safeNext } from "@/lib/safe-next";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 
-type Field = "email" | "password" | "consent" | "company" | "country" | "vat";
+type Field = "email" | "password" | "consent" | "terms" | "business" | "company" | "country" | "vat";
 type Errors = Partial<Record<Field, string | null>>;
 type FieldEl = HTMLElement | null;
 
@@ -43,10 +44,12 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
   const [country, setCountry] = useState("");
   const [vat, setVat] = useState("");
   const [consent, setConsent] = useState(false);
+  const [terms, setTerms] = useState(false);
+  const [business, setBusiness] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<{ kind: "idle" | "loading" | "error" | "sent"; message?: string }>({ kind: "idle" });
   const [google, setGoogle] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-  const refs = useRef<Record<Field, FieldEl>>({ email: null, password: null, consent: null, company: null, country: null, vat: null });
+  const refs = useRef<Record<Field, FieldEl>>({ email: null, password: null, consent: null, terms: null, business: null, company: null, country: null, vat: null });
   const countries = useMemo(() => countryOptions(lang), [lang]);
   // Error que escribe /auth/callback/ (?error=google, enlace, ...): solo códigos conocidos.
   const urlError = authErrorMessage(params.get("error"), copy);
@@ -56,6 +59,8 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
     email: (x = email) => validateEmail(x, v),
     password: (x = password) => (signup ? validateNewPassword(x, v) : validateCurrentPassword(x, v)),
     consent: () => (signup && !consent ? v.consentSignup : null),
+    terms: () => (signup && !terms ? v.termsSignup : null),
+    business: () => (signup && !business ? v.businessSignup : null),
     company: (x = company) => (signup ? validateCompanyName(x, v) : null),
     country: (x = country) => (signup ? validateCountry(x, v) : null),
     vat: (x = vat) => (signup ? validateVat(x, v) : null),
@@ -66,13 +71,13 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
     set(val);
     if (errors[k]) setErrors((prev) => ({ ...prev, [k]: check[k](val) }));
   };
-  const order: Field[] = signup ? ["company", "country", "vat", "email", "password", "consent"] : ["email", "password"];
+  const order: Field[] = signup ? ["company", "country", "vat", "email", "password", "consent", "terms", "business"] : ["email", "password"];
 
   // Destino pedido en /registro/?next=… (C1): validado aquí y otra vez en el servidor. Sin él, la bienvenida.
   const wantedNext = safeNext(params.get("next"), "");
   const signupDest = wantedNext || SIGNUP_DEFAULT_NEXT;
   const emailRedirectTo = () => callbackUrl(window.location.origin, signupDest);
-  const signupPayload = () => ({ email: email.trim(), password, consent, companyName: company.trim(), country, vatNumber: normalizeVat(vat) || null, next: wantedNext || null });
+  const signupPayload = () => ({ email: email.trim(), password, consent, terms, business, companyName: company.trim(), country, vatNumber: normalizeVat(vat) || null, next: wantedNext || null });
 
   async function withGoogle() {
     if (google.busy) return;
@@ -121,6 +126,9 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
           data: {
             privacy_accepted: true,
             privacy_policy_version: PRIVACY_POLICY_VERSION,
+            terms_accepted: true,
+            terms_version: TERMS_VERSION,
+            business_declared: true,
             company_name: company.trim(),
             country_of_establishment: country,
             ...(normalizeVat(vat) ? { vat_number: normalizeVat(vat) } : {}),
@@ -237,6 +245,26 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
               }}
               error={errors.consent}
               inputRef={(el) => void (refs.current.consent = el)}
+            />
+            <TermsOfUseCheck
+              lang={lang}
+              checked={terms}
+              onChange={(c) => {
+                setTerms(c);
+                if (c) setErrors((prev) => ({ ...prev, terms: null }));
+              }}
+              error={errors.terms}
+              inputRef={(el) => void (refs.current.terms = el)}
+            />
+            <BusinessDeclarationCheck
+              lang={lang}
+              checked={business}
+              onChange={(c) => {
+                setBusiness(c);
+                if (c) setErrors((prev) => ({ ...prev, business: null }));
+              }}
+              error={errors.business}
+              inputRef={(el) => void (refs.current.business = el)}
             />
             <DataProtectionNotice lang={lang} />
           </>

@@ -1,10 +1,10 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+﻿import { expect, test, type Page, type Route } from "@playwright/test";
 
 /**
  * Acceso a la plataforma (ECC-U4, D-062, D-066): /acceso, /registro, /recuperar, /auth/confirm, /aceptar-condiciones,
  * selector de idioma, CSP, accesibilidad. No necesita Supabase real: el servidor se arranca con valores falsos
  * (NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399, NEXT_PUBLIC_SUPABASE_ANON_KEY=cualquier-valor,
- * NEXT_PUBLIC_AUTH_GOOGLE_ENABLED=true; compilado así) y el navegador habla con un GoTrue simulado con page.route.
+ * NEXT_PUBLIC_AUTH_GOOGLE_ENABLED=true; compilado asÃ­) y el navegador habla con un GoTrue simulado con page.route.
  * El servidor lo fija E2E_BASE_URL (el mismo valor que playwright.config.ts); sin ella, http://localhost:3100.
  */
 const BASE_URL = (process.env.E2E_BASE_URL ?? "http://localhost:3100").replace(/[/]$/, "");
@@ -14,7 +14,7 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 
 test.use({ locale: "en-US" });
 
-/** Violaciones de CSP (consola y errores) durante la navegación. */
+/** Violaciones de CSP (consola y errores) durante la navegaciÃ³n. */
 function watchCsp(page: Page) {
   const found: string[] = [];
   page.on("console", (m) => {
@@ -36,7 +36,7 @@ async function mockGoTrue(page: Page, pattern: string, handler: (route: Route) =
 
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
 
-/** Navega y espera a la hidratación: los campos son controlados y lo escrito antes se perdería. */
+/** Navega y espera a la hidrataciÃ³n: los campos son controlados y lo escrito antes se perderÃ­a. */
 async function gotoReady(page: Page, url: string) {
   const res = await page.goto(url);
   await page.waitForLoadState("networkidle");
@@ -44,7 +44,7 @@ async function gotoReady(page: Page, url: string) {
 }
 
 const errorsOf = (page: Page) => page.locator(".form-error");
-/** Avisos de la pantalla (role=alert), sin el anunciador de rutas de Next, que también lo lleva. */
+/** Avisos de la pantalla (role=alert), sin el anunciador de rutas de Next, que tambiÃ©n lo lleva. */
 const alertOf = (page: Page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 
 test.describe("pantallas de acceso", () => {
@@ -58,14 +58,14 @@ test.describe("pantallas de acceso", () => {
   ];
 
   for (const p of pages) {
-    test(`${p.path.split("?")[0]} (${p.h1}): se renderiza en inglés, sin cabecera comercial, banner ni analítica, y sin violaciones de CSP`, async ({ page }) => {
+    test(`${p.path.split("?")[0]} (${p.h1}): se renderiza en inglÃ©s, sin cabecera comercial, banner ni analÃ­tica, y sin violaciones de CSP`, async ({ page }) => {
       const csp = watchCsp(page);
       const res = await gotoReady(page, p.path);
       expect(res?.status()).toBe(200);
       await expect(page.locator("h1")).toHaveCount(1);
       await expect(page.locator("h1")).toHaveText(p.h1);
       await expect(page.locator("html")).toHaveAttribute("lang", "en");
-      // Raíz propia: ni menú comercial, ni banner de cookies, ni gtag.
+      // RaÃ­z propia: ni menÃº comercial, ni banner de cookies, ni gtag.
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.getByRole("navigation")).toHaveCount(0);
       await expect(page.locator('script[src*="googletagmanager"], script[src*="google-analytics"]')).toHaveCount(0);
@@ -94,7 +94,7 @@ test.describe("pantallas de acceso", () => {
   });
 
   for (const width of [390, 1280]) {
-    test(`axe: cero violaciones a ${width} px en todas las pantallas (inglés y español)`, async ({ page, context }) => {
+    test(`axe: cero violaciones a ${width} px en todas las pantallas (inglÃ©s y espaÃ±ol)`, async ({ page, context }) => {
       const { default: AxeBuilder } = await import("@axe-core/playwright");
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -111,7 +111,7 @@ test.describe("pantallas de acceso", () => {
     });
   }
 
-  test("axe con errores de validación visibles (alta con el formulario vacío)", async ({ page }) => {
+  test("axe con errores de validaciÃ³n visibles (alta con el formulario vacÃ­o)", async ({ page }) => {
     const { default: AxeBuilder } = await import("@axe-core/playwright");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await gotoReady(page, "/registro/");
@@ -122,8 +122,8 @@ test.describe("pantallas de acceso", () => {
   });
 });
 
-test.describe("validación de los formularios (sin tocar la red)", () => {
-  test("acceso: campos vacíos → errores enlazados con aria-describedby, aria-invalid y foco en el primero", async ({ page }) => {
+test.describe("validaciÃ³n de los formularios (sin tocar la red)", () => {
+  test("acceso: campos vacÃ­os â†’ errores enlazados con aria-describedby, aria-invalid y foco en el primero", async ({ page }) => {
     await gotoReady(page, "/acceso/");
     await page.getByRole("button", { name: "Sign in" }).click();
     const email = page.getByLabel("Email address");
@@ -133,17 +133,17 @@ test.describe("validación de los formularios (sin tocar la red)", () => {
     expect(describedBy).toBeTruthy();
     await expect(page.locator(`#${describedBy!.split(" ").pop()}`)).toHaveText("Enter your email address.");
     await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("aria-invalid", "true");
-    // Se corrige en cuanto el valor es válido, sin salir del campo.
+    // Se corrige en cuanto el valor es vÃ¡lido, sin salir del campo.
     await email.fill("ana@empresa.com");
     await expect(email).not.toHaveAttribute("aria-invalid", "true");
   });
 
-  test("alta: empresa, país, correo, contraseña y consentimiento obligatorios; NIF-IVA opcional", async ({ page }) => {
+  test("alta: empresa, paÃ­s, correo, contraseÃ±a y consentimiento obligatorios; NIF-IVA opcional", async ({ page }) => {
     await gotoReady(page, "/registro/");
     await expect(page.getByLabel("VAT number")).not.toHaveAttribute("required", "");
     await expect(page.getByText("(optional)")).toBeVisible();
     await page.getByRole("button", { name: "Create account" }).click();
-    for (const msg of ["Enter your company name.", "Choose the country where your company is established.", "Enter your email address.", "Choose a password.", "To create your account you need to accept the legal notice and the privacy notice."]) {
+    for (const msg of ["Enter your company name.", "Choose the country where your company is established.", "Enter your email address.", "Choose a password.", "To create your account you need to accept the legal notice and the privacy notice.", "To create your account you need to accept the terms of use and the data processing agreement.", "To create your account you need to confirm that you use the platform for a business or professional activity."]) {
       await expect(page.getByText(msg)).toBeVisible();
     }
     await expect(page.getByLabel("Company name")).toBeFocused();
@@ -159,23 +159,23 @@ test.describe("validación de los formularios (sin tocar la red)", () => {
     await expect(page.getByText(/at least 10 characters \(it has 5\)/)).toBeVisible();
     await page.getByLabel("Password", { exact: true }).fill("una frase larga y segura");
     await expect(page.getByText("Long enough")).toBeVisible();
-    // El selector de países incluye los mercados clave en inglés.
+    // El selector de paÃ­ses incluye los mercados clave en inglÃ©s.
     await expect(page.getByLabel("Country of establishment").locator("option", { hasText: "Germany" })).toHaveCount(1);
     await expect(page.getByLabel("Country of establishment").locator("option", { hasText: "South Korea" })).toHaveCount(1);
   });
 
-  test("el botón de mostrar contraseña y los textos del formulario siguen el idioma", async ({ page, context }) => {
+  test("el botÃ³n de mostrar contraseÃ±a y los textos del formulario siguen el idioma", async ({ page, context }) => {
     await gotoReady(page, "/acceso/");
     await expect(page.getByRole("button", { name: "Show password" })).toBeVisible();
     await context.addCookies([{ name: "ecc_lang", value: "es", url: BASE_URL }]);
     await gotoReady(page, "/registro/");
-    await expect(page.getByRole("button", { name: "Mostrar contraseña" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mostrar contraseÃ±a" })).toBeVisible();
     await expect(page.getByText("(opcional)")).toBeVisible();
     await page.getByRole("button", { name: "Crear cuenta" }).click();
     await expect(page.getByText("Escribe el nombre de tu empresa.")).toBeVisible();
   });
 
-  test("recuperar: correo mal escrito → error; correo válido → misma respuesta genérica", async ({ page }) => {
+  test("recuperar: correo mal escrito â†’ error; correo vÃ¡lido â†’ misma respuesta genÃ©rica", async ({ page }) => {
     await mockGoTrue(page, `${SUPABASE}/auth/v1/recover**`, (r) => json(r, 200, {}));
     await gotoReady(page, "/recuperar/");
     await page.getByLabel("Email address").fill("ana");
@@ -188,7 +188,7 @@ test.describe("validación de los formularios (sin tocar la red)", () => {
 });
 
 test.describe("flujos con GoTrue simulado", () => {
-  test("inicio de sesión con credenciales erróneas: mensaje genérico, sin revelar si existe la cuenta", async ({ page }) => {
+  test("inicio de sesiÃ³n con credenciales errÃ³neas: mensaje genÃ©rico, sin revelar si existe la cuenta", async ({ page }) => {
     await mockGoTrue(page, `${SUPABASE}/auth/v1/token**`, (r) => json(r, 400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }));
     await gotoReady(page, "/acceso/");
     await page.getByLabel("Email address").fill("ana@empresa.com");
@@ -198,7 +198,7 @@ test.describe("flujos con GoTrue simulado", () => {
     expect(page.url()).toContain("/acceso/");
   });
 
-  test("alta (modo Supabase, sin Resend): envía empresa, país y NIF-IVA normalizados en los metadatos y muestra «Check your email»", async ({ page }) => {
+  test("alta (modo Supabase, sin Resend): envÃ­a empresa, paÃ­s y NIF-IVA normalizados en los metadatos y muestra Â«Check your emailÂ»", async ({ page }) => {
     let body: { email?: string; data?: Record<string, unknown> } = {};
     await mockGoTrue(page, `${SUPABASE}/auth/v1/signup**`, (r) => {
       body = r.request().postDataJSON();
@@ -210,17 +210,22 @@ test.describe("flujos con GoTrue simulado", () => {
     await page.getByLabel("VAT number").fill("kr 123-45-67890");
     await page.getByLabel("Email address").fill("ana@acme.example");
     await page.getByLabel("Password", { exact: true }).fill("una frase larga y segura");
-    await page.getByRole("checkbox", { name: /I have read and accept/ }).check();
+    await page.getByRole("checkbox", { name: /legal notice/ }).check();
+    // LEGAL-2: condiciones de uso, encargo de tratamiento y declaraciÃ³n de uso empresarial, sin marcar por defecto.
+    await expect(page.getByRole("checkbox", { name: /terms of use/ })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /business or professional activity/ })).not.toBeChecked();
+    await page.getByRole("checkbox", { name: /terms of use/ }).check();
+    await page.getByRole("checkbox", { name: /business or professional activity/ }).check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByTestId("verify-email")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Check your email" })).toBeFocused();
     await expect(page.getByTestId("verify-email")).toContainText("ana@acme.example");
-    expect(body.data).toMatchObject({ privacy_accepted: true, privacy_policy_version: "2026-12-03", company_name: "Acme Co.", country_of_establishment: "KR", vat_number: "KR1234567890", lang: "en" });
-    // El reenvío está en espera de 60 s: el botón está desactivado.
+    expect(body.data).toMatchObject({ privacy_accepted: true, privacy_policy_version: "2026-12-03", terms_accepted: true, terms_version: "2026-12-05", business_declared: true, company_name: "Acme Co.", country_of_establishment: "KR", vat_number: "KR1234567890", lang: "en" });
+    // El reenvÃ­o estÃ¡ en espera de 60 s: el botÃ³n estÃ¡ desactivado.
     await expect(page.getByTestId("resend")).toBeDisabled();
   });
 
-  test("«Continue with Google» navega a Supabase (PKCE) sin violaciones de CSP", async ({ page }) => {
+  test("Â«Continue with GoogleÂ» navega a Supabase (PKCE) sin violaciones de CSP", async ({ page }) => {
     const csp = watchCsp(page);
     let authorize = "";
     await page.route(`${SUPABASE}/auth/v1/authorize**`, (r) => {
@@ -238,7 +243,7 @@ test.describe("flujos con GoTrue simulado", () => {
     expect(csp).toEqual([]);
   });
 
-  test("/auth/confirm/: la página no gasta el enlace al cargar; verifyOtp solo al pulsar el botón", async ({ page }) => {
+  test("/auth/confirm/: la pÃ¡gina no gasta el enlace al cargar; verifyOtp solo al pulsar el botÃ³n", async ({ page }) => {
     const calls: string[] = [];
     await mockGoTrue(page, `${SUPABASE}/auth/v1/verify**`, (r) => {
       calls.push(r.request().postData() ?? "");
@@ -256,7 +261,7 @@ test.describe("flujos con GoTrue simulado", () => {
 });
 
 test.describe("idioma de la plataforma (D-066)", () => {
-  test("sin cookie: Accept-Language español → español; cualquier otro → inglés", async ({ browser }) => {
+  test("sin cookie: Accept-Language espaÃ±ol â†’ espaÃ±ol; cualquier otro â†’ inglÃ©s", async ({ browser }) => {
     for (const [locale, h1, lang] of [
       ["es-ES", "Entra en tu cuenta", "es"],
       ["fr-FR", "Sign in", "en"],
@@ -271,11 +276,11 @@ test.describe("idioma de la plataforma (D-066)", () => {
     }
   });
 
-  test("el selector cambia el idioma, fija la cookie ecc_lang, vuelve a la misma página (con la consulta) y persiste", async ({ page, context }) => {
+  test("el selector cambia el idioma, fija la cookie ecc_lang, vuelve a la misma pÃ¡gina (con la consulta) y persiste", async ({ page, context }) => {
     await gotoReady(page, "/registro/?next=%2Fapp%2Fpaises%2F");
     const sw = page.getByTestId("lang-switch");
     await expect(sw.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
-    await sw.getByRole("button", { name: "Español" }).click();
+    await sw.getByRole("button", { name: "EspaÃ±ol" }).click();
     await expect(page.locator("h1")).toHaveText("Crea tu cuenta");
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
     expect(page.url()).toContain("/registro/?next=%2Fapp%2Fpaises%2F");
@@ -285,12 +290,12 @@ test.describe("idioma de la plataforma (D-066)", () => {
     await page.reload();
     await expect(page.locator("h1")).toHaveText("Crea tu cuenta");
     await gotoReady(page, "/recuperar/");
-    await expect(page.locator("h1")).toHaveText("Recupera tu contraseña");
+    await expect(page.locator("h1")).toHaveText("Recupera tu contraseÃ±a");
     await sw.getByRole("button", { name: "English" }).click();
     await expect(page.locator("h1")).toHaveText("Reset your password");
   });
 
-  test("la cookie manda sobre Accept-Language y un valor inválido se ignora", async ({ browser }) => {
+  test("la cookie manda sobre Accept-Language y un valor invÃ¡lido se ignora", async ({ browser }) => {
     const ctx = await browser.newContext({ locale: "es-ES", baseURL: BASE_URL });
     await ctx.addCookies([{ name: "ecc_lang", value: "en", url: BASE_URL }]);
     const page = await ctx.newPage();
@@ -303,21 +308,21 @@ test.describe("idioma de la plataforma (D-066)", () => {
     await ctx.close();
   });
 
-  test("el selector no admite un destino externo (redirección abierta)", async ({ page }) => {
+  test("el selector no admite un destino externo (redirecciÃ³n abierta)", async ({ page }) => {
     await gotoReady(page, "/acceso/");
     await page.evaluate(() => {
       (document.querySelector('input[name="next"]') as HTMLInputElement).value = "https://evil.example/";
     });
-    await page.getByTestId("lang-switch").getByRole("button", { name: "Español" }).click();
+    await page.getByTestId("lang-switch").getByRole("button", { name: "EspaÃ±ol" }).click();
     await expect(page.locator("h1")).toHaveText("Entra en tu cuenta");
     expect(new URL(page.url()).origin).toBe(BASE_URL);
   });
 
-  test("funciona sin JavaScript (formulario con acción de servidor)", async ({ browser }) => {
+  test("funciona sin JavaScript (formulario con acciÃ³n de servidor)", async ({ browser }) => {
     const ctx = await browser.newContext({ javaScriptEnabled: false, locale: "en-US", baseURL: BASE_URL });
     const page = await ctx.newPage();
     await gotoReady(page, "/acceso/");
-    await page.getByTestId("lang-switch").getByRole("button", { name: "Español" }).click();
+    await page.getByTestId("lang-switch").getByRole("button", { name: "EspaÃ±ol" }).click();
     await expect(page.locator("h1")).toHaveText("Entra en tu cuenta");
     await ctx.close();
   });
@@ -326,7 +331,7 @@ test.describe("idioma de la plataforma (D-066)", () => {
 test.describe("rutas protegidas y retorno de Supabase (servidor)", () => {
   const noFollow = { maxRedirects: 0 };
 
-  test("sin sesión, /aceptar-condiciones/, /recuperar/nueva/ y /acceso/mfa/ redirigen a /acceso/ con el destino", async ({ request }) => {
+  test("sin sesiÃ³n, /aceptar-condiciones/, /recuperar/nueva/ y /acceso/mfa/ redirigen a /acceso/ con el destino", async ({ request }) => {
     for (const [path, next] of [
       ["/aceptar-condiciones/", "/aceptar-condiciones/"],
       ["/recuperar/nueva/", "/recuperar/nueva/"],
@@ -346,7 +351,7 @@ test.describe("rutas protegidas y retorno de Supabase (servidor)", () => {
     expect(new URL(res.headers().location!, BASE_URL).searchParams.get("next")).toBe("/app/");
   });
 
-  test("/auth/callback/ sin código, con error del proveedor o con destino externo: vuelve a /acceso/ con un código conocido, sin caché", async ({ request }) => {
+  test("/auth/callback/ sin cÃ³digo, con error del proveedor o con destino externo: vuelve a /acceso/ con un cÃ³digo conocido, sin cachÃ©", async ({ request }) => {
     for (const [qs, error] of [
       ["", "enlace"],
       ["?code=x&next=//evil.example/", "enlace"],
@@ -362,14 +367,14 @@ test.describe("rutas protegidas y retorno de Supabase (servidor)", () => {
     }
   });
 
-  test("/auth/continue/ sin sesión → /acceso/?error=enlace, sin caché", async ({ request }) => {
+  test("/auth/continue/ sin sesiÃ³n â†’ /acceso/?error=enlace, sin cachÃ©", async ({ request }) => {
     const res = await request.get("/auth/continue/", noFollow);
     expect(res.status()).toBe(307);
     expect(new URL(res.headers().location!).search).toBe("?error=enlace");
     expect(res.headers()["cache-control"]).toBe("private, no-store");
   });
 
-  test("/acceso/?error=…: solo códigos conocidos muestran mensaje; la cuenta borrada, su aviso", async ({ page }) => {
+  test("/acceso/?error=â€¦: solo cÃ³digos conocidos muestran mensaje; la cuenta borrada, su aviso", async ({ page }) => {
     await gotoReady(page, "/acceso/?error=google");
     await expect(alertOf(page)).toContainText("We could not sign you in with Google");
     await gotoReady(page, "/acceso/?error=<script>alert(1)</script>");
@@ -387,7 +392,7 @@ test.describe("rutas protegidas y retorno de Supabase (servidor)", () => {
   });
 });
 
-test.describe("fuera de buscadores y de los catálogos", () => {
+test.describe("fuera de buscadores y de los catÃ¡logos", () => {
   test("robots.txt excluye las rutas de acceso y sitemap, llms.txt y Markdown no las listan", async ({ request }) => {
     const robots = await (await request.get("/robots.txt")).text();
     for (const p of ["/acceso/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/auth/"]) expect(robots, p).toContain(`Disallow: ${p}`);
@@ -405,7 +410,7 @@ test.describe("fuera de buscadores y de los catálogos", () => {
   });
 });
 
-test.describe("capturas de revisión visual", () => {
+test.describe("capturas de revisiÃ³n visual", () => {
   for (const [name, width, height] of [
     ["mobile", 390, 844],
     ["desktop", 1280, 800],
@@ -425,6 +430,27 @@ test.describe("capturas de revisión visual", () => {
           await page.screenshot({ path: `test-results/u4-screens/${slug}-${lang}-${name}.png`, fullPage: true });
         }
       }
+    });
+  }
+});
+
+test.describe("LEGAL-2: casillas de condiciones en el alta", () => {
+  for (const lang of ["en", "es"] as const) {
+    test(`alta a 320 px (${lang}): sin desbordamiento, casillas sin marcar y enlaces a condiciones y encargo`, async ({ page, context }) => {
+      await context.addCookies([{ name: "ecc_lang", value: lang, url: BASE_URL }]);
+      await page.setViewportSize({ width: 320, height: 800 });
+      await gotoReady(page, "/registro/");
+      const checks = page.getByRole("checkbox");
+      await expect(checks).toHaveCount(3);
+      for (let i = 0; i < 3; i++) await expect(checks.nth(i)).not.toBeChecked();
+      const terms = lang === "en" ? "/en/terms/" : "/condiciones/";
+      const dpa = lang === "en" ? "/en/dpa/" : "/encargo-tratamiento/";
+      await expect(page.locator(`form a[href="${terms}"]`)).toHaveCount(1);
+      await expect(page.locator(`form a[href="${dpa}"]`)).toHaveCount(1);
+      const overflow = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, win: window.innerWidth, form: document.querySelector("main form")!.scrollWidth, formBox: document.querySelector("main form")!.clientWidth }));
+      expect(overflow.doc).toBeLessThanOrEqual(overflow.win);
+      expect(overflow.form).toBeLessThanOrEqual(overflow.formBox);
+      await page.screenshot({ path: `test-results/legal2/registro-${lang}-320.png`, fullPage: true });
     });
   }
 });

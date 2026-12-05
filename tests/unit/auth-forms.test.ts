@@ -4,11 +4,9 @@ import { COUNTRY_CODES, countryName, countryOptions, isCountryCode, normalizeVat
 import { translateAuthError, translateMfaError } from "@/lib/auth/errors";
 import { mfaEnrolUrl } from "@/lib/auth/mfa-urls";
 import { PASSWORD_MIN, validateCurrentPassword, validateEmail, validateNewPassword, validateTotp } from "@/lib/auth/validate";
-import { acceptTermsCore, type AcceptDeps } from "@/server/auth/accept-terms";
 import { allowAccess, allowAccountSecurity } from "@/server/auth/limiters";
 import { setNewPasswordCore, type PasswordDeps } from "@/server/auth/password";
 import { syncProfileFromSignup, type ProfileSyncClient } from "@/server/auth/profile-sync";
-import { PRIVACY_POLICY_VERSION } from "@/content/site";
 
 const en = authCopy("en");
 const es = authCopy("es");
@@ -180,46 +178,7 @@ describe("copia de los datos de empresa del alta al perfil", () => {
   });
 });
 
-describe("aceptar condiciones (acceptTermsCore)", () => {
-  function deps(over: Partial<AcceptDeps> & { data?: unknown; error?: unknown; already?: boolean } = {}) {
-    const rpc = vi.fn(async (_fn: string, _a: { p_version: string }) => ({ data: over.data ?? true, error: over.error ?? null }));
-    const first = vi.fn();
-    const d: AcceptDeps = { rpc: rpc as AcceptDeps["rpc"], alreadyAccepted: async () => over.already ?? false, onFirstAcceptance: first, ...over };
-    return { d, rpc, first };
-  }
-
-  it("sin la casilla marcada no llama a la base de datos", async () => {
-    for (const v of [null, "0", "", "true", undefined]) {
-      const f = deps();
-      expect(await acceptTermsCore(f.d, v)).toEqual({ ok: false, state: { error: "consent" } });
-      expect(f.rpc).not.toHaveBeenCalled();
-    }
-  });
-
-  it("registra la versión vigente (PRIVACY_POLICY_VERSION) y programa la bienvenida solo la primera vez", async () => {
-    const f = deps();
-    expect(await acceptTermsCore(f.d, "1")).toEqual({ ok: true });
-    expect(f.rpc).toHaveBeenCalledWith("accept_privacy_policy", { p_version: PRIVACY_POLICY_VERSION });
-    expect(f.first).toHaveBeenCalledTimes(1);
-  });
-
-  it("doble envío (la RPC devuelve false pero ya constaba): adelante, sin segunda bienvenida", async () => {
-    const f = deps({ data: false, already: true });
-    expect(await acceptTermsCore(f.d, "1")).toEqual({ ok: true });
-    expect(f.first).not.toHaveBeenCalled();
-  });
-
-  it("rechazada por la base de datos (versión distinta, sesión anónima, aal1) o con error: «rejected»", async () => {
-    for (const f of [deps({ data: false, already: false }), deps({ error: { message: "x" } })]) {
-      expect(await acceptTermsCore(f.d, "1")).toEqual({ ok: false, state: { error: "rejected" } });
-      expect(f.first).not.toHaveBeenCalled();
-    }
-    const boom = deps({ rpc: (async () => {
-      throw new Error("red");
-    }) as AcceptDeps["rpc"] });
-    expect(await acceptTermsCore(boom.d, "1")).toEqual({ ok: false, state: { error: "rejected" } });
-  });
-});
+// El bloque de acceptTermsCore (aceptar condiciones) vive ahora en tests/unit/terms-gate.test.ts (LEGAL-2).
 
 describe("contraseña nueva tras la recuperación (setNewPasswordCore)", () => {
   function deps(over: Partial<PasswordDeps> = {}) {
