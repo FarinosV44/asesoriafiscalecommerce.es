@@ -6,7 +6,7 @@ import { CronJobError, SQLSTATE_RE, type CronContext, type CronJob } from "../ho
  * pg_cron dentro de la base no lleva JWT y fallaría (docs/PLATFORM-PORT.md, U2). Idempotente: borrar lo caducado dos veces (o dos
  * ejecuciones a la vez) deja el mismo resultado.
  */
-async function callPurge(ctx: CronContext, fn: string): Promise<{ count: number }> {
+export async function callPurge(ctx: CronContext, fn: string): Promise<{ count: number }> {
   if (!ctx.db) throw new CronJobError("not_configured");
   const { data, error } = await ctx.db.rpc(fn, undefined, ctx.signal);
   // El mensaje de PostgREST no se publica ni se registra: solo el código (p. ej. 42501 permiso, PGRST202 sin función).

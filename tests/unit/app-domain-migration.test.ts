@@ -370,8 +370,8 @@ describe("topes duros (también en un INSERT de muchas filas)", () => {
     ];
     for (const [table, sql, max] of cases) {
       const params = table === "entity_members" ? [E, ids] : [E];
-      // sales_imports solo la escribe sales_import_commit: se prueba como propietario (el tope vale para todos).
-      const run = (s: string, p: unknown[]) => (table === "sales_imports" ? t.db.query(s, p) : t.asService(s, p));
+      // sales_imports solo la escribe sales_import_commit y entity_members solo las funciones SECURITY DEFINER (*_team.sql): se prueban como propietario (el tope vale para todos).
+      const run = (s: string, p: unknown[]) => (table === "sales_imports" || table === "entity_members" ? t.db.query(s, p) : t.asService(s, p));
       await expect(run(sql, params), table).rejects.toThrow(new RegExp(`hard_limit:${table}`));
       expect((await t.one<{ n: number }>(`select count(*)::int as n from public.${table} where entity_id = $1`, [E])).n, `${table} sin filas a medias`).toBe(table === "entity_members" ? 1 : 0);
       // Justo en el tope, sí.
@@ -404,10 +404,10 @@ describe("límites por plan (stub app_private.plan_limit, que D3/U7 redefine)", 
       select case p_key when 'entities' then 2 when 'seats' then 2 when 'storageMb' then 1 when 'importsPerMonth' then 1 end $$`);
     await expect(t.as(U, "aal1", `select public.create_entity('Tercera', 'DE', null)`)).rejects.toThrow(/plan_limit:entities/);
     // Plazas: usuarios DISTINTOS en las entidades del propietario (el propio owner cuenta).
-    await t.asService(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'member')`, [E, W]);
+    await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'member')`, [E, W]);
     const X = randomUUID();
     await t.users(X);
-    await expect(t.asService(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'viewer')`, [E, X])).rejects.toThrow(/plan_limit:seats/);
+    await expect(t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'viewer')`, [E, X])).rejects.toThrow(/plan_limit:seats/);
     // Almacenamiento: 1 MB en total para el propietario.
     const doc = (size: number, sha: string) =>
       t.asService(`insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at) values ($1, $2, 'D', 'other', 'application/pdf', $3, $4, now())`, [E, `${E}/${randomUUID()}.pdf`, size, sha]);

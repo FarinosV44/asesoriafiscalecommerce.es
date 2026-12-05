@@ -31,6 +31,14 @@ const AUTHENTICATED_EXECUTE = [
   "public.my_entitlements",
   "public.open_client_case",
   "public.set_marketing_consent",
+  // Usuarios de la empresa (TEAM, *_team.sql).
+  "public.team_accept",
+  "public.team_change_role",
+  "public.team_invite",
+  "public.team_leave",
+  "public.team_list",
+  "public.team_remove_member",
+  "public.team_revoke_invitation",
 ];
 
 describe("migraciones de Supabase", () => {

@@ -184,7 +184,7 @@ Las condiciones y el encargo no son públicos mientras estén pendientes: `index
 - Idioma: el texto no decide qué versión prevalece (T6). Decisión del letrado y del propietario.
 - **Reglamento (UE) 2023/2854 (Ley de Datos), capítulo VI** (cambio entre servicios de tratamiento de datos): ¿se aplica a la plataforma como servicio de tratamiento de datos para clientes empresa?, ¿exige reflejar derechos de cambio, plazo de preaviso y portabilidad de datos en las condiciones y en el encargo (T8)? No está en el texto: solo aquí.
 - Garantías del encargado (G): instrucciones y Derecho de la Unión, transferencias solo con instrucción documentada, garantías del responsable (base jurídica, información del art. 14 a compradores), auditorías incluso por auditor designado (preaviso y coste por fijar), «inmediatamente» ante instrucciones ilícitas, traslado a subencargados con acuerdos estándar, caducidad de copias de seguridad y bloqueo (art. 32 LOPDGDD).
-
+- Usuarios de la empresa (TEAM, ronda de seguridad y privacidad, 06/12/2026): el correo invitado se guarda como huella sha256 (`email_key`, seudonimizada, no anónima) y como pista (`email_hint`, primera letra y dominio) durante la invitación y 90 días después de decidirse; la traza (quién actuó sobre quién, solo identificadores) se conserva 90 días; los envíos de correo de invitación por dirección, 2 días. Confirmar base jurídica (interés legítimo del responsable, la empresa cliente, que invita), mención en el aviso de privacidad y en el registro de tratamientos, y si basta la supresión por borrado a los 90 días o hace falta un canal propio. Ver docs/TEAM.md.
 
 ## Aprobados (D-053, 02/12/2026)
 Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisión: 02/06/2027.
