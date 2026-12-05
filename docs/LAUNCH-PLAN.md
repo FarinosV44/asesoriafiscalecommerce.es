@@ -42,6 +42,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | D4 | `src/server/app/entity.ts` (`requireEntity`), bienvenida con `create_entity`, `/app/equipo/` (empresas), selector, `/app/ajustes/empresa/` | INT | L |
 | PLANUI | `/app/plan/` y `/app/suscripcion/` (vuelta de Checkout y portal; nunca escribe); `PLAN_TAB_ENABLED=true`; URL de `checkout.ts` a `/app/suscripcion/`; portar de AFD | INT, GATE | M |
 | LEGAL | `/condiciones/`, `/en/terms/`, `/encargo-tratamiento/`, `/en/dpa/`, privacidad y cookies de la plataforma, `TERMS_VERSION`, enlace en Checkout. Todo pendiente de letrado | INT | M |
+| LEGAL-2 | Aceptación de condiciones y declaración de uso empresarial en el alta y al aceptar una oferta, guardadas con `TERMS_VERSION` (migración `20261206090000_terms`); enlace en Stripe Checkout (`custom_text`); `TermsAcceptance`/`aceptar-condiciones`. Ver 2.7 | INT (U4 y U6), LEGAL | M |
 | D5 | Inicio (estado por país, plazos a 45 días, umbral) y Países y registros; `EstimateNote` | D4 | L |
 | D6 | Calendario, marcas, recordatorios y `.ics` personal | D4 | M |
 | D7 | Contador manual, CSV genérico, plantilla y `/api/app/upload/ventas/` | D4 | M–L |
@@ -84,6 +85,9 @@ Registro de funciones con evidencia; pruebas: toda fila de software apunta al re
 ### 2.6 Migraciones
 `20261206090000_terms`, `…100000_backoffice`, `…110000_offers`, `…120000_team`, `…130000_sales_aggregates`, `…140000_epr`, `…150000_products`, `…160000_privacy`. Ninguna está aplicada; ninguna unidad edita la de otra. El integrador serializa los ficheros compartidos: `nav-config.ts`, navegación del admin, `private-paths.ts`, matcher del proxy, `rls-isolation.test.ts`, `feature-registry.ts`, `src/server/cron/registry.ts`, `events.ts`, `package.json`.
 
+### 2.7 LEGAL-2 (tras integrar U6; obligatorio antes de abrir)
+Las condiciones y el encargo de tratamiento (LEGAL) son páginas pendientes de letrado; LEGAL-2 las hace vinculantes: (1) casilla de aceptación de las condiciones (con el encargo) y declaración de que se usa la plataforma en el ámbito de una actividad empresarial o profesional, en el alta y en la pantalla `aceptar-condiciones`; (2) lo mismo, mostrando la versión vigente, al aceptar una oferta; (3) se guardan versión (`TERMS_VERSION`, exactamente), fecha y usuario en la migración `20261206090000_terms`; (4) enlace a las condiciones en Stripe Checkout. Hace falta por el art. 5 y el art. 7 de la Ley 7/1998 (condiciones generales: conocimiento y aceptación) y por el art. 28.3 y 28.9 RGPD (contrato de encargo por escrito, también en formato electrónico). Al subir `TERMS_VERSION` se pide nueva aceptación (hay un test que ata el texto a la versión). Hasta que exista, las páginas siguen sin publicar (noindex, sin enlaces) y la plataforma no abre.
+
 ## 3. Lista para producción
 
 Lo hacen los agentes: las unidades, `release:check` en verde, documentación, plantilla SQL del primer admin, guion de copia de Storage, pruebas contra staging cuando haya acceso, comprobación de la cadena de proxies.
@@ -100,7 +104,7 @@ Solo el propietario:
 
 ## 4. Orden
 - T0: INT (integrador, una rama tras otra).
-- T1: D4 · GATE · PLANUI (+ LEGAL).
+- T1: D4 · GATE · PLANUI (+ LEGAL; LEGAL-2 en cuanto U6 esté integrada).
 - T2: D5 · D6 · D7 (+ U8b).
 - T3: O1 · D11 · D9 (+ D8).
 - T4: O2 · O3 · TEAM.

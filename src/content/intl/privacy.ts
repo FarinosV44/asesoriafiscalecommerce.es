@@ -1,3 +1,4 @@
+import { privacyPlatform } from "../legal/privacy-platform";
 import type { IntlLocale } from "./types";
 
 /**
@@ -32,11 +33,12 @@ export const privacyCopy: Record<IntlLocale, (p: P) => PrivacyCopy> = {
       {
         h2: "Who receives it",
         p: [
-          "We do not share your details unless the law requires it. If your case needs a professional in another country, we will ask you first. We use processors under a data processing agreement: Hostinger for hosting and Resend for sending emails. Resend may process data in the United States with the safeguards of Article 46 GDPR.",
+          "We do not share your details unless the law requires it. If your case needs a professional in another country, we will ask you first. We use Hostinger (hosting) and Resend (email) as processors; the data processing agreement with each provider is still to be verified. Resend may process data in the United States with the safeguards of Article 46 GDPR.",
         ],
       },
       { h2: "Your rights", p: [`Access, rectification, erasure, objection, restriction and portability, by writing to ${p.email}. You can also complain to the Spanish Data Protection Agency (aepd.es) or to the authority of your own country.`] },
       { h2: "Analytics", p: ["Analytics cookies are only loaded if you accept them in the banner. Statistics never include your name, email or company."] },
+      ...privacyPlatform.en(),
     ],
   }),
   fr: (p) => ({
@@ -56,7 +58,7 @@ export const privacyCopy: Record<IntlLocale, (p: P) => PrivacyCopy> = {
       {
         h2: "Destinataires",
         p: [
-          "Nous ne communiquons pas vos données, sauf obligation légale. Si votre dossier nécessite un professionnel dans un autre pays, nous vous le demanderons d'abord. Nos sous-traitants sont liés par contrat : Hostinger pour l'hébergement et Resend pour l'envoi des e-mails. Resend peut traiter des données aux États-Unis avec les garanties de l'article 46 du RGPD.",
+          "Nous ne communiquons pas vos données, sauf obligation légale. Si votre dossier nécessite un professionnel dans un autre pays, nous vous le demanderons d'abord. Nos sous-traitants sont Hostinger (hébergement) et Resend (envoi des e-mails) ; l'accord de sous-traitance avec chacun reste à vérifier. Resend peut traiter des données aux États-Unis avec les garanties de l'article 46 du RGPD.",
         ],
       },
       { h2: "Vos droits", p: [`Accès, rectification, effacement, opposition, limitation et portabilité en écrivant à ${p.email}. Vous pouvez aussi saisir l'Agence espagnole de protection des données (aepd.es) ou l'autorité de votre pays, comme la CNIL.`] },
@@ -80,7 +82,7 @@ export const privacyCopy: Record<IntlLocale, (p: P) => PrivacyCopy> = {
       {
         h2: "Empfänger",
         p: [
-          "Wir geben Ihre Daten nur weiter, wenn das Gesetz es verlangt. Braucht Ihr Fall einen Berater in einem anderen Land, fragen wir Sie vorher. Wir setzen Auftragsverarbeiter mit Vertrag ein: Hostinger für das Hosting und Resend für den E-Mail-Versand. Resend kann Daten in den USA mit den Garantien nach Art. 46 DSGVO verarbeiten.",
+          "Wir geben Ihre Daten nur weiter, wenn das Gesetz es verlangt. Braucht Ihr Fall einen Berater in einem anderen Land, fragen wir Sie vorher. Wir setzen Hostinger (Hosting) und Resend (E-Mail-Versand) als Auftragsverarbeiter ein; der Auftragsverarbeitungsvertrag mit jedem Anbieter ist noch zu überprüfen. Resend kann Daten in den USA mit den Garantien nach Art. 46 DSGVO verarbeiten.",
         ],
       },
       { h2: "Ihre Rechte", p: [`Auskunft, Berichtigung, Löschung, Widerspruch, Einschränkung und Datenübertragbarkeit per E-Mail an ${p.email}. Sie können sich außerdem bei der spanischen Datenschutzbehörde (aepd.es) oder bei der Aufsichtsbehörde Ihres Landes beschweren.`] },
@@ -104,7 +106,7 @@ export const privacyCopy: Record<IntlLocale, (p: P) => PrivacyCopy> = {
       {
         h2: "Destinatari",
         p: [
-          "Non comunichiamo i suoi dati salvo obbligo di legge. Se il suo caso richiede un professionista in un altro paese, glielo chiederemo prima. Ci avvaliamo di responsabili del trattamento vincolati da contratto: Hostinger per l'hosting e Resend per l'invio delle e-mail. Resend può trattare dati negli Stati Uniti con le garanzie dell'art. 46 GDPR.",
+          "Non comunichiamo i suoi dati salvo obbligo di legge. Se il suo caso richiede un professionista in un altro paese, glielo chiederemo prima. Ci avvaliamo di Hostinger (hosting) e Resend (invio delle e-mail) come responsabili del trattamento; l'accordo di trattamento con ciascun fornitore è ancora da verificare. Resend può trattare dati negli Stati Uniti con le garanzie dell'art. 46 GDPR.",
         ],
       },
       { h2: "I suoi diritti", p: [`Accesso, rettifica, cancellazione, opposizione, limitazione e portabilità scrivendo a ${p.email}. Può anche proporre reclamo all'Agenzia spagnola per la protezione dei dati (aepd.es) o al Garante per la protezione dei dati personali.`] },
@@ -128,7 +130,7 @@ export const privacyCopy: Record<IntlLocale, (p: P) => PrivacyCopy> = {
       {
         h2: "Ontvangers",
         p: [
-          "Wij delen uw gegevens niet, tenzij de wet dat vereist. Heeft uw zaak een professional in een ander land nodig, dan vragen wij dat eerst aan u. Wij werken met verwerkers met een verwerkersovereenkomst: Hostinger voor hosting en Resend voor het verzenden van e-mail. Resend kan gegevens in de Verenigde Staten verwerken met de waarborgen van art. 46 AVG.",
+          "Wij delen uw gegevens niet, tenzij de wet dat vereist. Heeft uw zaak een professional in een ander land nodig, dan vragen wij dat eerst aan u. Wij gebruiken Hostinger (hosting) en Resend (e-mail) als verwerkers; de verwerkersovereenkomst met elke aanbieder moet nog worden gecontroleerd. Resend kan gegevens in de Verenigde Staten verwerken met de waarborgen van art. 46 AVG.",
         ],
       },
       { h2: "Uw rechten", p: [`Inzage, rectificatie, wissing, bezwaar, beperking en overdraagbaarheid via ${p.email}. U kunt ook een klacht indienen bij de Spaanse toezichthouder (aepd.es) of bij de Autoriteit Persoonsgegevens of de Belgische Gegevensbeschermingsautoriteit.`] },
