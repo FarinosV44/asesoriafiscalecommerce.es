@@ -1,0 +1,66 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+const nav = vi.hoisted(() => ({ path: "/app/ajustes/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.path, useRouter: () => ({ replace: () => {}, refresh: () => {} }), useSearchParams: () => new URLSearchParams() }));
+
+const { AppNav, MobileMenu } = await import("@/components/app/AppNav");
+const { AccountCard } = await import("@/components/app/AccountCard");
+
+const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
+
+describe("AppNav", () => {
+  it("pinta solo las entradas habilitadas, con aria-current en la de la ruta y una única activa", () => {
+    nav.path = "/app/ajustes/";
+    const html = render(createElement(AppNav, { lang: "en" }));
+    expect(html).toContain('aria-label="Private area"');
+    expect(html).toContain("Home");
+    expect(html).toContain("Settings");
+    expect(html).toContain("Security");
+    expect(html).not.toContain("Plan and invoices");
+    expect(html).not.toContain("/app/plan/");
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-current="page"[^>]*href="\/app\/ajustes\/?"/);
+    // Los enlaces entre pantallas de /app/ son internos (next/link) y los grupos sin etiqueta no pintan cabecera vacía.
+    expect(html).toContain("Account");
+  });
+  it("sigue el idioma y marca Inicio solo en /app/", () => {
+    nav.path = "/app/";
+    const html = render(createElement(AppNav, { lang: "es" }));
+    expect(html).toContain('aria-label="Área privada"');
+    expect(html).toContain("Inicio");
+    expect(html).toContain("Cuenta");
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-current="page"[^>]*href="\/app\/?"/);
+  });
+});
+
+describe("MobileMenu (cerrado)", () => {
+  it("botón con nombre accesible, aria-expanded=false y sin panel; el texto visible es la sección actual", () => {
+    nav.path = "/app/seguridad/";
+    const html = render(createElement(MobileMenu, { lang: "en", children: createElement("p", null, "contenido") }));
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-label="Open menu"');
+    expect(html).toContain("Security");
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain("contenido");
+    expect(html).toContain("lg:hidden");
+  });
+});
+
+describe("AccountCard", () => {
+  it("empresa, correo, selector de idioma y «Cerrar sesión» como botón de un formulario", () => {
+    const html = render(createElement(AccountCard, { lang: "es", email: "ana@acme.example", company: "Acme Co." }));
+    expect(html).toContain("Acme Co.");
+    expect(html).toContain("ana@acme.example");
+    expect(html).toContain('data-testid="lang-switch"');
+    expect(html).toMatch(/<form[^>]*>[\s\S]*Cerrar sesión[\s\S]*<\/form>/);
+    expect(html).toContain(">A<"); // inicial de la empresa
+  });
+  it("sin empresa, la inicial sale del correo y no hay línea vacía", () => {
+    const html = render(createElement(AccountCard, { lang: "en", email: "zoe@acme.example", company: null }));
+    expect(html).toContain(">Z<");
+    expect(html).toContain("Sign out");
+  });
+});

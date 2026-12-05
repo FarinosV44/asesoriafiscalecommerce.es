@@ -1,6 +1,7 @@
 # Changelog
 
 ## Sin publicar — plataforma (D-054)
+- Área privada `/app/` (U6, sin abrir): marco con menú lateral y menú móvil, Inicio, Ajustes (empresa, país, NIF-IVA, nombre e idioma), Seguridad (cambio de contraseña, verificación en dos pasos, último acceso y cierre de sesión en todos los dispositivos) e incorporación de empresa para quien entra con Google (`/app/bienvenida/`), en inglés y español. Menú declarativo en `src/components/app/nav-config.ts` (una línea por pestaña); la pestaña de plan queda oculta tras `PLAN_TAB_ENABLED` hasta U7.
 - Acceso a la plataforma (U4, sin abrir): `/acceso/`, `/registro/` (con empresa, país y NIF-IVA), `/recuperar/`, `/aceptar-condiciones/`, segundo factor, `/auth/confirm/`, `/auth/callback/` y Google (apagado por defecto), en inglés y español (D-058), con raíz de layout propia, noindex y CSP con nonce. Correos de confirmación y recuperación también en inglés. `REGISTER_ROUTE_READY = true`; `NEXT_PUBLIC_PLATFORM_OPEN` sigue apagado. Instrucciones de Google y Supabase en `docs/AUTH-GOOGLE.md`.
 - Diseño (D-058): se mantienen los colores y el aspecto del sitio (coral, crema y tinta; Outfit e Inter; botones en píldora). La paleta azul tinta y cobre de D-056 se probó y se retiró antes de publicarse. El panel /admin conserva su aspecto.
 - Kit de interfaz de la plataforma (`src/components/app/ui/*`, `src/components/ui/form.tsx`) con pruebas de contraste de la paleta (`tests/unit/design-tokens.test.ts`).

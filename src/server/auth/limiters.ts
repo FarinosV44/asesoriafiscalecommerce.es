@@ -34,3 +34,8 @@ export function allowAccess(scope: LimitScope, key: string, env: NodeJS.ProcessE
 export function allowAccountSecurity(userId: string, op: string, now = Date.now()): boolean {
   return allow(`account-security:${op}:${userId}`, 5, 60_000, now);
 }
+
+/** Cambios de los datos de empresa (Ajustes e incorporación): 20 por minuto y titular. */
+export function allowProfileUpdate(userId: string, now = Date.now()): boolean {
+  return allow(`profile-update:${userId}`, 20, 60_000, now);
+}
