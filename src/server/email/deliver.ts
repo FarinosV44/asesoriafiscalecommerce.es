@@ -2,6 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { defaultLog, isValidAddress, type OutgoingEmail, type SendResult } from "./resend";
 import type { EmailKind, RenderedEmail } from "./templates";
 
+/** Tipos de correo con plantilla propia fuera de templates.ts (los admite email_log.kind): cada unidad añade el suyo aquí. */
+export type ExternalEmailKind = "entity_invite";
+
 /**
  * Orquestación de un envío con registro (email_log): reservar (idempotencia y límite, atómico en SQL) → enviar → anotar el
  * resultado. Sin Next ni Supabase concretos: recibe el almacén y el envío, así que se prueba con dobles.
@@ -10,7 +13,7 @@ export type ClaimOutcome = "claimed" | "duplicate" | "suppressed";
 
 export interface ClaimRequest {
   userId: string;
-  kind: EmailKind;
+  kind: EmailKind | ExternalEmailKind;
   dedupeKey: string;
   /** Ventana del límite en segundos (null = sin límite). */
   windowSeconds?: number | null;

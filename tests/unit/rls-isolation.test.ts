@@ -41,7 +41,7 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   deadline_alert_prefs: () => [`select topic from public.deadline_alert_prefs where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
-const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers"];
+const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events"];
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -83,6 +83,12 @@ beforeAll(async () => {
     `insert into public.offers (reference, recipient_email, title, items, amount_cents, created_by) values ('ECC-O-2026-0001', 'ana@acme.test', 'Oferta', '[{"description":"x","quantity":1,"unit_amount_cents":100}]', 100, $1)`,
     [ADMIN],
   );
+  // Usuarios de la empresa (*_team.sql): solo por funciones; ni el owner de la empresa las lee por RLS (tests/unit/team-migration.test.ts).
+  await t.db.query(
+    `insert into public.entity_invitations (entity_id, email_key, role, token_hash, invited_by, expires_at) values ($1, $2, 'member', $3, $4, now() + interval '7 days')`,
+    [entityA, "d".repeat(64), "e".repeat(64), A],
+  );
+  await t.db.query(`insert into public.entity_team_events (entity_id, actor_id, action, role) values ($1, $2, 'invite', 'member')`, [entityA, A]);
 }, 60_000);
 
 describe("cobertura", () => {
