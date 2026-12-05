@@ -76,6 +76,21 @@ export interface EmailContent {
 
 const DEFAULT_REASON = `Te escribimos porque tienes una cuenta en ${site.name}. Es un correo de servicio o de seguridad de tu cuenta, sin publicidad.`;
 
+/** Idioma del correo (D-058). Por defecto, español; la plataforma pasa `en` a quien la usa en inglés. */
+export type EmailLang = "es" | "en";
+
+/** Textos fijos de la plantilla base que dependen del idioma. El contenido de cada correo lo pone su plantilla. */
+const LAYOUT_TEXT: Record<EmailLang, { fallback: string; helpBefore: string; helpAfter: string; reason: string }> = {
+  es: { fallback: "Si el botón no funciona, copia y pega este enlace en tu navegador:", helpBefore: "¿Dudas? Responde a este correo o escríbenos a ", helpAfter: ".", reason: DEFAULT_REASON },
+  en: {
+    fallback: "If the button does not work, copy and paste this link into your browser:",
+    helpBefore: "Questions? Reply to this email or write to ",
+    helpAfter: ".",
+    reason: `You are receiving this because you have an account with ${site.name}. It is a service or security email about your account, with no advertising.`,
+  },
+};
+const langOf = (opts: { lang?: EmailLang }): EmailLang => (opts.lang === "en" ? "en" : "es");
+
 export interface RenderOptions {
   /** Origen absoluto sin barra final para enlaces y logotipo. Por defecto, el del sitio (NEXT_PUBLIC_SITE_URL). */
   baseUrl?: string;
@@ -85,6 +100,8 @@ export interface RenderOptions {
    * mso-hide; sin VML, Outlook pinta el enlace normal.
    */
   outlookVml?: boolean;
+  /** Idioma de los textos fijos de la plantilla (pie, enlace alternativo). Por defecto, español. */
+  lang?: EmailLang;
 }
 
 /** Origen absoluto del sitio para los correos: solo http(s) y sin barra final; si no es válido, el de producción. */
@@ -163,8 +180,8 @@ function alertBox(a: NonNullable<EmailContent["alert"]>): string {
 </table>`;
 }
 
-function fallback(href: string): string {
-  return `<p class="ecc-muted" style="margin:16px 0 0;font-family:${FONT};font-size:13px;line-height:19px;color:${C.tinta3};">Si el botón no funciona, copia y pega este enlace en tu navegador:<br><a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="color:${C.coralOscuro};text-decoration:underline;word-break:break-all;">${escapeHtml(href)}</a></p>`;
+function fallback(href: string, lang: EmailLang): string {
+  return `<p class="ecc-muted" style="margin:16px 0 0;font-family:${FONT};font-size:13px;line-height:19px;color:${C.tinta3};">${LAYOUT_TEXT[lang].fallback}<br><a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="color:${C.coralOscuro};text-decoration:underline;word-break:break-all;">${escapeHtml(href)}</a></p>`;
 }
 
 /**
@@ -175,6 +192,7 @@ function fallback(href: string): string {
  */
 export function renderEmailHtml(content: EmailContent, opts: RenderOptions = {}): string {
   const base = emailBaseUrl(opts);
+  const lang = langOf(opts);
   const vml = opts.outlookVml !== false;
   const home = escapeHtml(base + "/");
   const logo = escapeHtml(`${base}${EMAIL_LOGO_PATH}`);
@@ -188,7 +206,7 @@ export function renderEmailHtml(content: EmailContent, opts: RenderOptions = {})
     content.card ? card(content.card) : "",
     content.checks?.length ? checks(content.checks) : "",
     content.primary ? button(content.primary, vml) : "",
-    content.primary && content.showFallbackUrl ? fallback(content.primary.href) : "",
+    content.primary && content.showFallbackUrl ? fallback(content.primary.href, lang) : "",
     content.alert ? `<div style="height:16px;line-height:16px;font-size:0;">&nbsp;</div>${alertBox(content.alert)}` : "",
     content.note ? p(content.note, `font-size:13px;line-height:19px;color:${C.tinta3};margin:16px 0 0;`).replace('class="ecc-text"', 'class="ecc-muted"') : "",
   ]
@@ -196,7 +214,7 @@ export function renderEmailHtml(content: EmailContent, opts: RenderOptions = {})
     .join("\n              ");
 
   return `<!doctype html>
-<html lang="es" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<html lang="${lang}" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -269,8 +287,8 @@ ${vml ? "  <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInc
           </tr>
           <tr>
             <td class="ecc-pad ecc-footer" style="padding:20px 40px 24px;background:${C.crema};border-top:1px solid ${C.linea};">
-              <p class="ecc-muted" style="margin:0 0 6px;font-family:${FONT};font-size:13px;line-height:19px;color:${C.tinta3};">¿Dudas? Responde a este correo o escríbenos a <a href="mailto:${contact}" style="color:${C.coralOscuro};text-decoration:underline;">${contact}</a>.</p>
-              <p class="ecc-muted" style="margin:0 0 6px;font-family:${FONT};font-size:12px;line-height:18px;color:${C.tinta3};">${escapeHtml(content.reason ?? DEFAULT_REASON)}</p>
+              <p class="ecc-muted" style="margin:0 0 6px;font-family:${FONT};font-size:13px;line-height:19px;color:${C.tinta3};">${LAYOUT_TEXT[lang].helpBefore}<a href="mailto:${contact}" style="color:${C.coralOscuro};text-decoration:underline;">${contact}</a>${LAYOUT_TEXT[lang].helpAfter}</p>
+              <p class="ecc-muted" style="margin:0 0 6px;font-family:${FONT};font-size:12px;line-height:18px;color:${C.tinta3};">${escapeHtml(content.reason ?? LAYOUT_TEXT[lang].reason)}</p>
               <p class="ecc-muted" style="margin:0;font-family:${FONT};font-size:12px;line-height:18px;color:${C.tinta3};">${brand} · <a href="${home}" target="_blank" rel="noopener" style="color:${C.tinta3};text-decoration:underline;">${domain}</a></p>
             </td>
           </tr>
@@ -288,6 +306,7 @@ ${vml ? "  <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInc
  */
 export function renderEmailText(content: EmailContent, opts: RenderOptions = {}): string {
   const base = emailBaseUrl(opts);
+  const lang = langOf(opts);
   const out: string[] = [oneLine(content.heading), ""];
   for (const t of content.paragraphs) out.push(oneLine(t), "");
   if (content.code) out.push(oneLine(content.code), "");
@@ -309,8 +328,8 @@ export function renderEmailText(content: EmailContent, opts: RenderOptions = {})
   if (content.note) out.push(oneLine(content.note), "");
   out.push(
     "--",
-    `¿Dudas? Responde a este correo o escríbenos a ${site.email}.`,
-    oneLine(content.reason ?? DEFAULT_REASON),
+    `${LAYOUT_TEXT[lang].helpBefore}${site.email}${LAYOUT_TEXT[lang].helpAfter}`,
+    oneLine(content.reason ?? LAYOUT_TEXT[lang].reason),
     `${site.name} · ${base}/`,
   );
   return out.join("\n");

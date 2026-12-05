@@ -2,6 +2,10 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, U4 acceso, registro, Google y recuperación (05/12/2026, rama de la unidad, sin integrar)
+- Hecho: rutas de acceso, registro con datos de empresa, recuperación, segundo factor, aceptación legal, confirmación y callback, en inglés y español, con raíz de layout propia. Detalle en docs/PLATFORM-PORT.md (U4). Typecheck, 1002 unitarias y build en verde; E2E `auth-platform.spec.ts` 33/33 con un GoTrue simulado.
+- Pendiente: probar contra Supabase y Google reales (docs/AUTH-GOOGLE.md); incorporación de empresa para quien entra con Google (U6); revisión jurídica de los textos de aceptación; integrar y abrir la plataforma.
+
 ## Plataforma, U1 diseño y kit de interfaz (03/12/2026, rama feat/plataforma)
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.
 - Pendiente: parámetro opcional de recorte en `Logo` si el propietario quiere eliminar el matiz del recorte en el pie; el resto de unidades de docs/PLATFORM-PORT.md.
