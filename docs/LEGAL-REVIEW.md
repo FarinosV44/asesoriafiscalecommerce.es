@@ -84,6 +84,16 @@ Para el letrado, además:
 - IOSS de empresas del Reino Unido y de Noruega: hoy reciben el requisito IOSS a nivel UE con la nota del intermediario, como cualquier empresa de fuera de la UE. Confirmar si Noruega (acuerdo de asistencia mutua con la UE) queda exenta del intermediario y si el Reino Unido no.
 - Último 303 tras la baja del registro de IVA en España (hoy no se genera nada después de la baja).
 
+## Control EPR y GPSR (unidades EPR y GPSR, 06/12/2026), pendiente
+`src/rules/epr-summary.ts` (`EPR_SUMMARY_VERSION 2026.12-e1`) y `src/rules/gpsr-checklist.ts` (`GPSR_CHECKLIST_VERSION 2026.12-g1`), revisión pendiente (no se muestra, D-005). Textos en inglés y español. Puntos a confirmar:
+- **GPSR, artículos citados**: Reglamento (UE) 2023/988, art. 9 apartados 2 (documentación técnica), 5 (tipo, lote o serie), 6 (nombre y dirección del fabricante) y 7 (instrucciones e información de seguridad); art. 16 apartados 1 y 3 (operador económico en la UE); art. 19 letras a) a d) (venta a distancia). Comprobados en EUR-Lex (CELEX 32023R0988) el 05/12/2026 con una consulta que resume la página, no con una lectura literal del texto: el revisor debe verificar la numeración y la redacción antes de aprobar.
+- **GPSR, redacción**: la lista no dice nunca que un producto sea conforme, seguro, certificado ni aprobado; con los seis puntos marcados dice «no es una valoración del producto». ¿Es suficiente el aviso (no es dictamen, certificación ni valoración; el operador depende del papel de cada uno)? ¿Se quiere citar plazo de conservación de la documentación técnica? No se cita porque no se ha comprobado.
+- **GPSR, lógica del operador en la UE**: «persona responsable en la UE» o «fabricante en la UE» cuentan como presentes; fabricante fuera de la UE sin persona responsable, ausente; el resto, sin responder. Confirmar el criterio.
+- **EPR, periodicidad**: no hay periodicidad de declaración verificada por país y flujo. Manda la que indica el usuario, luego la que se deduce de las cantidades y, sin datos, la anual **supuesta** (se marca `periodicityAssumed`). Confirmar que es una presentación aceptable o aportar el cuadro por país y flujo.
+- **EPR, categorías**: no hay lista verificada de categorías por país y flujo; envases sugiere los seis materiales del formulario de presupuesto (paper, plastic, glass, metal, wood, composite). RAEE, pilas, textiles y otros, sin lista.
+- **EPR, pasos y avisos**: los textos de los pasos (registrar, completar cantidades, revisar solapes, comprobar plazos) son genéricos y no citan plazos, tasas ni importes (una prueba lo vigila). Confirmar redacción.
+- **EPR, quién está obligado**: el resumen reutiliza `planForEntity` (`status.ts`) y solo marca como esperados los requisitos EPR «identificados» o «posibles»; hereda la revisión pendiente de `STATUS_VERSION`.
+
 ## Canales (D-042)
 Amazon FBM, Etsy, eBay, dropshipping y productos digitales: notas de revisión en cada página (`src/content/pages/channels.ts`).
 

@@ -607,8 +607,12 @@ async function schemaSnapshot(db: PGlite) {
 
 describe("reversión", () => {
   it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
-    // Referencia: los cimientos y las demás migraciones (independientes de esta, p. ej. CRON), sin esta.
-    const others = migrationFiles().filter((f) => path.basename(f) !== `${MIGRATION}.sql`);
+    // Referencia: los cimientos y las demás migraciones que NO dependen de esta (p. ej. CRON), sin esta. Las que cuelgan del
+    // dominio (EPR, productos…: referencian entities o country_registrations) se revierten antes con su propia reversión.
+    const dependsOnDomain = (f: string) => /\bpublic\.(entities|entity_members|country_registrations)\b/.test(readSql(f));
+    const dependents = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql` && dependsOnDomain(f));
+    expect(dependents.map((f) => path.basename(f))).toEqual(expect.arrayContaining(["20261206130000_epr.sql", "20261206140000_products.sql"]));
+    const others = migrationFiles().filter((f) => path.basename(f) !== `${MIGRATION}.sql` && !dependents.includes(f));
     expect(others.map((f) => path.basename(f))).toContain("20261203220000_foundations.sql");
     const base = await createTestDb({ migrate: false });
     for (const f of others) await base.db.exec(readSql(f));
@@ -620,6 +624,7 @@ describe("reversión", () => {
     const E = (await t.as<{ id: string }>(U, "aal1", `select public.create_entity('Para borrar', 'DE', null) as id`))[0].id;
     await t.as(U, "aal1", `insert into public.country_registrations (entity_id, country, kind) values ($1, 'DE', 'vat')`, [E]);
     await t.db.query(`insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'Sin entidad')`, [U]);
+    for (const f of [...dependents].reverse()) await t.db.exec(readSql(path.join(rollbackDir, path.basename(f).replace(/\.sql$/, ".down.sql"))));
     // Con el bucket todavía presente, la reversión se detiene y no toca nada (una sola transacción).
     const applied = await schemaSnapshot(t.db);
     await expect(t.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)))).rejects.toThrow(/Borra antes el bucket/);
@@ -637,6 +642,7 @@ describe("reversión", () => {
     await t.as(U, "aal1", `select public.open_client_case('oss', 'Otra', 'Hola')`);
 
     await t.db.exec(readSql(path.join(migrationsDir, `${MIGRATION}.sql`)));
+    for (const f of dependents) await t.db.exec(readSql(f));
     const again = await createTestDb();
     expect(await schemaSnapshot(t.db)).toEqual(await schemaSnapshot(again.db));
   }, 120_000);

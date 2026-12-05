@@ -2,6 +2,10 @@
 
 Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
 
+## Plataforma, unidades EPR y GPSR backend (06/12/2026, rama epr-gpsr sobre feat/plataforma, sin integrar)
+- Hecho: migraciones `epr_quantities` y `products` con reversiones y pruebas RLS en PGlite, módulos puros `epr-summary` y `gpsr-checklist` (versiones `2026.12-e1` y `2026.12-g1`, revisión pendiente), servicios con dependencias inyectadas y pruebas. Detalle y contrato para las pantallas en docs/APP-DESIGN.md §2.12.
+- Pendiente: pantallas `/app/epr/` y `/app/productos/`; derecho por plan (D3); decisión del propietario sobre quién escribe (APP-DESIGN §8.19); lista de categorías EPR y periodicidad por país, verificadas por el letrado; revisión de los textos (docs/LEGAL-REVIEW.md); aplicar y probar las migraciones contra un Supabase real (no verificado).
+
 ## Plataforma, unidad LEGAL condiciones y encargo de tratamiento (05/12/2026, ronda de correcciones)
 - Hecho: `/condiciones/`, `/en/terms/`, `/encargo-tratamiento/` y `/en/dpa/` (`TERMS_VERSION` 2026-12-05), borradores para el letrado: **noindex, fuera del sitemap y sin enlaces en el pie ni en la privacidad** mientras la plataforma esté cerrada y el texto sin aprobar (`legalDocsPublished()`, `src/content/legal/visibility.ts`); accesibles por URL. Política de privacidad (es) y aviso (en) ampliados con la plataforma (`src/content/legal/privacy-platform.ts`); `PRIVACY_POLICY_VERSION` sin subir. Encargo: subencargados reducidos a Supabase, Hostinger y Resend (Stripe y Google, en la privacidad), art. 28.3 completado, garantías del cliente, transferencias, bloqueo y copias. Condiciones: sin importes, ECC definida, plazos [X] para el encargo (D-045), reembolsos proporcionales, idioma sin decidir. Test que ata el hash del texto a `TERMS_VERSION`.
 - Pendiente (otras ramas): LEGAL-2 (docs/LAUNCH-PLAN.md §2.7): aceptación con `TERMS_VERSION` en el alta y en las ofertas, migración `terms`, enlace en Stripe Checkout; obligatorio antes de abrir.
