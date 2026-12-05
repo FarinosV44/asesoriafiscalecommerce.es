@@ -2,6 +2,7 @@ import { site } from "@/content/site";
 import { absoluteUrl, renderEmailHtml, renderEmailText, type EmailContent, type EmailLang, type RenderOptions } from "./layout";
 import { oneLine } from "./escape";
 import { renderAccessEmail } from "./auth-templates";
+import { ONBOARDING_PATH } from "@/lib/auth/onboarding";
 
 /** Tipos de correo de la plataforma (los mismos que admite la tabla email_log). */
 export const EMAIL_KINDS = [
@@ -51,13 +52,14 @@ export function greeting(name?: string | null, lang: EmailLang = "es"): string {
 
 /**
  * Rutas de la plataforma a las que apuntan los correos. Se concentran aquí para ajustarlas en un solo sitio cuando el área
- * privada (U6) y el acceso (U4) fijen sus URL definitivas.
+ * privada (U6) y el acceso (U4) fijen sus URL definitivas. `security` apunta a la pestaña real (`/app/seguridad/`); `/app/ajustes/seguridad/`
+ * sigue existiendo solo como redirección para los avisos ya enviados.
  */
 export const ACCOUNT_PATHS = {
   home: "/app/",
-  security: "/app/ajustes/seguridad/",
+  security: "/app/seguridad/",
   reset: "/recuperar/",
-  welcomeNext: "/app/bienvenida/",
+  welcomeNext: ONBOARDING_PATH,
   resetNext: "/app/nueva-contrasena/",
 } as const;
 

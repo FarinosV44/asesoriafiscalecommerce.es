@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 /**
  * Activación del segundo factor (TOTP). Exige sesión; si ya hay un factor verificado, lleva al desafío (o al destino si la
  * sesión ya es aal2). El destino (`next`) se valida con safeNext. Quien lo tiene activado desde los ajustes de seguridad
- * (/app/ajustes/seguridad/, unidad del área privada) puede reutilizar `MfaEnrollForm`.
+ * (/app/seguridad/, unidad del área privada) puede reutilizar `MfaEnrollForm`.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
   const lang = await platformLang();

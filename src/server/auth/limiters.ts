@@ -34,6 +34,8 @@ const LIMITS: Record<LimitScope, (env: NodeJS.ProcessEnv) => { max: number; wind
    * comprueba antes de generateLink (que rota el token de una cuenta existente): ver auditoría S1.
    */
   email_day: () => ({ max: 10, windowMs: 24 * 60 * 60_000 }),
+  /** Enlace de contraseña pedido desde la sesión abierta, por titular (id) y día: 5. Presupuesto propio, aparte de `email_day` de la recuperación pública. */
+  user_day: () => ({ max: 5, windowMs: 24 * 60 * 60_000 }),
   /** Global: 100 por hora; si se supera, no se envía (falla cerrado) y el formulario dice «no disponible ahora». */
   global: (env) => ({ max: globalPerHour(env), windowMs: 60 * 60_000 }),
 };
@@ -46,4 +48,9 @@ export function allowAccess(scope: LimitScope, key: string, env: NodeJS.ProcessE
 /** Cambios de seguridad de una cuenta (nueva contraseña, 2FA): 5 por minuto y titular. */
 export function allowAccountSecurity(userId: string, op: string, now = Date.now()): boolean {
   return allow(`account-security:${op}:${userId}`, 5, 60_000, now);
+}
+
+/** Cambios de los datos de empresa (Ajustes e incorporación): 20 por minuto y titular. */
+export function allowProfileUpdate(userId: string, now = Date.now()): boolean {
+  return allow(`profile-update:${userId}`, 20, 60_000, now);
 }

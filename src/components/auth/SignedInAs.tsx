@@ -9,7 +9,7 @@ export function SignedInAs({ lang, email }: { lang: PlatformLang; email: string 
   if (!email) return null;
   return (
     <p className="text-ink-700 mb-5 text-sm" data-testid="signed-in-as">
-      {authCopy(lang).common.signedInAs} <strong className="text-ink-900 break-all">{email}</strong>.
+      {authCopy(lang).common.signedInAs} <strong className="text-ink-900 [overflow-wrap:anywhere]">{email}</strong>.
     </p>
   );
 }

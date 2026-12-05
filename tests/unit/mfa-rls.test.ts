@@ -24,6 +24,8 @@ const MFA_TABLES = [
   "custom_deadlines", "sales_imports", "oss_sales", "documents", "service_payments", "deadline_alert_prefs",
   // Ofertas personalizadas (OFFERS, *_offers.sql).
   "offers",
+  // Control EPR y GPSR (*_epr.sql, *_products.sql).
+  "epr_quantities", "products",
 ];
 
 beforeAll(async () => {
