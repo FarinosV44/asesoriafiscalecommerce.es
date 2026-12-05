@@ -122,3 +122,12 @@ Cada unidad: revisión independiente; auditoría de seguridad en OFFERS, TEAM, I
 - Ofertas personalizadas: para aceptar y pagar hace falta cuenta; ver la oferta basta con el enlace.
 - Siguen abiertas: periodo de gracia al terminar un encargo, plazos de conservación e informes reales anonimizados de Amazon y Shopify.
 - Plan y suscripción (PLANUI), por indicación del propietario: igual que en Asesoría Fiscal Digital. Se portan `autonomos/src/app/app/plan/page.tsx`, `plan/cambiar/`, `suscripcion/` y `src/components/app/plan/{CancelSubscriptionFlow,PlanChangeSummary,PlanParts}.tsx`. «Cancelar suscripción» es una acción discreta (enlace, nunca el botón principal) siempre disponible, con motivo obligatorio, comentario opcional, alternativas según el motivo (plan menor o ayuda) y cancelación al final del periodo pagado con la fecha exacta; motivos guardados para el admin. Método de pago, facturas y datos de facturación desde el portal de Stripe (configuración explícita: sin pausa ni cambio de plan, D-069/U7). La baja no se esconde más allá de eso: debe poder hacerse en pocos pasos.
+
+## 7. Endurecimiento del acceso antes de abrir (re-auditoría de U4, 05/12/2026)
+Unidad AUTHHARD, sobre `feat/plataforma` tras integrar U4 y U6:
+- R1 (media, bloquea la apertura): los límites en memoria (`src/lib/leads/rate-limit.ts`, 50.000 claves con expulsión de las más antiguas) se vacían con una avalancha de unas 25.000 peticiones o con un reinicio. En `limited()` (`src/server/auth/email-access.ts`) se comprueban primero los ámbitos por IP y se sale sin crear claves de dirección; `email_day` cuenta solo si todo lo demás pasa; los ámbitos de alto valor (global, ip_hour, email_day) en un mapa propio; un límite persistente antes de rotar el token (RPC que lee el recuento del día en `email_log` por dirección); `limit_req` de Nginx o CAPTCHA en registro y recuperación.
+- R2: diez peticiones desde una IP bloquean una dirección 24 h; se arregla con R1.
+- R3: correo propio para el reenvío sobre una cuenta pendiente («se ha pedido un nuevo registro; el enlace y la contraseña anteriores ya no sirven; si no has sido tú, ignóralo») y mensaje de enlace caducado que remita al último correo o a «He olvidado mi contraseña».
+- R5: medir en staging el tiempo de cada rama y subir el mínimo de 1,2 s si hace falta.
+- R6: los avisos de seguridad de Supabase solo llegan con el SMTP propio y salen con su plantilla; decidir cuáles se activan para no duplicar los de la app.
+- R7: prueba de la nota de reenvío.
