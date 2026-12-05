@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { signOut } from "@/app/(plataforma)/actions";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { MfaChallengeForm } from "@/components/auth/MfaChallengeForm";
+import { SignedInAs } from "@/components/auth/SignedInAs";
 import { buttonClasses } from "@/components/ui/button";
 import { authCopy } from "@/content/platform/auth-copy";
 import { mfaEnrolUrl } from "@/lib/auth/mfa-urls";
@@ -57,6 +58,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
         </form>
       }
     >
+      <SignedInAs lang={lang} email={state.user.email} />
       <MfaChallengeForm lang={lang} next={next} enrolHref={mfaEnrolUrl(next)} />
     </AuthShell>
   );

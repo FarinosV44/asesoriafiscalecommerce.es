@@ -51,9 +51,15 @@ const SERVICE_CLIENT_ALLOWED = [
   "server/auth/access-live.ts", // enlaces de acceso por Resend (auth.admin.generateLink)
   "server/email/service-db.ts", // registro de envíos (email_log)
   "server/email/account-emails.ts", // usa service-db
+  // Cron (integrado en feat/plataforma). Revisada en la fusión con U8: ruta de SERVIDOR sin sesión de usuario; lo primero que hace
+  // es cronAuthorised() (Authorization: Bearer <CRON_SECRET>, mínimo 24 caracteres, resúmenes SHA-256 con timingSafeEqual; sin
+  // secreto válido responde 401 a todos y NO crea el cliente de servicio), solo POST sin cuerpo (GET responde 405), una única
+  // ejecución a la vez por concesión en la base de datos (409 busy) y salida sin datos personales. No lee ni escribe nada de
+  // /admin ni de server/admin: usa service_role solo para las purgas del registro de correo y de solicitudes y la concesión.
+  "app/api/cron/housekeeping/route.ts",
 ];
 /**
- * Rutas de unidades que aún no están en esta rama (vistas en las ramas de U7 y del cron). NO son una exención: ninguna
+ * Rutas de unidades que aún no están en esta rama (vistas en la rama de U7; la ruta del cron ya se integró y está revisada arriba). NO son una exención: ninguna
  * regla las admite, y una prueba exige que NO existan. El día que una llegue por una fusión, esa prueba falla («fusionada:
  * revísala y muévela a la lista revisada») y quien integra comprueba que es una ruta de servidor sin acceso de visitantes
  * y la pasa a SERVICE_CLIENT_ALLOWED con su justificación.
@@ -62,7 +68,6 @@ const SERVICE_CLIENT_PENDING_MERGE = [
   "app/api/stripe/webhook/route.ts", // U7: webhook de Stripe (firma comprobada)
   "app/api/stripe/reconcile/route.ts", // U7: conciliación (secreto de cron)
   "server/billing/deps.ts", // U7: dependencias de cobro de servidor
-  "app/api/cron/housekeeping/route.ts", // cron: arrendamiento en base de datos (secreto de cron)
 ];
 
 /** Quién puede importar @/server/admin/* además de app/admin/(panel), server/admin y components/admin. */

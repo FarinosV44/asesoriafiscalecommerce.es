@@ -256,7 +256,7 @@ export const services = [
       },
     ],
     sources: [S.liva, S.ivaDirective, { label: "Agencia Tributaria, Intrastat", url: "https://sede.agenciatributaria.gob.es/Sede/estadisticas/intrastat.html" }],
-    related: ["/blog/numero-iva-intracomunitario/", "/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/", "/servicios/oss-ioss/"],
+    related: ["/blog/intrastat-que-es-umbral/", "/blog/numero-iva-intracomunitario/", "/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/", "/servicios/oss-ioss/"],
     tools: ["evaluador-fiscalidad-internacional"],
     quote: { services: ["vat", "tax"] },
     review: pending("España / UE", "Confirmar umbrales Intrastat vigentes y periodicidad del 349."),
@@ -387,7 +387,7 @@ export const services = [
     navLabel: "EPR y registro de envases",
     metaTitle: "Registro de productores de producto (envases) y EPR",
     metaDescription:
-      "Responsabilidad ampliada del productor para ecommerce: registro de envases en España, LUCID en Alemania, IDU en Francia y adaptación al nuevo reglamento europeo.",
+      "Responsabilidad ampliada del productor para ecommerce: registro de envases en España, LUCID en Alemania, IDU en Francia y el nuevo reglamento europeo.",
     eyebrow: "EPR y medio ambiente",
     h1: "EPR y registro de envases para vendedores online en España y Europa",
     intro:
@@ -446,7 +446,7 @@ export const services = [
     navLabel: "Representante autorizado EPR",
     metaTitle: "Representante autorizado de envases en España (EPR)",
     metaDescription:
-      "Representante autorizado EPR en España para empresas extranjeras: alta en el Registro de Productores, mandato, coordinación con el SCRAP y declaraciones anuales.",
+      "Representante autorizado EPR en España para empresas extranjeras: alta en el Registro de Productores, mandato, coordinación con el SCRAP y declaraciones.",
     eyebrow: "Representación EPR",
     h1: "Tu representante autorizado de envases en España",
     intro:
@@ -546,7 +546,7 @@ export const services = [
         a: "Las plataformas no son productoras. Deben comprobar que estás inscrito y pedirte una autocertificación, pero la obligación es tuya.",
       },
       {
-        q: "¿Cuánto cuesta?",
+        q: "¿Cuánto cuesta sacar el número EPR con representante autorizado?",
         a: `Como referencia, el alta cuesta ${eprFee(0)}, la representación anual ${eprFee(1)}, cada declaración ${eprFee(2)} y el paquete integral del primer año ${eprFee(3)}, siempre más IVA. El presupuesto final depende de productos, materiales y canales, y separa nuestros honorarios de las contribuciones del SCRAP y de cualquier tasa.`,
       },
       {
@@ -570,7 +570,7 @@ export const services = [
     navLabel: "GPSR y seguridad de productos",
     metaTitle: "Normativa GPSR: qué exige para vender online y en Amazon",
     metaDescription:
-      "Qué exige el Reglamento (UE) 2023/988 para vender online y en Amazon. Revisamos fichas y etiquetas y, previa evaluación, actuamos como persona responsable en la UE.",
+      "Qué exige el Reglamento (UE) 2023/988 para vender online y en Amazon. Revisamos fichas y etiquetas y, previa evaluación, podemos ser persona responsable.",
     eyebrow: "Cumplimiento de productos",
     h1: "Cumplimiento GPSR y representante autorizado en la UE",
     intro:
@@ -682,7 +682,7 @@ export const services = [
     navLabel: "Abogados ecommerce",
     metaTitle: "Abogados especializados en ecommerce y marketplaces",
     metaDescription:
-      "Abogados para tiendas online y vendedores de Amazon: condiciones de venta, consumidores, protección de datos, contratos con proveedores y conflictos con plataformas.",
+      "Abogados para tiendas online y vendedores de Amazon: condiciones de venta, consumidores, protección de datos, contratos y conflictos con plataformas.",
     eyebrow: "Servicios jurídicos",
     h1: "Abogados especializados en ecommerce, marketplaces y venta online",
     intro:

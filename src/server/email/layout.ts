@@ -76,7 +76,7 @@ export interface EmailContent {
 
 const DEFAULT_REASON = `Te escribimos porque tienes una cuenta en ${site.name}. Es un correo de servicio o de seguridad de tu cuenta, sin publicidad.`;
 
-/** Idioma del correo (D-058). Por defecto, español; la plataforma pasa `en` a quien la usa en inglés. */
+/** Idioma del correo (D-066). Por defecto, español; la plataforma pasa `en` a quien la usa en inglés. */
 export type EmailLang = "es" | "en";
 
 /** Textos fijos de la plantilla base que dependen del idioma. El contenido de cada correo lo pone su plantilla. */

@@ -2,7 +2,7 @@
  * Decisión de acceso al backoffice (/admin). Función PURA, sin Next ni Supabase, para poder probarla.
  * Quien llama (guard.ts) reúne los hechos; aquí solo se decide. Cualquier duda deniega.
  *
- * Portado de Asesoría Fiscal Digital (D-054). Una persona es administradora si, a la vez:
+ * Portado de Asesoría Fiscal Digital (D-062). Una persona es administradora si, a la vez:
  *  1. tiene sesión y su correo está confirmado;
  *  2. tiene una fila ACTIVA en public.staff con role = 'admin' (el cliente no puede escribirla: solo service_role);
  *  3. si ADMIN_EMAILS está definida, su correo figura en esa lista (requisito adicional, nunca sustitutivo);

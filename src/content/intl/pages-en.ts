@@ -114,7 +114,7 @@ export const pagesEn: IntlPageInput[] = [
     keyword: "packaging registration Spain",
     metaTitle: "Packaging registration in Spain for foreign online sellers",
     metaDescription:
-      "Register in Spain's Producer Register (packaging section), join a collective scheme and file annual packaging declarations. For companies selling into Spain from abroad.",
+      "Packaging registration in Spain's Producer Register, scheme membership and annual declarations, for companies selling into Spain from abroad.",
     eyebrow: "Spain · Packaging",
     h1: "Packaging registration in Spain for companies selling from abroad",
     intro:
@@ -411,7 +411,7 @@ export const pagesEn: IntlPageInput[] = [
     keyword: "GPSR compliance Spain / EU responsible person",
     metaTitle: "GPSR responsible person and compliance for selling in Spain",
     metaDescription:
-      "What the General Product Safety Regulation requires to sell in Spain: EU economic operator, online listing information, Spanish-language safety details and recalls.",
+      "What the General Product Safety Regulation requires to sell in Spain: EU economic operator, listing information, safety details in Spanish and recalls.",
     eyebrow: "Spain · Product safety",
     h1: "GPSR compliance for selling consumer products in Spain",
     intro:
@@ -603,7 +603,7 @@ export const pagesEn: IntlPageInput[] = [
     keyword: "selling on Amazon Spain / Amazon Spain VAT",
     metaTitle: "Selling on Amazon Spain: VAT, EPR and compliance for sellers",
     metaDescription:
-      "The legal and tax side of selling on Amazon.es from abroad: VAT with FBA and Pan-European stock, packaging EPR, GPSR listings and DAC7 reporting.",
+      "Selling on Amazon.es and Seller Central Spain from abroad: VAT with FBA and Pan-European stock, packaging EPR, GPSR listings and DAC7 reporting.",
     eyebrow: "Spain · Amazon.es",
     h1: "Selling on Amazon Spain: the tax and compliance side",
     intro:

@@ -1,6 +1,7 @@
 import { hubPath, intlPages, intlPath, privacySlug } from "@/content/intl";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intlLocales } from "@/content/intl/types";
+import { legalKeys, legalPaths } from "@/content/legal/paths";
 import type { LangLink } from "./lang-switch";
 
 /** Equivalencias por ruta para el selector de idioma (solo páginas que existen de verdad). */
@@ -24,6 +25,12 @@ export function buildLangMap(): Record<string, Record<string, string>> {
     const eq = { ...hubs, en: toolEnPath(t), es: `/herramientas/${t.esSlug}/` };
     map[toolEnPath(t)] = eq;
     map[`/herramientas/${t.esSlug}/`] = eq;
+  }
+  // Condiciones y encargo de tratamiento: solo español e inglés; el resto de idiomas va a su portada.
+  for (const key of legalKeys) {
+    const eq = { ...hubs, ...legalPaths[key] };
+    map[legalPaths[key].es] = eq;
+    map[legalPaths[key].en] = eq;
   }
   return map;
 }

@@ -13,7 +13,7 @@ import { platformLang } from "@/lib/platform-i18n";
  * `/aceptar-condiciones`, `/auth/*` y `/app/**`. Sin cabecera comercial, banner de cookies ni analítica, y distinta de la raíz
  * de `(es)`: al pasar de una a otra Next hace una carga completa, así que un gtag ya cargado en la web pública no sobrevive
  * al navegar con enlaces a estas rutas. Nunca se indexa (el proxy añade además `X-Robots-Tag: noindex` y `Cache-Control:
- * private, no-store`). Paleta, tipografías y botones de marca (D-058).
+ * private, no-store`). Paleta, tipografías y botones de marca (D-066).
  */
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),

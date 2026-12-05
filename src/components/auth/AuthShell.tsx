@@ -6,7 +6,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
 
 /**
  * Marco de las pantallas de acceso: panel de confianza (solo escritorio) y tarjeta con el formulario. Paleta de marca
- * (coral, crema y tinta; D-058). El h1 es el título de la tarjeta; el panel lateral no lleva encabezados.
+ * (coral, crema y tinta; D-066). El h1 es el título de la tarjeta; el panel lateral no lleva encabezados.
  */
 export function AuthShell({ lang, title, lead, children, footer, testId }: { lang: PlatformLang; title: string; lead?: string; children: ReactNode; footer?: ReactNode; testId?: string }) {
   const c = authCopy(lang).shell;

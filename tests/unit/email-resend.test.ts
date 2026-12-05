@@ -49,13 +49,13 @@ describe("envío por la API de Resend", () => {
     expect(body).toEqual({
       from: FROM,
       to: ["ana@ejemplo.es"],
-      reply_to: "info@praetoriaabogados.es",
+      reply_to: "comercial@asesoriafiscalecommerce.es",
       subject: "Nuevo inicio de sesión en tu cuenta",
       html: "<p>h</p>",
       text: "t",
       tags: [{ name: "kind", value: "login_alert" }],
     });
-    // La respuesta por defecto es el buzón ya publicado en la web, no uno nuevo.
+    // La respuesta por defecto es el buzón de contacto único (site.email, D-067).
     expect(DEFAULT_REPLY_TO).toBe(site.email);
     // Ni la clave ni el destinatario aparecen en los registros.
     expect(logs.join()).not.toContain(FAKE_KEY);

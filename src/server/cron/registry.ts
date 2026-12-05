@@ -1,0 +1,11 @@
+import type { CronJob } from "./housekeeping";
+import { advisoryRequestsPurge, emailLogPurge } from "./jobs/purge";
+
+/**
+ * Trabajos de mantenimiento, en orden de ejecución. Cada unidad posterior añade UNA línea:
+ *  - U10: reanudar borrados de cuenta a medias (y depurar lo conservado con plazo vencido).
+ *  - D10: avisos de plazos.
+ * La conciliación con Stripe (U7) NO está aquí: tiene su propia ruta, `/api/stripe/reconcile/`, con BILLING_CRON_SECRET y
+ * una frecuencia distinta (cada hora). Se documenta en docs/OPERATIONS.md.
+ */
+export const HOUSEKEEPING_JOBS: readonly CronJob[] = [emailLogPurge, advisoryRequestsPurge];

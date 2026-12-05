@@ -10,7 +10,7 @@ import { decideAdminAccess, type AdminAccessFacts, type AdminDenyReason } from "
 import { loadAdminFacts } from "./facts";
 
 /**
- * Puerta del backoffice (D-054). Toda página, layout, acción de servidor y route handler de /admin la llama en el
+ * Puerta del backoffice (D-062). Toda página, layout, acción de servidor y route handler de /admin la llama en el
  * SERVIDOR: el layout y la página se renderizan en paralelo, y las acciones se invocan por POST a la URL de la página sin
  * pasar por el layout, así que cada una comprueba por su cuenta (lo verifica tests/unit/admin-coverage.test.ts).
  *

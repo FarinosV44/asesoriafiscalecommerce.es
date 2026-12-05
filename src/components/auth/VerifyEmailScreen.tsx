@@ -27,7 +27,20 @@ export type ResendResult = { ok: true } | { ok: false; message: string };
  * enlace (/auth/confirm/ con nuestro correo, o /auth/callback/ en el modo Supabase). Permite reenviar (con espera para no
  * saturar el envío; el servidor además limita por IP y por correo) y corregir la dirección.
  */
-export function VerifyEmailScreen({ lang, email, onResend, onChangeEmail }: { lang: PlatformLang; email: string; onResend: () => Promise<ResendResult>; onChangeEmail: () => void }) {
+export function VerifyEmailScreen({
+  lang,
+  email,
+  onResend,
+  onChangeEmail,
+  resendAsksPassword = false,
+}: {
+  lang: PlatformLang;
+  email: string;
+  onResend: () => Promise<ResendResult>;
+  onChangeEmail: () => void;
+  /** Modo Resend de la app: reenviar sobre una cuenta sin confirmar anula la contraseña escrita y el enlace pide una nueva (auditoría S1). */
+  resendAsksPassword?: boolean;
+}) {
   const t = authCopy(lang).verify;
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_S);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -89,6 +102,11 @@ export function VerifyEmailScreen({ lang, email, onResend, onChangeEmail }: { la
           {state === "sending" ? t.resending : t.resend}
         </button>
         {cooldown > 0 && state !== "sending" && <p className="text-ink-700 text-sm">{t.wait(cooldown)}</p>}
+        {resendAsksPassword && (
+          <p className="text-ink-700 text-sm" data-testid="resend-note">
+            {t.resendNote}
+          </p>
+        )}
         <div role="status" aria-live="polite">
           {state === "sent" && <p className="text-success-700 text-sm font-medium">{t.resent}</p>}
         </div>

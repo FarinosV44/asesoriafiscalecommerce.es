@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { platformLang } from "@/lib/platform-i18n";
 import { acceptTermsCore, type AcceptState } from "@/server/auth/accept-terms";
 import { queueWelcomeEmail } from "@/server/email/account-emails";
 import { requireSessionUser } from "@/server/session";
@@ -12,6 +13,7 @@ import { requireSessionUser } from "@/server/session";
  */
 export async function acceptTerms(_prev: AcceptState, formData: FormData): Promise<AcceptState> {
   const { supabase, user } = await requireSessionUser("/aceptar-condiciones/");
+  const lang = await platformLang();
   const r = await acceptTermsCore(
     {
       rpc: (fn, args) => supabase.rpc(fn, args),
@@ -19,7 +21,7 @@ export async function acceptTerms(_prev: AcceptState, formData: FormData): Promi
         const { data } = await supabase.from("profiles").select("privacy_accepted_at").eq("id", user.id).maybeSingle();
         return Boolean(data?.privacy_accepted_at);
       },
-      onFirstAcceptance: () => queueWelcomeEmail(user),
+      onFirstAcceptance: () => queueWelcomeEmail(user, lang),
     },
     formData.get("accepted"),
   );

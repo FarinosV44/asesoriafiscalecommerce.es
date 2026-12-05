@@ -2,16 +2,16 @@ import { formatFee, type Fee } from "./fees";
 import { pricesByEsSlug } from "./prices";
 
 /**
- * Planes de la plataforma (D-055, D-057; docs/APP-DESIGN.md §3). Fuente única de nombres, precios y resumen de funciones
+ * Planes de la plataforma (D-063, D-065; docs/APP-DESIGN.md §3). Fuente única de nombres, precios y resumen de funciones
  * para las páginas públicas (portada española, portada inglesa /en/ y, cuando exista, /planes/). Cada texto lleva su versión
  * inglesa al lado (`en`) para que las dos portadas no se separen. Los derechos y límites reales los resuelve el módulo de
  * facturación (U7); esto es lo que se enseña al visitante.
  *
- * - Identificadores de plan en código y SQL: `free`, `control`, `empresa` (D-055). «Gestión» NO es una suscripción: es el
+ * - Identificadores de plan en código y SQL: `free`, `control`, `empresa` (D-063). «Gestión» NO es una suscripción: es el
  *   nivel de servicio con asesor, con los honorarios de `fees.ts`/`prices.ts`, y se muestra como una columna más.
- * - Honestidad (D-057): cada función lleva la fase en la que llega. Con la plataforma cerrada todo lo de la plataforma sale
+ * - Honestidad (D-065): cada función lleva la fase en la que llega. Con la plataforma cerrada todo lo de la plataforma sale
  *   «En preparación»; abierta, lo de la Fase 1 sale incluido y lo demás «Próximamente». Nada lleva tic antes de existir.
- * - Importes: Control 19 €/mes o 190 €/año sin IVA (D-055). El de Gestión es la cuota «Gestión recurrente por país» de
+ * - Importes: Control 19 €/mes o 190 €/año sin IVA (D-063). El de Gestión es la cuota «Gestión recurrente por país» de
  *   `prices.ts` (la misma de /tarifas/), elegida por su nombre y comprobada como mensual.
  */
 export type PlanId = "free" | "control" | "empresa";
@@ -49,7 +49,7 @@ export type PlanTier = {
   mode: "platform" | "service";
 };
 
-/** Precio de Control (D-055). Único sitio donde se escriben estos importes. */
+/** Precio de Control (D-063). Único sitio donde se escriben estos importes. */
 export const CONTROL_PRICE = { monthly: 19, yearly: 190 } as const;
 
 /** Cuota de gestión recurrente por país: la misma entrada que usa /tarifas/ (prices.ts, «Gestión recurrente por país»). */

@@ -1,5 +1,5 @@
 /**
- * Validación de los formularios de acceso con los mensajes en el idioma de la plataforma (D-058). Las reglas son las de
+ * Validación de los formularios de acceso con los mensajes en el idioma de la plataforma (D-066). Las reglas son las de
  * `src/lib/form-validation.ts` (la versión en español, que sigue disponible); aquí el mensaje sale del catálogo. Las usan
  * los formularios (navegador) y las acciones del servidor, que no se fían de lo que valida el navegador.
  */
@@ -25,8 +25,8 @@ export function validateNewPassword(v: string, m: Pick<ValidationMessages, "pass
   return null;
 }
 
-export function validateCurrentPassword(v: string, m: Pick<ValidationMessages, "passwordRequired">): string | null {
-  return v ? null : m.passwordRequired;
+export function validateCurrentPassword(v: string, m: Pick<ValidationMessages, "currentPasswordRequired">): string | null {
+  return v ? null : m.currentPasswordRequired;
 }
 
 export function validateTotp(code: string, m: Pick<ValidationMessages, "totpRequired" | "totpFormat">): string | null {

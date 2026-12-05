@@ -65,7 +65,9 @@ describe("validación con mensajes localizados", () => {
     expect(validateNewPassword("corta", es.validation)).toBe(es.validation.passwordMin(PASSWORD_MIN, 5));
     expect(validateNewPassword("a".repeat(PASSWORD_MIN), en.validation)).toBeNull();
     expect(validateNewPassword("ñ".repeat(37), en.validation)).toBe(en.validation.passwordMax(72));
-    expect(validateCurrentPassword("", en.validation)).toBe(en.validation.passwordRequired);
+    expect(validateCurrentPassword("", en.validation)).toBe("Enter your password.");
+    expect(validateCurrentPassword("", es.validation)).toBe("Escribe tu contraseña.");
+    expect(validateCurrentPassword("", en.validation)).not.toBe(en.validation.passwordRequired);
     expect(validateCurrentPassword("x", en.validation)).toBeNull();
   });
 
@@ -223,8 +225,9 @@ describe("contraseña nueva tras la recuperación (setNewPasswordCore)", () => {
   function deps(over: Partial<PasswordDeps> = {}) {
     const updatePassword = vi.fn(async (_pw: string) => ({ error: null as unknown }));
     const onChanged = vi.fn();
-    const d: PasswordDeps = { lang: "en", signedIn: true, allow: () => true, updatePassword, onChanged, ...over };
-    return { d, updatePassword, onChanged };
+    const signOutOthers = vi.fn(async () => ({ error: null as unknown }));
+    const d: PasswordDeps = { lang: "en", signedIn: true, linkSession: true, allow: () => true, updatePassword, signOutOthers, onChanged, ...over };
+    return { d, updatePassword, onChanged, signOutOthers };
   }
 
   it("cambia la contraseña con la sesión y avisa por correo solo si Auth lo confirma", async () => {
@@ -232,6 +235,37 @@ describe("contraseña nueva tras la recuperación (setNewPasswordCore)", () => {
     expect(await setNewPasswordCore(f.d, "a long and safe passphrase")).toEqual({ ok: true });
     expect(f.updatePassword).toHaveBeenCalledWith("a long and safe passphrase");
     expect(f.onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("S2: una sesión que no nació de un enlace reciente (contraseña, Google) no puede cambiarla: expired, sin cambio ni aviso", async () => {
+    const f = deps({ linkSession: false });
+    expect(await setNewPasswordCore(f.d, "a long and safe passphrase")).toEqual({ ok: false, message: en.server.signInAgain, expired: true });
+    expect(f.updatePassword).not.toHaveBeenCalled();
+    expect(f.onChanged).not.toHaveBeenCalled();
+    expect(f.signOutOthers).not.toHaveBeenCalled();
+  });
+
+  it("S2: tras un cambio correcto cierra las demás sesiones; si eso falla (o lanza), el cambio sigue siendo correcto", async () => {
+    const f = deps();
+    await setNewPasswordCore(f.d, "a long and safe passphrase");
+    expect(f.signOutOthers).toHaveBeenCalledTimes(1);
+    const boom = deps({ signOutOthers: async () => { throw new Error("red"); } });
+    expect(await setNewPasswordCore(boom.d, "a long and safe passphrase")).toEqual({ ok: true });
+    expect(boom.onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("S2: si el cambio falla o no valida, no se cierran las demás sesiones", async () => {
+    const rejected = deps({ updatePassword: async () => ({ error: { message: "x" } }) });
+    await setNewPasswordCore(rejected.d, "a long and safe passphrase");
+    await setNewPasswordCore(rejected.d, "corta");
+    expect(rejected.signOutOthers).not.toHaveBeenCalled();
+  });
+
+  it("C4: delega en changePasswordCore con los mensajes de su idioma (sin reglas duplicadas)", async () => {
+    const es1 = deps({ lang: "es" });
+    expect(await setNewPasswordCore(es1.d, 42)).toEqual({ ok: false, message: es.server.passwordRequirements });
+    const bad = deps({ lang: "es", updatePassword: async () => ({ error: true }) });
+    expect(await setNewPasswordCore(bad.d, "a long and safe passphrase")).toEqual({ ok: false, message: es.server.passwordChangeFailed });
   });
 
   it("sin sesión (o con el segundo factor pendiente) no hace nada", async () => {
@@ -284,6 +318,18 @@ describe("límites en memoria de los correos de acceso", () => {
     run("ip", "203.0.113.50", 10);
     run("email", "signup:lim@example.com", 5);
     run("email_strict", "signup:lim@example.com", 3);
+  });
+
+  it("S3: por IP y hora, una quinta parte del tope global (mínimo 1)", () => {
+    const t0 = 7_000_000_000;
+    const g = { RATE_LIMIT_AUTH_EMAIL_PER_HOUR: "100" } as unknown as NodeJS.ProcessEnv;
+    for (let i = 0; i < 20; i++) expect(allowAccess("ip_hour", "198.51.100.1", g, t0 + i), `#${i + 1}`).toBe(true);
+    expect(allowAccess("ip_hour", "198.51.100.1", g, t0 + 20)).toBe(false);
+    expect(allowAccess("ip_hour", "198.51.100.2", g, t0 + 21)).toBe(true);
+    expect(allowAccess("ip_hour", "198.51.100.1", g, t0 + 60 * 60_000 + 1)).toBe(true);
+    const tiny = { RATE_LIMIT_AUTH_EMAIL_PER_HOUR: "3" } as unknown as NodeJS.ProcessEnv;
+    expect(allowAccess("ip_hour", "198.51.100.3", tiny, t0)).toBe(true);
+    expect(allowAccess("ip_hour", "198.51.100.3", tiny, t0)).toBe(false);
   });
 
   it("tope global por hora: 100 por defecto o RATE_LIMIT_AUTH_EMAIL_PER_HOUR; un valor no válido vuelve a 100", () => {

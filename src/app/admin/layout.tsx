@@ -9,7 +9,7 @@ export const metadata = { icons: { icon: "/brand/favicon.svg?v=2" } };
 export const viewport: Viewport = { themeColor: "#fbfaf7" };
 
 /**
- * Panel de superadmin (D-028, D-054): layout raíz propio, separado de la web pública y nunca indexado.
+ * Panel de superadmin (D-028, D-062): layout raíz propio, separado de la web pública y nunca indexado.
  * Es deliberadamente mínimo y NEUTRO (mismo `<html>` y `<body>` que la raíz de la 404 fija, src/app/(nf)/layout.tsx): lo
  * propio del panel (tipografías, admin.css, tema `.adm`) vive en (panel)/layout.tsx, DESPUÉS de la guarda, así que la 404 que
  * ve quien no es admin no carga nada del panel y es idéntica a la de cualquier ruta inexistente. La comprobación de acceso

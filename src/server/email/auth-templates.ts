@@ -94,7 +94,7 @@ export const AUTH_TEMPLATES: Record<AuthTemplateName, { subject: string; content
 };
 
 /**
- * Variantes en inglés de los dos correos que enviamos nosotros (D-058: el inglés es el primer idioma de la plataforma). Las
+ * Variantes en inglés de los dos correos que enviamos nosotros (D-066: el inglés es el primer idioma de la plataforma). Las
  * plantillas de Supabase de arriba (supabase/templates/*.html, español) no cambian: solo se usan en el modo Supabase.
  */
 const NOT_YOU_REASON_EN = `You are receiving this because someone used this address on ${site.name}. If it was not you, you can ignore it.`;

@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { cache } from "react";
 import { supabaseConfig } from "./config";
+import { supabaseCookieOptions } from "./cookie-options";
 
 /**
  * Cliente de sesión ligado a las cookies: toda consulta se ejecuta como el usuario (RLS).
@@ -22,6 +23,7 @@ async function buildSessionClient() {
   if (!config) return null;
   const store = await cookies();
   const client = createServerClient(config.url, config.anonKey, {
+    cookieOptions: supabaseCookieOptions(),
     cookies: {
       getAll: () => store.getAll(),
       setAll: (toSet) => {

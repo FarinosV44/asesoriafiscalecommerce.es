@@ -8,7 +8,7 @@ import { meta } from "@/lib/seo";
 
 export const metadata = meta({
   title: "Pedir presupuesto de asesoría ecommerce | ECC",
-  description: "Solicita presupuesto para IVA internacional, OSS, EPR, GPSR o servicios jurídicos para tu tienda online. Tres pasos, sin registro y con respuesta en horario laboral.",
+  description: "Pide presupuesto para IVA internacional, OSS, EPR, GPSR o servicios jurídicos de tu tienda online. Tres pasos, sin registro y respuesta en horario laboral.",
   path: "/presupuesto/",
 });
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { platformLang } from "@/lib/platform-i18n";
 import { sessionMfaState } from "@/lib/supabase/mfa-session";
 import { createSessionClient } from "@/lib/supabase/server";
 import { queueMfaEnabledEmail } from "@/server/email/account-emails";
@@ -14,7 +15,7 @@ export async function notifyMfaEnabled(): Promise<void> {
     const supabase = await createSessionClient();
     if (!supabase) return;
     const state = await sessionMfaState(supabase);
-    if (state && !state.blocked) queueMfaEnabledEmail(state.user);
+    if (state && !state.blocked) queueMfaEnabledEmail(state.user, await platformLang());
   } catch {
     // silencioso
   }

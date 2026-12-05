@@ -59,9 +59,9 @@ describe("plantillas de correo", () => {
       expect(e.html, kind).toContain("#f2462e");
       expect(e.html, kind).toContain('src="https://asesoriafiscalecommerce.es/brand/icon-192.png"');
       expect(e.html, kind).toContain("prefers-color-scheme: dark");
-      expect(e.html, kind).toContain("info@praetoriaabogados.es");
+      expect(e.html, kind).toContain("comercial@asesoriafiscalecommerce.es");
       expect(e.text, kind).not.toMatch(/<[a-z!/]/i);
-      expect(e.text, kind).toContain("info@praetoriaabogados.es");
+      expect(e.text, kind).toContain("comercial@asesoriafiscalecommerce.es");
       expect(e.text.split("\n")[0], kind).toBe(e.html.match(/<h1[^>]*>([^<]+)<\/h1>/)![1]);
       // Nada de teléfonos ni promesas comerciales en correos de servicio.
       expect(e.text, kind).not.toMatch(/960 382 362|gratis|garantizad/i);

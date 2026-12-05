@@ -40,9 +40,11 @@ export function AcceptTermsForm({ lang, email, contactEmail }: { lang: PlatformL
           }
         }}
       >
-        <input type="hidden" name="accepted" value={accepted ? "1" : "0"} />
+        {/* La propia casilla lleva el nombre: sin JavaScript el formulario nativo también envía accepted=1 si está marcada. */}
         <TermsAcceptance
           lang={lang}
+          name="accepted"
+          value="1"
           checked={accepted}
           onChange={(v) => {
             setAccepted(v);

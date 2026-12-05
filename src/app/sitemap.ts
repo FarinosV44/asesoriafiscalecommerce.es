@@ -3,6 +3,7 @@ import { pageByPath } from "@/content/registry";
 import { hubAlternates, hubPath, intlAlternates, intlPages, intlPagesOf, intlPath, isIntlIndexable } from "@/content/intl";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intentPriority, intlLocales } from "@/content/intl/types";
+import { legalSitemapEntries } from "@/content/legal/visibility";
 import { site } from "@/content/site";
 import { agentCatalog } from "@/lib/agent/catalog";
 import { esHubToolsAlternates, esToolAlternates, hubToolsAlternates, toolAlternates } from "@/lib/tools-en-seo";
@@ -45,5 +46,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const hubs = intlLocales
     .filter((l) => intlPagesOf(l).filter((p) => intentPriority[p.key] === "P0").every(isIntlIndexable))
     .map((l) => ({ url: `${site.url}${hubPath(l)}`, lastModified: now, alternates: { languages: hubAlternates() } }));
-  return [...es, ...hubs, ...intl, ...enTools];
+  // Condiciones y encargo de tratamiento: borradores del letrado. Solo con la plataforma abierta o el texto aprobado (B1).
+  return [...es, ...hubs, ...intl, ...enTools, ...legalSitemapEntries()];
 }

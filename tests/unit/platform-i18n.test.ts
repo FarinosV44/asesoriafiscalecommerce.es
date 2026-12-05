@@ -28,7 +28,7 @@ beforeEach(() => {
   state.signedOut = 0;
 });
 
-describe("idioma de la plataforma: inglés primero (D-058)", () => {
+describe("idioma de la plataforma: inglés primero (D-066)", () => {
   it("por defecto, inglés", () => {
     expect(DEFAULT_PLATFORM_LANG).toBe("en");
     expect(resolvePlatformLang({})).toBe("en");

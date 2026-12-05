@@ -1,5 +1,5 @@
 -- =====================================================================
--- European Commerce Compliance · backoffice /admin sobre Supabase (D-054, unidad U8)
+-- European Commerce Compliance · backoffice /admin sobre Supabase (D-062, unidad U8)
 --
 -- Funciones que faltaban para el superadmin tras los cimientos (20261203220000_foundations.sql): listado de
 -- suscripciones y backoffice de expedientes (lectura, respuesta, cambio de estado, asignación y marca de correo

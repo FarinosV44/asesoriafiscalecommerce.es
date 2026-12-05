@@ -3,7 +3,7 @@ import { Icon } from "@/components/ui/icon";
 import { featureStatus, featureStatusLabel, featureStatusLabelEn, planPriceText, plans, planText, type FeatureStatus, type PlanLocale } from "@/content/plans";
 
 /**
- * Tarjetas del adelanto de planes (portadas / y /en/). Regla de honestidad (D-057): el tic solo marca lo que existe hoy
+ * Tarjetas del adelanto de planes (portadas / y /en/). Regla de honestidad (D-065): el tic solo marca lo que existe hoy
  * («now») o lo que existe con la plataforma abierta («available»). Lo que está en preparación lleva un punto neutro y lo
  * de fases posteriores, un reloj y «(próximamente)». Los planes de la plataforma, con ella cerrada, llevan «En preparación».
  */

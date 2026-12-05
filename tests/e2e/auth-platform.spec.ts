@@ -1,12 +1,13 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 /**
- * Acceso a la plataforma (ECC-U4, D-054, D-058): /acceso, /registro, /recuperar, /auth/confirm, /aceptar-condiciones,
+ * Acceso a la plataforma (ECC-U4, D-062, D-066): /acceso, /registro, /recuperar, /auth/confirm, /aceptar-condiciones,
  * selector de idioma, CSP, accesibilidad. No necesita Supabase real: el servidor se arranca con valores falsos
  * (NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399, NEXT_PUBLIC_SUPABASE_ANON_KEY=cualquier-valor,
  * NEXT_PUBLIC_AUTH_GOOGLE_ENABLED=true; compilado así) y el navegador habla con un GoTrue simulado con page.route.
- * Servidor de la unidad: puerto 3241 (E2E_BASE_URL=http://localhost:3241).
+ * El servidor lo fija E2E_BASE_URL (el mismo valor que playwright.config.ts); sin ella, http://localhost:3100.
  */
+const BASE_URL = (process.env.E2E_BASE_URL ?? "http://localhost:3100").replace(/[/]$/, "");
 const SUPABASE = "http://127.0.0.1:54399";
 const HASH = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
@@ -99,7 +100,7 @@ test.describe("pantallas de acceso", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       const targets = ["/acceso/", "/registro/", "/recuperar/", `/auth/confirm/?type=signup&token_hash=${HASH}`, "/auth/confirm/?type=nope"];
       for (const lang of ["en", "es"]) {
-        await context.addCookies([{ name: "ecc_lang", value: lang, url: "http://localhost:3241" }]);
+        await context.addCookies([{ name: "ecc_lang", value: lang, url: BASE_URL }]);
         for (const path of targets) {
           await gotoReady(page, path);
           await expect(page.locator("h1")).toHaveCount(1);
@@ -166,7 +167,7 @@ test.describe("validación de los formularios (sin tocar la red)", () => {
   test("el botón de mostrar contraseña y los textos del formulario siguen el idioma", async ({ page, context }) => {
     await gotoReady(page, "/acceso/");
     await expect(page.getByRole("button", { name: "Show password" })).toBeVisible();
-    await context.addCookies([{ name: "ecc_lang", value: "es", url: "http://localhost:3241" }]);
+    await context.addCookies([{ name: "ecc_lang", value: "es", url: BASE_URL }]);
     await gotoReady(page, "/registro/");
     await expect(page.getByRole("button", { name: "Mostrar contraseña" })).toBeVisible();
     await expect(page.getByText("(opcional)")).toBeVisible();
@@ -254,14 +255,14 @@ test.describe("flujos con GoTrue simulado", () => {
   });
 });
 
-test.describe("idioma de la plataforma (D-058)", () => {
+test.describe("idioma de la plataforma (D-066)", () => {
   test("sin cookie: Accept-Language español → español; cualquier otro → inglés", async ({ browser }) => {
     for (const [locale, h1, lang] of [
       ["es-ES", "Entra en tu cuenta", "es"],
       ["fr-FR", "Sign in", "en"],
       ["en-GB", "Sign in", "en"],
     ] as const) {
-      const ctx = await browser.newContext({ locale, baseURL: "http://localhost:3241" });
+      const ctx = await browser.newContext({ locale, baseURL: BASE_URL });
       const page = await ctx.newPage();
       await gotoReady(page, "/acceso/");
       await expect(page.locator("h1")).toHaveText(h1);
@@ -290,13 +291,13 @@ test.describe("idioma de la plataforma (D-058)", () => {
   });
 
   test("la cookie manda sobre Accept-Language y un valor inválido se ignora", async ({ browser }) => {
-    const ctx = await browser.newContext({ locale: "es-ES", baseURL: "http://localhost:3241" });
-    await ctx.addCookies([{ name: "ecc_lang", value: "en", url: "http://localhost:3241" }]);
+    const ctx = await browser.newContext({ locale: "es-ES", baseURL: BASE_URL });
+    await ctx.addCookies([{ name: "ecc_lang", value: "en", url: BASE_URL }]);
     const page = await ctx.newPage();
     await gotoReady(page, "/acceso/");
     await expect(page.locator("h1")).toHaveText("Sign in");
     await ctx.clearCookies();
-    await ctx.addCookies([{ name: "ecc_lang", value: "fr", url: "http://localhost:3241" }]);
+    await ctx.addCookies([{ name: "ecc_lang", value: "fr", url: BASE_URL }]);
     await gotoReady(page, "/acceso/");
     await expect(page.locator("h1")).toHaveText("Entra en tu cuenta");
     await ctx.close();
@@ -309,11 +310,11 @@ test.describe("idioma de la plataforma (D-058)", () => {
     });
     await page.getByTestId("lang-switch").getByRole("button", { name: "Español" }).click();
     await expect(page.locator("h1")).toHaveText("Entra en tu cuenta");
-    expect(new URL(page.url()).origin).toBe("http://localhost:3241");
+    expect(new URL(page.url()).origin).toBe(BASE_URL);
   });
 
   test("funciona sin JavaScript (formulario con acción de servidor)", async ({ browser }) => {
-    const ctx = await browser.newContext({ javaScriptEnabled: false, locale: "en-US", baseURL: "http://localhost:3241" });
+    const ctx = await browser.newContext({ javaScriptEnabled: false, locale: "en-US", baseURL: BASE_URL });
     const page = await ctx.newPage();
     await gotoReady(page, "/acceso/");
     await page.getByTestId("lang-switch").getByRole("button", { name: "Español" }).click();
@@ -334,7 +335,7 @@ test.describe("rutas protegidas y retorno de Supabase (servidor)", () => {
     ] as const) {
       const res = await request.get(path, noFollow);
       expect(res.status(), path).toBe(307);
-      const loc = new URL(res.headers().location!, "http://localhost:3241");
+      const loc = new URL(res.headers().location!, BASE_URL);
       expect(loc.pathname).toBe("/acceso/");
       expect(loc.searchParams.get("next")).toBe(next);
     }
@@ -342,7 +343,7 @@ test.describe("rutas protegidas y retorno de Supabase (servidor)", () => {
 
   test("el destino externo del 2FA no se sigue", async ({ request }) => {
     const res = await request.get("/acceso/mfa/?next=https://evil.example/", noFollow);
-    expect(new URL(res.headers().location!, "http://localhost:3241").searchParams.get("next")).toBe("/app/");
+    expect(new URL(res.headers().location!, BASE_URL).searchParams.get("next")).toBe("/app/");
   });
 
   test("/auth/callback/ sin código, con error del proveedor o con destino externo: vuelve a /acceso/ con un código conocido, sin caché", async ({ request }) => {
@@ -413,7 +414,7 @@ test.describe("capturas de revisión visual", () => {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: "reduce" });
       for (const lang of ["en", "es"]) {
-        await context.addCookies([{ name: "ecc_lang", value: lang, url: "http://localhost:3241" }]);
+        await context.addCookies([{ name: "ecc_lang", value: lang, url: BASE_URL }]);
         for (const [slug, path] of [
           ["acceso", "/acceso/"],
           ["registro", "/registro/"],

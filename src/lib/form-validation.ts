@@ -1,5 +1,5 @@
 /**
- * Validación de los formularios de acceso de la plataforma (portado de AFD, D-054): mensajes en español que dicen qué
+ * Validación de los formularios de acceso de la plataforma (portado de AFD, D-062): mensajes en español que dicen qué
  * hacer, no «campo inválido». Los formularios de captación de la web siguen con su propio esquema (src/lib/leads/schema.ts).
  */
 
