@@ -7,7 +7,7 @@ import { CommitmentsSection } from "@/components/home/commitments-section";
 import { PlansTeaser } from "@/components/home/plans-teaser";
 import { commitments } from "@/content/commitments";
 import { hubCopy } from "@/content/intl";
-import { NOTIFY_ANCHOR, PLANS_ANCHOR, PLANS_PAGE, REGISTER_ROUTE_READY, platformLive } from "@/lib/platform";
+import { NOTIFY_ANCHOR, PLANS_ANCHOR, PLANS_PAGE, PLANS_PAGE_EN, REGISTER_ROUTE_READY, platformLive, plansHref } from "@/lib/platform";
 
 const root = process.cwd();
 const esHome = readFileSync(join(root, "src/app/(es)/page.tsx"), "utf8");
@@ -79,7 +79,8 @@ describe("adelanto de planes", () => {
         expect(html).toContain(locale === "en" ? "Free, Control and Enterprise cannot be purchased yet" : "Gratis, Control y Empresa todavía no se pueden contratar");
         expect(html).not.toContain('href="/registro/"');
       }
-      expect(html).not.toContain('href="/planes/"');
+      // La página de planes existe (U7): la portada la enlaza («Comparar los planes»). Next quita la barra final al renderizar en la prueba.
+      expect(html).toMatch(new RegExp(`href="${plansHref(locale).replace(/\/$/, "")}/?"`));
     });
   }
 });
@@ -88,6 +89,7 @@ describe("rutas de la plataforma", () => {
   it("REGISTER_ROUTE_READY y PLANS_PAGE coinciden con las rutas que existen", () => {
     expect(REGISTER_ROUTE_READY).toBe(existsSync(join(root, "src/app/(es)/registro/page.tsx")));
     expect(PLANS_PAGE !== null).toBe(existsSync(join(root, "src/app/(es)/planes/page.tsx")));
+    expect(PLANS_PAGE_EN !== null).toBe(existsSync(join(root, "src/app/(intl)/[locale]/plans/page.tsx")));
   });
 });
 

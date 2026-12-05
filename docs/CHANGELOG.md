@@ -1,6 +1,8 @@
 # Changelog
 
 ## Sin publicar — plataforma (D-054)
+- Cobro con Stripe (U7, D-055, D-057), apagado por defecto (`BILLING_ENABLED`): suscripción Control (19 €/mes o 190 €/año sin IVA, IVA con Stripe Tax), portal del cliente, cobro de servicios de precio cerrado, webhook firmado e idempotente con tope de 512 KB, conciliación periódica, derechos por plan y límites en la base de datos (migración `20261204100000_billing.sql`, sin aplicar), `scripts/stripe-setup.mjs` y `docs/BILLING.md`. Cuenta Stripe propia de ECC, nunca la de AFD.
+- Páginas públicas `/planes/` y `/en/plans/` con CSP estricta y render por petición, hreflang recíproco y entradas en sitemap, llms.txt y Markdown; las portadas enlazan ya a ellas.
 - Diseño (D-058): se mantienen los colores y el aspecto del sitio (coral, crema y tinta; Outfit e Inter; botones en píldora). La paleta azul tinta y cobre de D-056 se probó y se retiró antes de publicarse. El panel /admin conserva su aspecto.
 - Kit de interfaz de la plataforma (`src/components/app/ui/*`, `src/components/ui/form.tsx`) con pruebas de contraste de la paleta (`tests/unit/design-tokens.test.ts`).
 - Correo de la plataforma (U5): `src/server/email/` con plantilla base de ECC con los colores de marca, correos de cuenta (bienvenida, aviso de inicio de sesión, contraseña cambiada, 2FA activada y desactivada), plantillas de Supabase Auth en `supabase/templates/` y envío con registro idempotente (`email_log_claim`). Un solo emisor: `src/lib/email/send.ts` delega en `src/server/email/resend.ts` sin cambiar su contrato. Sin `EMAIL_FROM` no hay remitente por defecto. Ver docs/EMAIL.md.

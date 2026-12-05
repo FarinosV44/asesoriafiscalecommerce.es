@@ -15,6 +15,8 @@ let t: TestDb;
 const MFA_TABLES = [
   "profiles", "cases", "case_messages", "subscriptions", "usage_counters", "stripe_webhook_events", "email_log",
   "admin_audit_log", "admin_backup_attempts", "advisory_requests",
+  // Cobro (U7, *_billing.sql).
+  "plan_config", "user_plan_overrides", "billing_config", "billing_reconciliation_runs", "billing_discrepancies",
 ];
 
 beforeAll(async () => {

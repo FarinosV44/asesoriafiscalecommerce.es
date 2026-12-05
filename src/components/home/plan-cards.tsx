@@ -1,13 +1,14 @@
+import type { ReactNode } from "react";
 import { Pill } from "@/components/app/ui/pill";
 import { Icon } from "@/components/ui/icon";
-import { featureStatus, featureStatusLabel, featureStatusLabelEn, planPriceText, plans, planText, type FeatureStatus, type PlanLocale } from "@/content/plans";
+import { featureStatus, featureStatusLabel, featureStatusLabelEn, planPriceText, plans, planText, type FeatureStatus, type PlanLocale, type PlanTier } from "@/content/plans";
 
 /**
  * Tarjetas del adelanto de planes (portadas / y /en/). Regla de honestidad (D-057): el tic solo marca lo que existe hoy
  * («now») o lo que existe con la plataforma abierta («available»). Lo que está en preparación lleva un punto neutro y lo
  * de fases posteriores, un reloj y «(próximamente)». Los planes de la plataforma, con ella cerrada, llevan «En preparación».
  */
-export function PlanCards({ open, locale = "es" }: { open: boolean; locale?: PlanLocale }) {
+export function PlanCards({ open, locale = "es", footer }: { open: boolean; locale?: PlanLocale; footer?: (plan: PlanTier) => ReactNode }) {
   const labels = locale === "en" ? featureStatusLabelEn : featureStatusLabel;
   return (
     <ul className="grid gap-4 sm:grid-cols-2">
@@ -46,6 +47,7 @@ export function PlanCards({ open, locale = "es" }: { open: boolean; locale?: Pla
                 );
               })}
             </ul>
+            {footer ? <div className="mt-auto pt-5">{footer(p)}</div> : null}
           </li>
         );
       })}

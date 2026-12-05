@@ -117,7 +117,7 @@ describe("tarjetas de planes (render)", () => {
     it(`${locale}, con la plataforma ${open ? "abierta" : "cerrada"}: el tic solo marca lo que existe`, () => {
       const html = renderToStaticMarkup(createElement(PlanCards, { open, locale }));
       const preparing = locale === "en" ? "In preparation" : "En preparación";
-      const soon = locale === "en" ? "(coming later)" : "(próximamente)";
+      const soon = locale === "en" ? "(coming soon)" : "(próximamente)";
       const list = items(html);
       expect(list.length).toBe(plans.flatMap((p) => p.features).length);
       for (const it of list) {
@@ -149,8 +149,9 @@ describe("interruptor de la plataforma", () => {
     expect(platformCta(false, false, "en")).toEqual({ href: "/en/#avisame", label: "Notify me when it opens" });
   });
 
-  it("«Ver planes» apunta al adelanto de cada portada mientras no exista /planes/", () => {
-    expect(PLANS_HREF).toBe("/#h-planes");
-    expect(plansHref("en")).toBe("/en/#h-planes");
+  it("«Ver planes» apunta a la página de planes de cada idioma (U7); sin ella, al adelanto de la portada", () => {
+    expect(PLANS_HREF).toBe("/planes/");
+    expect(plansHref("es")).toBe("/planes/");
+    expect(plansHref("en")).toBe("/en/plans/");
   });
 });

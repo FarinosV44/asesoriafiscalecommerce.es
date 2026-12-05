@@ -1,0 +1,164 @@
+import type { PlanId } from "./plans";
+
+/**
+ * Límites y funciones por plan (D-055, docs/APP-DESIGN.md §3.1–3.4). Módulo PURO (sin E/S ni Next): lo usan el servidor
+ * (src/server/billing), `/planes/`, las pruebas y la prueba de paridad con SQL (tests/unit/billing-migration.test.ts).
+ *
+ * Contratos que viven también en la base de datos y deben coincidir:
+ *  - `PLAN_LIMITS` ↔ `app_private.plan_default_limits` (migración 20261204100000_billing.sql).
+ *  - `LIMIT_KEYS` ↔ `app_private.valid_plan_limits` y las claves que consulta `app_private.plan_limit`.
+ *  - `resolveEntitlements` ↔ `app_private.account_entitlement` y `account_limits`.
+ * El PRECIO no está aquí: es `src/content/plans.ts`, y Stripe cobra lo que dice su Price.
+ */
+export const PLAN_ORDER: readonly PlanId[] = ["free", "control", "empresa"];
+
+export interface PlanLimits {
+  /** null = sin límite (los topes duros de abuso de la base de datos siguen vigentes). */
+  entities: number | null;
+  seats: number | null;
+  storageMb: number;
+  importsPerMonth: number;
+  apiPrivate: boolean;
+}
+
+export const LIMIT_KEYS = ["entities", "seats", "storageMb", "importsPerMonth", "apiPrivate"] as const;
+export type LimitKey = (typeof LIMIT_KEYS)[number];
+/** Claves numéricas que consultan los disparadores (`app_private.plan_limit`). */
+export const NUMERIC_LIMIT_KEYS = ["entities", "seats", "storageMb", "importsPerMonth"] as const;
+
+export const PLAN_LIMITS: Readonly<Record<PlanId, Readonly<PlanLimits>>> = {
+  free: { entities: 1, seats: 1, storageMb: 100, importsPerMonth: 0, apiPrivate: false },
+  control: { entities: 2, seats: 3, storageMb: 2048, importsPerMonth: 20, apiPrivate: false },
+  empresa: { entities: null, seats: null, storageMb: 10240, importsPerMonth: 200, apiPrivate: true },
+};
+
+/** Con el cobro apagado todo está abierto: los límites del plan más alto. */
+export const OPEN_LIMITS: Readonly<PlanLimits> = PLAN_LIMITS.empresa;
+
+/** Funciones del área privada y plan mínimo que las incluye (§3.2). Las empresas y los usuarios son límites, no funciones. */
+export type FeatureId =
+  | "diagnostico" | "registros" | "calendario" | "oss_manual" | "documentos"
+  | "ficha_exportable" | "csv_generico" | "avisos_correo"
+  | "csv_marketplaces" | "estimacion_iva" | "epr" | "productos"
+  | "api_privada";
+
+export const FEATURE_MIN_PLAN: Readonly<Record<FeatureId, PlanId>> = {
+  diagnostico: "free",
+  registros: "free",
+  calendario: "free",
+  oss_manual: "free",
+  documentos: "free",
+  ficha_exportable: "control",
+  csv_generico: "control",
+  avisos_correo: "control",
+  csv_marketplaces: "control",
+  estimacion_iva: "control",
+  epr: "control",
+  productos: "control",
+  api_privada: "empresa",
+};
+
+const rank = (p: PlanId) => PLAN_ORDER.indexOf(p);
+export const isPlanId = (v: unknown): v is PlanId => typeof v === "string" && (PLAN_ORDER as readonly string[]).includes(v);
+
+/** ¿Este plan incluye la función? Con `enforced` falso (cobro apagado) siempre sí. */
+export function planAllows(plan: PlanId, feature: FeatureId, enforced = true): boolean {
+  return !enforced || rank(plan) >= rank(FEATURE_MIN_PLAN[feature]);
+}
+
+/** ¿Este límite numérico se ha alcanzado? `null` = sin límite. */
+export function limitReached(limit: number | null, used: number): boolean {
+  return limit !== null && used >= limit;
+}
+
+export type PartialLimits = Partial<PlanLimits>;
+
+/** Lee un JSON de límites parciales de la base de datos; claves o tipos desconocidos se descartan (se cae a los valores por defecto). */
+export function parseLimits(raw: unknown): PartialLimits {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const o = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  const num = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 10_000_000;
+  for (const k of ["entities", "seats"] as const) if (k in o && (o[k] === null || num(o[k]))) out[k] = o[k];
+  for (const k of ["storageMb", "importsPerMonth"] as const) if (k in o && num(o[k])) out[k] = o[k];
+  if (typeof o.apiPrivate === "boolean") out.apiPrivate = o.apiPrivate;
+  return out as PartialLimits;
+}
+
+export const mergeLimits = (base: PlanLimits, over: PartialLimits | null | undefined): PlanLimits => ({ ...base, ...(over ?? {}) });
+
+export type EntitlementSource = "subscription" | "override" | "engagement" | "free";
+
+export interface Entitlements {
+  plan: PlanId;
+  source: EntitlementSource;
+  limits: PlanLimits;
+  /** ¿La base de datos aplica los límites (billing_config.enforce_limits)? */
+  enforced: boolean;
+  /** Alcances de encargos activos y vigentes (solo en derechos de una entidad). Habilitan las funciones de servicio. */
+  scopes: readonly string[];
+}
+
+export interface EntitlementInput {
+  subscription: { plan: string; status: string } | null;
+  override: { plan_override: string | null; limits?: unknown; expires_at: string | null } | null;
+  /** Encargo activo con la app incluida y vigente hoy (Madrid): `app_private.account_has_app_engagement`. */
+  engagementActive: boolean;
+  /** Límites parciales de `plan_config` por plan. */
+  planConfig?: Partial<Record<PlanId, unknown>>;
+  now?: Date;
+}
+
+/**
+ * Plan efectivo y límites: el mayor entre la suscripción al corriente (active o trialing), la excepción vigente y Control por
+ * encargo activo con la app incluida (D-057). Empate: suscripción, excepción, encargo. Función pura; espejo de
+ * `app_private.account_entitlement` + `account_limits`.
+ */
+export function resolveEntitlements(input: EntitlementInput): Omit<Entitlements, "enforced" | "scopes"> {
+  const now = input.now ?? new Date();
+  const sub = input.subscription;
+  const subPlan: PlanId = sub && (sub.status === "active" || sub.status === "trialing") && isPlanId(sub.plan) ? sub.plan : "free";
+  const o = input.override;
+  const live = o && !(o.expires_at && new Date(o.expires_at).getTime() <= now.getTime()) ? o : null;
+  const granted = live && isPlanId(live.plan_override) ? live.plan_override : null;
+
+  let plan: PlanId = subPlan;
+  let source: EntitlementSource = subPlan !== "free" ? "subscription" : "free";
+  if (granted && rank(granted) > rank(plan)) {
+    plan = granted;
+    source = "override";
+  }
+  if (input.engagementActive && rank("control") > rank(plan)) {
+    plan = "control";
+    source = "engagement";
+  }
+  const limits = mergeLimits(mergeLimits(PLAN_LIMITS[plan], parseLimits(input.planConfig?.[plan])), live ? parseLimits(live.limits) : null);
+  return { plan, source, limits };
+}
+
+/** Derechos con el cobro apagado: todo abierto. */
+export const OPEN_ENTITLEMENTS: Readonly<Entitlements> = { plan: "empresa", source: "free", limits: OPEN_LIMITS, enforced: false, scopes: [] };
+
+/** Derechos si no se pueden leer: Gratis (falla cerrado respecto a lo de pago). */
+export const FREE_ENTITLEMENTS: Readonly<Entitlements> = { plan: "free", source: "free", limits: PLAN_LIMITS.free, enforced: true, scopes: [] };
+
+/** Interpreta la respuesta de `my_entitlements` / `entity_entitlements`; cualquier forma inesperada = Gratis. */
+export function parseEntitlements(raw: unknown): Entitlements {
+  if (!raw || typeof raw !== "object") return { ...FREE_ENTITLEMENTS };
+  const r = raw as Record<string, unknown>;
+  if (!isPlanId(r.plan)) return { ...FREE_ENTITLEMENTS };
+  const source: EntitlementSource = r.source === "subscription" || r.source === "override" || r.source === "engagement" ? r.source : "free";
+  const scopes = Array.isArray(r.scopes) ? r.scopes.filter((s): s is string => typeof s === "string" && /^[a-z0-9-]{1,40}$/.test(s)) : [];
+  return { plan: r.plan, source, limits: mergeLimits(PLAN_LIMITS[r.plan], parseLimits(r.limits)), enforced: r.enforced === true, scopes };
+}
+
+/** Mensajes de los errores `plan_limit:<clave>` que lanzan los disparadores (docs/APP-DESIGN.md §2.7). */
+export function planLimitMessage(error: { message?: string } | null | undefined, locale: "es" | "en" = "en"): string | null {
+  const m = error?.message ?? "";
+  const es = locale === "es";
+  if (m.includes("plan_limit:entities")) return es ? "Has llegado al número de empresas de tu plan. Pasa a Control para añadir más." : "You have reached the number of companies in your plan. Move to Control to add more.";
+  if (m.includes("plan_limit:seats")) return es ? "Has llegado al número de usuarios de tu plan. Pasa a Control para invitar a más personas." : "You have reached the number of users in your plan. Move to Control to invite more people.";
+  if (m.includes("plan_limit:storageMb")) return es ? "Has llegado al almacenamiento de tu plan. Borra documentos o cambia de plan." : "You have reached your plan's storage. Delete documents or change plan.";
+  if (m.includes("plan_limit:importsPerMonth")) return es ? "Has llegado al límite de importaciones de este mes en tu plan. Se renueva el mes que viene o al cambiar de plan." : "You have reached this month's import limit for your plan. It renews next month or when you change plan.";
+  return null;
+}

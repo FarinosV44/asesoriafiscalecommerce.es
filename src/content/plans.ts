@@ -223,5 +223,5 @@ export const featureStatusLabelEn: Record<FeatureStatus, string> = {
   now: "Available",
   available: "Included",
   preparing: "In preparation",
-  soon: "Coming later",
+  soon: "Coming soon",
 };

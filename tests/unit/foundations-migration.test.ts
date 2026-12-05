@@ -16,6 +16,8 @@ const AUTHENTICATED_EXECUTE = [
   "app_private.mfa_ok",
   "app_private.not_anonymous",
   "public.accept_privacy_policy",
+  "public.entity_entitlements",
+  "public.my_entitlements",
   "public.open_client_case",
   "public.set_marketing_consent",
 ];
