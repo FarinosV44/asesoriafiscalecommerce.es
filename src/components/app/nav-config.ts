@@ -57,6 +57,7 @@ export const PLAN_TAB_ENABLED = false;
 export const APP_NAV: readonly AppNavItem[] = [
   { id: "inicio", href: "/app/", label: { en: "Home", es: "Inicio" }, icon: "dashboard", group: "resumen" },
   { id: "plan", href: "/app/plan/", label: { en: "Plan and invoices", es: "Plan y facturas" }, icon: "card", also: ["/app/suscripcion/"], group: "cuenta", enabled: PLAN_TAB_ENABLED },
+  { id: "equipo", href: "/app/equipo/", label: { en: "Companies", es: "Empresas" }, icon: "building", group: "cuenta" },
   { id: "ajustes", href: "/app/ajustes/", label: { en: "Settings", es: "Ajustes" }, icon: "sliders", group: "cuenta" },
   { id: "seguridad", href: "/app/seguridad/", label: { en: "Security", es: "Seguridad" }, icon: "shield", group: "cuenta" },
 ];

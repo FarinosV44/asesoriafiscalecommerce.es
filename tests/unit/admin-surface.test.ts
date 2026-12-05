@@ -110,6 +110,9 @@ const USE_SERVER_REVIEWED = [
   // administración ni cliente de servicio; los enlaces de contraseña reservan el envío antes de generarse (G2).
   "app/(plataforma)/app/(shell)/seguridad/actions.ts",
   "app/(plataforma)/app/actions.ts",
+  // Empresas (D4): sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio; cada acción comprueba
+  // pertenencia y rol de un entityId explícito (nunca la cookie) y escribe con la sesión de la persona bajo RLS, tras el limitador.
+  "app/(plataforma)/app/entity-actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
 ];

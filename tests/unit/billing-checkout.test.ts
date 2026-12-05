@@ -238,6 +238,7 @@ describe("cobro de servicios de precio cerrado (D-045)", () => {
     ["importe no divisible por la cantidad", () => new FakeDb().seed("service_payments", [row({ quantity: 3, amount_cents: 10000 })]), "amount"],
     ["moneda que no es euro", () => new FakeDb().seed("service_payments", [row({ currency: "usd" })]), "amount"],
     ["importe cero", () => new FakeDb().seed("service_payments", [row({ amount_cents: 0 })]), "amount"],
+    ["nace de una oferta personalizada (se paga solo con el Checkout de la oferta)", () => new FakeDb().seed("service_payments", [row({ offer_id: "d0000000-0000-4000-8000-0000000000f1" })]), "offer"],
   ])("no abre Checkout si la fila %s", async (_n, make, code) => {
     const { stripe, mock } = fakeStripe();
     await expect(createServiceCheckout({ stripe, db: dbOf(make()) }, input)).rejects.toMatchObject({ code });

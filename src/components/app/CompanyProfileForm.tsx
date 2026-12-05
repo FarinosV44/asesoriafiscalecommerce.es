@@ -93,7 +93,7 @@ export function CompanyProfileForm({ lang, initial, mode, next = "/app/" }: { la
           {app.company.saved}
         </p>
       )}
-      <div className="sm:max-w-xs">
+      <div>
         <SubmitButton loading={loading} loadingLabel={app.company.saving}>
           {mode === "onboarding" ? app.onboarding.submit : app.company.save}
         </SubmitButton>

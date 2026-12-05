@@ -47,7 +47,7 @@ describe("revisión de U6", () => {
   it("la incorporación muestra «Has entrado como» arriba (SignedInAs) y la página de Seguridad ya no cambia la contraseña desde la sesión", () => {
     const onb = read("src/app/(plataforma)/app/bienvenida/page.tsx");
     expect(onb.indexOf("<SignedInAs")).toBeGreaterThan(-1);
-    expect(onb.indexOf("<SignedInAs")).toBeLessThan(onb.indexOf("<CompanyProfileForm"));
+    expect(onb.indexOf("<SignedInAs")).toBeLessThan(onb.indexOf("<EntityForm"));
     const sec = read(`${SHELL}/seguridad/page.tsx`);
     expect(sec).toContain("PasswordLinkForm");
     expect(sec).not.toContain("ChangePasswordForm");

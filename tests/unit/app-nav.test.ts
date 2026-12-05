@@ -39,8 +39,8 @@ describe("nav-config: contrato del menú", () => {
     for (const n of visibleNav()) expect(pageFor(n.href), `${n.id} (${n.href}) sin page.tsx`).not.toBeNull();
   });
 
-  it("el marco de /app/ y la incorporación existen; las pestañas de esta unidad son Inicio, Ajustes y Seguridad", () => {
-    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "ajustes", "seguridad"]);
+  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Empresas (D4), Ajustes y Seguridad", () => {
+    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "equipo", "ajustes", "seguridad"]);
     expect(existsSync(path.join(APP_DIR, "bienvenida/page.tsx"))).toBe(true);
     expect(existsSync(path.join(APP_DIR, "(shell)/layout.tsx"))).toBe(true);
   });
@@ -126,12 +126,12 @@ describe("guardas de las páginas de /app/", () => {
     return out;
   }
 
-  it("toda pestaña llama a requireAppUser (el layout no se vuelve a ejecutar al navegar) y se renderiza por petición", () => {
+  it("toda pestaña llama a requireAppUser o a requireEntity, que lo incluye (el layout no se vuelve a ejecutar al navegar) y se renderiza por petición", () => {
     const pages = shellPages(path.join(APP_DIR, "(shell)"));
     expect(pages.length).toBeGreaterThanOrEqual(3);
     for (const p of pages) {
       const src = readFileSync(p, "utf8");
-      expect(src, p).toMatch(/await requireAppUser\(["'`]\/app\//);
+      expect(src, p).toMatch(/await require(AppUser|Entity)\(["'`]\/app\//);
       expect(src, p).toContain('export const dynamic = "force-dynamic"');
       expect(src, p).toContain("generateMetadata");
     }

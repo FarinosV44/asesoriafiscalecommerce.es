@@ -131,10 +131,38 @@ describe("migraciones de Supabase", () => {
                 + (select count(*)::int from public.oss_sales r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
                 + (select count(*)::int from public.documents r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
                 + (select count(*)::int from public.service_payments r where r.payer_id = $1)
-                + (select count(*)::int from public.deadline_alert_prefs r where r.user_id = $1) as domain_rows`,
+                + (select count(*)::int from public.deadline_alert_prefs r where r.user_id = $1)
+                + (select count(*)::int from public.epr_quantities r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
+                + (select count(*)::int from public.products r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
+                + (select count(*)::int from public.sales_imports r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
+                + (select count(*)::int from public.engagements r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1) as domain_rows`,
       [U],
     );
-    expect(n).toEqual({ cases: 1, messages: 1, plan: "control", usage: 1, emails: 1, vat: "DE811907980", entities: 1, entity_cases: 1, domain_rows: 7 });
+    // 2 registros (IVA y persona responsable de GPSR), marca, plazo propio, venta, documento, pago, aviso, cantidad EPR,
+    // producto, importación y encargo.
+    expect(n).toEqual({ cases: 1, messages: 1, plan: "control", usage: 1, emails: 1, vat: "DE811907980", entities: 1, entity_cases: 1, domain_rows: 12 });
+  }, 60_000);
+
+  it("F7: el sembrado cubre TODA tabla pública con entity_id o created_by (una tabla nueva sin sembrar rompe esta prueba)", async () => {
+    const t = await createTestDb();
+    const U = "13131313-1313-4313-8313-131313131313";
+    await t.users(U);
+    await seedUserData(t.db, U, "DE811907980");
+    const tables = (
+      await t.db.query<{ table_name: string }>(
+        `select distinct c.table_name from information_schema.columns c
+           join information_schema.tables tt on tt.table_schema = c.table_schema and tt.table_name = c.table_name and tt.table_type = 'BASE TABLE'
+          where c.table_schema = 'public' and c.column_name in ('entity_id', 'created_by') order by 1`,
+      )
+    ).rows.map((r) => r.table_name);
+    // Las nuevas unidades deben estar en la lista: si el esquema las pierde, la prueba también falla.
+    expect(tables).toEqual(expect.arrayContaining(["epr_quantities", "products", "country_registrations", "documents", "oss_sales", "custom_deadlines"]));
+    const empty: string[] = [];
+    for (const name of tables) {
+      const n = (await t.one<{ n: number }>(`select count(*)::int as n from public.${name}`)).n;
+      if (n === 0) empty.push(name);
+    }
+    expect(empty, `tablas con entity_id o created_by sin filas en el sembrado (añádelas a tests/unit/helpers/seed-user.ts): ${empty.join(", ")}`).toEqual([]);
   }, 60_000);
 
   it("la reversión deja la base sin los cimientos y la migración se puede volver a aplicar", async () => {
