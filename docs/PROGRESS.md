@@ -14,6 +14,12 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 - Hecho: el propietario pidió no cambiar mucho la portada; se descartó el rediseño y se mejoró la anterior: franja de confianza con datos comprobables, adelanto de plataforma y planes (`src/components/home/plans-teaser.tsx`, `src/content/plans.ts` con versión inglesa), formulario «Avísame cuando abra» (`funnel: "notify"`), «Lo que nunca hacemos» (`src/content/commitments.ts`), preguntas frecuentes nuevas y textos corregidos. Lo mismo en /en/ (adelanto y compromisos). Pruebas `tests/unit/plans.test.ts`, `tests/unit/home.test.ts` y E2E de las dos portadas (aviso y enlaces internos).
 - Pendiente: /planes/ y /registro/ (U7 y U4: cambiar `PLANS_PAGE` y `REGISTER_ROUTE_READY`; un test lo exige); encender `NEXT_PUBLIC_PLATFORM_OPEN` cuando abra la Fase 1; revisión jurídica de los textos nuevos (docs/LEGAL-REVIEW.md); las meta descriptions de /fr/, /de/, /it/ y /nl/ pasan de 160 caracteres (no tocadas).
 
+## Plataforma, D1 migración de dominio (03/12/2026, rama de la unidad sobre feat/plataforma)
+- Hecho: `supabase/migrations/20261203230000_app_domain.sql` y su reversión, con pruebas RLS y de migración en PGlite. Diferencias con el diseño en docs/APP-DESIGN.md §2.11. Sin aplicar en ningún proyecto.
+- Hecho: arreglos de la auditoría de seguridad de 13548f4 en la misma migración (APP-DESIGN §2.11, último bloque), cada uno con su prueba. Recomendación de `db-max-rows` en docs/PLATFORM-PORT.md. Pregunta nueva al propietario: APP-DESIGN §8.18 (acceso del profesional desde `requested`).
+- Hecho: arreglos F1–F4 y guarda de lectura del bucket de la segunda auditoría (sobre 38d3d94), en la misma migración y con su prueba (APP-DESIGN §2.11, último bloque).
+- Pendiente: D3 redefine `app_private.plan_limit`; D11 y D9, las funciones de registros y pagos del backoffice; U7, sus métricas de uso; U10, exportación y borrado de las tablas nuevas.
+
 ## Posición actual
 Versión 0.7.0 en `main` y `develop`, subida a petición del usuario (30/11/2026); antes, 0.6.0 con la captación internacional 0.5.0. Publicada en asesoriafiscalecommerce.es en modo producción; Search Console verificado, sitemap leído (11 URL) y 10 indexaciones solicitadas el 29/11/2026. Lista para desplegar en Hostinger como Node.js Web App desde `main` (docs/DEPLOY-HOSTINGER.md). Pendiente: acceso a Hostinger, clave de Resend y revisión jurídica.
 
