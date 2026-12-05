@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.7 — 2026-12-05
+- Enlaces a Praetoria Abogados en el pie y en «Quiénes somos»; artículo sobre envíos dañados o perdidos y cómo reclamar al transportista (D-059).
+
 ## 0.12.1 — 2026-12-04
 - Seguridad: el panel (/admin) y el listado interno (/interno) piden contraseña también con rutas codificadas (/%61dmin/, /%69nterno/), mayúsculas o barras repetidas. Antes Next enrutaba la ruta decodificada y el proxy solo miraba la ruta en bruto. Comprobado en local antes y después; sin datos expuestos en las pruebas.
 
