@@ -3,12 +3,15 @@ import { PRIVACY_POLICY_VERSION } from "@/content/site";
 import { validateNewPassword } from "@/lib/auth/validate";
 import { authCopy } from "@/content/platform/auth-copy";
 import {
+  ACCESS_DAILY_MAX,
   ACCESS_MIN_RESPONSE_MS,
+  OWN_LINK_DAILY_MAX,
   NEW_USER_WINDOW_MS,
   confirmLink,
   createdByThisCall,
   ipLimitKey,
   limitEmailKey,
+  requestOwnPasswordLinkCore,
   requestPasswordResetCore,
   signUpWithEmailCore,
   type AccessDeps,
@@ -526,5 +529,67 @@ describe("sin modo Resend (sin RESEND_API_KEY o sin clave de servicio)", () => {
     expect(await signUpWithEmailCore(f.deps, signup())).toMatchObject({ ok: false, message: expect.stringMatching(/not available/) });
     expect(await requestPasswordResetCore(f.deps, { email: "ana@example.com" })).toMatchObject({ ok: false, message: expect.stringMatching(/not available/) });
     expect(f.allowCalls).toEqual([]);
+  });
+});
+
+describe("R2: enlace de contraseña pedido desde la sesión abierta (requestOwnPasswordLinkCore)", () => {
+  const input = { userId: "user-1", email: "ana@example.com" };
+  const own = (email = "ana@example.com") => ok({ id: "user-1", email, created_at: OLD_AT });
+
+  it("envía el enlace al correo de la cuenta, con presupuesto propio por titular (user_day) y el tope global; sin límites de IP ni de dirección", async () => {
+    const s = setup({ link: own() });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: true });
+    expect(s.allowCalls).toEqual(["user_day:pw-link:user-1", "global:access"]);
+    expect(s.generateLink).toHaveBeenCalledTimes(1);
+    expect(s.queued).toHaveLength(1);
+    expect(s.queued[0]).toMatchObject({ userId: "user-1", kind: "auth_recovery", to: "ana@example.com" });
+    // Holgura sobre el tope de la recuperación pública para que ese tope agotado no deje sin enlace a su titular.
+    expect(s.queued[0]!.dailyMax).toBe(OWN_LINK_DAILY_MAX);
+    expect(OWN_LINK_DAILY_MAX).toBeGreaterThan(ACCESS_DAILY_MAX);
+  });
+  it("sin respuesta artificial: no iguala tiempos (no hay nada que ocultar a quien ya está identificado)", async () => {
+    const s = setup({ link: own() });
+    await requestOwnPasswordLinkCore(s.deps, input);
+    expect(s.sleep).not.toHaveBeenCalled();
+  });
+  it("el presupuesto de la recuperación pública (por dirección y diario) no afecta al enlace propio, y a la inversa no se gasta", async () => {
+    const s = setup({ link: own(), allow: (scope) => scope !== "email" && scope !== "email_day" && scope !== "ip" && scope !== "ip_hour" });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: true });
+    expect(s.allowCalls.some((c) => c.startsWith("email"))).toBe(false);
+  });
+  it("tope diario del titular agotado: error sincero (no «enviado») y no llama a Auth", async () => {
+    const s = setup({ allow: (scope) => scope !== "user_day" });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("en").server.tooMany });
+    expect(s.generateLink).not.toHaveBeenCalled();
+    expect(s.queued).toEqual([]);
+  });
+  it("tope global agotado: «no disponible ahora», sin llamar a Auth ni enviar", async () => {
+    const s = setup({ allow: (scope) => scope !== "global", lang: "es" });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("es").server.temporarilyUnavailable });
+    expect(s.generateLink).not.toHaveBeenCalled();
+    expect(s.queued).toEqual([]);
+  });
+  it.each([
+    ["Auth devuelve un error", fail("over_email_send_rate_limit", 429)],
+    ["Auth no devuelve token", { data: { properties: null, user: { id: "user-1" } }, error: null } as unknown as LinkReply],
+    ["el usuario del enlace no es el titular de la sesión", ok({ id: "otro", email: "ana@example.com" })],
+  ])("fallo real, no el «enviado» anónimo: %s", async (_name, link) => {
+    const s = setup({ link });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("en").server.failed });
+    expect(s.queued).toEqual([]);
+  });
+  it("un fallo de red al pedir el enlace también se cuenta, en el idioma de la persona", async () => {
+    const s = setup({
+      lang: "es",
+      link: async () => {
+        throw new Error("red");
+      },
+    });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toEqual({ ok: false, message: authCopy("es").server.failed });
+  });
+  it("sin modo Resend (sin clave de servicio) no hay enlace propio", async () => {
+    const s = setup({ admin: false });
+    expect(await requestOwnPasswordLinkCore(s.deps, input)).toMatchObject({ ok: false });
+    expect(s.allowCalls).toEqual([]);
   });
 });

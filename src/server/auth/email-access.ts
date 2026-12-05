@@ -34,6 +34,11 @@ export const SIGNUP_NEXT = "/auth/continue/";
 export const RECOVERY_NEXT = "/recuperar/nueva/";
 /** Tope diario por titular y tipo en email_log (además de los límites en memoria). */
 export const ACCESS_DAILY_MAX = 10;
+/**
+ * Tope diario del enlace de contraseña pedido desde la sesión abierta (`requestOwnPasswordLinkCore`): holgura sobre ACCESS_DAILY_MAX
+ * para que quien agote el tope de la recuperación pública de una dirección no deje sin enlace a su titular conectado.
+ */
+export const OWN_LINK_DAILY_MAX = ACCESS_DAILY_MAX + 5;
 const PASSWORD_MAX = 200;
 const NEXT_MAX = 500;
 
@@ -90,9 +95,10 @@ export function createdByThisCall(user: Pick<AdminLinkUser, "created_at" | "conf
  * fracción del global: una sola IP no agota el presupuesto de todos), "email" (operación:correo normalizado), "email_strict"
  * (igual, más estricto, cuando no hay IP fiable), "email_day" (el tope diario por titular, ACCESS_DAILY_MAX, comprobado ANTES de
  * llamar a generateLink: esa llamada rota el token de una cuenta existente, así que una dirección con el tope agotado no puede
- * quedarse sin el enlace que ya tenía) y "global" (todos los envíos de acceso).
+ * quedarse sin el enlace que ya tenía), "user_day" (presupuesto propio del enlace «enviarme un enlace» de la sesión abierta, por
+ * id de titular y día: no toca los de la recuperación pública por dirección) y "global" (todos los envíos de acceso).
  */
-export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "email_day" | "global";
+export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "email_day" | "user_day" | "global";
 
 export interface AccessDeps {
   /** auth.admin con service role: solo en modo Resend; null = sin modo Resend. */
@@ -377,4 +383,43 @@ export async function requestPasswordResetCore(deps: AccessDeps, raw: unknown): 
   }
   await padTo(deps, started);
   return { ok: true };
+}
+
+/**
+ * «Enviarme un enlace para poner una contraseña nueva» desde la sesión abierta (pestaña Seguridad). A diferencia de
+ * `requestPasswordResetCore` (formulario público, anónimo: misma respuesta pase lo que pase), aquí la persona ya está identificada
+ * y el correo sale de su sesión, así que NO hay nada que ocultar: los fallos se cuentan de verdad (tope, servicio no disponible,
+ * Auth rechaza la petición) en vez de un «enviado» que no llegaría. Presupuesto propio por id de titular y día (`user_day`), más
+ * el tope global; no gasta ni depende de los límites por IP ni por dirección de `/recuperar/`.
+ */
+export async function requestOwnPasswordLinkCore(deps: AccessDeps, input: { userId: string; email: string }): Promise<AccessResult> {
+  const log = deps.log ?? defaultLog;
+  const copy = authCopy(deps.lang);
+  const admin = deps.admin;
+  if (!admin) return { ok: false, message: copy.server.unavailable };
+  if (!deps.allow("user_day", `pw-link:${input.userId}`)) return { ok: false, message: copy.server.tooMany };
+  if (overGlobal(deps, "auth_recovery")) return { ok: false, message: copy.server.temporarilyUnavailable };
+  try {
+    const r = await admin.generateLink({ type: "recovery", email: input.email, options: { redirectTo: callbackLink(deps.siteUrl, RECOVERY_NEXT) } });
+    const hash = r.data?.properties?.hashed_token;
+    const userId = r.data?.user?.id;
+    if (r.error || !hash || !userId || userId !== input.userId) {
+      log("auth_access_error", { kind: "auth_recovery", scope: "own", code: String(r.error?.code ?? "response").slice(0, 40), httpStatus: r.error?.status });
+      return { ok: false, message: copy.server.failed };
+    }
+    const url = confirmLink(deps.siteUrl, hash, "recovery", RECOVERY_NEXT);
+    const to = r.data?.user?.email || input.email;
+    deps.queueEmail({
+      userId,
+      kind: "auth_recovery",
+      dedupeKey: `auth_recovery:${(deps.newId ?? newUuid)()}`,
+      dailyMax: OWN_LINK_DAILY_MAX,
+      to,
+      render: () => renderAccessEmail("recovery", { url, email: to }, { baseUrl: deps.siteUrl, lang: deps.lang }),
+    });
+    return { ok: true };
+  } catch {
+    log("auth_access_error", { kind: "auth_recovery", scope: "own", reason: "network" });
+    return { ok: false, message: copy.server.failed };
+  }
 }

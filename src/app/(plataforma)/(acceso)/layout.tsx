@@ -15,10 +15,10 @@ export default async function AccessLayout({ children }: { children: React.React
       <a href="#contenido" className="bg-ink-900 text-cream-50 sr-only z-[60] rounded-md px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
         {c.skipToContent}
       </a>
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 pt-5 sm:px-6">
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-5 sm:px-6">
         {/* Enlace normal, no <Link>: sale de la raíz de la plataforma a la de la web pública (carga completa). */}
         <a href={lang === "en" ? "/en/" : "/"} aria-label={c.backToSite} className="rounded-md">
-          <Logo className="h-9 sm:h-10" />
+          <Logo className="h-6 min-[360px]:h-7 min-[400px]:h-9 sm:h-10" />
         </a>
         <LanguageSwitcher lang={lang} />
       </header>

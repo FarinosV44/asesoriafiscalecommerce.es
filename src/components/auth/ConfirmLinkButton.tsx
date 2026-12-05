@@ -37,7 +37,7 @@ export function ConfirmLinkButton({ lang, type, tokenHash, next }: { lang: Platf
       {error && (
         <FormAlert>
           {error}{" "}
-          <a className="font-semibold underline underline-offset-2" href={again.href}>
+          <a className="inline-block py-1 font-semibold underline underline-offset-2" href={again.href}>
             {again.label}
           </a>
         </FormAlert>
