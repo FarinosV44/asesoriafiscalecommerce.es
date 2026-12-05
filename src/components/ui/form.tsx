@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import { buttonClasses } from "./button";
 import { Icon } from "./icon";
 
@@ -9,6 +9,25 @@ import { Icon } from "./icon";
  * etiqueta visible, ayuda, error en línea enlazado con aria-describedby y aria-invalid,
  * foco visible y estados de carga y éxito. Sin librerías.
  */
+
+/**
+ * Textos fijos de los controles («(opcional)», mostrar contraseña, «Un momento…»). Por defecto, español (sitio público); la
+ * plataforma (D-058) envuelve sus páginas en `FormLabelsProvider` con el idioma de la persona.
+ */
+export interface FormLabels {
+  optional: string;
+  showPassword: string;
+  hidePassword: string;
+  loading: string;
+  choose: string;
+}
+
+const DEFAULT_LABELS: FormLabels = { optional: "(opcional)", showPassword: "Mostrar contraseña", hidePassword: "Ocultar contraseña", loading: "Un momento…", choose: "Elige una opción" };
+const FormLabelsContext = createContext<FormLabels>(DEFAULT_LABELS);
+
+export function FormLabelsProvider({ labels, children }: { labels: FormLabels; children: ReactNode }) {
+  return <FormLabelsContext.Provider value={labels}>{children}</FormLabelsContext.Provider>;
+}
 
 export interface TextFieldProps {
   label: string;
@@ -34,6 +53,7 @@ export interface TextFieldProps {
 
 export function TextField({ label, value, onChange, onBlur, error, hint, type = "text", autoComplete, inputMode, optional, required = !optional, multiline, rows = 5, maxLength, name, inputRef, extra }: TextFieldProps) {
   const id = useId();
+  const labels = useContext(FormLabelsContext);
   const hintId = `${id}-hint`;
   const errId = `${id}-err`;
   const [reveal, setReveal] = useState(false);
@@ -56,7 +76,7 @@ export function TextField({ label, value, onChange, onBlur, error, hint, type = 
     <div>
       <label htmlFor={id} className="form-label">
         {label}
-        {optional && <span className="form-optional">(opcional)</span>}
+        {optional && <span className="form-optional">{labels.optional}</span>}
       </label>
       {multiline ? (
         <textarea {...common} ref={inputRef as (el: HTMLTextAreaElement | null) => void} rows={rows} className="form-input resize-y py-3" onChange={(e) => onChange(e.target.value)} />
@@ -77,7 +97,7 @@ export function TextField({ label, value, onChange, onBlur, error, hint, type = 
               type="button"
               className="absolute inset-y-0 right-1 my-auto grid size-11 place-items-center rounded-md text-ink-700 hover:bg-cream-200 hover:text-ink-900"
               aria-pressed={reveal}
-              aria-label={reveal ? "Ocultar contraseña" : "Mostrar contraseña"}
+              aria-label={reveal ? labels.hidePassword : labels.showPassword}
               onClick={() => setReveal((v) => !v)}
             >
               <Icon name={reveal ? "eyeOff" : "eye"} className="size-5" />
@@ -140,8 +160,9 @@ export function CheckField({ label, checked, onChange, error, onBlur, inputRef }
   );
 }
 
-export function SelectField({ label, value, onChange, onBlur, options, error, hint, placeholder = "Elige una opción", optional, required = !optional }: { label: string; value: string; onChange: (v: string) => void; onBlur?: () => void; options: Array<{ value: string; label: string }>; error?: string | null; hint?: ReactNode; placeholder?: string; optional?: boolean; required?: boolean }) {
+export function SelectField({ label, value, onChange, onBlur, options, error, hint, placeholder, optional, required = !optional, inputRef }: { label: string; value: string; onChange: (v: string) => void; onBlur?: () => void; options: Array<{ value: string; label: string }>; error?: string | null; hint?: ReactNode; placeholder?: string; optional?: boolean; required?: boolean; inputRef?: (el: HTMLSelectElement | null) => void }) {
   const id = useId();
+  const labels = useContext(FormLabelsContext);
   const hintId = `${id}-hint`;
   const errId = `${id}-err`;
   const describedBy = [hint ? hintId : null, error ? errId : null].filter(Boolean).join(" ") || undefined;
@@ -149,10 +170,10 @@ export function SelectField({ label, value, onChange, onBlur, options, error, hi
     <div>
       <label htmlFor={id} className="form-label">
         {label}
-        {optional && <span className="form-optional">(opcional)</span>}
+        {optional && <span className="form-optional">{labels.optional}</span>}
       </label>
-      <select id={id} className="form-input" value={value} required={required} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} aria-invalid={error ? true : undefined} aria-describedby={describedBy}>
-        <option value="">{placeholder}</option>
+      <select id={id} ref={inputRef} className="form-input" value={value} required={required} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} aria-invalid={error ? true : undefined} aria-describedby={describedBy}>
+        <option value="">{placeholder ?? labels.choose}</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -188,7 +209,8 @@ export function FormSuccess({ title, children, action }: { title: string; childr
   );
 }
 
-export function SubmitButton({ loading, children, loadingLabel = "Un momento…" }: { loading: boolean; children: ReactNode; loadingLabel?: string }) {
+export function SubmitButton({ loading, children, loadingLabel }: { loading: boolean; children: ReactNode; loadingLabel?: string }) {
+  const labels = useContext(FormLabelsContext);
   return (
     // onMouseDown: el botón no roba el foco al campo, para que el error de «blur» no desplace el botón justo antes del clic.
     <button type="submit" className={buttonClasses({ size: "lg", className: "w-full" })} disabled={loading} aria-busy={loading} onMouseDown={(e) => e.preventDefault()}>
@@ -198,7 +220,7 @@ export function SubmitButton({ loading, children, loadingLabel = "Un momento…"
           <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
         </svg>
       )}
-      {loading ? loadingLabel : children}
+      {loading ? (loadingLabel ?? labels.loading) : children}
     </button>
   );
 }

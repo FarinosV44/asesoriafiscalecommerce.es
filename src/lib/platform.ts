@@ -14,7 +14,7 @@ export const platformOpen = parsePlatformOpen(process.env.NEXT_PUBLIC_PLATFORM_O
  * Rutas de la plataforma que todavía no existen. Quien las cree (U4 para /registro/, U7 para /planes/) pone aquí `true`
  * o la ruta: tests/unit/home.test.ts comprueba que cada valor coincide con lo que hay en src/app y falla si no.
  */
-export const REGISTER_ROUTE_READY = false;
+export const REGISTER_ROUTE_READY = true;
 export const PLANS_PAGE: string | null = null;
 
 /** Ancla del adelanto de planes en cada portada (id del h2 de esa sección). */

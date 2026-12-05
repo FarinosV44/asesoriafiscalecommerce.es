@@ -93,6 +93,39 @@ export const AUTH_TEMPLATES: Record<AuthTemplateName, { subject: string; content
   },
 };
 
+/**
+ * Variantes en inglés de los dos correos que enviamos nosotros (D-058: el inglés es el primer idioma de la plataforma). Las
+ * plantillas de Supabase de arriba (supabase/templates/*.html, español) no cambian: solo se usan en el modo Supabase.
+ */
+const NOT_YOU_REASON_EN = `You are receiving this because someone used this address on ${site.name}. If it was not you, you can ignore it.`;
+
+export const ACCESS_TEMPLATES_EN: Record<AccessTemplateName, { subject: string; content: EmailContent }> = {
+  confirmation: {
+    subject: `Confirm your email for ${site.name}`,
+    content: {
+      preheader: "One click to activate your account.",
+      heading: "Confirm your email",
+      paragraphs: ["Hello,", `Thanks for signing up to ${site.name}. To activate your account, confirm that this email address is yours.`],
+      primary: { label: "Confirm my email", href: "{{ .ConfirmationURL }}" },
+      showFallbackUrl: true,
+      note: "If you did not create this account, ignore this message: it stays inactive until it is confirmed.",
+      reason: NOT_YOU_REASON_EN,
+    },
+  },
+  recovery: {
+    subject: "Choose a new password",
+    content: {
+      preheader: "A link to choose a new password.",
+      heading: "Choose a new password",
+      paragraphs: ["Hello,", "We received a request to choose a new password for your account ({{ .Email }}). Press the button to pick it."],
+      primary: { label: "Choose a new password", href: "{{ .ConfirmationURL }}" },
+      showFallbackUrl: true,
+      note: "The link works once and expires soon. If you did not ask for it, ignore this email: your current password still works.",
+      reason: NOT_YOU_REASON_EN,
+    },
+  },
+};
+
 export function renderAuthTemplate(name: AuthTemplateName): string {
   return renderEmailHtml(AUTH_TEMPLATES[name].content, { baseUrl: AUTH_TEMPLATE_BASE_URL, outlookVml: false });
 }
@@ -106,7 +139,7 @@ export type AccessTemplateName = Extract<AuthTemplateName, "confirmation" | "rec
  * el enlace y el correo llegan escapados al HTML. Si quedara alguna variable sin sustituir, lanza (nunca se envía «{{ … }}»).
  */
 export function renderAccessEmail(name: AccessTemplateName, vars: { url: string; email: string }, opts?: RenderOptions): RenderedEmail {
-  const t = AUTH_TEMPLATES[name];
+  const t = opts?.lang === "en" ? ACCESS_TEMPLATES_EN[name] : AUTH_TEMPLATES[name];
   // El enlace del botón solo puede ser el nuestro (nunca una URL ajena que llegue por error de quien llama).
   if (!vars.url.startsWith(`${emailBaseUrl(opts)}/auth/confirm/`)) throw new Error("renderAccessEmail: enlace fuera de /auth/confirm/");
   // Reemplazo con función: «$&» y similares en el enlace o el correo no se interpretan.
