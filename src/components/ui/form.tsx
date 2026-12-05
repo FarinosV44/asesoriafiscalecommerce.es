@@ -141,7 +141,7 @@ export function CheckField({ label, checked, onChange, error, onBlur, inputRef, 
   const errId = `${id}-err`;
   return (
     <div>
-      <label htmlFor={id} className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg text-[0.95rem]">
+      <label htmlFor={id} className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg py-2 text-[0.95rem]">
         <input
           id={id}
           ref={inputRef}

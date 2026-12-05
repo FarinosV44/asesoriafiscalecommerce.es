@@ -61,5 +61,17 @@ export const AUDIT_ACTIONS = [
   "plan.override_set",
   "plan.override_deleted",
   "plan.enforcement_set",
+  "offer.create",
+  "offer.update",
+  "offer.send",
+  "offer.resend",
+  "offer.cancel",
+  "offer.decline",
+  "offer.list",
+  "offer.detail",
+  "offer.anonymise",
+  "offer.sub_cancel",
+  "offer.expire_sweep",
+  "offer.purge",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

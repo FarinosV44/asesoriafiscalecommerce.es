@@ -9,7 +9,7 @@ export function PageHeader({ title, description, eyebrow, actions, back }: { tit
       <div className="min-w-0">
         {back && (
           <p className="mb-2 text-sm">
-            <AppLink href={back.href} className="text-ink-700 hover:text-ink-900 inline-flex items-center gap-1">
+            <AppLink href={back.href} className="text-ink-700 hover:text-ink-900 inline-flex min-h-8 items-center gap-1">
               <AppIcon name="arrowLeft" className="size-4" />
               {back.label}
             </AppLink>
