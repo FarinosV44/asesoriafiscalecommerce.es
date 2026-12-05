@@ -91,6 +91,15 @@ describe("reconcileSubscriptions", () => {
     expect(db.table("billing_reconciliation_runs")[0]).toMatchObject({ trigger: "admin", repair: false, admin_id: U });
   });
 
+  it("si no se pueden leer los desajustes abiertos, la ejecución termina en error en vez de darlo por bueno", async () => {
+    const { db, deps } = setup([row()], { sub_1: subscriptionObj() });
+    db.failing.add("billing_discrepancies");
+    const r = await reconcileSubscriptions(deps, { trigger: "cron", repair: true, retryEvents: false });
+    expect(r.status).toBe("error");
+    expect(db.table("billing_reconciliation_runs")[0]).toMatchObject({ status: "error" });
+    expect(String(db.table("billing_reconciliation_runs")[0].error)).toMatch(/billing_discrepancies/);
+  });
+
   it("suscripción local que Stripe ya no tiene (orphan_local): la cierra como Gratis", async () => {
     const { db, deps } = setup([row()], {});
     const r = await reconcileSubscriptions(deps, { trigger: "cron", repair: true });

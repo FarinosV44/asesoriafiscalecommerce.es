@@ -607,10 +607,9 @@ async function schemaSnapshot(db: PGlite) {
 
 describe("reversión", () => {
   it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
-    // Referencia: los cimientos y las demás migraciones (independientes de esta, p. ej. CRON), sin esta.
-    // El cobro (U7) y las ofertas (OFFERS) dependen de esta migración: no entran en la referencia (se revierten antes y se reaplican abajo).
-    const dependsOnDomain = new Set([`${MIGRATION}.sql`, "20261204100000_billing.sql", "20261206110000_offers.sql"]);
-    const others = migrationFiles().filter((f) => !dependsOnDomain.has(path.basename(f)));
+    // Referencia: el esquema sin esta migración ni las que la prueba revierte antes (cobro de U7 y ofertas, que dependen de esta, y CRON).
+    const REVERTED = new Set([`${MIGRATION}.sql`, "20261204100000_billing.sql", "20261205130000_cron.sql", "20261206110000_offers.sql"]);
+    const others = migrationFiles().filter((f) => !REVERTED.has(path.basename(f)));
     expect(others.map((f) => path.basename(f))).toContain("20261203220000_foundations.sql");
     const base = await createTestDb({ migrate: false });
     for (const f of others) await base.db.exec(readSql(f));
@@ -630,8 +629,9 @@ describe("reversión", () => {
     // Lo que haría la API de Storage: vaciar y borrar el bucket.
     await t.db.query(`delete from storage.objects where bucket_id = 'entity-documents'`);
     await t.db.query(`delete from storage.buckets where id = 'entity-documents'`);
-    // Las ofertas (*_offers.sql) dependen del cobro y del dominio, y el cobro (U7, *_billing.sql) del dominio: orden inverso.
+    // Las migraciones posteriores (ofertas, cron, cobro de U7) se revierten antes del dominio, en orden inverso a como se aplicaron.
     await t.db.exec(readSql(path.join(rollbackDir, "20261206110000_offers.down.sql")));
+    await t.db.exec(readSql(path.join(rollbackDir, "20261205130000_cron.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, "20261204100000_billing.down.sql")));
     await t.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
     const got = await schemaSnapshot(t.db);
@@ -643,6 +643,7 @@ describe("reversión", () => {
 
     await t.db.exec(readSql(path.join(migrationsDir, `${MIGRATION}.sql`)));
     await t.db.exec(readSql(path.join(migrationsDir, "20261204100000_billing.sql")));
+    await t.db.exec(readSql(path.join(migrationsDir, "20261205130000_cron.sql")));
     await t.db.exec(readSql(path.join(migrationsDir, "20261206110000_offers.sql")));
     const again = await createTestDb();
     expect(await schemaSnapshot(t.db)).toEqual(await schemaSnapshot(again.db));

@@ -51,7 +51,7 @@ describe("Checkout de Control", () => {
     expect(p.cancel_url).toContain("/app/plan/?pago=cancelado");
     expect(p.custom_text.submit.message).toContain("VAT");
     // El Price se pide por el id del entorno, no por nada que venga del cliente.
-    expect(mock.prices.retrieve).toHaveBeenCalledWith(PRICE_MONTH);
+    expect(mock.prices.retrieve).toHaveBeenCalledWith(PRICE_MONTH, { expand: ["currency_options"] });
   });
 
   it("el periodo anual usa su Price y su importe", async () => {

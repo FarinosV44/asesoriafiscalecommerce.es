@@ -25,7 +25,9 @@ export interface ExpectedState {
 export function expectedState(sub: Stripe.Subscription): ExpectedState {
   const item = sub.items.data[0];
   // Cobro en pausa (pause_collection): Stripe deja el estado en «active» pero no cobra; sin cobro no hay acceso de pago.
-  const status = sub.pause_collection ? "unpaid" : normalizeStatus(sub.status);
+  // Una suscripción cancelada gana a la pausa: la pausa puede quedar puesta en una suscripción ya terminada.
+  const base = normalizeStatus(sub.status);
+  const status = base !== "canceled" && sub.pause_collection ? "unpaid" : base;
   const ended = status === "canceled";
   const periodEnd = item?.current_period_end ? new Date(item.current_period_end * 1000).toISOString() : null;
   const raw = item?.price.recurring?.interval;

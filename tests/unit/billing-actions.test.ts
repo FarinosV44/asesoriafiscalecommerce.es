@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   session: vi.fn(),
   deps: null as null | { stripe: unknown; db: unknown },
 }));
+vi.mock("@/content/feature-build", async (orig) => (await import("./helpers/all-built")).allBuiltFactory(orig as never));
 vi.mock("@/server/session", () => ({ requireSessionUser: h.session }));
 vi.mock("@/server/billing/deps", () => ({ billingDeps: () => h.deps }));
 vi.mock("next/navigation", () => ({
