@@ -6,6 +6,12 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 - Hecho: la rama de la plataforma incorpora lo publicado en `main` (ajustes SEO, GA4 con consentimiento, artículos nuevos, enlazado interno automático, enlaces a Praetoria, menú móvil, `@id` del despacho). Versión de la rama: 0.13.0-plataforma.0. Las decisiones de la plataforma pasan de D-054…D-058 a D-062…D-066 (tabla en docs/DECISIONS.md y docs/PLATFORM-PORT.md); D-054…D-061 son las de `main`.
 - Pendiente: aplicar la misma tabla a las ramas de unidades abiertas antes de la integración.
 
+## Plataforma, unidad CRON mantenimiento periódico (05/12/2026, integrada en feat/plataforma)
+- Integrada en feat/plataforma (05/12/2026) tras la segunda revisión de seguridad (titular de la concesión, topes de 10 s, errores cerrados); typecheck, unitarias y build en verde tras la fusión.
+- Hecho: `POST /api/cron/housekeeping/` protegida por `CRON_SECRET`, registro tipado de trabajos aislados (`src/server/cron/`), purgas de `email_log` y `advisory_requests`, exención en staging, `.env.example`, `docs/OPERATIONS.md` y pruebas unitarias (autenticación, 405, aislamiento, sin datos personales, proxy).
+- Revisión de seguridad aplicada (F1-F7): concesión `app_private.cron_runs` (migración nueva `20261205130000_cron.sql`, sin aplicar), `ctx.signal` con `.abortSignal()`, `CronJobError.detail` cerrado, `CRON_SECRET` recortado y sin espacios internos, 401 con `WWW-Authenticate`, `cron` en `/api/health`, `docs/OPERATIONS.md` corregido (reintentos, cabecera con `curl -H @archivo`).
+- Pendiente: que el propietario genere `CRON_SECRET` y programe la llamada diaria en Hostinger; aplicar la migración de U2 y probar las purgas contra el Supabase real (no verificado); añadir con una línea cada uno los trabajos de U10 (borrado reanudable) y D10 (avisos de plazos); U7 mantiene `/api/stripe/reconcile/` con `BILLING_CRON_SECRET`.
+
 ## Plataforma, U1 diseño y kit de interfaz (03/12/2026, rama feat/plataforma)
 - Hecho: paleta azul tinta y cobre en globals.css, tipografía editorial autoalojada, kit de interfaz y formularios portados de AFD con tokens de ECC, docs/DESIGN.md actualizado. Typecheck, unitarias y build en verde; axe sin avisos de contraste en 9 páginas a 390 y 1280 px.
 - Pendiente: parámetro opcional de recorte en `Logo` si el propietario quiere eliminar el matiz del recorte en el pie; el resto de unidades de docs/PLATFORM-PORT.md.
