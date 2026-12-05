@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { processMfaEnabled, processSessionEmails, sendMfaDisabled, sendPasswordChanged, sendWelcome } from "@/server/email/account-emails";
-import { deliverAccountEmail, failOpenStore, supabaseEmailLogStore, type ClaimRequest, type DeliverDeps, type EmailLogStore } from "@/server/email/deliver";
+import { deliverAccountEmail, failOpenStore, releaseReservedEmail, reserveAccountEmail, sendReservedEmail, supabaseEmailLogStore, type ClaimRequest, type DeliverDeps, type EmailLogStore } from "@/server/email/deliver";
 import type { OutgoingEmail, SendResult } from "@/server/email/resend";
-import { changePasswordCore, disableTwoFactorCore } from "@/server/email/security-ops";
+import { changePasswordCore, disableTwoFactorCore, MAX_FACTORS_TRIED } from "@/server/email/security-ops";
 import { loginEvent, mfaEnabledChange, welcomeEligible, type AuthUserLike } from "@/server/email/session-events";
 
 /** Doble del registro con la misma semántica que email_log_claim (clave única por titular, ventana y tipos «silenciadores»). */
@@ -207,36 +207,102 @@ describe("avisos de seguridad: solo si la operación del servidor sale bien", ()
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("desactivar 2FA: solo un factor TOTP verificado del titular, con código correcto y retirada correcta", async () => {
+  describe("desactivar 2FA (disableTwoFactorCore)", () => {
     const F = "44444444-4444-4444-8444-444444444444";
-    const factors = [
-      { id: F, factor_type: "totp", status: "verified" },
-      { id: "66666666-6666-4666-8666-666666666666", factor_type: "totp", status: "unverified" },
-    ];
-    const onDisabled = vi.fn();
-    const remove = vi.fn(async () => {});
-    const base = { factors, validateCode, translateError, onDisabled };
-    // Un id que no es un factor verificado suyo (ajeno, sin verificar o no UUID): rechazado sin llamar a Auth.
-    for (const id of ["55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666", "no-uuid", 7]) {
-      expect((await disableTwoFactorCore({ ...base, removeFactor: remove }, id, "123456")).ok).toBe(false);
+    const G = "55555555-5555-4555-8555-555555555555";
+    const H = "77777777-7777-4777-8777-777777777777";
+    const J = "88888888-8888-4888-8888-888888888888";
+    const verified = (...ids: string[]) => ids.map((id) => ({ id, factor_type: "totp", status: "verified" }));
+    const invalid = (m: string) => /invalid totp/i.test(m);
+
+    /**
+     * Auth de mentira con las reglas de GoTrue que importan: `verify` ata la sesión al factor (aal2); retirar un factor verificado
+     * exige que la sesión sea aal2; y retirar EL factor con el que se subió a aal2 baja la sesión a aal1 (mfa.go DowngradeSessionsToAAL1).
+     */
+    function gotrue(codes: Record<string, string>, over: { transient?: string[]; verifyError?: Record<string, string> } = {}) {
+      const left = new Set(Object.keys(codes));
+      const session = { aal: "aal1", bound: null as string | null };
+      const calls: string[] = [];
+      const onDisabled = vi.fn();
+      const deps = {
+        factors: [...verified(...Object.keys(codes)), { id: "66666666-6666-4666-8666-666666666666", factor_type: "totp", status: "unverified" }],
+        validateCode,
+        translateError,
+        isInvalidCode: invalid,
+        onDisabled,
+        verifyCode: async (id: string, code: string) => {
+          calls.push(`verify:${id}`);
+          if (over.verifyError?.[id]) throw new Error(over.verifyError[id]);
+          if (codes[id] !== code.replace(/[ -]/g, "")) throw new Error("Invalid TOTP code entered");
+          session.aal = "aal2";
+          session.bound = id;
+        },
+        removeFactor: async (id: string) => {
+          calls.push(`remove:${id}`);
+          if (over.transient?.includes(id)) throw new Error("Service Unavailable");
+          if (session.aal !== "aal2") throw new Error("AAL2 required to unenroll verified factor");
+          left.delete(id);
+          if (session.bound === id) Object.assign(session, { aal: "aal1", bound: null });
+        },
+      };
+      return { deps, calls, left, session, onDisabled };
     }
-    // Código con formato incorrecto: ni se intenta.
-    expect((await disableTwoFactorCore({ ...base, removeFactor: remove }, F, "12ab")).ok).toBe(false);
-    expect(remove).not.toHaveBeenCalled();
-    // Código incorrecto o retirada que falla: no se avisa y el mensaje es el traducido, no el de Auth.
-    const bad = vi.fn(async () => {
-      throw new Error("Invalid TOTP code entered");
+
+    it("formato incorrecto, sin TOTP verificado o código de otro tipo: nada se intenta", async () => {
+      const g = gotrue({ [F]: "111111" });
+      expect((await disableTwoFactorCore(g.deps, "12ab")).ok).toBe(false);
+      expect((await disableTwoFactorCore(g.deps, 7)).ok).toBe(false);
+      expect((await disableTwoFactorCore({ ...g.deps, factors: [{ id: F, factor_type: "totp", status: "unverified" }] }, "111111")).ok).toBe(false);
+      expect(g.calls).toEqual([]);
     });
-    expect(await disableTwoFactorCore({ ...base, removeFactor: bad }, F, "123456")).toEqual({ ok: false, message: "Código incorrecto." });
-    const unenrollFails = vi.fn(async () => {
-      throw new Error("x");
+    it("G1: con varios factores se retiran PRIMERO los demás y el que coincidió AL FINAL (GoTrue baja la sesión a aal1 al retirar ese)", async () => {
+      const g = gotrue({ [F]: "111111", [G]: "222222", [H]: "333333" });
+      expect(await disableTwoFactorCore(g.deps, "111111")).toEqual({ ok: true });
+      expect(g.calls).toEqual([`verify:${F}`, `remove:${G}`, `remove:${H}`, `remove:${F}`]);
+      expect([...g.left]).toEqual([]);
+      expect(g.onDisabled).toHaveBeenCalledTimes(1);
+      expect(g.onDisabled).toHaveBeenCalledWith(F);
     });
-    expect((await disableTwoFactorCore({ ...base, removeFactor: unenrollFails }, F, "123456")).ok).toBe(false);
-    expect(onDisabled).not.toHaveBeenCalled();
-    // Todo bien: se avisa con el id del factor comprobado.
-    expect(await disableTwoFactorCore({ ...base, removeFactor: remove }, F, "123 456")).toEqual({ ok: true });
-    expect(remove).toHaveBeenCalledWith(F, "123 456");
-    expect(onDisabled).toHaveBeenCalledWith(F);
+    it("G1: el código es del segundo factor: se prueba el primero (falla), coincide el segundo, se retira el primero y el segundo el último", async () => {
+      const g = gotrue({ [F]: "111111", [G]: "222222" });
+      expect(await disableTwoFactorCore(g.deps, "222 222")).toEqual({ ok: true });
+      expect(g.calls).toEqual([`verify:${F}`, `verify:${G}`, `remove:${F}`, `remove:${G}`]);
+      expect([...g.left]).toEqual([]);
+      expect(g.onDisabled).toHaveBeenCalledWith(G);
+    });
+    it("un solo factor: se retira y se avisa una vez", async () => {
+      const g = gotrue({ [F]: "111111" });
+      expect(await disableTwoFactorCore(g.deps, "111111")).toEqual({ ok: true });
+      expect(g.calls).toEqual([`verify:${F}`, `remove:${F}`]);
+      expect(g.onDisabled).toHaveBeenCalledTimes(1);
+    });
+    it("el código no coincide con ninguno: se prueban todos (hasta el tope), no se retira nada, no hay aviso y el mensaje es el traducido", async () => {
+      const g = gotrue({ [F]: "111111", [G]: "222222" });
+      expect(await disableTwoFactorCore(g.deps, "999999")).toEqual({ ok: false, message: "Código incorrecto." });
+      expect(g.calls).toEqual([`verify:${F}`, `verify:${G}`]);
+      expect(g.onDisabled).not.toHaveBeenCalled();
+    });
+    it("G3: un error que no es «código incorrecto» (límite, red) corta la búsqueda: no se sigue probando factores", async () => {
+      const g = gotrue({ [F]: "111111", [G]: "222222" }, { verifyError: { [F]: "Too many requests: over_request_rate_limit" } });
+      expect(await disableTwoFactorCore(g.deps, "222222")).toEqual({ ok: false, message: "No se ha podido completar." });
+      expect(g.calls).toEqual([`verify:${F}`]);
+      expect(g.onDisabled).not.toHaveBeenCalled();
+    });
+    it("G3: como mucho MAX_FACTORS_TRIED (3, nunca más de 5) factores por petición", async () => {
+      expect(MAX_FACTORS_TRIED).toBeLessThanOrEqual(5);
+      expect(MAX_FACTORS_TRIED).toBe(3);
+      const ids = [F, G, H, J, "99999999-9999-4999-8999-999999999999"];
+      const g = gotrue(Object.fromEntries(ids.map((id, i) => [id, String(100000 + i)])));
+      expect((await disableTwoFactorCore(g.deps, "999999")).ok).toBe(false);
+      expect(g.calls).toEqual(ids.slice(0, MAX_FACTORS_TRIED).map((id) => `verify:${id}`));
+    });
+    it("R3: una retirada que falla (transitoria) no avisa; el error va en el idioma de quien llama", async () => {
+      for (const bad of [F, G]) {
+        const g = gotrue({ [F]: "111111", [G]: "222222" }, { transient: [bad] });
+        expect((await disableTwoFactorCore(g.deps, "111111")).ok).toBe(false);
+        expect(g.onDisabled).not.toHaveBeenCalled();
+      }
+    });
   });
 
   it("envíos: contraseña y 2FA desactivada, una vez por evento y con la fecha de la reserva", async () => {
@@ -376,5 +442,48 @@ describe("idempotencia y registro de envíos", () => {
     expect(finish).toHaveBeenCalledWith("row-1", { status: "failed" });
     expect(s.rows[0]!.status).toBe("failed");
     expect(s.sent).toHaveLength(0);
+  });
+});
+
+describe("reservar y enviar por separado (reserveAccountEmail, sendReservedEmail, releaseReservedEmail)", () => {
+  const req = { userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", kind: "auth_recovery" as const, dedupeKey: "auth_recovery:1", to: "ana@ejemplo.es" };
+  const render = () => ({ subject: "Asunto", html: "<p>x</p>", text: "x" });
+
+  it("reservar no envía: el envío llega solo al entregar con la reserva (misma fecha de reserva, una clave de idempotencia por reserva)", async () => {
+    const { deps, rows, sent } = setup();
+    const r = await reserveAccountEmail(deps, req);
+    expect(r.ok).toBe(true);
+    expect(sent).toEqual([]);
+    expect(rows).toHaveLength(1);
+    if (!r.ok) return;
+    expect(await sendReservedEmail(deps, { ...req, render }, r.claim)).toBe("sent");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.idempotencyKey).toBe(`ecc-${r.claim.id}`);
+    expect(rows[0]!.status).toBe("sent");
+  });
+  it("sin correo configurado, sin registro, sin destinatario o con la reserva rechazada: ok false y nada reservado ni enviado", async () => {
+    const a = setup({ configured: false });
+    expect(await reserveAccountEmail(a.deps, req)).toEqual({ ok: false, outcome: "disabled" });
+    const b = setup();
+    expect(await reserveAccountEmail({ ...b.deps, store: null }, req)).toEqual({ ok: false, outcome: "disabled" });
+    expect(await reserveAccountEmail(b.deps, { ...req, to: "no-es-un-correo" })).toEqual({ ok: false, outcome: "skipped" });
+    expect(await reserveAccountEmail(b.deps, { ...req, windowSeconds: 600 })).toMatchObject({ ok: true });
+    expect(await reserveAccountEmail(b.deps, { ...req, dedupeKey: "auth_recovery:2", windowSeconds: 600 })).toEqual({ ok: false, outcome: "suppressed" });
+    expect(await reserveAccountEmail({ ...b.deps, store: { claim: async () => Promise.reject(new Error("db")), finish: async () => {} } }, req)).toEqual({ ok: false, outcome: "failed" });
+    expect(b.sent).toEqual([]);
+  });
+  it("liberar anota la reserva como fallida (un reintento con la misma clave puede volver a intentarlo)", async () => {
+    const { deps, rows } = setup();
+    const r = await reserveAccountEmail(deps, req);
+    if (!r.ok) throw new Error("reserva");
+    await releaseReservedEmail(deps, r.claim);
+    expect(rows[0]!.status).toBe("failed");
+    expect(await reserveAccountEmail(deps, req)).toMatchObject({ ok: true });
+  });
+  it("deliverAccountEmail sigue siendo reservar y enviar", async () => {
+    const { deps, sent } = setup();
+    expect(await deliverAccountEmail(deps, { ...req, render })).toBe("sent");
+    expect(await deliverAccountEmail(deps, { ...req, render })).toBe("duplicate");
+    expect(sent).toHaveLength(1);
   });
 });

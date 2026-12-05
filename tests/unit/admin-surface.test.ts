@@ -107,6 +107,10 @@ const USE_SERVER_REVIEWED = [
   "app/admin/(panel)/encargos/actions.ts",
   "app/admin/(panel)/expedientes/actions.ts",
   "app/admin/(panel)/planes/actions.ts", // U8b: límites por plan, cortesías, interruptor de límites, comprobación en seco y reprocesado de eventos
+  // Área privada (U6), revisadas en cuatro rondas de seguridad: usuario y segundo factor de la sesión (requireAppSession), sin
+  // administración ni cliente de servicio; los enlaces de contraseña reservan el envío antes de generarse (G2).
+  "app/(plataforma)/app/(shell)/seguridad/actions.ts",
+  "app/(plataforma)/app/actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
 ];

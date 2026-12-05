@@ -8,7 +8,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
  * El servidor lo fija E2E_BASE_URL (el mismo valor que playwright.config.ts); sin ella, http://localhost:3100.
  */
 const BASE_URL = (process.env.E2E_BASE_URL ?? "http://localhost:3100").replace(/[/]$/, "");
-const SUPABASE = "http://127.0.0.1:54399";
+const SUPABASE = `http://127.0.0.1:${process.env.E2E_MOCK_PORT ?? 54399}`;
 const HASH = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
@@ -85,7 +85,7 @@ test.describe("pantallas de acceso", () => {
       const nonce = /script-src[^;]*'nonce-([A-Za-z0-9+/]+={0,2})'/.exec(csp)?.[1];
       expect(nonce, path).toBeTruthy();
       expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
-      expect(csp).toContain("connect-src 'self' http://127.0.0.1:54399");
+      expect(csp).toContain(`connect-src 'self' ${SUPABASE}`);
       const html = await res.text();
       const scripts = (html.match(/<script\b[^>]*>/gi) ?? []).filter((t) => !/application\/ld\+json/i.test(t));
       expect(scripts.length, path).toBeGreaterThan(0);
