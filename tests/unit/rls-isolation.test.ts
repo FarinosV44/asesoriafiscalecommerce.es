@@ -39,6 +39,9 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   documents: () => [`select id from public.documents where entity_id = $1`, [entityA]],
   service_payments: () => [`select id from public.service_payments where entity_id = $1`, [entityA]],
   deadline_alert_prefs: () => [`select topic from public.deadline_alert_prefs where entity_id = $1`, [entityA]],
+  // Control EPR y GPSR (*_epr.sql, *_products.sql).
+  epr_quantities: () => [`select id from public.epr_quantities where entity_id = $1`, [entityA]],
+  products: () => [`select id from public.products where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
 const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events"];
@@ -89,6 +92,8 @@ beforeAll(async () => {
     [entityA, "d".repeat(64), "e".repeat(64), A],
   );
   await t.db.query(`insert into public.entity_team_events (entity_id, actor_id, action, role) values ($1, $2, 'invite', 'member')`, [entityA, A]);
+  await t.db.query(`insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity) values ($1, 'ES', 'packaging', 'paper', 2026, 'Y', 'kg', 100)`, [entityA]);
+  await t.db.query(`insert into public.products (entity_id, name, category) values ($1, 'Auriculares', 'electronics')`, [entityA]);
 }, 60_000);
 
 describe("cobertura", () => {

@@ -15,7 +15,7 @@ export function DataProtectionNotice({ lang }: { lang: PlatformLang }) {
     <p className="text-ink-700 text-xs leading-relaxed" data-testid="data-protection-notice">
       <strong className="font-semibold">{p.controller}</strong> {site.provider.legalName} ({site.provider.brand}). <strong className="font-semibold">{p.purpose}</strong> {p.purposeText}{" "}
       <strong className="font-semibold">{p.basis}</strong> {p.basisText} <strong className="font-semibold">{p.rights}</strong> {p.rightsText}{" "}
-      <a className="break-all underline underline-offset-2" href={`mailto:${site.email}`}>
+      <a className="[overflow-wrap:anywhere] underline underline-offset-2" href={`mailto:${site.email}`}>
         {site.email}
       </a>
       . {p.more}{" "}

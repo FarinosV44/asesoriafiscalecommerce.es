@@ -26,6 +26,8 @@ const MFA_TABLES = [
   "offers",
   // Usuarios de la empresa (TEAM, *_team.sql).
   "entity_invitations", "entity_team_events",
+  // Control EPR y GPSR (*_epr.sql, *_products.sql).
+  "epr_quantities", "products",
 ];
 
 beforeAll(async () => {
