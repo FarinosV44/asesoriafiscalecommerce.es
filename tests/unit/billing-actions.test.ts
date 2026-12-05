@@ -9,7 +9,7 @@ import {
 } from "@/content/plan-limits";
 import { BILLING_LIMITS } from "@/server/billing/rate-limits";
 import { FakeDb } from "./helpers/fake-supabase";
-import { fakeStripe, PRICE_MONTH, PRICE_YEAR } from "./helpers/fake-stripe";
+import { fakeStripe, PRICE_MONTH, PRICE_YEAR, subscriptionObj } from "./helpers/fake-stripe";
 
 const U = "11111111-1111-4111-8111-111111111111";
 const SP = "33333333-3333-4333-8333-333333333333";
@@ -48,6 +48,11 @@ beforeEach(() => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_unit_tests_only_0000000000");
   vi.stubEnv("STRIPE_PRICE_CONTROL_MONTHLY", PRICE_MONTH);
   vi.stubEnv("STRIPE_PRICE_CONTROL_YEARLY", PRICE_YEAR);
+  vi.stubEnv("STRIPE_PORTAL_CONFIGURATION", "bpc_test");
+  // El tope por usuario vive en memoria y el usuario es el mismo en todas las pruebas: cada una corre en su propia ventana de
+  // 10 minutos (solo se simula Date; los temporizadores siguen siendo reales).
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(Date.UTC(2026, 11, 5) + ++clockStep * 11 * 60_000));
   h.session.mockReset();
   h.session.mockResolvedValue({ supabase: {}, user: { id: U, email: "a@example.test" }, amr: [], sessionId: null });
   const db = new FakeDb().seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1" }]);
@@ -55,9 +60,11 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
+let clockStep = 0;
 
 const actions = () => import("@/server/billing/actions");
 
@@ -91,9 +98,8 @@ describe("startCheckout", () => {
   it("abre el Checkout de Control con un periodo válido y redirige a la URL de Stripe", async () => {
     const f = fakeStripe({ price: { unit_amount: 19000, recurring: { interval: "year", interval_count: 1 } } });
     h.deps = { stripe: f.stripe, db: new FakeDb().seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1" }]) };
-    f.mock.checkout.sessions.create.mockResolvedValueOnce({ id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1" } as never);
     const { startCheckout } = await actions();
-    expect(await dest(() => startCheckout(form({ interval: "year", locale: "es" })))).toBe("https://checkout.stripe.com/c/pay/cs_1");
+    expect(await dest(() => startCheckout(form({ interval: "year", locale: "es" })))).toBe("https://checkout.stripe.com/c/pay/cs_test_created0001");
     expect(f.mock.checkout.sessions.create.mock.calls[0][0]).toMatchObject({ line_items: [{ price: PRICE_YEAR, quantity: 1 }], locale: "es", client_reference_id: U });
   });
 
@@ -107,6 +113,14 @@ describe("startCheckout", () => {
     h.deps = { stripe: fakeStripe().stripe, db: new FakeDb().seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1", status: "active" }]) };
     const { startCheckout } = await actions();
     expect(await dest(() => startCheckout(form({ interval: "month" })))).toBe("/app/plan/?error=subscribed");
+  });
+
+  it("si la fila local aún no sabe de la suscripción pero Stripe ya la tiene viva, tampoco abre otro Checkout (A1)", async () => {
+    const f = fakeStripe({ subscriptions: { sub_1: subscriptionObj({ id: "sub_1", customer: "cus_1" }) } });
+    h.deps = { stripe: f.stripe, db: new FakeDb().seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1", status: "active" }]) };
+    const { startCheckout } = await actions();
+    expect(await dest(() => startCheckout(form({ interval: "month" })))).toBe("/app/plan/?error=subscribed");
+    expect(f.mock.checkout.sessions.create).not.toHaveBeenCalled();
   });
 
   it("si el Price de Stripe no coincide con el mostrado, no cobra y lo dice sin detalles", async () => {
@@ -128,6 +142,11 @@ describe("openPortal", () => {
   it("abre el portal del cliente de la sesión", async () => {
     const { openPortal } = await actions();
     expect(await dest(() => openPortal(form({ locale: "en" })))).toBe("https://billing.stripe.com/p/session/test_1");
+  });
+  it("con el cobro abierto y sin STRIPE_PORTAL_CONFIGURATION no abre el portal por defecto del Dashboard (A8)", async () => {
+    vi.stubEnv("STRIPE_PORTAL_CONFIGURATION", "");
+    const { openPortal } = await actions();
+    expect(await dest(() => openPortal(form({ locale: "en" })))).toBe("/app/plan/?error=unavailable");
   });
   it("sin cliente de Stripe vinculado vuelve al plan con error; con cobro apagado, a /planes/", async () => {
     h.deps = { stripe: fakeStripe().stripe, db: new FakeDb() };

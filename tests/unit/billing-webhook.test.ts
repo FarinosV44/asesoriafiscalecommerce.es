@@ -225,9 +225,9 @@ describe("cobros de servicios: transiciones de estado", () => {
     const other = mk();
     await run(other, "charge.refunded", { id: "ch_9", payment_intent: "pi_other", refunded: true });
     expect(other.table("service_payments")[0].status).toBe("paid");
-    // Una fila pendiente nunca pasa a devuelta.
+    // Una fila pendiente nunca pasa a devuelta: el evento falla para reintentarse cuando llegue el pago (A7).
     const pending = new FakeDb().seed("service_payments", [pendingPayment({ stripe_payment_intent_id: "pi_1" })]);
-    await run(pending, "charge.refunded", { id: "ch_1", payment_intent: "pi_1", refunded: true });
+    await expect(run(pending, "charge.refunded", { id: "ch_1", payment_intent: "pi_1", refunded: true })).rejects.toThrow(/refund_before_paid/);
     expect(pending.table("service_payments")[0].status).toBe("pending");
   });
 

@@ -292,6 +292,9 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
       await expect(ins("cus_dup_1")).rejects.toThrow(/billing_discrepancies_open_unique/);
       await ins("cus_dup_1", "state_mismatch");
       await ins("cus_dup_2");
+      // unlinked_customer (A9): suscripción de plan de un cliente de Stripe sin usuario vinculado (user_id nulo), una sola abierta.
+      await ins("cus_dup_4", "unlinked_customer");
+      await expect(ins("cus_dup_4", "unlinked_customer")).rejects.toThrow(/billing_discrepancies_open_unique/);
       await expect(ins("cus_dup_3", "otra_cosa")).rejects.toThrow(/billing_discrepancies_kind_check/);
       // Resuelto, vuelve a poder abrirse otro.
       await t.asService(`update public.billing_discrepancies set status = 'repaired' where stripe_customer_id = 'cus_dup_1' and kind = 'duplicate_live'`);

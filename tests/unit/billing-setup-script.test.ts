@@ -40,6 +40,12 @@ describe("scripts/stripe-setup.mjs", () => {
     expect(desc).not.toMatch(/[áéíóúñ]/i);
   });
 
+  it("el portal no deja cambiar de plan ni pausar el cobro (A8) y solo cancela al final del periodo", () => {
+    expect(script).toMatch(/subscription_update: { enabled: false }/);
+    expect(script).toMatch(/subscription_pause: { enabled: false }/);
+    expect(script).toContain('mode: "at_period_end"');
+  });
+
   it("no usa la cuenta, los prefijos ni la metadata de Asesoría Fiscal Digital", () => {
     expect(script).not.toMatch(/asesoriafiscaldigital|afd-|app_plan|asesoria-fiscal-digital/i);
   });

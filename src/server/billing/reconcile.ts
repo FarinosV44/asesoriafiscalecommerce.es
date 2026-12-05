@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { retrieveSubscription, retryPendingEvents, type BillingDeps, type RetryReport } from "./events";
-import { planOfPrice } from "./plans";
+import { liveOwnPlans } from "./plans";
 import { billingEnabled } from "./stripe";
 import { expectedState, syncSubscription, type ExpectedState } from "./sync";
 
@@ -27,7 +27,7 @@ export function cronAuthorised(header: string | null, secret: string | undefined
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export type DiscrepancyKind = "state_mismatch" | "missing_local" | "orphan_local" | "duplicate_live";
+export type DiscrepancyKind = "state_mismatch" | "missing_local" | "orphan_local" | "duplicate_live" | "unlinked_customer";
 
 export interface Discrepancy {
   kind: DiscrepancyKind;
@@ -48,8 +48,6 @@ export interface LocalRow {
   cancel_at_period_end: boolean;
   billing_interval: string | null;
 }
-
-const LIVE_STATUSES = new Set(["active", "trialing", "past_due", "incomplete", "unpaid", "paused"]);
 
 /** Campos que difieren entre la fila local y el estado esperado de Stripe. Función pura. */
 export function diffState(local: LocalRow, expected: ExpectedState): { field: string; local: unknown; stripe: unknown }[] {
@@ -88,9 +86,6 @@ export interface ReconcileReport {
 }
 
 const COLUMNS = "user_id,plan,status,stripe_customer_id,stripe_subscription_id,current_period_end,cancel_at_period_end,billing_interval";
-
-/** Suscripciones de Stripe del cliente que dan un plan nuestro y siguen vivas (las de Gestión por enlace de pago no cuentan). */
-const liveOwnPlans = (subs: Stripe.Subscription[]) => subs.filter((x) => LIVE_STATUSES.has(x.status) && planOfPrice(x.items.data[0]?.price) !== null);
 
 interface RowCheck {
   found: Discrepancy | null;
@@ -239,7 +234,8 @@ async function persistDiscrepancies(db: SupabaseClient, runId: string, found: (D
     seen.add(key);
     const existing = open.get(key);
     if (existing) {
-      await db.from("billing_discrepancies").update(d.repaired ? { run_id: runId, detail: d.detail, status: "repaired", resolved_at: now.toISOString() } : { run_id: runId, detail: d.detail }).eq("id", existing);
+      const { error: upErr } = await db.from("billing_discrepancies").update(d.repaired ? { run_id: runId, detail: d.detail, status: "repaired", resolved_at: now.toISOString() } : { run_id: runId, detail: d.detail }).eq("id", existing);
+      if (upErr) throw new Error(`billing_discrepancies update: ${upErr.message}`);
     } else {
       const { error: insErr } = await db.from("billing_discrepancies").insert({
         run_id: runId,
@@ -255,10 +251,16 @@ async function persistDiscrepancies(db: SupabaseClient, runId: string, found: (D
       if (insErr && (insErr as { code?: string }).code !== "23505") throw new Error(`billing_discrepancies insert: ${insErr.message}`);
     }
   }
-  // Abiertos de clientes comprobados hoy que ya no difieren: se resolvieron solos (p. ej. llegó el webhook).
+  // Abiertos de clientes comprobados hoy que ya no difieren: se resolvieron solos (p. ej. llegó el webhook). Las revisiones que
+  // piden decisión humana NO se cierran solas: un duplicate_live que ya muestra una sola suscripción viva (la persona canceló una)
+  // sigue pendiente del reembolso; lo cierra quien lo resuelve. unlinked_customer no es de un cliente comprobado.
   for (const [key, id] of open) {
-    const customer = key.split("|")[0];
-    if (!seen.has(key) && checkedCustomers.has(customer)) await db.from("billing_discrepancies").update({ status: "repaired", resolved_at: now.toISOString() }).eq("id", id);
+    const [customer, kind] = key.split("|");
+    if (kind === "duplicate_live" || kind === "unlinked_customer") continue;
+    if (!seen.has(key) && checkedCustomers.has(customer)) {
+      const { error: closeErr } = await db.from("billing_discrepancies").update({ status: "repaired", resolved_at: now.toISOString() }).eq("id", id);
+      if (closeErr) throw new Error(`billing_discrepancies close: ${closeErr.message}`);
+    }
   }
 }
 
@@ -312,6 +314,9 @@ export function limitsMismatch(billingOn: boolean, enforceLimits: boolean | null
   return null;
 }
 
+/** Eventos de riesgo que events.ts solo registra: nadie los resuelve solo, así que el admin los ve contados. */
+const RISK_EVENT_TYPES = ["charge.dispute.created", "radar.early_fraud_warning.created"];
+
 export interface BillingHealth {
   billingOn: boolean;
   /** null = no se pudo leer billing_config. */
@@ -320,6 +325,8 @@ export interface BillingHealth {
   failedEvents: number;
   stuckEvents: number;
   openDiscrepancies: number;
+  /** Disputas y avisos de fraude recibidos en los últimos 30 días (charge.dispute.created, radar.early_fraud_warning.created): cada uno pide revisión humana. */
+  riskEvents: number;
   lastRun: RunView | null;
   events: FailedEventView[];
   discrepancies: DiscrepancyView[];
@@ -328,7 +335,8 @@ export interface BillingHealth {
 /** Estado de la facturación para el aviso y el informe del admin (solo lectura, service_role). Ante un fallo, sin datos. */
 export async function loadBillingHealth(db: SupabaseClient, now: Date = new Date(), billingOn: boolean = billingEnabled()): Promise<BillingHealth> {
   const stuckBefore = new Date(now.getTime() - 15 * 60_000).toISOString();
-  const [failed, stuck, open, last, events, discrepancies, config] = await Promise.all([
+  const riskSince = new Date(now.getTime() - 30 * 86_400_000).toISOString();
+  const [failed, stuck, open, last, events, discrepancies, config, risk] = await Promise.all([
     db.from("stripe_webhook_events").select("event_id", { count: "exact", head: true }).eq("status", "failed"),
     db.from("stripe_webhook_events").select("event_id", { count: "exact", head: true }).in("status", ["received", "processing"]).lt("updated_at", stuckBefore),
     db.from("billing_discrepancies").select("id", { count: "exact", head: true }).eq("status", "open"),
@@ -336,6 +344,7 @@ export async function loadBillingHealth(db: SupabaseClient, now: Date = new Date
     db.from("stripe_webhook_events").select("event_id,type,status,attempts,last_error,received_at,updated_at").neq("status", "processed").order("updated_at", { ascending: false }).limit(25),
     db.from("billing_discrepancies").select("id,user_id,stripe_customer_id,stripe_subscription_id,kind,detail,status,detected_at").eq("status", "open").order("detected_at", { ascending: false }).limit(50),
     db.from("billing_config").select("enforce_limits").maybeSingle(),
+    db.from("stripe_webhook_events").select("event_id", { count: "exact", head: true }).in("type", RISK_EVENT_TYPES).gte("received_at", riskSince),
   ]);
   const enforceLimits = config.error || !config.data ? null : Boolean((config.data as { enforce_limits: boolean }).enforce_limits);
   return {
@@ -345,6 +354,7 @@ export async function loadBillingHealth(db: SupabaseClient, now: Date = new Date
     failedEvents: failed.count ?? 0,
     stuckEvents: stuck.count ?? 0,
     openDiscrepancies: open.count ?? 0,
+    riskEvents: risk.count ?? 0,
     lastRun: (last.data as RunView | null) ?? null,
     events: (events.data as FailedEventView[] | null) ?? [],
     discrepancies: (discrepancies.data as DiscrepancyView[] | null) ?? [],

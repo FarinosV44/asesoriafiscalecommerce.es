@@ -24,7 +24,8 @@ export interface ExpectedState {
 
 export function expectedState(sub: Stripe.Subscription): ExpectedState {
   const item = sub.items.data[0];
-  const status = normalizeStatus(sub.status);
+  // Cobro en pausa (pause_collection): Stripe deja el estado en «active» pero no cobra; sin cobro no hay acceso de pago.
+  const status = sub.pause_collection ? "unpaid" : normalizeStatus(sub.status);
   const ended = status === "canceled";
   const periodEnd = item?.current_period_end ? new Date(item.current_period_end * 1000).toISOString() : null;
   const raw = item?.price.recurring?.interval;
@@ -65,6 +66,9 @@ export async function syncSubscription(db: SupabaseClient, sub: Stripe.Subscript
   if (findErr) throw new Error(`subscriptions lookup: ${findErr.message}`);
   if (!row) {
     console.error("[billing] subscription of a Stripe customer without a linked user, ignored", sub.id);
+    // Un Price que no es de un plan nuestro (p. ej. cobros de otra cosa en la misma cuenta) se ignora sin más. Una suscripción de
+    // NUESTRO plan viva sin usuario vinculado es un cobro que no da acceso a nadie: queda como desajuste abierto para el admin.
+    if (!ended && planOfPrice(sub.items.data[0]?.price) !== null) await recordUnlinkedCustomer(db, customerId, sub.id);
     return "unlinked";
   }
   const current = row.stripe_subscription_id as string | null;
@@ -94,6 +98,16 @@ export async function syncSubscription(db: SupabaseClient, sub: Stripe.Subscript
   }
   await write(state);
   return "synced";
+}
+
+/** Anota (sin duplicar: índice único del desajuste abierto por cliente y tipo) una suscripción de plan de un cliente sin usuario. Solo ids. */
+async function recordUnlinkedCustomer(db: SupabaseClient, customerId: string, subscriptionId: string): Promise<void> {
+  const { data: open, error: readErr } = await db.from("billing_discrepancies").select("id").eq("stripe_customer_id", customerId).eq("kind", "unlinked_customer").eq("status", "open").maybeSingle();
+  if (readErr) throw new Error(`billing_discrepancies lookup: ${readErr.message}`);
+  if (open) return;
+  const { error } = await db.from("billing_discrepancies").insert({ run_id: null, user_id: null, stripe_customer_id: customerId, stripe_subscription_id: subscriptionId, kind: "unlinked_customer", detail: { subscription: subscriptionId }, status: "open" });
+  // 23505: ya consta un desajuste abierto de este cliente.
+  if (error && (error as { code?: string }).code !== "23505") throw new Error(`billing_discrepancies insert: ${error.message}`);
 }
 
 /** ¿Sigue viva la suscripción a la que apunta la fila? Con Stripe se pregunta; sin él, se fía del estado local. */

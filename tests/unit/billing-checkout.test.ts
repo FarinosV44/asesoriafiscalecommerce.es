@@ -44,7 +44,8 @@ describe("Checkout de Control", () => {
     // Sin tipo de IVA fijo: el IVA lo calcula Stripe Tax (D-065).
     expect(JSON.stringify(p)).not.toMatch(/tax_rates|txr_/);
     expect(p.locale).toBe("en");
-    expect(p.metadata).toEqual({ ecc_user_id: U, ecc_plan: "control", ecc_interval: "month" });
+    // ecc_price (A3): la sesión solo se reutiliza mientras el Price vigente sea este.
+    expect(p.metadata).toEqual({ ecc_user_id: U, ecc_plan: "control", ecc_interval: "month", ecc_price: PRICE_MONTH });
     expect(p.subscription_data).toEqual({ metadata: { ecc_user_id: U, ecc_plan: "control", ecc_interval: "month" } });
     expect(p.success_url).toContain("/app/plan/?pago=ok");
     expect(p.cancel_url).toContain("/app/plan/?pago=cancelado");
@@ -254,11 +255,12 @@ describe("cobro de servicios de precio cerrado (D-045)", () => {
   });
 
   it("si no se puede guardar la sesión, se cierra y no se cobra", async () => {
-    const { stripe, mock } = fakeStripe();
+    const { stripe, mock, sessions } = fakeStripe();
     const db = new FakeDb().seed("service_payments", [row()]).seed("subscriptions", [{ user_id: U, stripe_customer_id: "cus_1" }]);
     // La fila pasa a no pendiente justo antes de guardar la sesión (carrera con otro proceso).
     mock.checkout.sessions.create.mockImplementationOnce(async () => {
       db.table("service_payments")[0].status = "expired";
+      sessions.cs_test_created0002 = { mode: "payment", status: "open", url: "https://checkout.stripe.com/x" };
       return { id: "cs_test_created0002", url: "https://checkout.stripe.com/x" } as never;
     });
     // Ya no está pendiente: la sesión recién creada se cierra y el error es el de «no pendiente», no uno genérico.

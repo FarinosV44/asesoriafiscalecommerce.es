@@ -165,35 +165,40 @@ describe("S1: una sola suscripción viva por usuario", () => {
       return { f, db, deps: { stripe: f.stripe, db: asClient(db), now: () => NOW } };
     };
     const open = (id: string, interval: string | undefined, over: Record<string, unknown> = {}) =>
-      sessionObj({ id, mode: "subscription", status: "open", url: `https://checkout.stripe.com/c/pay/${id}`, metadata: { ecc_user_id: U, ecc_plan: "control", ...(interval ? { ecc_interval: interval } : {}) }, ...over });
+      sessionObj({ id, mode: "subscription", status: "open", url: `https://checkout.stripe.com/c/pay/${id}`, metadata: { ecc_user_id: U, ecc_plan: "control", ...(interval ? { ecc_interval: interval, ecc_price: interval === "year" ? PRICE_YEAR : PRICE_MONTH } : {}) }, ...over });
+    /** Sesiones abiertas que Stripe devolvería al listar (y que además existen, para poder cerrarlas). */
+    const listed = (f: ReturnType<typeof fakeStripe>, sessions: Stripe.Checkout.Session[]) => {
+      for (const s of sessions) f.sessions[s.id] = s;
+      f.mock.checkout.sessions.list.mockResolvedValueOnce({ data: sessions });
+    };
     const input = { userId: U, email: "a@example.test", interval: "month" as const, locale: "en" as const };
 
-    it("caducidad corta (30-60 minutos) y clave de idempotencia por usuario, periodo y ventana", async () => {
+    it("caducidad corta (35-65 minutos) y clave de idempotencia por usuario, periodo, idioma y ventana", async () => {
       const { f, deps } = setup();
       await createControlCheckout(deps, input);
       const [params, opts] = f.mock.checkout.sessions.create.mock.calls[0] as unknown as [{ expires_at: number }, { idempotencyKey: string }];
       const nowS = NOW.getTime() / 1000;
-      expect(params.expires_at - nowS).toBeGreaterThanOrEqual(30 * 60);
-      expect(params.expires_at - nowS).toBeLessThanOrEqual(60 * 60);
-      expect(opts.idempotencyKey).toBe(`ecc-ctrl-${U}-month-${checkoutWindow(NOW).bucket}`);
+      expect(params.expires_at - nowS).toBeGreaterThanOrEqual(35 * 60);
+      expect(params.expires_at - nowS).toBeLessThanOrEqual(65 * 60);
+      expect(opts.idempotencyKey).toBe(`ecc-ctrl-${U}-month-en-${checkoutWindow(NOW).bucket}-0`);
       await createControlCheckout(deps, { ...input, interval: "year" });
       const [, optsYear] = f.mock.checkout.sessions.create.mock.calls[1] as unknown as [unknown, { idempotencyKey: string }];
-      expect(optsYear.idempotencyKey).toBe(`ecc-ctrl-${U}-year-${checkoutWindow(NOW).bucket}`);
+      expect(optsYear.idempotencyKey).toMatch(new RegExp(`^ecc-ctrl-${U}-year-en-${checkoutWindow(NOW).bucket}-[0-9a-f]{16}$`));
     });
 
-    it("la caducidad es siempre de 30 a 60 minutos, sea cual sea el momento de la ventana", () => {
+    it("la caducidad es siempre de 35 a 65 minutos, sea cual sea el momento de la ventana", () => {
       for (let m = 0; m < 24 * 60; m += 7) {
         const at = new Date(NOW.getTime() + m * 60_000);
         const { expiresAt } = checkoutWindow(at);
         const delta = expiresAt - at.getTime() / 1000;
-        expect(delta).toBeGreaterThanOrEqual(30 * 60);
-        expect(delta).toBeLessThanOrEqual(60 * 60);
+        expect(delta).toBeGreaterThanOrEqual(35 * 60);
+        expect(delta).toBeLessThanOrEqual(65 * 60);
       }
     });
 
     it("con una sesión abierta del mismo periodo se devuelve esa y no se crea otra", async () => {
       const { f, deps } = setup();
-      f.mock.checkout.sessions.list.mockResolvedValueOnce({ data: [open("cs_test_open00000001", "month")] });
+      listed(f, [open("cs_test_open00000001", "month")]);
       expect(await createControlCheckout(deps, input)).toBe("https://checkout.stripe.com/c/pay/cs_test_open00000001");
       expect(f.mock.checkout.sessions.create).not.toHaveBeenCalled();
       expect(f.mock.checkout.sessions.expire).not.toHaveBeenCalled();
@@ -202,13 +207,13 @@ describe("S1: una sola suscripción viva por usuario", () => {
 
     it("las abiertas de otro periodo (o sin la marca), y las repetidas, se cierran antes de abrir la nueva", async () => {
       const { f, deps } = setup();
-      f.mock.checkout.sessions.list.mockResolvedValueOnce({ data: [open("cs_test_year00000001", "year"), open("cs_test_nomark000001", undefined), open("cs_test_month0000001", "month"), open("cs_test_month0000002", "month")] });
+      listed(f, [open("cs_test_year00000001", "year"), open("cs_test_nomark000001", undefined), open("cs_test_month0000001", "month"), open("cs_test_month0000002", "month")]);
       expect(await createControlCheckout(deps, input)).toBe("https://checkout.stripe.com/c/pay/cs_test_month0000001");
       expect(f.mock.checkout.sessions.expire.mock.calls.map((c) => c[0]).sort()).toEqual(["cs_test_month0000002", "cs_test_nomark000001", "cs_test_year00000001"]);
       expect(f.mock.checkout.sessions.create).not.toHaveBeenCalled();
       // Solo de otro periodo: se cierran y se abre la del periodo pedido.
       const other = setup();
-      other.f.mock.checkout.sessions.list.mockResolvedValueOnce({ data: [open("cs_test_year00000009", "year")] });
+      listed(other.f, [open("cs_test_year00000009", "year")]);
       await createControlCheckout(other.deps, input);
       expect(other.f.mock.checkout.sessions.expire).toHaveBeenCalledWith("cs_test_year00000009");
       expect(other.f.mock.checkout.sessions.create).toHaveBeenCalledTimes(1);
@@ -216,13 +221,11 @@ describe("S1: una sola suscripción viva por usuario", () => {
 
     it("sesiones de otro usuario o que no son de Control no se tocan", async () => {
       const { f, deps } = setup();
-      f.mock.checkout.sessions.list.mockResolvedValueOnce({
-        data: [
-          open("cs_test_otheruser001", "month", { metadata: { ecc_user_id: OTHER, ecc_plan: "control", ecc_interval: "month" } }),
-          open("cs_test_service00001", "month", { mode: "payment" }),
-          open("cs_test_noplan000001", "month", { metadata: { ecc_user_id: U } }),
-        ],
-      });
+      listed(f, [
+        open("cs_test_otheruser001", "month", { metadata: { ecc_user_id: OTHER, ecc_plan: "control", ecc_interval: "month" } }),
+        open("cs_test_service00001", "month", { mode: "payment" }),
+        open("cs_test_noplan000001", "month", { metadata: { ecc_user_id: U } }),
+      ]);
       await createControlCheckout(deps, input);
       expect(f.mock.checkout.sessions.expire).not.toHaveBeenCalled();
       expect(f.mock.checkout.sessions.create).toHaveBeenCalledTimes(1);
@@ -230,7 +233,7 @@ describe("S1: una sola suscripción viva por usuario", () => {
 
     it("si no se puede cerrar una abierta o listarlas, no se abre otra (falla en cerrado)", async () => {
       const a = setup();
-      a.f.mock.checkout.sessions.list.mockResolvedValueOnce({ data: [open("cs_test_year00000001", "year")] });
+      listed(a.f, [open("cs_test_year00000001", "year")]);
       a.f.mock.checkout.sessions.expire.mockRejectedValueOnce(new Error("already completed"));
       await expect(createControlCheckout(a.deps, input)).rejects.toThrow(/already completed/);
       expect(a.f.mock.checkout.sessions.create).not.toHaveBeenCalled();
@@ -298,17 +301,17 @@ describe("S1: una sola suscripción viva por usuario", () => {
       expect(only.db.table("subscriptions")[0]).toMatchObject({ plan: "free", stripe_subscription_id: null });
     });
 
-    it("el duplicate_live anotado por el webhook se reutiliza (no se duplica) y se da por resuelto cuando desaparece", async () => {
+    it("el duplicate_live anotado por el webhook se reutiliza (no se duplica) y NO se cierra solo cuando desaparece (A6: decide una persona)", async () => {
       const { db, deps } = setup([synced], { sub_A: subA(), sub_B: subB() }, [subA(), subB()]);
       db.seed("billing_discrepancies", [{ id: "d-webhook", run_id: null, user_id: U, stripe_customer_id: "cus_1", stripe_subscription_id: "sub_B", kind: "duplicate_live", detail: {}, status: "open" }]);
       await reconcileSubscriptions(deps, { trigger: "cron", repair: true, retryEvents: false });
       expect(db.table("billing_discrepancies")).toHaveLength(1);
       expect(db.table("billing_discrepancies")[0]).toMatchObject({ id: "d-webhook", status: "open" });
-      // Se cancela B en Stripe: la siguiente conciliación lo da por resuelto.
+      // Se cancela B en Stripe: sigue abierto, pendiente de la decisión sobre el reembolso.
       const next = setup([synced], { sub_A: subA() }, [subA()]);
       next.db.seed("billing_discrepancies", db.table("billing_discrepancies"));
       await reconcileSubscriptions(next.deps, { trigger: "cron", repair: true, retryEvents: false });
-      expect(next.db.table("billing_discrepancies")[0]).toMatchObject({ id: "d-webhook", status: "repaired" });
+      expect(next.db.table("billing_discrepancies")[0]).toMatchObject({ id: "d-webhook", status: "open" });
     });
 
     it("si no se puede cerrar o sellar la fila, cuenta un error en lugar de darla por reparada", async () => {
@@ -367,8 +370,8 @@ describe("assertPriceMatches exige el Price de Control", () => {
     expect(() => assertPriceMatches(priceObj() as never, "month")).not.toThrow();
     expect(() => assertPriceMatches(priceObj({ metadata: { ecc_plan: "empresa" } }) as never, "month")).toThrow(PriceMismatchError);
     expect(() => assertPriceMatches(priceObj({ id: "price_otro000001", metadata: {} }) as never, "month")).toThrow(PriceMismatchError);
-    // Sin metadatos pero con el id del entorno (respaldo de planOfPrice): vale.
-    expect(() => assertPriceMatches(priceObj({ metadata: {} }) as never, "month")).not.toThrow();
+    // Sin metadatos, aunque sea el id del entorno: no vale (A10; el script de configuración marca todos los Prices).
+    expect(() => assertPriceMatches(priceObj({ metadata: {} }) as never, "month")).toThrow(PriceMismatchError);
   });
 });
 
@@ -405,9 +408,9 @@ describe("S3: cobro de servicios sin sesiones huérfanas", () => {
   it("si Stripe devuelve la MISMA sesión a las dos (misma clave de idempotencia) no se cierra nada", async () => {
     const db = new FakeDb().seed("subscriptions", [linked()]).seed("service_payments", [row()]);
     const f = fakeStripe();
-    sessionsOpen(f);
     f.mock.checkout.sessions.create.mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 5));
+      f.sessions.cs_test_same00000001 = { mode: "payment", status: "open", url: "https://checkout.stripe.com/c/pay/same" };
       return sessionObj({ id: "cs_test_same00000001", mode: "payment", status: "open", url: "https://checkout.stripe.com/c/pay/same" });
     });
     const deps = { stripe: f.stripe, db: asClient(db), now: () => NOW };
@@ -417,18 +420,18 @@ describe("S3: cobro de servicios sin sesiones huérfanas", () => {
     expect(db.table("service_payments")[0].stripe_checkout_session_id).toBe("cs_test_same00000001");
   });
 
-  it("clave de idempotencia por fila y sesión previa, y caducidad corta", async () => {
+  it("clave de idempotencia por fila, sesión previa, ventana e idioma, y caducidad corta", async () => {
     const f = fakeStripe({ sessions: { cs_test_expired0001: { status: "expired", url: null } } });
     const first = new FakeDb().seed("subscriptions", [linked()]).seed("service_payments", [row()]);
     await createServiceCheckout({ stripe: f.stripe, db: asClient(first), now: () => NOW }, input);
     const [p1, o1] = f.mock.checkout.sessions.create.mock.calls[0] as unknown as [{ expires_at: number }, { idempotencyKey: string }];
-    expect(o1.idempotencyKey).toBe(`ecc-svc-${SP}-first`);
-    expect(p1.expires_at - NOW.getTime() / 1000).toBeGreaterThanOrEqual(30 * 60);
-    expect(p1.expires_at - NOW.getTime() / 1000).toBeLessThanOrEqual(60 * 60);
+    expect(o1.idempotencyKey).toBe(`ecc-svc-${SP}-first-${checkoutWindow(NOW).bucket}-en`);
+    expect(p1.expires_at - NOW.getTime() / 1000).toBeGreaterThanOrEqual(35 * 60);
+    expect(p1.expires_at - NOW.getTime() / 1000).toBeLessThanOrEqual(65 * 60);
     const again = new FakeDb().seed("subscriptions", [linked()]).seed("service_payments", [row({ stripe_checkout_session_id: "cs_test_expired0001" })]);
     await createServiceCheckout({ stripe: f.stripe, db: asClient(again), now: () => NOW }, input);
     const [, o2] = f.mock.checkout.sessions.create.mock.calls[1] as unknown as [unknown, { idempotencyKey: string }];
-    expect(o2.idempotencyKey).toBe(`ecc-svc-${SP}-cs_test_expired0001`);
+    expect(o2.idempotencyKey).toBe(`ecc-svc-${SP}-cs_test_expired0001-${checkoutWindow(NOW).bucket}-en`);
   });
 
   it("la fila cambia a no pendiente mientras se crea la sesión: se cierra la nueva y se responde «no pendiente»", async () => {
@@ -436,6 +439,7 @@ describe("S3: cobro de servicios sin sesiones huérfanas", () => {
     const f = fakeStripe();
     f.mock.checkout.sessions.create.mockImplementationOnce(async () => {
       db.table("service_payments")[0].status = "paid";
+      f.sessions.cs_test_late00000001 = { mode: "payment", status: "open", url: "https://checkout.stripe.com/c/pay/late" };
       return sessionObj({ id: "cs_test_late00000001", mode: "payment", status: "open" });
     });
     await expect(createServiceCheckout({ stripe: f.stripe, db: asClient(db), now: () => NOW }, input)).rejects.toMatchObject({ code: "not_pending" });

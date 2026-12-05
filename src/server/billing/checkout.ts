@@ -1,9 +1,11 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { CONTROL_PRICE } from "@/content/plans";
 import { site } from "@/content/site";
-import { controlPriceId, planOfPrice, type Interval } from "./plans";
+import { controlPriceId, liveOwnPlans, type Interval } from "./plans";
+import { billingEnabled } from "./stripe";
 
 /**
  * Checkout de la suscripción Control (D-063) y portal del cliente. Todo con dependencias inyectadas (cliente de Stripe y
@@ -27,16 +29,19 @@ export type CheckoutLocale = "es" | "en";
 export class PriceMismatchError extends Error {}
 /** Falta configuración de cobro (id de Price sin definir): no se abre Checkout. */
 export class BillingConfigError extends Error {}
+/** Stripe ya tiene una suscripción de plan viva de este cliente (la fila local puede ir por detrás del webhook): no se cobra otra. */
+export class AlreadySubscribedError extends Error {}
 
 /** Precio MOSTRADO (src/content/plans.ts) en céntimos, sin IVA. Única fuente del importe que se cobra. */
-export const shownCents = (interval: Interval): number => (interval === "month" ? CONTROL_PRICE.monthly : CONTROL_PRICE.yearly) * 100;
+export const shownCents = (interval: Interval): number => Math.round((interval === "month" ? CONTROL_PRICE.monthly : CONTROL_PRICE.yearly) * 100);
 
 /** El Price de Stripe ha de ser exactamente el importe mostrado (céntimos, sin IVA), en euros, recurrente del periodo pedido y activo. */
 export function assertPriceMatches(price: Pick<Stripe.Price, "id" | "unit_amount" | "currency" | "recurring" | "active" | "tax_behavior" | "metadata">, interval: Interval): void {
   if (
     !price.active ||
-    // Tiene que ser el Price de Control (metadata.ecc_plan o el id del entorno): uno de otro plan con el mismo importe no vale.
-    planOfPrice(price) !== "control" ||
+    // Tiene que ser el Price de Control: lo dice SU metadata (la escribe el script de configuración), no el id del entorno ni el
+    // importe; uno de otro plan, o sin marca, con el mismo importe no vale.
+    price.metadata?.ecc_plan !== "control" ||
     price.unit_amount !== shownCents(interval) ||
     price.currency !== "eur" ||
     price.recurring?.interval !== interval ||
@@ -91,13 +96,32 @@ const SUBMIT_TEXT: Record<CheckoutLocale, string> = {
   en: "By subscribing you accept the terms of service. You can cancel at any time from your account; the plan stays active until the end of the paid period. VAT is calculated from your billing details.",
 };
 
-/** Una sesión de Checkout abierta no dura 24 h: caduca entre 30 y 60 minutos después (el mínimo de Stripe es 30). */
+/** Una sesión de Checkout abierta no dura 24 h: caduca entre 35 y 65 minutos después (Stripe exige 30 como mínimo AL RECIBIR la petición). */
 const WINDOW_S = 30 * 60;
+/** Margen sobre el mínimo de Stripe: cubre la latencia, los reintentos de red del SDK y el reloj. */
+const EXPIRY_MARGIN_S = 5 * 60;
 
 /** Ventana de 30 minutos en la que se comparte la clave de idempotencia; la caducidad es fija dentro de ella (Stripe exige los mismos parámetros por clave). */
 export function checkoutWindow(now: Date): { bucket: number; expiresAt: number } {
   const bucket = Math.floor(now.getTime() / 1000 / WINDOW_S);
-  return { bucket, expiresAt: (bucket + 2) * WINDOW_S };
+  return { bucket, expiresAt: (bucket + 2) * WINDOW_S + EXPIRY_MARGIN_S };
+}
+
+/**
+ * Crea una sesión de Checkout con clave de idempotencia y devuelve SIEMPRE una sesión abierta. Stripe reproduce la primera
+ * respuesta de una clave aunque la sesión ya se haya cerrado (la cerramos nosotros o caducó): se relee y, si no está abierta,
+ * se crea otra con una clave derivada de la sesión muerta (nunca se entrega ni se guarda una sesión cerrada).
+ */
+export async function createOpenSession(stripe: Stripe, params: Stripe.Checkout.SessionCreateParams, idempotencyKey: string): Promise<Stripe.Checkout.Session & { url: string }> {
+  let key = idempotencyKey;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const created = await stripe.checkout.sessions.create(params, { idempotencyKey: key });
+    const fresh = await stripe.checkout.sessions.retrieve(created.id);
+    if (fresh.status === "open" && fresh.url) return fresh as Stripe.Checkout.Session & { url: string };
+    // Clave derivada de la sesión muerta (hash: Stripe admite 255 caracteres como máximo y las claves llevan ids).
+    key = `ecc-redo-${createHash("sha256").update(`${idempotencyKey}|${created.id}`).digest("hex").slice(0, 40)}`;
+  }
+  throw new Error("Stripe did not return an open checkout session");
 }
 
 /** Sesiones de Checkout de Control aún abiertas de este usuario (marcadas por nosotros: suscripción, ecc_plan y ecc_user_id). */
@@ -134,16 +158,28 @@ export async function createControlCheckout(deps: CheckoutDeps, input: { userId:
   assertPriceMatches(price, input.interval);
 
   const customer = await ensureCustomer(deps, input.userId, input.email, input.locale);
+  // La fila local puede ir por detrás de Stripe (el webhook aún no llegó): lo que manda es lo que Stripe tiene vivo ahora.
+  const subs = await stripe.subscriptions.list({ customer, status: "all", limit: 100 });
+  if (liveOwnPlans(subs.data).length > 0) throw new AlreadySubscribedError("Stripe already has a live plan subscription for this customer");
+
+  // Solo se reutiliza una sesión del mismo periodo Y del Price vigente (si cambió el precio, la abierta cobraría el antiguo).
   let reusable: string | null = null;
+  const expired: string[] = [];
   for (const open of await openControlSessions(stripe, customer, input.userId)) {
-    if (!reusable && open.metadata?.ecc_interval === input.interval && open.url) reusable = open.url;
-    else await stripe.checkout.sessions.expire(open.id);
+    if (!reusable && open.metadata?.ecc_interval === input.interval && open.metadata?.ecc_price === price.id && open.url) reusable = open.url;
+    else {
+      await stripe.checkout.sessions.expire(open.id);
+      expired.push(open.id);
+    }
   }
   if (reusable) return reusable;
 
   const { bucket, expiresAt } = checkoutWindow(now);
   const meta = { ecc_user_id: input.userId, ecc_plan: "control", ecc_interval: input.interval };
-  const session = await stripe.checkout.sessions.create({
+  // Stripe reproduce la respuesta de una clave ya usada: lo que esta petición cerró la cambia, y el idioma va en ella (otros
+  // parámetros con la misma clave son un error).
+  const closed = expired.length ? createHash("sha256").update([...expired].sort().join(".")).digest("hex").slice(0, 16) : "0";
+  const session = await createOpenSession(stripe, {
     mode: "subscription",
     customer,
     client_reference_id: input.userId,
@@ -155,14 +191,14 @@ export async function createControlCheckout(deps: CheckoutDeps, input: { userId:
     customer_update: { name: "auto", address: "auto" },
     allow_promotion_codes: true,
     locale: input.locale,
-    metadata: meta,
+    // ecc_price: la sesión solo se reutiliza mientras el Price vigente sea este.
+    metadata: { ...meta, ecc_price: price.id },
     subscription_data: { metadata: meta },
     custom_text: { submit: { message: SUBMIT_TEXT[input.locale] } },
     success_url: `${site.url}/app/plan/?pago=ok`,
     cancel_url: `${site.url}/app/plan/?pago=cancelado`,
     expires_at: expiresAt,
-  }, { idempotencyKey: `ecc-ctrl-${input.userId}-${input.interval}-${bucket}` });
-  if (!session.url) throw new Error("Stripe did not return the checkout URL");
+  }, `ecc-ctrl-${input.userId}-${input.interval}-${input.locale}-${bucket}-${closed}`);
   return session.url;
 }
 
@@ -177,6 +213,9 @@ export async function createPortal(deps: CheckoutDeps, userId: string, locale: C
   const customer = (row as { stripe_customer_id: string | null } | null)?.stripe_customer_id;
   if (!customer) throw new Error("No subscription");
   const configuration = process.env.STRIPE_PORTAL_CONFIGURATION;
+  // Sin configuración propia Stripe usaría la del Dashboard por defecto (permite pausar o cambiar de plan por su cuenta, y la
+  // app no lo sincroniza): con el cobro abierto no se abre el portal sin ella.
+  if (billingEnabled() && !configuration) throw new BillingConfigError("STRIPE_PORTAL_CONFIGURATION is required when billing is enabled");
   const portal = await stripe.billingPortal.sessions.create({
     customer,
     return_url: `${site.url}/app/plan/`,

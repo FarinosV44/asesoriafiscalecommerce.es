@@ -147,7 +147,7 @@ create table public.billing_discrepancies (
   user_id uuid references public.profiles (id) on delete set null,
   stripe_customer_id text check (length(stripe_customer_id) <= 255),
   stripe_subscription_id text check (length(stripe_subscription_id) <= 255),
-  kind text not null check (kind in ('state_mismatch', 'missing_local', 'orphan_local', 'duplicate_live')),
+  kind text not null check (kind in ('state_mismatch', 'missing_local', 'orphan_local', 'duplicate_live', 'unlinked_customer')),
   -- Solo metadatos de facturación (campos que difieren y sus valores); nunca datos personales ni importes de clientes.
   detail jsonb not null default '{}'::jsonb check (pg_column_size(detail) <= 2048),
   status text not null default 'open' check (status in ('open', 'repaired', 'ignored')),

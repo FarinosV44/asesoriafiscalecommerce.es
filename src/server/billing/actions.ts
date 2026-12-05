@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { billingDeps } from "@/server/billing/deps";
-import { BillingConfigError, createControlCheckout, createPortal, hasLiveSubscription, PriceMismatchError } from "@/server/billing/checkout";
+import { AlreadySubscribedError, BillingConfigError, createControlCheckout, createPortal, hasLiveSubscription, PriceMismatchError } from "@/server/billing/checkout";
 import { INTERVALS } from "@/server/billing/plans";
 import { billingLimited } from "@/server/billing/rate-limits";
 import { createServiceCheckout, ServicePaymentError } from "@/server/billing/service-checkout";
@@ -53,7 +53,7 @@ export async function startCheckout(form: FormData): Promise<void> {
     url = await createControlCheckout(deps, { userId: user.id, email: user.email, interval: parsed.data.interval as "month" | "year", locale: parsed.data.locale });
   } catch (e) {
     console.error("[checkout]", e instanceof Error ? e.message : e);
-    redirect(`${PLAN}?error=${e instanceof PriceMismatchError ? "price" : e instanceof BillingConfigError ? "unavailable" : "1"}`);
+    redirect(`${PLAN}?error=${e instanceof AlreadySubscribedError ? "subscribed" : e instanceof PriceMismatchError ? "price" : e instanceof BillingConfigError ? "unavailable" : "1"}`);
   }
   redirect(url);
 }
@@ -70,7 +70,7 @@ export async function openPortal(form?: FormData): Promise<void> {
     url = await createPortal(deps, user.id, locale);
   } catch (e) {
     console.error("[portal]", e instanceof Error ? e.message : e);
-    redirect(`${PLAN}?error=portal`);
+    redirect(`${PLAN}?error=${e instanceof BillingConfigError ? "unavailable" : "portal"}`);
   }
   redirect(url);
 }

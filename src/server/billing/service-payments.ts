@@ -40,14 +40,24 @@ async function loadRow(db: SupabaseClient, id: string): Promise<PaymentRow> {
   return data as PaymentRow;
 }
 
-/** Fila local de una sesión de Checkout en modo pago, o null si no es un cobro de servicio nuestro (sin la marca). */
-async function rowForSession(db: SupabaseClient, session: Stripe.Checkout.Session): Promise<PaymentRow | null> {
+/**
+ * Fila local de una sesión de Checkout en modo pago, o null si no es un cobro de servicio nuestro (sin la marca) o, con
+ * `onMismatch: "ignore"`, si la sesión no es la guardada. La sesión tiene que ser la que guardamos al abrir el Checkout: una marca
+ * copiada a otra sesión no marca nada. Un PAGO de otra sesión es un error (hay que revisarlo); que caduque o falle una sesión
+ * anterior (cerrada al abrir otra) es lo normal y no toca la fila.
+ */
+async function rowForSession(db: SupabaseClient, session: Stripe.Checkout.Session, onMismatch: "throw" | "ignore" = "throw"): Promise<PaymentRow | null> {
   const id = session.metadata?.[SERVICE_PAYMENT_METADATA_KEY];
   if (!id) return null;
   if (!UUID.test(id)) throw new Error("service_payment_metadata_invalid");
   const row = await loadRow(db, id);
-  // La sesión tiene que ser la que guardamos al abrir el Checkout: una marca copiada a otra sesión no marca nada.
-  if (row.stripe_checkout_session_id !== session.id) throw new Error("service_payment_session_mismatch");
+  if (row.stripe_checkout_session_id !== session.id) {
+    if (onMismatch === "ignore") {
+      console.error("[billing] event of a checkout session that is not the stored one, ignored", session.id);
+      return null;
+    }
+    throw new Error("service_payment_session_mismatch");
+  }
   return row;
 }
 
@@ -94,29 +104,65 @@ export async function markServicePaymentFailed(db: SupabaseClient, session: Stri
 }
 
 async function closePending(db: SupabaseClient, session: Stripe.Checkout.Session, to: "expired" | "failed"): Promise<void> {
-  const row = await rowForSession(db, session);
+  const row = await rowForSession(db, session, "ignore");
   if (!row) return;
   const { error } = await db.from("service_payments").update({ status: to }).eq("id", row.id).eq("status", "pending");
   if (error) throw new Error(`service_payments ${to}: ${error.message}`);
 }
 
 /**
+ * Fila de un cargo: la que guarda su PaymentIntent y, si aún no hay ninguna (la devolución puede llegar ANTES que el evento de pago,
+ * que es lo que guarda el PaymentIntent en la fila), la que nombra la marca del cargo o, en su defecto, la del PaymentIntent.
+ * Sin ninguna marca no es un cobro de servicio (p. ej. una factura de suscripción).
+ */
+async function rowForCharge(db: SupabaseClient, pi: string, charge: Stripe.Charge, stripe?: Stripe): Promise<PaymentRow | null> {
+  const { data, error } = await db
+    .from("service_payments")
+    .select("id,payer_id,status,amount_cents,currency,stripe_checkout_session_id,stripe_payment_intent_id")
+    .eq("stripe_payment_intent_id", pi)
+    .maybeSingle();
+  if (error) throw new Error(`service_payments lookup: ${error.message}`);
+  if (data) return data as PaymentRow;
+  let id: string | undefined = charge.metadata?.[SERVICE_PAYMENT_METADATA_KEY];
+  if (!id && stripe) id = (await stripe.paymentIntents.retrieve(pi)).metadata?.[SERVICE_PAYMENT_METADATA_KEY];
+  if (!id) return null;
+  if (!UUID.test(id)) throw new Error("service_payment_metadata_invalid");
+  const { data: byId, error: idErr } = await db
+    .from("service_payments")
+    .select("id,payer_id,status,amount_cents,currency,stripe_checkout_session_id,stripe_payment_intent_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (idErr) throw new Error(`service_payments lookup: ${idErr.message}`);
+  const row = byId as (PaymentRow & { stripe_payment_intent_id: string | null }) | null;
+  // Una marca copiada a un cargo de otro cobro no marca nada: si la fila ya conoce otro PaymentIntent, no es este.
+  return row && (!row.stripe_payment_intent_id || row.stripe_payment_intent_id === pi) ? row : null;
+}
+
+/**
  * charge.refunded: solo una devolución TOTAL (`charge.refunded` verdadero) cierra el cobro como devuelto; una parcial se
  * registra en el log y la revisa una persona. Un cargo que no es de un cobro de servicio (p. ej. una factura de suscripción) se ignora.
+ * Si la devolución llega antes que el pago (la fila sigue `pending`) el evento FALLA a propósito: Stripe lo reentrega y la
+ * conciliación lo reintenta, y para entonces el pago ya habrá marcado la fila (una fila pendiente no puede pasar a devuelta). Darlo
+ * por tratado dejaría el cobro como pagado para siempre aunque el dinero ya se hubiera devuelto.
  */
-export async function markServicePaymentRefunded(db: SupabaseClient, charge: Stripe.Charge, now: Date): Promise<"refunded" | "partial" | "ignored"> {
+export async function markServicePaymentRefunded(db: SupabaseClient, charge: Stripe.Charge, now: Date, stripe?: Stripe): Promise<"refunded" | "partial" | "ignored"> {
   const pi = idOf(charge.payment_intent);
   if (!pi) return "ignored";
+  const row = await rowForCharge(db, pi, charge, stripe);
+  if (!row) return "ignored";
+  if (row.status === "pending" && charge.refunded) throw new Error("service_payment_refund_before_paid");
   if (!charge.refunded) {
-    const { data } = await db.from("service_payments").select("id").eq("stripe_payment_intent_id", pi).maybeSingle();
-    if (data) console.error("[billing] partial refund on a service payment: review by hand", (data as { id: string }).id);
-    return data ? "partial" : "ignored";
+    if (PAID_STATES.has(row.status)) {
+      console.error("[billing] partial refund on a service payment: review by hand", row.id);
+      return "partial";
+    }
+    return "ignored";
   }
   const refundId = charge.refunds?.data?.[0]?.id ?? null;
   const { data, error } = await db
     .from("service_payments")
     .update({ status: "refunded", refunded_at: now.toISOString(), ...(refundId ? { stripe_refund_id: refundId } : {}) })
-    .eq("stripe_payment_intent_id", pi)
+    .eq("id", row.id)
     .in("status", ["paid", "refund_pending"])
     .select("id");
   if (error) throw new Error(`service_payments refunded: ${error.message}`);

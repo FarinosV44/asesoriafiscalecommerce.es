@@ -1,3 +1,4 @@
+import type Stripe from "stripe";
 import type { PlanId } from "@/content/plans";
 import { isPlanId } from "@/content/plan-limits";
 
@@ -58,3 +59,10 @@ export function normalizeStatus(s: string): "active" | "trialing" | "past_due" |
 export function effectivePlan(plan: string, status: string): PlanId {
   return isPlanId(plan) && (status === "active" || status === "trialing") ? plan : "free";
 }
+
+/** Estados de una suscripción de Stripe que siguen vivas (puede haber cobro o acceso pendiente): no se abre otra encima. */
+export const LIVE_STATUSES: ReadonlySet<string> = new Set(["active", "trialing", "past_due", "incomplete", "unpaid", "paused"]);
+
+/** Suscripciones de Stripe que dan un plan nuestro y siguen vivas (las de Gestión por enlace de pago, sin ecc_plan, no cuentan). */
+export const liveOwnPlans = (subs: readonly Stripe.Subscription[]): Stripe.Subscription[] =>
+  subs.filter((x) => LIVE_STATUSES.has(x.status) && planOfPrice(x.items.data[0]?.price) !== null);

@@ -9,7 +9,8 @@
  *   importe es sin IVA y lo suma Stripe Tax al cobrar (D-065). Requiere activar Stripe Tax en el Dashboard (origen y registros).
  *   No hay tipo de IVA fijo (a diferencia de AFD).
  * - TODOS los Prices llevan `metadata.ecc_plan`: la app identifica el plan por ella, no por la lookup_key.
- * - Configuración del portal del cliente (método de pago, facturas, NIF-IVA y datos, baja al final del periodo).
+ * - Configuración del portal del cliente (método de pago, facturas, NIF-IVA y datos, baja al final del periodo; sin cambio de plan
+ *   ni pausa de cobro). Su id va en STRIPE_PORTAL_CONFIGURATION: con el cobro abierto la app no abre el portal sin él.
  * - Endpoint de webhook (con barra final: con trailingSlash Next responde 308 sin ella y Stripe no sigue redirecciones)
  *   con solo los eventos que procesa src/server/billing/events.ts.
  *
@@ -78,7 +79,9 @@ async function portal() {
       invoice_history: { enabled: true },
       payment_method_update: { enabled: true },
       subscription_cancel: { enabled: true, mode: "at_period_end", cancellation_reason: { enabled: true, options: ["too_expensive", "missing_features", "switched_service", "unused", "other"] } },
+      // El cliente no cambia de plan ni pausa el cobro desde el portal (la app no sincroniza una pausa: dejaría acceso sin pago).
       subscription_update: { enabled: false },
+      subscription_pause: { enabled: false },
     },
     metadata: { app: APP },
   };

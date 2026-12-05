@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { site } from "@/content/site";
-import { checkoutWindow, ensureCustomer, type CheckoutDeps, type CheckoutLocale } from "./checkout";
+import { checkoutWindow, createOpenSession, ensureCustomer, type CheckoutDeps, type CheckoutLocale } from "./checkout";
 import { SERVICE_PAYMENT_METADATA_KEY } from "./service-payments";
 
 /**
@@ -96,8 +96,9 @@ export async function createServiceCheckout(
   const t = TEXT[input.locale];
   const name = itemLabel(row.item_id, input.locale);
   const meta = tag(input.userId, row.id);
-  const { expiresAt } = checkoutWindow((deps.now ?? (() => new Date()))());
-  const session = await stripe.checkout.sessions.create({
+  const { bucket, expiresAt } = checkoutWindow((deps.now ?? (() => new Date()))());
+  // Siempre una sesión ABIERTA (createOpenSession): Stripe reproduce la respuesta de una clave aunque la sesión ya se cerrara.
+  const session = await createOpenSession(stripe, {
     mode: "payment",
     customer,
     client_reference_id: input.userId,
@@ -119,9 +120,9 @@ export async function createServiceCheckout(
     success_url: `${site.url}/app/servicios/?pago=ok`,
     cancel_url: `${site.url}/app/servicios/?pago=cancelado`,
     expires_at: expiresAt,
-    // Misma fila y misma sesión previa = misma petición: dos clics simultáneos obtienen la misma sesión de Stripe.
-  }, { idempotencyKey: `ecc-svc-${row.id}-${previous ?? "first"}` });
-  if (!session.url) throw new Error("Stripe did not return the checkout URL");
+    // Misma fila, sesión previa, ventana e idioma = misma petición: dos clics simultáneos obtienen la misma sesión de Stripe. La
+    // ventana y el idioma van en la clave porque Stripe rechaza la misma clave con otros parámetros (expires_at, locale).
+  }, `ecc-svc-${row.id}-${previous ?? "first"}-${bucket}-${input.locale}`);
 
   // Comparar y cambiar: solo se guarda si la fila sigue apuntando a la sesión que leímos. Así nunca hay una sesión pagable que la
   // fila no conozca (el webhook rechaza una sesión distinta de la guardada).

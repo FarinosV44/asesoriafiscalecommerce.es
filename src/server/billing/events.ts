@@ -106,7 +106,7 @@ export async function handleEvent(deps: BillingDeps, event: Stripe.Event): Promi
       return;
     }
     case "charge.refunded": {
-      await markServicePaymentRefunded(db, event.data.object as Stripe.Charge, now);
+      await markServicePaymentRefunded(db, event.data.object as Stripe.Charge, now, s);
       return;
     }
     case "charge.dispute.created":
