@@ -24,7 +24,7 @@ export function EngagementList({ lang, engagements, variant = "full", limit }: {
         const scopes = e.scopes.map((s) => scopeLabel(lang, s)).join(", ");
         const header = (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 className="wrap-anywhere text-base font-semibold" data-testid="engagement-ref">
+            <h3 className="text-base font-semibold whitespace-nowrap" data-testid="engagement-ref">
               {e.reference}
             </h3>
             <Pill tone={TONE[e.status]}>{c.status[e.status]}</Pill>
