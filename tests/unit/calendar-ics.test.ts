@@ -221,7 +221,7 @@ describe("el código fuente del calendario no lleva caracteres invisibles o bidi
   // La clase se escribe con escapes: este fichero tampoco puede llevarlos en crudo. Mismos rangos que TITLE_FORBIDDEN sin los C0.
   const RAW = /[\u007F\u0085\u2028\u2029\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]/u;
   const dirs = ["src/server/calendar", "src/server/cron/jobs"];
-  const files = dirs.flatMap((d) => readdirSync(path.join(process.cwd(), d)).filter((f) => f.endsWith(".ts")).map((f) => path.join(d, f)));
+  const files = dirs.flatMap((d) => readdirSync(path.join(process.cwd(), d), { recursive: true }).map(String).filter((f) => f.endsWith(".ts") || f.endsWith(".tsx")).map((f) => path.join(d, f)));
 
   it("hay ficheros que revisar", () => {
     expect(files.length).toBeGreaterThan(5);

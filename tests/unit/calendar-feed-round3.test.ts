@@ -124,7 +124,9 @@ describe("M1: el cupo global de búsquedas frías no se agota barato", () => {
     const held = [1, 2, 3].map(() => L.acquireCalendarFeedColdLookup(null));
     expect(L.acquireCalendarFeedColdLookup(null)).toBeNull();
     held.forEach((h) => h!());
-    expect(L.acquireCalendarFeedColdLookup(null)).not.toBeNull();
+    const again = L.acquireCalendarFeedColdLookup(null);
+    expect(again).not.toBeNull();
+    again!();
   });
 
   it("la memoria de resúmenes conocidos dura 7 días", () => {
@@ -140,11 +142,12 @@ describe("L1 y L2: las mal formadas no bloquean a las bien formadas; sin IP no s
     expect((await respondFeed(req(), `${legit}.ics`, "192.0.2.80", deps)).status).toBe(200);
   });
 
-  it("las mal formadas siguen limitadas entre sí (29 de 40 llegan a 429 en un cubo propio) sin tocar la base", async () => {
+  it("las mal formadas siguen limitadas entre sí (30 de 40 dan 404 y 10 dan 429, en un cubo propio) sin tocar la base", async () => {
     const { deps, calls } = live(Date.UTC(2065, 0, 1), new Set());
     const rs: Response[] = [];
     for (let i = 0; i < 40; i++) rs.push(await respondFeed(req(), "basura.ics", "192.0.2.81", deps));
-    expect(rs.filter((r) => r.status === 429).length).toBeGreaterThan(0);
+    expect(rs.filter((r) => r.status === 404).length).toBe(30);
+    expect(rs.filter((r) => r.status === 429).length).toBe(10);
     expect(calls.db).toBe(0);
   });
 
@@ -157,10 +160,74 @@ describe("L1 y L2: las mal formadas no bloquean a las bien formadas; sin IP no s
   });
 
   it("sin IP, las búsquedas bien formadas desconocidas no gastan ningún cubo sin IP: solo las limita el cupo global", async () => {
-    const { deps, calls } = live(Date.UTC(2067, 0, 1), new Set());
+    const { deps, calls } = live(Date.UTC(2090, 0, 1), new Set());
     const rs: Response[] = [];
     for (let i = 0; i < 100; i++) rs.push(await respondFeed(req(), `${generateFeedToken()}.ics`, null, deps));
     expect(rs.filter((r) => r.status === 404).length).toBe(100);
     expect(calls.db).toBe(100);
+    // Cota del cupo global sin IP: el cupo por minuto (600) es lo único que frena; la búsqueda 601 del mismo minuto da 429 (Retry-After 60).
+    expect(L.CALENDAR_FEED_UNKNOWN_LOOKUPS_PER_MINUTE).toBe(600);
+    for (let i = 100; i < L.CALENDAR_FEED_UNKNOWN_LOOKUPS_PER_MINUTE; i++) expect((await respondFeed(req(), `${generateFeedToken()}.ics`, null, deps)).status).toBe(404);
+    const over = await respondFeed(req(), `${generateFeedToken()}.ics`, null, deps);
+    expect(over.status).toBe(429);
+    expect(over.headers.get("Retry-After")).toBe("60");
+    expect(calls.db).toBe(L.CALENDAR_FEED_UNKNOWN_LOOKUPS_PER_MINUTE);
+  });
+
+  it("sin IP, solo 3 búsquedas frías pueden estar en vuelo a la vez (clave no-ip)", async () => {
+    const { deps, calls } = live(Date.UTC(2091, 0, 1), new Set(), 20);
+    const rs = await Promise.all(Array.from({ length: 10 }, () => respondFeed(req(), `${generateFeedToken()}.ics`, null, deps)));
+    expect(tally(rs)).toEqual({ 404: 3, 429: 7 });
+    expect(calls.db).toBe(3);
+    expect(L.CALENDAR_FEED_COLD_INFLIGHT_PER_IP).toBe(3);
+    const held = Array.from({ length: 3 }, () => L.acquireCalendarFeedColdLookup(null));
+    expect(held.every((h) => h !== null)).toBe(true);
+    expect(L.acquireCalendarFeedColdLookup(null)).toBeNull();
+    held.forEach((h) => h!());
+  });
+});
+
+describe("el hueco en vuelo se libera aunque falle la comprobación del cupo global (auditoría D6 ronda 4)", () => {
+  it("una excepción de allowUnknownLookup no deja huecos sin liberar", async () => {
+    const { deps } = live(Date.UTC(2092, 0, 1), new Set());
+    const boom = { ...deps, allowUnknownLookup: () => { throw new Error("boom"); } } satisfies FeedDeps;
+    for (let i = 0; i < 6; i++) expect((await respondFeed(req(), `${generateFeedToken()}.ics`, "198.51.100.120", boom)).status).toBe(503);
+    const held = Array.from({ length: 3 }, () => L.acquireCalendarFeedColdLookup("198.51.100.120"));
+    expect(held.every((h) => h !== null)).toBe(true);
+    held.forEach((h) => h!());
+  });
+});
+
+describe("IPv6 agrupada por /56 en las claves del calendario (auditoría D6 ronda 4)", () => {
+  const block = (n: number) => `2001:db8:aa:${n.toString(16)}::/64`;
+  it("20 bloques /64 del mismo /56 comparten el cubo de fallos bien formados", async () => {
+    const { deps, calls } = live(Date.UTC(2093, 0, 1), new Set());
+    const rs: Response[] = [];
+    for (let i = 0; i < 40; i++) rs.push(await respondFeed(req(), `${generateFeedToken()}.ics`, block(1 + (i % 20)), deps));
+    expect(rs.filter((r) => r.status === 404).length).toBe(30);
+    expect(rs.filter((r) => r.status === 429).length).toBe(10);
+    expect(calls.db).toBe(30);
+  });
+  it("20 bloques /64 del mismo /56 comparten el cubo de mal formadas", async () => {
+    const { deps } = live(Date.UTC(2094, 0, 1), new Set());
+    const rs: Response[] = [];
+    for (let i = 0; i < 40; i++) rs.push(await respondFeed(req(), "basura.ics", block(1 + (i % 20)), deps));
+    expect(rs.filter((r) => r.status === 404).length).toBe(30);
+    expect(rs.filter((r) => r.status === 429).length).toBe(10);
+  });
+  it("20 bloques /64 del mismo /56 comparten los 3 huecos en vuelo", () => {
+    const held = Array.from({ length: 20 }, (_, i) => L.acquireCalendarFeedColdLookup(block(1 + i)));
+    expect(held.filter((h) => h !== null).length).toBe(3);
+    held.forEach((h) => h?.());
+  });
+  it("otro /56 no comparte cubo, y con IPv4 nada cambia", async () => {
+    const a = L.acquireCalendarFeedColdLookup("2001:db8:aa:100::/64");
+    const b = L.acquireCalendarFeedColdLookup("2001:db8:aa:200::/64");
+    expect([a, b].every((h) => h !== null)).toBe(true);
+    a!(); b!();
+    const { deps } = live(Date.UTC(2095, 0, 1), new Set());
+    for (let i = 0; i < 40; i++) await respondFeed(req(), `${generateFeedToken()}.ics`, "203.0.113.9", deps);
+    expect(L.calendarFeedMissesExhausted("203.0.113.9", Date.UTC(2095, 0, 1))).toBe(true);
+    expect(L.calendarFeedMissesExhausted("203.0.113.10", Date.UTC(2095, 0, 1))).toBe(false);
   });
 });

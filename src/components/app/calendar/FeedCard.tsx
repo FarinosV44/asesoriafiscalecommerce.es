@@ -107,7 +107,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
         )}
         <p className="text-ink-700 text-sm">{c.privacy}</p>
         {failed && <FormAlert>{failed}</FormAlert>}
-        <p role="status" className="text-success-700 min-h-0 font-semibold" data-testid="feed-note">
+        <p role="status" className="text-success-700 min-h-0 font-semibold empty:-mt-4" data-testid="feed-note">
           {note}
         </p>
         {ask && (
@@ -126,7 +126,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
           </div>
         )}
         {!ask && (
-          <div className="mt-auto flex flex-col gap-2 pt-2 md:flex-row md:items-center">
+          <div className="mt-auto flex flex-col gap-2 pt-1 md:flex-row md:items-center">
             {active ? (
               <>
                 <button type="button" className={buttonClasses({ variant: "secondary", size: "lg", className: BTN })} onClick={() => setAsk("rotate")} disabled={busy} data-testid="feed-rotate">

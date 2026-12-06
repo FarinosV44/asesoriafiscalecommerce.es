@@ -76,7 +76,7 @@ export function ReminderSettings({ lang, entityId, email, initial, planAllowed }
             </p>
           )}
           {/* Los días y el botón comparten fila desde md; en móvil, uno bajo el otro (el botón, al final del formulario). */}
-          <div className="mt-auto flex flex-col gap-4 pt-1 md:flex-row md:items-end md:justify-between">
+          <div className="mt-auto flex flex-col gap-4 pt-1 md:flex-row md:items-end md:justify-start md:gap-6">
             <div className="md:w-72">
               <label htmlFor={`${uid}-days`} className="form-label">
                 {r.daysLabel}

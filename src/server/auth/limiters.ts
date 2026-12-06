@@ -1,5 +1,6 @@
 import { allow, exhausted } from "@/lib/leads/rate-limit";
 import type { LimitScope } from "./email-access";
+import { groupIpKey } from "./ip-group";
 
 /**
  * Límites en memoria (por instancia) de los correos de acceso y de los cambios de seguridad, sobre el limitador de
@@ -116,8 +117,10 @@ export function allowCalendarFeedMalformed(ipKey: string | null, now = Date.now(
 const CALENDAR_FEED_MISS_MAX = 30;
 const CALENDAR_FEED_MALFORMED_MAX = 30;
 const CALENDAR_FEED_MALFORMED_MAX_NO_IP = 20;
-const missKey = (ipKey: string) => `calendar-feed-miss:${ipKey}`;
-const malformedKey = (ipKey: string | null) => (ipKey ? `calendar-feed-malformed:${ipKey}` : "calendar-feed-malformed-global:no-ip");
+/** IPv6 agrupada por /56 en las claves del calendario (fallos, mal formadas y hueco en vuelo); IPv4 tal cual. */
+const calIp = (ipKey: string) => groupIpKey(ipKey, 56);
+const missKey = (ipKey: string) => `calendar-feed-miss:${calIp(ipKey)}`;
+const malformedKey = (ipKey: string | null) => (ipKey ? `calendar-feed-malformed:${calIp(ipKey)}` : "calendar-feed-malformed-global:no-ip");
 const malformedMax = (ipKey: string | null) => (ipKey ? CALENDAR_FEED_MALFORMED_MAX : CALENDAR_FEED_MALFORMED_MAX_NO_IP);
 
 /**
@@ -139,7 +142,7 @@ export function allowCalendarFeedUnknownLookup(now = Date.now()): boolean {
 export const CALENDAR_FEED_COLD_INFLIGHT_PER_IP = 3;
 const coldInflight = new Map<string, number>();
 export function acquireCalendarFeedColdLookup(ipKey: string | null): (() => void) | null {
-  const key = ipKey ?? "no-ip";
+  const key = ipKey === null ? "no-ip" : calIp(ipKey);
   const n = coldInflight.get(key) ?? 0;
   if (n >= CALENDAR_FEED_COLD_INFLIGHT_PER_IP) return null;
   coldInflight.set(key, n + 1);

@@ -206,7 +206,7 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
               // Lo ya reservado de esta persona se cerró como «failed» dentro de sendTo. Si la base falla siempre (función rota, permiso,
               // caída), seguir solo gastaría el presupuesto: se corta y la ejecución sale como error, no como 200 con ceros.
               if (++claimErrorStreak >= CLAIM_ERROR_STREAK_MAX) {
-                log(`[cron] deadline_reminders sent=${sent} failed=${failed} claim_errors=${claimErrors} people=${people} aborted=claim_errors`);
+                log(`[cron] deadline_reminders sent=${sent} failed=${failed} claim_errors=${claimErrors} skipped_sources=${skipped} skipped_recipients=${skippedRecipients} people=${people} deferred=${deferred} stopped_early=${stoppedEarly} aborted=claim_errors`);
                 throw new CronJobError("db_error");
               }
             } else if (out.claimedOk) claimErrorStreak = 0;

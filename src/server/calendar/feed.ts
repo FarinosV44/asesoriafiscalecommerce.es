@@ -90,13 +90,11 @@ export async function respondFeed(req: Request, segment: string, ip: string | nu
     // El hueco se toma ANTES de esperar a la base: el fallo de la IP solo se anota después, y una ráfaga concurrente pasaría entera.
     release = deps.acquireColdLookup(ip);
     if (!release) return limited(10);
-    if (!deps.allowUnknownLookup()) {
-      release();
-      return limited(60);
-    }
   }
   let raw: unknown;
   try {
+    // El cupo global se comprueba DENTRO del try: si rechaza o lanza, el hueco en vuelo se libera igualmente en `finally`.
+    if (!known && !deps.allowUnknownLookup()) return limited(60);
     raw = await deps.resolve(hash);
   } catch {
     deps.log?.("[calendar] feed resolve failed");
