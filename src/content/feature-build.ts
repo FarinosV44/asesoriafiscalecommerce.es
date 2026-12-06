@@ -12,7 +12,7 @@
 export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   // Gratis
   "free.diagnosis": false,
-  "free.calendar": false,
+  "free.calendar": true, // D6: calendario en /app/calendario/ (plazos, marcas, recordatorios y .ics)
   "free.registrations": false,
   "free.oss-counter": false,
   // Control
@@ -36,7 +36,7 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "empresa.quote": true,
   // Módulos de la portada (pestañas del área privada)
   "module.paises": false,
-  "module.calendario": false,
+  "module.calendario": true,
   "module.umbral": false,
   "module.documentos": false,
   "module.servicios": false,

@@ -3,6 +3,7 @@ import { absoluteUrl, renderEmailHtml, renderEmailText, type EmailContent, type 
 import { oneLine } from "./escape";
 import { renderAccessEmail } from "./auth-templates";
 import { ONBOARDING_PATH } from "@/lib/auth/onboarding";
+import { calendarCopy } from "@/content/platform/calendar-copy";
 
 /** Tipos de correo de la plataforma (los mismos que admite la tabla email_log). */
 export const EMAIL_KINDS = [
@@ -14,6 +15,8 @@ export const EMAIL_KINDS = [
   // Correos de acceso propios (alta y contraseña nueva) cuando hay RESEND_API_KEY: los envía la acción de registro o de recuperación.
   "auth_signup",
   "auth_recovery",
+  // Recordatorios de plazos del calendario (unidad D6): los envía la tarea programada, con una reserva en email_log por plazo y persona.
+  "deadline_reminder",
 ] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 
@@ -61,6 +64,7 @@ export const ACCOUNT_PATHS = {
   reset: "/recuperar/",
   welcomeNext: ONBOARDING_PATH,
   resetNext: "/app/nueva-contrasena/",
+  calendar: "/app/calendario/",
 } as const;
 
 function build(subject: string, content: EmailContent, opts?: RenderOptions): RenderedEmail {
@@ -288,6 +292,45 @@ export function renderMfaDisabledEmail(input: { at: Date }, opts?: RenderOptions
   );
 }
 
+/** Un plazo en el correo de recordatorio: texto plano (se escapa al pintar). `detail` es «Modelo 349 · 4T 2026» (null en los propios). */
+export type ReminderEmailItem = { date: string; title: string; detail: string | null; daysLeft: number; addedBy?: string | null };
+
+/** «31 de enero de 2027» / «31 January 2027», a partir de AAAA-MM-DD (sin zona horaria: es un día de calendario). */
+function formatDay(iso: string, lang: EmailLang): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return oneLine(iso).slice(0, 10);
+  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "es-ES", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(d);
+}
+
+/**
+ * Recordatorio de plazos del calendario (unidad D6): una persona, una empresa y los plazos que se acercan según sus preferencias.
+ * Dice la fecha que ve en su calendario, sin afirmar ninguna obligación; el pie recuerda que es una estimación y no asesoramiento.
+ * Títulos y razón social salen de datos de la persona: se escapan en la plantilla base y se pasan a una línea.
+ */
+export function renderDeadlineReminderEmail(input: { name?: string | null; company: string; items: ReminderEmailItem[] }, opts?: RenderOptions): RenderedEmail {
+  const lang: EmailLang = opts?.lang === "en" ? "en" : "es";
+  const c = calendarCopy(lang).email;
+  const company = oneLine(input.company).slice(0, 160);
+  const n = input.items.length;
+  const when = (days: number) => (days <= 0 ? c.dueToday : c.dueIn(days));
+  return build(
+    c.subject(n, company),
+    {
+      preheader: c.preheader(n),
+      heading: c.heading,
+      paragraphs: [greeting(input.name, lang), c.intro(company)],
+      card: {
+        title: c.forms,
+        rows: input.items.map((i) => ({ label: formatDay(i.date, lang), value: `${oneLine(i.title)}${i.detail ? ` (${oneLine(i.detail)})` : ""}${i.addedBy ? ` · ${oneLine(i.addedBy)}` : ""} · ${when(i.daysLeft)}` })),
+      },
+      primary: { label: c.cta, href: absoluteUrl(ACCOUNT_PATHS.calendar, opts) },
+      note: c.note,
+      reason: c.reason,
+    },
+    opts,
+  );
+}
+
 /** Ejemplos con datos ficticios para la vista previa y las pruebas. */
 export function sampleEmail(kind: EmailKind, opts?: RenderOptions): RenderedEmail {
   const at = new Date("2026-12-03T17:42:00Z");
@@ -313,6 +356,18 @@ export function sampleEmail(kind: EmailKind, opts?: RenderOptions): RenderedEmai
       return renderAccessEmail(
         "recovery",
         { url: absoluteUrl(`/auth/confirm/?token_hash=${hash}&type=recovery&next=${encodeURIComponent(ACCOUNT_PATHS.resetNext)}`, opts), email: "maria.jose@example.com" },
+        opts,
+      );
+    case "deadline_reminder":
+      return renderDeadlineReminderEmail(
+        {
+          name: "María José Fernández de la Peña",
+          company: "Acme GmbH",
+          items: [
+            { date: "2027-01-30", title: opts?.lang === "en" ? "Intra-EU transactions return" : "Declaración de operaciones intracomunitarias", detail: opts?.lang === "en" ? "Form 349 · 4Q 2026" : "Modelo 349 · 4T 2026", daysLeft: 3 },
+            { date: "2027-01-31", title: opts?.lang === "en" ? "Renew power of attorney" : "Renovar poder", detail: null, daysLeft: 4 },
+          ],
+        },
         opts,
       );
   }

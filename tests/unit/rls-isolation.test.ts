@@ -46,6 +46,8 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   // Control EPR y GPSR (*_epr.sql, *_products.sql).
   epr_quantities: () => [`select id from public.epr_quantities where entity_id = $1`, [entityA]],
   products: () => [`select id from public.products where entity_id = $1`, [entityA]],
+  // Calendario (*_calendar.sql): el enlace .ics de A (el cliente lee sus filas, nunca token_hash).
+  calendar_feed_tokens: () => [`select user_id from public.calendar_feed_tokens where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
 const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events"];
@@ -100,6 +102,7 @@ beforeAll(async () => {
   await t.db.query(`insert into public.entity_team_events (entity_id, actor_id, action, role) values ($1, $2, 'invite', 'member')`, [entityA, A]);
   await t.db.query(`insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity) values ($1, 'ES', 'packaging', 'paper', 2026, 'Y', 'kg', 100)`, [entityA]);
   await t.db.query(`insert into public.products (entity_id, name, category) values ($1, 'Auriculares', 'electronics')`, [entityA]);
+  await t.db.query(`insert into public.calendar_feed_tokens (entity_id, user_id, token_hash) values ($1, $2, $3)`, [entityA, A, "f".repeat(64)]);
 }, 60_000);
 
 describe("cobertura", () => {

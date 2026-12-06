@@ -57,6 +57,12 @@ const SERVICE_CLIENT_ALLOWED = [
   // ejecución a la vez por concesión en la base de datos (409 busy) y salida sin datos personales. No lee ni escribe nada de
   // /admin ni de server/admin: usa service_role solo para las purgas del registro de correo y de solicitudes y la concesión.
   "app/api/cron/housekeeping/route.ts",
+  // Calendario (D6): enlace .ics personal. Ruta de SERVIDOR sin sesión: el secreto de 256 bits del enlace es la autorización (solo se
+  // guarda su resumen SHA-256, revocable y sustituible desde el calendario). Un secreto mal formado ni toca la base de datos (cubo propio, 30/h por IP, que no bloquea a las bien formadas);
+  // service_role solo llama a `calendar_feed_resolve(hash)`, que devuelve los datos de UNA empresa (la del enlace) y null para
+  // cualquier otro caso (404 uniforme). Un secreto válido y conocido (memoria de 7 días) se sirve siempre (cupo por resumen, contado solo en aciertos); los
+  // fallos con secretos bien formados cuentan contra la IP (sin IP no hay cubo: los limitan el cupo global y 3 búsquedas frías en vuelo por IP); salida sin datos de otras empresas y sin caché (no-store).
+  "app/api/calendar/[token]/route.ts",
   // Cobro (U7), revisadas en la fusión con U8 tras tres auditorías de seguridad de U7. Rutas de SERVIDOR sin sesión de visitante:
   // el webhook solo actúa tras verificar la firma de Stripe (constructEvent) con el cuerpo crudo y tope de 512 KB; la conciliación
   // exige Authorization: Bearer <BILLING_CRON_SECRET> (24+ caracteres, tiempo constante) antes de crear el cliente.
@@ -119,6 +125,9 @@ const USE_SERVER_REVIEWED = [
   // limitador propio antes de leer pertenencias; el rol (member o superior) se comprueba sobre un entityId explícito y se escribe con
   // la sesión de la persona bajo RLS, GRANT por columna y disparadores (una fila de ECC no se toca desde aquí).
   "app/(plataforma)/app/registration-actions.ts",
+  // Calendario (D6): sesión verificada con 2FA y condiciones, limitador del titular, pertenencia y rol de un entityId explícito
+  // (requireCalendarAccess), validación en el servicio y escritura con la sesión de la persona bajo RLS; sin administración ni service_role.
+  "app/(plataforma)/app/(shell)/calendario/actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
 ];

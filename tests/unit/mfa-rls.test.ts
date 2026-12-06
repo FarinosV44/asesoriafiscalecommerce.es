@@ -30,6 +30,8 @@ const MFA_TABLES = [
   "entity_invitations", "entity_team_events",
   // Control EPR y GPSR (*_epr.sql, *_products.sql).
   "epr_quantities", "products",
+  // Calendario (D6, *_calendar.sql).
+  "calendar_feed_tokens",
   // Aceptación de condiciones (LEGAL-2, *_terms.sql).
   "terms_acceptances",
 ];

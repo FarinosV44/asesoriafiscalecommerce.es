@@ -211,11 +211,12 @@ export function FormSuccess({ title, children, action }: { title: string; childr
   );
 }
 
-export function SubmitButton({ loading, children, loadingLabel }: { loading: boolean; children: ReactNode; loadingLabel?: string }) {
+/** `variant`: primary (coral) es la acción principal de la pantalla; en una pantalla con varios formularios, el resto va en secondary. */
+export function SubmitButton({ loading, children, loadingLabel, variant, className = "w-full" }: { loading: boolean; children: ReactNode; loadingLabel?: string; variant?: "primary" | "secondary"; /** Ancho y alineación del botón; por defecto, ancho completo. */ className?: string }) {
   const labels = useContext(FormLabelsContext);
   return (
     // onMouseDown: el botón no roba el foco al campo, para que el error de «blur» no desplace el botón justo antes del clic.
-    <button type="submit" className={buttonClasses({ size: "lg", className: "w-full" })} disabled={loading} aria-busy={loading} onMouseDown={(e) => e.preventDefault()}>
+    <button type="submit" className={buttonClasses({ variant, size: "lg", className })} disabled={loading} aria-busy={loading} onMouseDown={(e) => e.preventDefault()}>
       {loading && (
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="size-5 motion-safe:animate-spin">
           <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" opacity="0.3" />
