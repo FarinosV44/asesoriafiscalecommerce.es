@@ -115,6 +115,18 @@ begin
   return new;
 end $$;
 
+-- TEAM: team_require_user vuelve a la definición de 20261206120000_team.sql (sin terms_ok, que se borra abajo).
+create or replace function app_private.team_require_user() returns uuid
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null or not app_private.not_anonymous() or not app_private.mfa_ok() then
+    raise exception 'permission denied' using errcode = '42501';
+  end if;
+  return v_uid;
+end $$;
+
 drop table if exists public.terms_acceptances;
 drop function if exists app_private.terms_acceptances_append_only();
 alter table public.profiles

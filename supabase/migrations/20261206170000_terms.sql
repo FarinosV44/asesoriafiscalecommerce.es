@@ -280,3 +280,22 @@ begin
   insert into public.case_messages (case_id, author_id, body) values (v_case, auth.uid(), p_body);
   return v_case;
 end $$;
+
+-- =====================================================================
+-- 6. Usuarios de la empresa (TEAM, 20261206120000_team.sql): toda RPC del cliente (invitar, aceptar, revocar, cambiar el rol,
+--    quitar y salir) empieza por app_private.team_require_user(); se redefine aquí para que exija también la aceptación vigente,
+--    sin copiar cada función. La prueba del catálogo (terms-rls) comprueba el cuerpo de esta función.
+-- =====================================================================
+create or replace function app_private.team_require_user() returns uuid
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null or not app_private.not_anonymous() or not app_private.mfa_ok() then
+    raise exception 'permission denied' using errcode = '42501';
+  end if;
+  if not app_private.terms_ok() then
+    raise exception 'terms_not_accepted' using errcode = '42501';
+  end if;
+  return v_uid;
+end $$;

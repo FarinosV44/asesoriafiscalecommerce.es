@@ -116,8 +116,14 @@ describe("catálogo: ninguna tabla ni RPC del cliente queda fuera", () => {
         expect(f.src, f.name).not.toMatch(/terms_ok\(\)/);
         continue;
       }
+      // Las de usuarios de la empresa (TEAM) pasan todas por app_private.team_require_user(), que exige la aceptación (comprobado abajo).
+      if (/:=\s*app_private\.team_require_user\(\)/.test(f.src)) continue;
       expect(f.src, `${f.name}: llama a terms_ok() o añádela a EXEMPT_RPC con su motivo`).toMatch(/if not app_private\.terms_ok\(\) then\s+raise exception 'terms_not_accepted'/);
     }
+    const helper = (await t.one<{ src: string }>(
+      `select p.prosrc as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app_private' and p.proname = 'team_require_user'`,
+    )).src;
+    expect(helper).toMatch(/if not app_private\.terms_ok\(\) then\s+raise exception 'terms_not_accepted'/);
     // Las no volátiles no pueden escribir (Postgres lo impide en STABLE e IMMUTABLE).
     for (const f of fns.filter((x) => !x.volatile)) expect(f.src, f.name).not.toMatch(/\b(insert|update|delete)\b\s+(into|from)?\s*public\./i);
   });
@@ -152,6 +158,14 @@ describe("sin aceptación no se escribe (sonda de la auditoría: la Data API dir
     expect((await t.as<{ ok: boolean }>(PRIV, "aal1", `select public.accept_privacy_policy($1) as ok`, [PRIVACY_POLICY_VERSION]))[0].ok).toBe(true);
     await expect(t.as(PRIV, "aal1", `select public.create_entity('Acme SAS', 'FR', null)`)).rejects.toThrow(/terms_not_accepted/);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from public.entity_members where user_id = $1`, [PRIV])).n).toBe(0);
+  });
+
+  it("usuarios de la empresa (TEAM): sin aceptación no se acepta una invitación ni se invita (terms_not_accepted)", async () => {
+    const count = async () => (await t.one<{ n: number }>(`select count(*)::int as n from public.entity_invitations where entity_id = $1`, [seededEntity])).n;
+    const before = await count();
+    await expect(t.as(NONE, "aal1", `select public.team_accept($1)`, ["a".repeat(64)])).rejects.toThrow(/terms_not_accepted/);
+    await expect(t.as(SEEDED, "aal1", `select public.team_invite($1, 'x@example.test', 'member', $2)`, [seededEntity, "b".repeat(64)])).rejects.toThrow(/terms_not_accepted/);
+    expect(await count()).toBe(before);
   });
 
   it("open_client_case y delete_entity sobre su propia empresa: terms_not_accepted", async () => {
