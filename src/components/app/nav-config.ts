@@ -58,6 +58,7 @@ export const APP_NAV: readonly AppNavItem[] = [
   { id: "inicio", href: "/app/", label: { en: "Home", es: "Inicio" }, icon: "dashboard", group: "resumen" },
   { id: "paises", href: "/app/paises/", label: { en: "Countries", es: "Países y registros" }, icon: "globe", group: "cumplimiento" },
   { id: "epr", href: "/app/epr/", label: { en: "EPR", es: "EPR" }, icon: "box", group: "cumplimiento" },
+  { id: "productos", href: "/app/productos/", label: { en: "Products (GPSR)", es: "Productos (GPSR)" }, icon: "tag", group: "cumplimiento" },
   { id: "calendario", href: "/app/calendario/", label: { en: "Calendar", es: "Calendario" }, icon: "calendar", group: "cumplimiento" },
   { id: "ventas", href: "/app/ventas/", label: { en: "Sales", es: "Ventas" }, icon: "chart", group: "cumplimiento" },
   { id: "servicios", href: "/app/servicios/", label: { en: "Services", es: "Servicios" }, icon: "briefcase", group: "gestion" },
