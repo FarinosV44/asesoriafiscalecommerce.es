@@ -75,7 +75,11 @@ export type SkipReason =
   | "bad_customer"
   /** CSV genérico: destino igual al país de establecimiento (no es una venta a distancia intracomunitaria). */
   | "own_country"
-  /** CSV genérico, al preparar el guardado: mes y país cuyo neto sale negativo (más devoluciones que ventas). Cuenta grupos, no filas. */
+  /** Amazon y Shopify, al preparar el guardado: venta que no es a distancia intracomunitaria (nacional, exportación, importación o traspaso entre almacenes propios). */
+  | "not_distance_sale"
+  /** Amazon, al preparar el guardado: venta del esquema de proveedor presunto (el mercado la declara, no cuenta para el umbral del vendedor). */
+  | "deemed_supplier"
+  /** Al preparar el guardado: mes y país cuyo neto sale negativo (más devoluciones que ventas). Cuenta grupos, no filas. */
   | "negative_total";
 
 export const IMPORT_ERROR_CODES = [

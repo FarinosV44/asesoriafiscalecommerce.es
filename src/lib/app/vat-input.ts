@@ -1,3 +1,4 @@
+import { OSS_SALE_SOURCES, type OssSaleSource } from "@/rules/registrations";
 import type { SalesAggregate } from "@/rules/vat-estimate";
 
 /**
@@ -67,7 +68,7 @@ export function aggregatesFromOssSales(data: unknown): OssSalesAggregation {
       cents >= 0 &&
       typeof country === "string" &&
       /^[A-Z]{2}$/.test(country) &&
-      (source === "manual" || source === "csv_generic") &&
+      (OSS_SALE_SOURCES as readonly unknown[]).includes(source) &&
       (month === null || (Number.isInteger(month) && month >= 1 && month <= 12));
     if (!readable) {
       unreadableRows++;
@@ -78,7 +79,7 @@ export function aggregatesFromOssSales(data: unknown): OssSalesAggregation {
       continue;
     }
     const period = `${year}-${String(month).padStart(2, "0")}`;
-    aggregates.push({ period, arrivalCountry: country as string, source: source as "manual" | "csv_generic", customer: "b2c", supply: "goods", netCents: cents });
+    aggregates.push({ period, arrivalCountry: country as string, source: source as OssSaleSource, customer: "b2c", supply: "goods", netCents: cents });
     const key = `${period}|${country as string}`;
     const set = sources.get(key) ?? new Set<string>();
     set.add(source as string);

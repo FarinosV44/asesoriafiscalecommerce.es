@@ -202,6 +202,6 @@ describe("D7: importación del CSV genérico (sales_import_commit)", () => {
     await expect(call({ periods: ["2026-06", "2026-06"] }, "a2")).rejects.toThrow(/sales_import_invalid_periods/);
     await expect(call({ periods: ["2026-13"] }, "a3")).rejects.toThrow(/sales_import_invalid_periods/);
     await expect(call({ periods: ["2026-07"] }, "a4")).rejects.toThrow(/sales_import_row_outside_periods/);
-    await expect(call({ source: "amazon_vtr" as never }, "a5")).rejects.toThrow(/sales_import_source_not_supported/);
+    await expect(call({ source: "manual" as never }, "a5")).rejects.toThrow(/sales_import_source_not_supported/);
   });
 });

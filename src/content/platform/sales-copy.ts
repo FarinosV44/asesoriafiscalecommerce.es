@@ -1,3 +1,4 @@
+import type { UploadSource } from "@/lib/import/limits";
 import type { ImportErrorCode, ImportWarning, SkipReason } from "@/lib/import/types";
 import type { PlatformLang } from "@/lib/platform-lang";
 import type { SaleErrorCode } from "@/lib/app/sales-input";
@@ -22,6 +23,7 @@ export const UPLOAD_ERROR_CODES = [
   "empty",
   "notice_required",
   "plan_limit",
+  "plan_limit_marketplaces",
   "import_limit",
   "partial_period",
   "duplicate",
@@ -56,6 +58,8 @@ export interface SalesCopy {
     month: (label: string) => string;
     sourceManual: string;
     sourceCsv: string;
+    sourceAmazon: string;
+    sourceShopify: string;
     editButton: string;
     edit: (label: string) => string;
     remove: (label: string) => string;
@@ -99,12 +103,44 @@ export interface SalesCopy {
     fileHint: (mb: number) => string;
     noticeTitle: string;
     notice: (dpaHref: string) => ReadonlyArray<{ text: string } | { link: { label: string; href: string } }>;
+    /** Aviso de encargado de Amazon y Shopify: sus informes traen datos de compradores, que se descartan al leer cada fila. */
+    noticeMarketplaces: (dpaHref: string) => ReadonlyArray<{ text: string } | { link: { label: string; href: string } }>;
     noticeCheck: string;
     submit: string;
     uploading: string;
     planTitle: string;
     planText: string;
     planCta: string;
+    /** Elección de fuente (CSV genérico, informe de Amazon, exportación de Shopify) y ayuda de cada una (IMPORT-UI). */
+    sourceLegend: string;
+    sources: Record<UploadSource, { label: string; hint: string }>;
+    /** Dónde descargar cada informe y qué se lee de él. Genérico a propósito: los menús de Amazon y Shopify cambian. */
+    help: Record<Exclude<UploadSource, "csv_generic">, { title: string; steps: ReadonlyArray<string>; rules: ReadonlyArray<string> }>;
+    pricesIncludeVat: { label: string; hint: string };
+    marketplacesPlanTitle: string;
+    marketplacesPlanText: string;
+    /** Paso 1: leer el archivo sin guardar. */
+    check: string;
+    checking: string;
+    /** Paso 2: lo que se ha leído y lo que quedaría guardado. */
+    preview: {
+      title: string;
+      lead: string;
+      stats: (rowsRead: number, rowsUsed: number, months: number) => string;
+      byCountry: string;
+      byMonth: string;
+      country: string;
+      month: string;
+      amount: string;
+      total: string;
+      nothingToSave: string;
+      leftOut: string;
+      replaceNote: string;
+      save: string;
+      saving: string;
+      saveAnyway: string;
+      change: string;
+    };
     done: (months: number, rowsUsed: number) => string;
     duplicate: string;
     skipped: string;
@@ -114,6 +150,8 @@ export interface SalesCopy {
     partialText: (periods: string) => string;
     partialConfirm: string;
     errors: Record<UiImportCode, string>;
+    /** Mensajes que cambian en Amazon y Shopify (otro formato y otros topes que los del CSV genérico). */
+    marketplaceErrors: (limits: { mb: number; rows: number }) => Partial<Record<UiImportCode, string>>;
     noFile: string;
     noNotice: string;
     seeResult: string;
@@ -124,6 +162,7 @@ export interface SalesCopy {
     caption: string;
     columns: { periods: string; source: string; imported: string; rows: string; status: string; actions: string };
     source: string;
+    sources: Record<UploadSource, string>;
     status: { completed: string; superseded: string };
     rows: (used: number, read: number) => string;
     remove: (label: string) => string;
@@ -153,6 +192,8 @@ const SKIP_EN: Record<SkipReason, string> = {
   bad_customer: "customer type not recognised",
   own_country: "destination is your own country",
   negative_total: "refunds above sales for that month and country",
+  not_distance_sale: "not a sale to another EU country (domestic, export, import or stock transfer)",
+  deemed_supplier: "sale declared by the marketplace as deemed supplier",
 };
 const SKIP_ES: Record<SkipReason, string> = {
   missing_date: "sin mes ni fecha",
@@ -171,6 +212,8 @@ const SKIP_ES: Record<SkipReason, string> = {
   bad_customer: "tipo de cliente no reconocido",
   own_country: "el destino es tu propio país",
   negative_total: "devoluciones superiores a las ventas de ese mes y país",
+  not_distance_sale: "no es una venta a otro país de la UE (nacional, exportación, importación o traspaso de stock)",
+  deemed_supplier: "venta que declara el mercado como proveedor presunto",
 };
 
 const en: SalesCopy = {
@@ -202,6 +245,8 @@ const en: SalesCopy = {
     month: (label) => label,
     sourceManual: "Entered by hand",
     sourceCsv: "CSV file",
+    sourceAmazon: "Amazon report",
+    sourceShopify: "Shopify export",
     editButton: "Edit",
     edit: (label) => `Edit ${label}`,
     remove: (label) => `Delete ${label}`,
@@ -248,8 +293,8 @@ const en: SalesCopy = {
   },
   remove: { button: "Delete", ask: "Delete this entry?", confirm: "Yes, delete", cancel: "Keep it", removing: "Deleting…" },
   importCard: {
-    title: "Import a CSV file",
-    lead: "Upload a file with your sales by month and destination country. A new file replaces what earlier files said about the same months.",
+    title: "Import sales from a file",
+    lead: "Choose where the file comes from and upload it. Amazon and Shopify files are checked first, so you see the totals before anything is saved. A new file replaces what earlier files from the same source said about the same months.",
     template: "Download the template",
     templateHint: "CSV, ready to fill in",
     columnsTitle: "Columns",
@@ -273,12 +318,73 @@ const en: SalesCopy = {
       { link: { label: "data processing agreement", href: dpa } },
       { text: " that goes with the platform terms. The file is read in memory and is not kept: we store only the totals by month and country, a fingerprint of the file and some counts. Leave out names, addresses, emails and order numbers. Those columns are ignored, but you are responsible for what you upload." },
     ],
+    noticeMarketplaces: (dpa) => [
+      { text: "ECC reads this file on your behalf, as a data processor, under the " },
+      { link: { label: "data processing agreement", href: dpa } },
+      { text: " that goes with the platform terms. The report may contain buyer details. We read it in memory and use only the columns listed above: names, addresses, emails, VAT numbers and order numbers are dropped as each row is read, and the file is not kept. We store only the totals by month and country, a fingerprint of the file and some counts. You are responsible for what you upload." },
+    ],
     noticeCheck: "I have read this notice, and the file only contains sales data I am allowed to share with ECC.",
     submit: "Import file",
     uploading: "Importing…",
     planTitle: "CSV import is part of the Control plan",
     planText: "On the Free plan you can enter sales by hand. Upgrade to Control to import files.",
     planCta: "See plans",
+    sourceLegend: "Where does the file come from?",
+    sources: {
+      csv_generic: { label: "Generic CSV", hint: "Our template: one row per month and country." },
+      amazon_vtr: { label: "Amazon VAT Transactions Report", hint: "The report from Seller Central." },
+      shopify_orders: { label: "Shopify orders export", hint: "The orders CSV from the Shopify admin." },
+    },
+    help: {
+      amazon_vtr: {
+        title: "Where to find this report",
+        steps: [
+          "In Seller Central, open the VAT reports and download the VAT Transactions Report as a CSV file for the period you need. Menu names change from time to time: look for the report name.",
+          "If the file is larger than the limit, download it by quarter or by month and import each file in turn.",
+        ],
+        rules: [
+          "Only sales to consumers shipped to other EU countries count. Business sales (with a buyer VAT number), exports, imports, sales in your own country, stock transfers between warehouses and sales where Amazon is the deemed supplier are left out.",
+          "Amounts must be in euros. Other currencies are left out and nothing is converted.",
+          "We read the date, country, amounts, currency, transaction type, who collects the VAT and whether a buyer VAT number is present. Buyer names, addresses, order numbers and VAT numbers are never read or kept.",
+        ],
+      },
+      shopify_orders: {
+        title: "Where to find this export",
+        steps: [
+          "In the Shopify admin, open Orders, export the orders you need as a CSV file and import that file here. Choose the date range of the months you want to count.",
+          "If the file is larger than the limit, export it by quarter or by month and import each file in turn.",
+        ],
+        rules: [
+          "Shopify does not say whether a buyer is a business, so every paid order counts as a sale to a consumer. Remove business orders from the file first.",
+          "Cancelled and unpaid orders are left out. Shipping counts as part of the net sale. Refunds are counted in the month of the original order.",
+          "Amounts must be in euros. Other currencies are left out and nothing is converted. Orders shipped to your own country are left out.",
+          "We read the paid and order dates, country, currency, subtotal, shipping, taxes and refunds. Names, emails, addresses, phone numbers and order numbers are never read or kept.",
+        ],
+      },
+    },
+    pricesIncludeVat: { label: "My store's prices include VAT", hint: "We subtract the VAT in the file to get net sales. Leave it unticked if your prices are shown without VAT." },
+    marketplacesPlanTitle: "Amazon and Shopify import is part of the Control plan",
+    marketplacesPlanText: "On the Free plan you can enter sales by hand. Upgrade to Control to import Amazon and Shopify files.",
+    check: "Check the file",
+    checking: "Checking…",
+    preview: {
+      title: "What we read",
+      lead: "Nothing is saved yet. Check the totals below and save the import if they look right.",
+      stats: (read, used, months) => `${read} ${read === 1 ? "row" : "rows"} read, ${used} counted, covering ${months} ${months === 1 ? "month" : "months"}.`,
+      byCountry: "By destination country",
+      byMonth: "By month",
+      country: "Country",
+      month: "Month",
+      amount: "Net sales",
+      total: "Total",
+      nothingToSave: "Nothing would be added to your counter: no sale in the file counts towards the threshold.",
+      leftOut: "Left out of the totals:",
+      replaceNote: "Saving replaces what earlier files from this source said about the same months.",
+      save: "Save import",
+      saving: "Saving…",
+      saveAnyway: "Save anyway",
+      change: "Choose another file",
+    },
     done: (months, rows) => `Imported ${rows} ${rows === 1 ? "row" : "rows"} covering ${months} ${months === 1 ? "month" : "months"}.`,
     duplicate: "This file was already imported. Nothing has changed.",
     skipped: "Left out:",
@@ -320,6 +426,7 @@ const en: SalesCopy = {
       empty: "Choose a file first.",
       notice_required: "Confirm that you have read the notice about how we handle your file.",
       plan_limit: "CSV import is part of the Control plan. Upgrade to import files.",
+      plan_limit_marketplaces: "Amazon and Shopify import is part of the Control plan. Upgrade to import files.",
       import_limit: "You have reached this month's import limit for your plan. It renews next month or when you change plan.",
       partial_period: "Some months look incomplete. Confirm to import anyway.",
       duplicate: "This file was already imported.",
@@ -327,6 +434,16 @@ const en: SalesCopy = {
       upload_failed: "The upload did not finish. Try again.",
       failed: "We could not import that file. Try again.",
     },
+    marketplaceErrors: ({ mb, rows }) => ({
+      file_too_large: `The file is too large. The limit is ${mb} MB. Export it by quarter or by month.`,
+      too_large: `The file is too large. The limit is ${mb} MB. Export it by quarter or by month.`,
+      too_many_rows: `The file has too many rows. The limit is ${rows.toLocaleString("en-US")}. Export it by quarter or by month.`,
+      header_missing: "The first row must be the column names, as the report exports them.",
+      unknown_format: "This file does not look like the report you chose. Check the source above and download the report again.",
+      missing_columns: "The file is missing columns we need (date, country, currency and amounts). Download the full report again, without removing columns.",
+      no_usable_rows: "Nothing in the file counts as a sale to a consumer in another EU country. Check the period, the currency and the source you chose.",
+      too_many_groups: "The file has too many different months and countries. Export it by quarter or by month.",
+    }),
     noFile: "Choose a file first.",
     noNotice: "Confirm that you have read the notice.",
     seeResult: "See the result below",
@@ -336,7 +453,8 @@ const en: SalesCopy = {
     lead: "Each file replaces the earlier ones for the months it covers. Deleting an import also deletes the sales it brought in.",
     caption: "Imported files",
     columns: { periods: "Months covered", source: "Source", imported: "Imported", rows: "Rows used", status: "Status", actions: "Actions" },
-    source: "CSV file",
+    source: "Source",
+    sources: { csv_generic: "CSV file", amazon_vtr: "Amazon report", shopify_orders: "Shopify export" },
     status: { completed: "Active", superseded: "Replaced by a newer file" },
     rows: (u, r) => `${u} of ${r}`,
     remove: (label) => `Delete import ${label}`,
@@ -344,7 +462,7 @@ const en: SalesCopy = {
     removeAsk: "Delete this import and its sales?",
     removeNote: "Months it covered will have no file data until you import again. A file it replaced does not count again: if you upload that file again it will come back as a duplicate, unless you first delete its “Replaced by a newer file” entry. Your monthly import allowance is not given back.",
     emptyTitle: "No files imported yet",
-    emptyText: "When you import a CSV file it will be listed here, by the months it covers.",
+    emptyText: "When you import a file it will be listed here, by the months it covers.",
     more: (n) => `+${n} more`,
   },
 };
@@ -378,6 +496,8 @@ const es: SalesCopy = {
     month: (label) => label,
     sourceManual: "A mano",
     sourceCsv: "Archivo CSV",
+    sourceAmazon: "Informe de Amazon",
+    sourceShopify: "Exportación de Shopify",
     editButton: "Editar",
     edit: (label) => `Editar ${label}`,
     remove: (label) => `Borrar ${label}`,
@@ -424,8 +544,8 @@ const es: SalesCopy = {
   },
   remove: { button: "Borrar", ask: "¿Borrar esta entrada?", confirm: "Sí, borrar", cancel: "Conservarla", removing: "Borrando…" },
   importCard: {
-    title: "Importar un archivo CSV",
-    lead: "Sube un archivo con tus ventas por mes y país de destino. Un archivo nuevo sustituye lo que decían los anteriores sobre los mismos meses.",
+    title: "Importar ventas desde un archivo",
+    lead: "Elige de dónde viene el archivo y súbelo. Los archivos de Amazon y Shopify se revisan primero, para que veas los totales antes de guardar nada. Un archivo nuevo sustituye lo que decían los anteriores de la misma fuente sobre los mismos meses.",
     template: "Descargar la plantilla",
     templateHint: "CSV listo para rellenar",
     columnsTitle: "Columnas",
@@ -449,12 +569,73 @@ const es: SalesCopy = {
       { link: { label: "encargo de tratamiento de datos", href: dpa } },
       { text: " que acompaña a las condiciones de la plataforma. El archivo se lee en memoria y no se conserva: guardamos solo los totales por mes y país, una huella del archivo y algunos recuentos. No incluyas nombres, direcciones, correos ni números de pedido. Esas columnas se ignoran, pero eres responsable de lo que subes." },
     ],
+    noticeMarketplaces: (dpa) => [
+      { text: "ECC lee este archivo por cuenta tuya, como encargado del tratamiento, conforme al " },
+      { link: { label: "encargo de tratamiento de datos", href: dpa } },
+      { text: " que acompaña a las condiciones de la plataforma. El informe puede traer datos de compradores. Lo leemos en memoria y usamos solo las columnas indicadas arriba: nombres, direcciones, correos, números de IVA y números de pedido se descartan al leer cada fila, y el archivo no se conserva. Guardamos solo los totales por mes y país, una huella del archivo y algunos recuentos. Eres responsable de lo que subes." },
+    ],
     noticeCheck: "He leído este aviso y el archivo solo contiene datos de ventas que puedo compartir con ECC.",
     submit: "Importar archivo",
     uploading: "Importando…",
     planTitle: "La importación de CSV es del plan Control",
     planText: "Con el plan Gratis puedes escribir las ventas a mano. Pásate a Control para importar archivos.",
     planCta: "Ver planes",
+    sourceLegend: "¿De dónde viene el archivo?",
+    sources: {
+      csv_generic: { label: "CSV genérico", hint: "Nuestra plantilla: una fila por mes y país." },
+      amazon_vtr: { label: "Informe de transacciones de IVA de Amazon", hint: "El informe de Seller Central." },
+      shopify_orders: { label: "Exportación de pedidos de Shopify", hint: "El CSV de pedidos del panel de Shopify." },
+    },
+    help: {
+      amazon_vtr: {
+        title: "Dónde encontrar este informe",
+        steps: [
+          "En Seller Central, abre los informes de IVA y descarga el informe de transacciones de IVA (VAT Transactions Report) en CSV para el periodo que necesites. Los nombres de los menús cambian de vez en cuando: busca el nombre del informe.",
+          "Si el archivo supera el límite, descárgalo por trimestres o por meses e importa cada archivo por separado.",
+        ],
+        rules: [
+          "Solo cuentan las ventas a consumidores enviadas a otros países de la UE. Se dejan fuera las ventas a empresas (con número de IVA del comprador), las exportaciones, las importaciones, las ventas en tu propio país, los traspasos de stock entre almacenes y las ventas en las que Amazon es el proveedor presunto.",
+          "Los importes deben estar en euros. Las otras monedas se dejan fuera y nada se convierte.",
+          "Leemos la fecha, el país, los importes, la moneda, el tipo de operación, quién recauda el IVA y si hay un número de IVA del comprador. Nunca se leen ni se guardan nombres, direcciones, números de pedido ni números de IVA de compradores.",
+        ],
+      },
+      shopify_orders: {
+        title: "Dónde encontrar esta exportación",
+        steps: [
+          "En el panel de Shopify, abre Pedidos, exporta en CSV los pedidos que necesites e importa aquí ese archivo. Elige el rango de fechas de los meses que quieras contar.",
+          "Si el archivo supera el límite, expórtalo por trimestres o por meses e importa cada archivo por separado.",
+        ],
+        rules: [
+          "Shopify no dice si el comprador es una empresa, así que cada pedido pagado cuenta como venta a un consumidor. Quita antes del archivo los pedidos a empresas.",
+          "Los pedidos cancelados y sin pagar se dejan fuera. El envío cuenta como parte de la venta neta. Las devoluciones se cuentan en el mes del pedido original.",
+          "Los importes deben estar en euros. Las otras monedas se dejan fuera y nada se convierte. Los pedidos enviados a tu propio país se dejan fuera.",
+          "Leemos las fechas de pedido y de pago, el país, la moneda, el subtotal, el envío, los impuestos y las devoluciones. Nunca se leen ni se guardan nombres, correos, direcciones, teléfonos ni números de pedido.",
+        ],
+      },
+    },
+    pricesIncludeVat: { label: "Los precios de mi tienda incluyen IVA", hint: "Restamos el IVA del archivo para obtener las ventas netas. Déjalo sin marcar si tus precios se muestran sin IVA." },
+    marketplacesPlanTitle: "La importación de Amazon y Shopify es del plan Control",
+    marketplacesPlanText: "Con el plan Gratis puedes escribir las ventas a mano. Pásate a Control para importar archivos de Amazon y Shopify.",
+    check: "Revisar el archivo",
+    checking: "Revisando…",
+    preview: {
+      title: "Lo que hemos leído",
+      lead: "Todavía no se ha guardado nada. Revisa los totales y guarda la importación si te parecen bien.",
+      stats: (read, used, months) => `${read} ${read === 1 ? "fila leída" : "filas leídas"}, ${used} ${used === 1 ? "contada" : "contadas"}, de ${months} ${months === 1 ? "mes" : "meses"}.`,
+      byCountry: "Por país de destino",
+      byMonth: "Por mes",
+      country: "País",
+      month: "Mes",
+      amount: "Ventas netas",
+      total: "Total",
+      nothingToSave: "No se añadiría nada al contador: ninguna venta del archivo cuenta para el umbral.",
+      leftOut: "Fuera de los totales:",
+      replaceNote: "Al guardar se sustituye lo que decían los archivos anteriores de esta fuente sobre los mismos meses.",
+      save: "Guardar la importación",
+      saving: "Guardando…",
+      saveAnyway: "Guardar de todos modos",
+      change: "Elegir otro archivo",
+    },
     done: (months, rows) => `Se ${rows === 1 ? "ha importado 1 fila" : `han importado ${rows} filas`} de ${months} ${months === 1 ? "mes" : "meses"}.`,
     duplicate: "Este archivo ya se había importado. No ha cambiado nada.",
     skipped: "Se han dejado fuera:",
@@ -496,6 +677,7 @@ const es: SalesCopy = {
       empty: "Elige primero un archivo.",
       notice_required: "Confirma que has leído el aviso sobre cómo tratamos tu archivo.",
       plan_limit: "La importación de CSV es del plan Control. Cambia de plan para importar archivos.",
+      plan_limit_marketplaces: "La importación de Amazon y Shopify es del plan Control. Cambia de plan para importar archivos.",
       import_limit: "Has llegado al límite de importaciones de este mes en tu plan. Se renueva el mes que viene o al cambiar de plan.",
       partial_period: "Algunos meses parecen incompletos. Confirma para importar de todos modos.",
       duplicate: "Este archivo ya se había importado.",
@@ -503,6 +685,16 @@ const es: SalesCopy = {
       upload_failed: "La subida no se ha completado. Inténtalo de nuevo.",
       failed: "No hemos podido importar ese archivo. Inténtalo de nuevo.",
     },
+    marketplaceErrors: ({ mb, rows }) => ({
+      file_too_large: `El archivo es demasiado grande. El límite es de ${mb} MB. Expórtalo por trimestres o por meses.`,
+      too_large: `El archivo es demasiado grande. El límite es de ${mb} MB. Expórtalo por trimestres o por meses.`,
+      too_many_rows: `El archivo tiene demasiadas filas. El límite es de ${rows.toLocaleString("es-ES")}. Expórtalo por trimestres o por meses.`,
+      header_missing: "La primera fila debe ser los nombres de las columnas, tal como los exporta el informe.",
+      unknown_format: "Este archivo no parece el informe que has elegido. Revisa la fuente de arriba y descarga el informe otra vez.",
+      missing_columns: "Al archivo le faltan columnas que necesitamos (fecha, país, moneda e importes). Descarga el informe completo otra vez, sin quitar columnas.",
+      no_usable_rows: "Nada del archivo cuenta como venta a un consumidor de otro país de la UE. Revisa el periodo, la moneda y la fuente que has elegido.",
+      too_many_groups: "El archivo tiene demasiados meses y países distintos. Expórtalo por trimestres o por meses.",
+    }),
     noFile: "Elige primero un archivo.",
     noNotice: "Confirma que has leído el aviso.",
     seeResult: "Mira el resultado más abajo",
@@ -512,7 +704,8 @@ const es: SalesCopy = {
     lead: "Cada archivo sustituye a los anteriores en los meses que cubre. Borrar una importación borra también las ventas que trajo.",
     caption: "Archivos importados",
     columns: { periods: "Meses que cubre", source: "Origen", imported: "Importado", rows: "Filas usadas", status: "Estado", actions: "Acciones" },
-    source: "Archivo CSV",
+    source: "Origen",
+    sources: { csv_generic: "Archivo CSV", amazon_vtr: "Informe de Amazon", shopify_orders: "Exportación de Shopify" },
     status: { completed: "Vigente", superseded: "Sustituido por uno más reciente" },
     rows: (u, r) => `${u} de ${r}`,
     remove: (label) => `Borrar la importación ${label}`,
@@ -520,7 +713,7 @@ const es: SalesCopy = {
     removeAsk: "¿Borrar esta importación y sus ventas?",
     removeNote: "Los meses que cubría quedarán sin datos de archivo hasta que importes de nuevo. Un archivo que esta importación sustituyó no vuelve a contar: si lo subes otra vez, saldrá como duplicado salvo que antes borres su entrada «Sustituido por uno más reciente». Tu cupo mensual de importaciones no se devuelve.",
     emptyTitle: "Todavía no has importado ningún archivo",
-    emptyText: "Cuando importes un CSV aparecerá aquí, con los meses que cubre.",
+    emptyText: "Cuando importes un archivo aparecerá aquí, con los meses que cubre.",
     more: (n) => `+${n} más`,
   },
 };

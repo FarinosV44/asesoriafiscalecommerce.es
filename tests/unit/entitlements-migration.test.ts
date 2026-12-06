@@ -1031,7 +1031,8 @@ describe("reversión", () => {
 
   // Migraciones posteriores que redefinen algo de esta (D9 redefine case_messages_client_limit, ronda final F1): se revierten ANTES,
   // en orden inverso al de aplicación, como en producción. Las demás posteriores siguen aplicadas mientras se revierte esta.
-  const LATER_FIRST = ["20261207160000_services"];
+  // IMPORT-UI redefine sales_import_commit y el origen de oss_sales (Amazon y Shopify): también se revierte antes.
+  const LATER_FIRST = ["20261207160000_services", "20261207195000_sales_import_sources"];
 
   it("deja el esquema exactamente como sin esta migración y se puede volver a aplicar", async () => {
     const isLater = (f: string) => LATER_FIRST.some((m) => f.includes(m));

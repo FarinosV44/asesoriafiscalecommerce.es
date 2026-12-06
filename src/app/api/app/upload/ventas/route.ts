@@ -32,6 +32,8 @@ export async function POST(req: Request) {
     allow: (userId) => allowSalesUpload(userId),
     // Derechos de la empresa con la sesión de la persona (RPC `entity_entitlements`); con el cobro apagado, abierto.
     csvAllowed: async (access, entityId) => featureAccess(await loadEntityEntitlements(access.client as SupabaseClient, entityId), "csv_generico").allowed,
+    // Amazon y Shopify: función `csv_marketplaces` (IMPORT-UI); la base de datos la vuelve a exigir en `sales_import_commit`.
+    marketplacesAllowed: async (access, entityId) => featureAccess(await loadEntityEntitlements(access.client as SupabaseClient, entityId), "csv_marketplaces").allowed,
     // Único escritor (clave de servicio): el manejador llama a la fábrica DESPUÉS de sesión, 2FA, rol, plan y cabeceras.
     committer: createSalesCommitter,
     // IPv6 agrupada por /56 (como las claves del calendario de D6): quien controla un /64 cambia de /64 a voluntad.

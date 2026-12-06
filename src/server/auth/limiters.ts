@@ -124,9 +124,12 @@ export function allowSalesWrite(userId: string, now = Date.now()): boolean {
   return allow(`sales-write:${userId}`, 60, 60_000, now);
 }
 
-/** Subidas de CSV de ventas (D7): 5 por minuto y titular (cada una retiene hasta 5 MB en memoria mientras se lee). */
+/**
+ * Subidas de ventas (D7 e IMPORT-UI): 10 por minuto y titular. Cada importación son dos envíos (vista previa y guardado) y cada uno retiene
+ * hasta 20 MB en memoria mientras se lee; los topes de subidas simultáneas (1 por persona, 2 por IP, 3 en total) acotan la memoria.
+ */
 export function allowSalesUpload(userId: string, now = Date.now()): boolean {
-  return allow(`sales-upload:${userId}`, 5, 60_000, now);
+  return allow(`sales-upload:${userId}`, 10, 60_000, now);
 }
 
 /** Solicitudes de servicio de `/app/servicios/` (unidad D9): 6 por minuto y titular, además del tope diario de la base de datos. */

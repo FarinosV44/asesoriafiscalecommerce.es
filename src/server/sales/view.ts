@@ -1,5 +1,6 @@
 import { compareCountries } from "@/rules/countries";
 import type { Lang } from "@/rules/i18n/core";
+import { OSS_SALE_SOURCES, type OssSaleSource } from "@/rules/registrations";
 import type { OssSaleRow } from "@/rules/status";
 import { parseSkipped } from "@/lib/app/sales-uncounted";
 import type { SkipReason } from "@/lib/import/types";
@@ -19,7 +20,7 @@ export interface SaleEntry {
   month: number | null;
   country: string;
   cents: number;
-  source: "manual" | "csv_generic";
+  source: OssSaleSource;
   importId: string | null;
 }
 
@@ -29,9 +30,9 @@ export function saleEntries(data: unknown): SaleEntry[] {
     const month = r.month == null ? null : Number(r.month);
     // PostgREST devuelve los bigint como número JSON: una cifra que no es un entero seguro se descarta, no se redondea.
     const cents = Number(r.net_amount_cents);
-    if (typeof r.id !== "string" || typeof r.destination_country !== "string" || (r.source !== "manual" && r.source !== "csv_generic")) continue;
+    if (typeof r.id !== "string" || typeof r.destination_country !== "string" || !(OSS_SALE_SOURCES as readonly unknown[]).includes(r.source)) continue;
     if (!Number.isInteger(Number(r.year)) || (month !== null && !Number.isInteger(month)) || !Number.isSafeInteger(cents)) continue;
-    out.push({ id: r.id, year: Number(r.year), month, country: r.destination_country, cents, source: r.source, importId: typeof r.import_id === "string" ? r.import_id : null });
+    out.push({ id: r.id, year: Number(r.year), month, country: r.destination_country, cents, source: r.source as OssSaleSource, importId: typeof r.import_id === "string" ? r.import_id : null });
   }
   return out;
 }

@@ -49,6 +49,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const applies = th.state !== "not_applicable";
   const ent = await loadEntityEntitlements(ctx.supabase, entity.id);
   const csvAllowed = featureAccess(ent, "csv_generico").allowed;
+  const marketplacesAllowed = featureAccess(ent, "csv_marketplaces").allowed;
+  const importAllowed = csvAllowed || marketplacesAllowed;
   const years = saleYears(view.today);
 
   const editId = first(sp.edit);
@@ -79,7 +81,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       className: "whitespace-nowrap",
       cell: (e) => (
         <Pill tone={e.source === "manual" ? "neutral" : "info"} className="whitespace-nowrap">
-          {e.source === "manual" ? c.entries.sourceManual : c.entries.sourceCsv}
+          {e.source === "manual" ? c.entries.sourceManual : e.source === "amazon_vtr" ? c.entries.sourceAmazon : e.source === "shopify_orders" ? c.entries.sourceShopify : c.entries.sourceCsv}
         </Pill>
       ),
     },
@@ -105,7 +107,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
   const importLabel = (i: ImportEntry) => periodsSummary(i.periods, lang, c.imports.more);
   const importColumns: Column<ImportEntry>[] = [
-    { key: "periods", header: c.imports.columns.periods, primary: true, rowHeader: true, cell: (i) => <span className="font-semibold wrap-anywhere">{importLabel(i)}</span> },
+    { key: "periods", header: c.imports.columns.periods, primary: true, rowHeader: true, cell: (i) => (
+        <>
+          <span className="font-semibold wrap-anywhere">{importLabel(i)}</span>
+          <span className="text-ink-700 block text-sm" data-testid="import-source">
+            {c.imports.sources[i.source]}
+          </span>
+        </>
+      ),
+    },
     { key: "imported", header: c.imports.columns.imported, className: "whitespace-nowrap", cell: (i) => stampDay(i.createdAt, lang) },
     { key: "rows", header: c.imports.columns.rows, align: "right", cell: (i) => c.imports.rows(i.rowsUsed, i.rowsRead) },
     {
@@ -147,7 +157,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
   const importCard = (
     <Card id="importar" title={c.importCard.title} description={c.importCard.lead} testId="sales-import-card">
-      {!csvAllowed ? (
+      {!importAllowed ? (
         <div className="flex flex-col gap-4">
           <Alert live={false} tone="info" title={c.importCard.planTitle} testId="sales-plan-gate">
             {c.importCard.planText}
@@ -160,32 +170,42 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div>
-            <a href="/app/ventas/plantilla/" download className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })} data-testid="sales-template">
-              <AppIcon name="download" className="size-4" />
-              {c.importCard.template}
-            </a>
-          </div>
-          <div>
-            {/* La documentación de las columnas va plegada: la plantilla descargable ya las trae y así la tarjeta no crece sin necesidad. */}
-            <details className="border-sand-300 rounded-card border" data-testid="sales-columns">
-              <summary className="focus-visible:outline-coral-600 rounded-card min-h-11 cursor-pointer px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">{c.importCard.columnsTitle}</summary>
-              <dl className="grid gap-x-4 gap-y-1.5 px-4 pb-4 text-sm sm:grid-cols-[auto_1fr]">
-                {c.importCard.columns.map((col) => (
-                  <div key={col.name} className="contents">
-                    <dt className="font-mono font-semibold wrap-anywhere">{col.name}</dt>
-                    <dd className="text-ink-700">{col.text}</dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
-            <ul className="text-ink-700 mt-3 list-disc space-y-1 pl-5 text-sm">
-              {c.importCard.rules.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          </div>
-          <SalesUploader lang={lang} entityId={entity.id} dpaHref={legalPaths.dpa[lang]} />
+          <SalesUploader
+            lang={lang}
+            entityId={entity.id}
+            dpaHref={legalPaths.dpa[lang]}
+            plansUrl={plansHref(lang)}
+            allowed={{ csv_generic: csvAllowed, amazon_vtr: marketplacesAllowed, shopify_orders: marketplacesAllowed }}
+            genericHelp={
+              <div className="flex flex-col gap-4" data-testid="sales-generic-help">
+                <div>
+                  <a href="/app/ventas/plantilla/" download className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })} data-testid="sales-template">
+                    <AppIcon name="download" className="size-4" />
+                    {c.importCard.template}
+                  </a>
+                </div>
+                <div>
+                  {/* La documentación de las columnas va plegada: la plantilla descargable ya las trae y así la tarjeta no crece sin necesidad. */}
+                  <details className="border-sand-300 rounded-card border" data-testid="sales-columns">
+                    <summary className="focus-visible:outline-coral-600 rounded-card min-h-11 cursor-pointer px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">{c.importCard.columnsTitle}</summary>
+                    <dl className="grid gap-x-4 gap-y-1.5 px-4 pb-4 text-sm sm:grid-cols-[auto_1fr]">
+                      {c.importCard.columns.map((col) => (
+                        <div key={col.name} className="contents">
+                          <dt className="font-mono font-semibold wrap-anywhere">{col.name}</dt>
+                          <dd className="text-ink-700">{col.text}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </details>
+                  <ul className="text-ink-700 mt-3 list-disc space-y-1 pl-5 text-sm">
+                    {c.importCard.rules.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            }
+          />
         </div>
       )}
     </Card>

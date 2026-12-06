@@ -17,7 +17,7 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "free.oss-counter": true, // D7: /app/ventas/ con entrada manual y contador del umbral de 10.000 €
   // Control
   "control.everything-in-free": true, // las cuatro funciones de Gratis están construidas
-  "control.import": false,
+  "control.import": true, // IMPORT-UI: /app/ventas/ con CSV genérico, informe de transacciones de IVA de Amazon y exportación de Shopify (función csv_marketplaces)
   "control.vat-estimate": true, // VATEST: /app/iva/ con estimateVat y guarda de plan estimacion_iva
   "control.epr-gpsr": false,
   "control.reports": false,

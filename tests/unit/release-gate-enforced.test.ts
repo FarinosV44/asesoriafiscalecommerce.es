@@ -88,7 +88,9 @@ describe("next.config.ts y package.json", () => {
     vi.unstubAllEnvs();
     vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "");
     vi.stubEnv("BILLING_ENABLED", "true");
-    await expect(import("../../next.config")).rejects.toThrow(/control\.import/);
+    // El cobro de Control nombra la primera función de Control pendiente del mapa real (cada unidad que se integra marca la suya).
+    const firstControl = Object.keys(FEATURE_BUILT).find((k) => k.startsWith("control.") && FEATURE_BUILT[k] !== true);
+    if (firstControl) await expect(import("../../next.config")).rejects.toThrow(new RegExp(firstControl.replace(".", "\\.")));
     vi.resetModules();
     vi.unstubAllEnvs();
     vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "");

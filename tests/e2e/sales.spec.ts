@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { salesCopy } from "../../src/content/platform/sales-copy";
+import { formatEuros } from "../../src/lib/app/format";
 
 /**
  * Ventas (unidad D7): /app/ventas/ con sesión. Mismo patrón que app-shell.spec.ts: un Supabase simulado (GoTrue mínimo y PostgREST de
@@ -25,12 +26,12 @@ interface SaleRow {
   month: number | null;
   destination_country: string;
   net_amount_cents: number;
-  source: "manual" | "csv_generic";
+  source: "manual" | "csv_generic" | "amazon_vtr" | "shopify_orders";
   import_id: string | null;
 }
 interface ImportRow {
   id: string;
-  source: "csv_generic";
+  source: "csv_generic" | "amazon_vtr" | "shopify_orders";
   periods: string[];
   rows_read: number;
   rows_used: number;
@@ -48,7 +49,7 @@ interface Mock {
   writes: Array<{ op: "insert" | "update" | "delete"; body?: Record<string, unknown>; id?: string }>;
   commits: Array<Record<string, unknown>>;
   seq: number;
-  /** Un titular distinto en cada prueba: el limitador de subidas del servidor (5 por minuto y titular) persiste entre pruebas. */
+  /** Un titular distinto en cada prueba: el limitador de subidas del servidor (10 por minuto y titular) persiste entre pruebas. */
   userId: string;
 }
 const mock: Mock = { role: "owner", country: "ES", sales: [], imports: [], writes: [], commits: [], seq: 0, userId: USER_ID };
@@ -157,11 +158,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (dup) return send(res, 200, [{ import_id: dup.id, outcome: "duplicate" }]);
     const periods = b.p_periods as string[];
     const id = uuid(900 + ++mock.seq);
-    mock.sales = mock.sales.filter((s) => !(s.source === "csv_generic" && s.month !== null && periods.includes(`${s.year}-${String(s.month).padStart(2, "0")}`)));
+    mock.sales = mock.sales.filter((s) => !(s.source === b.p_source && s.month !== null && periods.includes(`${s.year}-${String(s.month).padStart(2, "0")}`)));
     for (const r of b.p_rows as Array<{ year: number; month: number; destination_country: string; net_amount_cents: number }>) {
-      mock.sales.push({ id: uuid(500 + ++mock.seq), year: r.year, month: r.month, destination_country: r.destination_country, net_amount_cents: r.net_amount_cents, source: "csv_generic", import_id: id });
+      mock.sales.push({ id: uuid(500 + ++mock.seq), year: r.year, month: r.month, destination_country: r.destination_country, net_amount_cents: r.net_amount_cents, source: b.p_source as SaleRow["source"], import_id: id });
     }
-    mock.imports.unshift({ id, source: "csv_generic", periods, rows_read: Number(b.p_rows_read), rows_used: Number(b.p_rows_used), status: "completed", created_at: new Date().toISOString(), sha: String(b.p_file_sha256) });
+    mock.imports.unshift({ id, source: b.p_source as ImportRow["source"], periods, rows_read: Number(b.p_rows_read), rows_used: Number(b.p_rows_used), status: "completed", created_at: new Date().toISOString(), sha: String(b.p_file_sha256) });
     return send(res, 200, [{ import_id: id, outcome: "created" }]);
   }
   return send(res, 404, { msg: `sin simular: ${req.method} ${p}` });
@@ -439,6 +440,196 @@ test.describe("ventas (D7): importación de CSV", () => {
     expect(mock.commits).toEqual([]);
   });
 });
+
+// ── Importación de Amazon y Shopify (unidad IMPORT-UI) ──────────────────────────────
+/**
+ * Informe de Amazon sintético (TSV): un mes entero (del 1 al 31 de enero) con ventas ES → DE y ES → FR, una venta a una empresa y una
+ * exportación. Las columnas de comprador llevan FAKEPII para comprobar que no sale ni se guarda nada de ellas.
+ */
+const AMAZON_HEAD = ["TRANSACTION_TYPE", "TAX_CALCULATION_DATE", "TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL", "TOTAL_ACTIVITY_VALUE_VAT_AMT", "TRANSACTION_CURRENCY_CODE", "SALE_DEPART_COUNTRY", "SALE_ARRIVAL_COUNTRY", "BUYER_VAT_NUMBER", "BUYER_NAME", "ARRIVAL_ADDRESS"];
+const amazonLine = (date: string, arrival: string, net: string, vat: string, buyerVat = "") => ["SALE", date, net, vat, "EUR", "ES", arrival, buyerVat, "FAKEPII Jane Doe", "FAKEPII 1 Fake Street"].join("\t");
+const AMAZON_OK = [AMAZON_HEAD.join("\t"), amazonLine(`01-01-${YEAR}`, "DE", "100.50", "19.10"), amazonLine(`31-01-${YEAR}`, "FR", "20.00", "4.00"), amazonLine(`15-01-${YEAR}`, "IT", "50.00", "11.00", "FAKEPII_IT00000000000"), amazonLine(`15-01-${YEAR}`, "US", "10.00", "0.00")].join("\n") + "\n";
+const SHOPIFY_HEAD = ["Name", "Email", "Financial Status", "Paid at", "Currency", "Subtotal", "Shipping", "Taxes", "Total", "Shipping Country", "Shipping Name"];
+const shopifyLine = (n: number, day: string, country: string, subtotal: string) => [`#${1000 + n}`, "FAKEPII@fake.example", "paid", `${YEAR}-${day} 10:00:00 +0100`, "EUR", subtotal, "0.00", "0.00", subtotal, country, "FAKEPII Shipping Person"].join(",");
+const SHOPIFY_PARTIAL = [SHOPIFY_HEAD.join(","), shopifyLine(1, "01-05", "DE", "80.00"), shopifyLine(2, "01-06", "FR", "40.00")].join("\n") + "\n";
+const tsv = (text: string, name = "informe.csv") => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+const noPii = (s: string) => expect(s).not.toMatch(/FAKEPII|fake\.example|Jane Doe|Fake Street/);
+
+for (const lang of ["en", "es"] as const) {
+  const sc = salesCopy(lang);
+  const c = sc.importCard;
+  test.describe(`ventas (IMPORT-UI): Amazon y Shopify en ${lang}`, () => {
+    test("las tres fuentes con sus nombres, la ayuda de descarga y un solo botón principal; elegir Amazon cambia la ayuda y el botón", async ({ page, context }) => {
+      await setup(context, {}, lang);
+      await gotoReady(page, "/app/ventas/");
+      for (const s of ["csv_generic", "amazon_vtr", "shopify_orders"] as const) await expect(page.getByTestId(`sales-source-${s}`)).toContainText(c.sources[s].label);
+      await expect(page.getByTestId("sales-generic-help")).toBeVisible();
+      await expect(page.getByTestId("sales-source-help")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: c.submit })).toBeVisible();
+      await page.getByTestId("sales-source-amazon_vtr").click();
+      await expect(page.getByTestId("sales-generic-help")).toHaveCount(0);
+      await expect(page.getByTestId("sales-source-help")).toContainText(c.help.amazon_vtr.title);
+      await expect(page.getByTestId("sales-source-help")).toContainText("VAT Transactions Report");
+      await expect(page.getByRole("button", { name: c.check })).toBeVisible();
+      await expect(page.getByRole("button", { name: c.submit })).toHaveCount(0);
+      await expect(page.getByTestId("processor-notice")).toContainText(lang === "en" ? "buyer details" : "datos de compradores");
+      await page.getByTestId("sales-source-shopify_orders").click();
+      await expect(page.getByTestId("sales-source-help")).toContainText(c.help.shopify_orders.title);
+      await expect(page.getByRole("checkbox", { name: new RegExp(c.pricesIncludeVat.label) })).toBeVisible();
+      expect(await page.locator("body").innerText()).not.toMatch(/próximamente|coming soon/i);
+    });
+
+    test("Amazon: revisar enseña lo leído y los totales sin guardar nada; guardar escribe solo agregados y el contador sube", async ({ page, context }) => {
+      await setup(context, {}, lang);
+      await gotoReady(page, "/app/ventas/");
+      await page.getByTestId("sales-source-amazon_vtr").click();
+      await page.locator("#sales-file").setInputFiles(tsv(AMAZON_OK));
+      await page.getByRole("button", { name: c.check }).click();
+      await expect(page.getByTestId("sales-upload-error")).toHaveText(c.noNotice);
+      await page.locator('input[name="notice"]').check();
+      await page.getByRole("button", { name: c.check }).click();
+      const preview = page.getByTestId("sales-preview");
+      await expect(preview).toBeVisible();
+      await expect(page.getByTestId("sales-preview-stats")).toHaveText(c.preview.stats(4, 2, 1));
+      await expect(page.getByTestId("sales-preview-skipped")).toContainText(c.skipReason.b2b_excluded);
+      await expect(page.getByTestId("sales-preview-skipped")).toContainText(c.skipReason.not_distance_sale);
+      await expect(page.getByTestId("sales-preview-countries")).toContainText(formatEuros(10050, lang));
+      await expect(page.getByTestId("sales-preview-countries")).toContainText(formatEuros(2000, lang));
+      await expect(page.getByTestId("sales-preview-countries")).toContainText(formatEuros(12050, lang));
+      await expect(page.getByTestId("sales-preview-months")).toContainText(formatEuros(12050, lang));
+      noPii(await page.locator("body").innerText());
+      // Vista previa: nada escrito y un solo botón principal (Guardar); el otro es secundario.
+      expect(mock.commits).toEqual([]);
+      expect(mock.sales).toEqual([]);
+      await expect(page.getByRole("button", { name: c.check })).toHaveCount(0);
+      await expect(page.getByTestId("sales-preview-save")).toHaveText(c.preview.save);
+      await page.getByTestId("sales-preview-save").click();
+      await expect(page.getByTestId("sales-upload-result")).toContainText(c.done(1, 2));
+      expect(mock.commits).toHaveLength(1);
+      expect(mock.commits[0]).toMatchObject({ p_entity: ENTITY_ID, p_user: mock.userId, p_source: "amazon_vtr", p_periods: [`${YEAR}-01`], p_rows_read: 4, p_rows_used: 2 });
+      expect(mock.commits[0]!.p_rows).toEqual([
+        { year: YEAR, month: 1, destination_country: "DE", net_amount_cents: 10050 },
+        { year: YEAR, month: 1, destination_country: "FR", net_amount_cents: 2000 },
+      ]);
+      expect(JSON.stringify(mock.commits)).not.toMatch(/FAKEPII|Jane Doe|Fake Street/);
+      await expect(page.getByTestId("threshold-card")).toContainText(formatEuros(12050, lang));
+      await expect(page.locator("#importaciones")).toContainText(sc.imports.sources.amazon_vtr);
+      await expect(page.locator("#entradas")).toContainText(sc.entries.sourceAmazon);
+    });
+
+    test("Shopify: un mes a medias se avisa en la vista previa y se guarda con «Guardar de todos modos»; el IVA incluido se envía", async ({ page, context }) => {
+      await setup(context, {}, lang);
+      await gotoReady(page, "/app/ventas/");
+      await page.getByTestId("sales-source-shopify_orders").click();
+      await page.locator("#sales-file").setInputFiles(tsv(SHOPIFY_PARTIAL, "pedidos.csv"));
+      await page.locator('input[name="notice"]').check();
+      await page.getByRole("checkbox", { name: new RegExp(c.pricesIncludeVat.label) }).check();
+      await page.getByRole("button", { name: c.check }).click();
+      await expect(page.getByTestId("sales-preview-partial")).toBeVisible();
+      await expect(page.getByTestId("sales-preview-countries")).toContainText(formatEuros(8000, lang));
+      expect(mock.commits).toEqual([]);
+      await expect(page.getByTestId("sales-preview-save")).toHaveText(c.preview.saveAnyway);
+      await page.getByTestId("sales-preview-save").click();
+      await expect(page.getByTestId("sales-upload-result")).toBeVisible();
+      expect(mock.commits).toHaveLength(1);
+      expect(mock.commits[0]).toMatchObject({ p_source: "shopify_orders", p_periods: [`${YEAR}-01`] });
+      expect(JSON.stringify(mock.commits)).not.toMatch(/FAKEPII|fake\.example/);
+    });
+
+    test("un archivo que no es el informe elegido da un error por código, sin preview, sin citar su contenido y sin guardar", async ({ page, context }) => {
+      await setup(context, {}, lang);
+      await gotoReady(page, "/app/ventas/");
+      await page.getByTestId("sales-source-amazon_vtr").click();
+      await page.locator("#sales-file").setInputFiles(tsv("name,email\nFAKEPII Ana,ana@fake.example\n"));
+      await page.locator('input[name="notice"]').check();
+      await page.getByRole("button", { name: c.check }).click();
+      await expect(page.getByTestId("sales-upload-error")).toBeVisible();
+      await expect(page.getByTestId("sales-preview")).toHaveCount(0);
+      noPii(await page.getByTestId("sales-upload-error").innerText());
+      expect(mock.commits).toEqual([]);
+      noPii(await page.locator("body").innerText());
+      // «Elegir otra fuente» limpia el error y el CSV genérico sigue guardando en un paso.
+      await page.getByTestId("sales-source-csv_generic").click();
+      await expect(page.getByTestId("sales-upload-error")).toHaveCount(0);
+    });
+
+    test("elegir otro archivo tras la vista previa la descarta y vuelve a pedir revisar", async ({ page, context }) => {
+      await setup(context, {}, lang);
+      await gotoReady(page, "/app/ventas/");
+      await page.getByTestId("sales-source-amazon_vtr").click();
+      await page.locator("#sales-file").setInputFiles(tsv(AMAZON_OK));
+      await page.locator('input[name="notice"]').check();
+      await page.getByRole("button", { name: c.check }).click();
+      await expect(page.getByTestId("sales-preview")).toBeVisible();
+      await page.getByTestId("sales-preview-change").click();
+      await expect(page.getByTestId("sales-preview")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: c.check })).toBeVisible();
+      expect(mock.commits).toEqual([]);
+    });
+  });
+}
+
+test.describe("ventas (IMPORT-UI): ruta y plan", () => {
+  test("la vista previa también rechaza otro origen y una fuente desconocida, y no escribe", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/ventas/");
+    const post = (query: string, headers: Record<string, string> = {}) => context.request.post(`${ORIGIN}/api/app/upload/ventas/?entity=${ENTITY_ID}${query}`, { headers, multipart: { file: tsv(AMAZON_OK), notice: "accepted" } });
+    expect((await post("&source=amazon_vtr&mode=preview", { origin: "https://evil.example" })).status()).toBe(403);
+    expect((await post("&source=ebay&mode=preview")).status()).toBe(422);
+    expect((await post("&source=amazon_vtr&mode=borrar")).status()).toBe(422);
+    const ok = await post("&source=amazon_vtr&mode=preview");
+    expect(ok.status()).toBe(200);
+    expect(await ok.json()).toMatchObject({ ok: true, outcome: "preview", totalCents: 12050 });
+    expect(mock.commits).toEqual([]);
+    expect(mock.sales).toEqual([]);
+  });
+
+  test("sin sesión, la ruta de Amazon y Shopify rechaza sin leer nada", async ({ request, context }) => {
+    await context.clearCookies();
+    for (const source of ["amazon_vtr", "shopify_orders"]) {
+      const r = await request.post(`/api/app/upload/ventas/?entity=${ENTITY_ID}&source=${source}&mode=preview`, { multipart: { file: tsv(AMAZON_OK), notice: "accepted" } });
+      expect([401, 403]).toContain(r.status());
+    }
+  });
+});
+
+const IMPORT_WIDTHS = [320, 390, 768, 1024, 1280, 1920] as const;
+for (const lang of ["en", "es"] as const) {
+  test.describe(`ventas (IMPORT-UI): acabado visual en ${lang}`, () => {
+    for (const width of IMPORT_WIDTHS) {
+      test(`${width} px: con Amazon elegido y la vista previa abierta no hay desbordes, ni huecos, ni axe, y hay captura`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await setup(context, populated(), lang);
+        await gotoReady(page, "/app/ventas/");
+        const c = salesCopy(lang).importCard;
+        await page.getByTestId("sales-source-amazon_vtr").click();
+        await page.locator("#sales-file").setInputFiles(tsv(AMAZON_OK));
+        await page.locator('input[name="notice"]').check();
+        await page.getByRole("button", { name: c.check }).click();
+        await expect(page.getByTestId("sales-preview")).toBeVisible();
+        const o = await overflow(page);
+        expect(o.sw, `${lang} @${width}`).toBeLessThanOrEqual(o.vw);
+        const [card] = await cardGeometry(page, ["#importar"]);
+        expect(card!.maxGap, `${lang} @${width} #importar: hueco vertical`).toBeLessThanOrEqual(MAX_INNER_GAP);
+        // Todo lo que hay dentro de la tarjeta cabe en su ancho (ni la tabla ni los botones se salen).
+        const out = await page.evaluate(() => {
+          const card = document.querySelector("#importar")!.getBoundingClientRect();
+          return Array.from(document.querySelectorAll("#importar *")).filter((el) => {
+            if (el.closest(".sr-only")) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && (r.right > card.right + 1 || r.left < card.left - 1);
+          }).map((el) => el.tagName + (el.id ? `#${el.id}` : ""));
+        });
+        expect(out, `${lang} @${width}: elementos fuera de la tarjeta`).toEqual([]);
+        const { default: AxeBuilder } = await import("@axe-core/playwright");
+        const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`), `${lang} @${width}`).toEqual([]);
+        await page.locator("#importar").screenshot({ path: `docs/screenshots/import-ui/importar-${lang}-${width}.png` });
+      });
+    }
+  });
+}
 
 // ── Inicio enlaza a Ventas ─────────────────────────────────────────────────────────
 test.describe("ventas (D7): Inicio", () => {

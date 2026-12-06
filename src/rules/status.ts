@@ -22,6 +22,7 @@ import { localiseDeadline } from "./i18n";
 import { answersFieldsFor, answersFromInput, answersInputFor } from "./inputs";
 import { todayInMadrid } from "./today";
 import { markets as catalogMarkets, type EstablishmentCode } from "@/content/catalog";
+import { OSS_SALE_SOURCES } from "./registrations";
 import type {
   DeadlineMarkState,
   DocumentCategory,
@@ -627,7 +628,7 @@ export function ossThreshold(input: ThresholdInput): ThresholdStatus {
       Number.isSafeInteger(raw.net_amount_cents) &&
       raw.net_amount_cents >= 0 &&
       isIsoCountry(entered) &&
-      (raw.source === "manual" || raw.source === "csv_generic");
+      (OSS_SALE_SOURCES as readonly string[]).includes(raw.source);
     if (!valid) {
       warnings.add("invalid_rows_ignored");
       continue;

@@ -1,9 +1,11 @@
 import { salesCopy, type UiImportCode } from "@/content/platform/sales-copy";
-import { toCommitPayload } from "@/lib/import/commit-rows";
+import { readAmazonVtr } from "@/lib/import/amazon-vtr";
+import { previewOf, toCommitPayload, type ImportPreview } from "@/lib/import/commit-rows";
 import { readGenericSales } from "@/lib/import/generic-sales";
-import { GENERIC_SALES_LIMITS } from "@/lib/import/limits";
+import { GENERIC_SALES_LIMITS, IMPORT_SOURCES, limitsFor, type UploadSource } from "@/lib/import/limits";
+import { readShopifyOrders } from "@/lib/import/shopify-orders";
 import { STREAM_SLICE_BYTES } from "@/lib/import/stream-csv";
-import type { ImportErrorCode, ImportSuccess, SkipReason, ImportWarning } from "@/lib/import/types";
+import type { ImportErrorCode, ImportResult, ImportSuccess, SkipReason, ImportWarning } from "@/lib/import/types";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { UUID_RE, type EntityRole } from "@/server/app/entity-core";
 import { groupIpKey } from "@/server/auth/ip-group";
@@ -11,8 +13,11 @@ import { classifyDbError } from "@/server/db-errors";
 import type { SalesCommitter } from "./commit";
 
 /**
- * POST /api/app/upload/ventas/?entity=<uuid>: importación del CSV genérico de ventas de UNA empresa (multipart: `file`, `notice`,
- * `confirmPartial`). Va por una ruta y no por una acción de servidor porque el proxy copia en memoria el cuerpo de cada petición con
+ * POST /api/app/upload/ventas/?entity=<uuid>[&source=csv_generic|amazon_vtr|shopify_orders][&mode=save|preview]: importación de ventas de UNA
+ * empresa (multipart: `file`, `notice`, `confirmPartial`, y `pricesIncludeVat` solo en Shopify). Sin `source` es el CSV genérico y sin `mode`
+ * guarda (el comportamiento de D7). `mode=preview` hace la misma guarda y la misma lectura pero NO escribe: devuelve el resumen (filas leídas,
+ * descartadas por motivo, totales por país y mes) para que la persona confirme y reenvíe el archivo con `mode=save` (unidad IMPORT-UI).
+ * Amazon y Shopify piden la función del plan `csv_marketplaces` y tienen topes propios (`MARKETPLACE_SALES_LIMITS`). Va por una ruta y no por una acción de servidor porque el proxy copia en memoria el cuerpo de cada petición con
  * un tope (128 KB) y truncaría el archivo: esta ruta queda fuera del proxy (matcher de `src/proxy.ts`), así que TODA la guarda es de
  * aquí. Mismo patrón que la subida de documentos de D8 (`src/server/documents/upload.ts`).
  *
@@ -46,6 +51,8 @@ export interface SalesUploadDeps {
   allow(userId: string): boolean;
   /** ¿Incluye el plan de la empresa la función `csv_generico`? (Con el cobro apagado, siempre.) */
   csvAllowed(access: SalesAccess, entityId: string): Promise<boolean>;
+  /** ¿Incluye el plan la función `csv_marketplaces` (Amazon y Shopify)? Sin esta dependencia, esas fuentes se rechazan (cierra por defecto). */
+  marketplacesAllowed?(access: SalesAccess, entityId: string): Promise<boolean>;
   /**
    * Escritor de la importación (clave de servicio): se llama DESPUÉS de origen, sesión, rol, plan y cabeceras, nunca antes.
    * Null si el servidor no la tiene: la importación no está disponible.
@@ -68,9 +75,11 @@ export const uploadIpKey = (ipKey: string | null): string | null => (ipKey === n
 
 const NO_STORE = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } as const;
 
-/** Cuerpo máximo: el archivo más la sobrecarga del multipart. */
+/** Cuerpo máximo del CSV genérico: el archivo más la sobrecarga del multipart. Amazon y Shopify: `maxFileBytes` y `maxRequestBytes`. */
 export const MAX_FILE_BYTES = GENERIC_SALES_LIMITS.maxBytes;
 export const MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024;
+export const maxFileBytes = (source: UploadSource): number => limitsFor(source).maxBytes;
+export const maxRequestBytes = (source: UploadSource): number => maxFileBytes(source) + 64 * 1024;
 
 type UploadStatusCode = UiImportCode;
 const READER_STATUS: Partial<Record<ImportErrorCode, number>> = { file_too_large: 413, timeout: 408, aborted: 408 };
@@ -84,6 +93,7 @@ const STATUS: Partial<Record<UploadStatusCode, number>> = {
   empty: 422,
   notice_required: 422,
   plan_limit: 402,
+  plan_limit_marketplaces: 402,
   import_limit: 402,
   partial_period: 409,
   duplicate: 409,
@@ -184,24 +194,32 @@ export const uploadsInFlightForIp = (ip: string) => perIp.get(ip) ?? 0;
 export async function handleSalesUpload(req: Request, deps: SalesUploadDeps): Promise<Response> {
   const lang = await deps.lang();
   if (!deps.sameOrigin(req)) return respond(lang, "forbidden");
-  const entityParam = new URL(req.url).searchParams.get("entity");
+  const params = new URL(req.url).searchParams;
+  const entityParam = params.get("entity");
   const entityId = entityParam && UUID_RE.test(entityParam) ? entityParam.toLowerCase() : null;
   const access = entityId ? await deps.access(entityId, "member", deps.allow) : null;
   if (access === "rate") return respond(lang, "too_many", { headers: { "Retry-After": "60" } });
   if (!access || !entityId) return respond(lang, "forbidden");
+  // Fuente y modo salen de la dirección (no del cuerpo): así el plan y el tope de tamaño se aplican ANTES de leer ni un byte.
+  const sourceParam = params.get("source") ?? "csv_generic";
+  const modeParam = params.get("mode") ?? "save";
+  if (!(IMPORT_SOURCES as readonly string[]).includes(sourceParam) || (modeParam !== "save" && modeParam !== "preview")) return respond(lang, "bad_input");
+  const source = sourceParam as UploadSource;
+  const preview = modeParam === "preview";
   const contentType = req.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("multipart/form-data")) return respond(lang, "bad_type");
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_REQUEST_BYTES) return respond(lang, "too_large");
+  if (Number(req.headers.get("content-length") ?? 0) > maxRequestBytes(source)) return respond(lang, "too_large");
   // La función de pago, antes de leer el cuerpo: Gratis recibe el aviso de plan sin retener nada. La base de datos la vuelve a exigir.
   let allowed: boolean;
   try {
-    allowed = await deps.csvAllowed(access, entityId);
+    allowed = source === "csv_generic" ? await deps.csvAllowed(access, entityId) : ((await deps.marketplacesAllowed?.(access, entityId)) ?? false);
   } catch {
     return respond(lang, "failed");
   }
-  if (!allowed) return respond(lang, "plan_limit");
-  const committer = deps.committer();
-  if (!committer) return respond(lang, "unavailable", { headers: { "Retry-After": "60" } });
+  if (!allowed) return respond(lang, source === "csv_generic" ? "plan_limit" : "plan_limit_marketplaces");
+  // La vista previa no escribe: no pide el escritor (clave de servicio) ni falla si el servidor no lo tiene.
+  const committer = preview ? null : deps.committer();
+  if (!preview && !committer) return respond(lang, "unavailable", { headers: { "Retry-After": "60" } });
 
   // Primero la ranura de la persona, después la de la IP y al final la global. Se toman las tres juntas, sin esperas entre medias.
   const mine = perUser.get(access.userId) ?? 0;
@@ -214,7 +232,7 @@ export async function handleSalesUpload(req: Request, deps: SalesUploadDeps): Pr
   if (ip !== null) perIp.set(ip, fromIp + 1);
   inFlight += 1;
   try {
-    return await upload(req, deps, committer, lang, access, entityId, contentType);
+    return await upload(req, deps, committer, lang, access, entityId, contentType, source);
   } catch {
     deps.log?.({ op: "sales_upload", code: "exception" });
     return respond(lang, "failed");
@@ -244,15 +262,15 @@ export interface UploadSummary {
 }
 
 /** Lo que se necesita del multipart. El cuerpo leído y el `FormData` no salen de esta función: solo queda el archivo. */
-type Parsed = { file: File; confirmed: boolean };
+type Parsed = { file: File; confirmed: boolean; pricesIncludeVat: boolean };
 
 /**
  * Lee y parte el multipart. Devuelve la respuesta de error o el archivo. Al volver, el cuerpo en bruto y el formulario ya no se
  * referencian: durante el análisis queda UNA copia del archivo, no tres (auditoría de D7, B1; el presupuesto de bytes común con la
  * subida de documentos de D8 queda para la unidad IMPORTS).
  */
-async function readForm(req: Request, deps: SalesUploadDeps, lang: PlatformLang, contentType: string): Promise<Parsed | Response> {
-  const body = await readBytesCapped(req, MAX_REQUEST_BYTES, deps.readLimits);
+async function readForm(req: Request, deps: SalesUploadDeps, lang: PlatformLang, contentType: string, source: UploadSource): Promise<Parsed | Response> {
+  const body = await readBytesCapped(req, maxRequestBytes(source), deps.readLimits);
   if (body === null) return respond(lang, "too_large");
   if (body === "timeout") return respond(lang, "upload_failed", { status: 408, headers: { Connection: "close" } });
   let form: FormData;
@@ -266,8 +284,8 @@ async function readForm(req: Request, deps: SalesUploadDeps, lang: PlatformLang,
   // El aviso se exige en el servidor: la casilla del navegador solo orienta.
   if (form.get("notice") !== "accepted") return respond(lang, "notice_required", { field: "notice" });
   if (file.size === 0) return respond(lang, "empty", { field: "file" });
-  if (file.size > MAX_FILE_BYTES) return respond(lang, "too_large", { field: "file" });
-  return { file: file as File, confirmed: form.get("confirmPartial") === "1" };
+  if (file.size > maxFileBytes(source)) return respond(lang, "too_large", { field: "file" });
+  return { file: file as File, confirmed: form.get("confirmPartial") === "1", pricesIncludeVat: source === "shopify_orders" && form.get("pricesIncludeVat") === "1" };
 }
 
 /**
@@ -278,27 +296,66 @@ async function* fileSlices(file: Blob): AsyncGenerator<Uint8Array, void, undefin
   for (let off = 0; off < file.size; off += STREAM_SLICE_BYTES) yield new Uint8Array(await file.slice(off, off + STREAM_SLICE_BYTES).arrayBuffer());
 }
 
-async function upload(req: Request, deps: SalesUploadDeps, committer: SalesCommitter, lang: PlatformLang, access: SalesAccess, entityId: string, contentType: string): Promise<Response> {
-  const parsed = await readForm(req, deps, lang, contentType);
-  if (parsed instanceof Response) return parsed;
+/** El lector de la fuente elegida, con los topes de esa fuente (las pruebas solo pueden bajarlos). */
+function readerFor(source: UploadSource, parsed: Parsed, access: SalesAccess, hooks: SalesUploadDeps["readerHooks"]): Promise<ImportResult> {
   // Por porciones (`fileSlices`), no `arrayBuffer()`: no se materializa otra copia del archivo.
-  const read = await readGenericSales(fileSlices(parsed.file), { ...(access.country ? { ownCountry: access.country } : {}) }, deps.readerHooks);
+  const input = fileSlices(parsed.file);
+  if (source === "csv_generic") return readGenericSales(input, { ...(access.country ? { ownCountry: access.country } : {}) }, hooks);
+  const limits = limitsFor(source);
+  const capped = { ...hooks, maxBytes: Math.min(hooks?.maxBytes ?? Infinity, limits.maxBytes), maxRows: Math.min(hooks?.maxRows ?? Infinity, limits.maxRows) };
+  return source === "amazon_vtr" ? readAmazonVtr(input, {}, capped) : readShopifyOrders(input, { pricesIncludeVat: parsed.pricesIncludeVat }, capped);
+}
+
+async function upload(req: Request, deps: SalesUploadDeps, committer: SalesCommitter | null, lang: PlatformLang, access: SalesAccess, entityId: string, contentType: string, source: UploadSource): Promise<Response> {
+  const parsed = await readForm(req, deps, lang, contentType, source);
+  if (parsed instanceof Response) return parsed;
+  const read = await readerFor(source, parsed, access, deps.readerHooks);
   if (!read.ok) return respond(lang, read.code);
   return finish(read, deps, committer, lang, access, entityId, parsed.confirmed);
 }
 
-async function finish(read: ImportSuccess, deps: SalesUploadDeps, committer: SalesCommitter, lang: PlatformLang, access: SalesAccess, entityId: string, confirmed: boolean): Promise<Response> {
-  // Un mes a medias sustituiría lo que decían los archivos anteriores sobre ese mes entero: se pide confirmación antes de guardar.
-  if (read.partialPeriods.length > 0 && !confirmed) return respond(lang, "partial_period", { periods: read.partialPeriods });
-  const payload = toCommitPayload(read);
+/** Respuesta de la vista previa: lo que quedaría guardado, sin escribir nada. Solo recuentos, códigos de país y importes. */
+export interface PreviewSummary extends ImportPreview {
+  ok: true;
+  outcome: "preview";
+  source: UploadSource;
+  months: number;
+  rowsRead: number;
+  rowsUsed: number;
+  skipped: Partial<Record<SkipReason, number>>;
+  warnings: ImportWarning[];
+  partialPeriods: string[];
+}
+
+async function finish(read: ImportSuccess, deps: SalesUploadDeps, committer: SalesCommitter | null, lang: PlatformLang, access: SalesAccess, entityId: string, confirmed: boolean): Promise<Response> {
+  const preview = committer === null;
+  // Un mes a medias sustituiría lo que decían los archivos anteriores sobre ese mes entero: se pide confirmación antes de guardar
+  // (la vista previa no lo pide: lo enseña, y la persona lo confirma al guardar).
+  if (!preview && read.partialPeriods.length > 0 && !confirmed) return respond(lang, "partial_period", { periods: read.partialPeriods });
+  const payload = toCommitPayload(read, { ownCountry: access.country });
   if (!payload.ok) return respond(lang, payload.code === "no_usable_rows" ? "no_usable_rows" : "bad_input");
+  if (preview) {
+    const body: PreviewSummary = {
+      ok: true,
+      outcome: "preview",
+      source: read.source,
+      months: read.periods.length,
+      rowsRead: read.rowsRead,
+      rowsUsed: payload.payload.rowsUsed,
+      skipped: payload.payload.skipped,
+      warnings: read.warnings,
+      partialPeriods: read.partialPeriods,
+      ...previewOf(payload.payload.rows),
+    };
+    return Response.json(body, { status: 200, headers: NO_STORE });
+  }
 
   const saved = await committer.commit(entityId, access.userId, payload.payload);
   if (!saved.ok) {
     const c = classifyDbError(saved.error);
     // Solo el tipo y el código SQLSTATE: el mensaje de la base de datos puede llevar nombres o valores.
     deps.log?.({ op: "sales_import_commit", code: c.detail ?? c.code ?? c.error });
-    if (c.error === "plan_limit") return respond(lang, c.detail === "importsPerMonth" ? "import_limit" : "plan_limit");
+    if (c.error === "plan_limit") return respond(lang, c.detail === "importsPerMonth" ? "import_limit" : c.detail === "csv_marketplaces" ? "plan_limit_marketplaces" : "plan_limit");
     if (c.error === "forbidden") return respond(lang, "forbidden");
     return respond(lang, "failed");
   }
@@ -308,7 +365,7 @@ async function finish(read: ImportSuccess, deps: SalesUploadDeps, committer: Sal
     importId: saved.importId,
     months: read.periods.length,
     rowsRead: read.rowsRead,
-    rowsUsed: read.rowsUsed,
+    rowsUsed: payload.payload.rowsUsed,
     skipped: payload.payload.skipped,
     warnings: read.warnings,
   };
