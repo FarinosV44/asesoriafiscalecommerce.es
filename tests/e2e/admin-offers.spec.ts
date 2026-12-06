@@ -18,6 +18,8 @@ const SHOTS = path.resolve(process.cwd(), "docs/screenshots/offers-o2");
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"];
 const VIEWPORTS = [
   { name: "390", width: 390, height: 844 },
+  { name: "768", width: 768, height: 1024 },
+  { name: "1024", width: 1024, height: 768 },
   { name: "1280", width: 1280, height: 900 },
   { name: "1920", width: 1920, height: 1080 },
 ] as const;
@@ -86,21 +88,33 @@ for (const vp of VIEWPORTS) {
     test("listado: todos los estados, importes sin IVA con formato, aviso de pago en curso, sin cortes", async ({ page }) => {
       await open(page, "/admin/ofertas/", vp);
       await expect(page.getByRole("heading", { level: 1, name: "Ofertas personalizadas" })).toBeVisible();
-      const visible = page.locator(vp.width >= 768 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li");
+      const visible = page.locator(vp.width >= 1280 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li");
       await expect(visible).toHaveCount(8);
       await expect(page.getByText("Pago en curso más de 7 días").locator("visible=true").first()).toBeVisible();
       await expect(page.getByText("900,00 €").locator("visible=true").first()).toBeVisible();
       await expect(page.getByText(/sin IVA/i).locator("visible=true").first()).toBeVisible();
       await expect(page.getByText(/cuota recurrente están cerradas/i)).toBeVisible();
+      if (vp.width >= 1280) {
+        // M1: la cabecera numérica se alinea a la derecha como sus cifras
+        expect(await page.getByRole("columnheader", { name: "Importe sin IVA" }).evaluate((el) => getComputedStyle(el).textAlign)).toBe("right");
+      } else {
+        // H2: por debajo de xl, tarjetas (dos columnas desde 768, sin cortes ni huecos de la última si es impar)
+        const cols = await page.locator("ul[aria-label='Ofertas']").evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+        expect(cols).toBe(vp.width >= 768 ? 2 : 1);
+        await expect(page.locator("table")).toBeHidden();
+      }
+      // M2: enviada y vista no usan el tono de peligro; solo «Rechazada» lo usa
+      const pillBg = (name: string) => page.locator("span", { hasText: new RegExp(`^${name}$`) }).locator("visible=true").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(await pillBg("Enviada")).not.toBe(await pillBg("Rechazada"));
       await checks(page, "listado", true);
       await shot(page, "01-listado", vp);
     });
 
     test("listado: filtrar por estado y por búsqueda; sin resultados hay estado vacío con salida", async ({ page }) => {
       await open(page, "/admin/ofertas/?estado=paid", vp);
-      await expect(page.locator(vp.width >= 768 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li")).toHaveCount(2);
+      await expect(page.locator(vp.width >= 1280 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li")).toHaveCount(2);
       await open(page, "/admin/ofertas/?q=ECC-O-2026-0003", vp);
-      await expect(page.locator(vp.width >= 768 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li")).toHaveCount(1);
+      await expect(page.locator(vp.width >= 1280 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li")).toHaveCount(1);
       await open(page, "/admin/ofertas/?q=nadie-con-este-nombre", vp);
       await expect(page.getByText("Ninguna oferta con este filtro")).toBeVisible();
       await checks(page, "listado vacío", true);
@@ -122,8 +136,46 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByRole("option", { name: /Cuota mensual/ })).toBeDisabled();
       await page.getByRole("button", { name: /Quitar la partida 2/ }).click();
       await expect(page.locator("p[aria-live=polite]")).toContainText("2.469,00 €");
+      await page.getByRole("button", { name: /Quitar la partida 2/ }).click(); // la fila vacía que sobraba: el formulario nace con dos
+      // L6: con una sola partida no hay «Quitar» (ni desactivado ni sin explicar)
+      await expect(page.getByRole("button", { name: /Quitar/ })).toHaveCount(0);
+      // L2: la ayuda de la plantilla se ve y está enlazada al campo
+      await expect(page.locator("#plantilla-ayuda")).toBeVisible();
+      await expect(page.getByLabel("Plantilla de encargo (opcional)")).toHaveAttribute("aria-describedby", "plantilla-ayuda");
       await checks(page, "nueva", true);
       await shot(page, "03-nueva", vp);
+    });
+
+    test("nueva oferta con una partida rota: error nombrado, fila marcada y enlazada, aviso plural de partidas sin completar", async ({ page }) => {
+      await open(page, "/admin/ofertas/nueva/", vp);
+      await page.getByLabel("Correo del destinatario (obligatorio)").fill("flujo@example.test");
+      await page.getByLabel("Título (obligatorio)").fill("Con importe roto");
+      await page.getByLabel("Descripción de la partida 1").fill("Servicio");
+      await page.getByLabel("Importe unitario (€, sin IVA)").first().fill("900");
+      await page.getByRole("button", { name: "Añadir partida" }).click();
+      await page.getByLabel("Descripción de la partida 2").fill("Gestión");
+      await page.getByLabel("Importe unitario (€, sin IVA)").nth(1).fill("abc");
+      await expect(page.getByText("1 partida sin completar")).toBeVisible();
+      await page.getByRole("button", { name: "Añadir partida" }).click();
+      await page.getByLabel("Descripción de la partida 3").fill("Otra");
+      await expect(page.getByText("2 partidas sin completar")).toBeVisible();
+      await page.getByRole("button", { name: /Quitar la partida 3/ }).click();
+      await page.getByRole("button", { name: "Crear borrador" }).click();
+      const alert = page.getByRole("alert").filter({ hasText: "Partida 2:" });
+      await expect(alert).toBeVisible();
+      const price = page.getByLabel("Importe unitario (€, sin IVA)").nth(1);
+      await expect(price).toHaveAttribute("aria-invalid", "true");
+      await expect(page.getByLabel("Importe unitario (€, sin IVA)").first()).not.toHaveAttribute("aria-invalid", "true");
+      const describedBy = await price.getAttribute("aria-describedby");
+      expect(describedBy).toBe("partida-2-error");
+      await expect(page.locator(`#${describedBy}`)).toHaveText("Importe no válido");
+      expect(await price.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("2px");
+      await expect(page.getByLabel("Título (obligatorio)")).toHaveValue("Con importe roto");
+      await checks(page, "nueva con error de partida", true);
+      await shot(page, "09-nueva-error-partida", vp);
+      // al corregir el importe, la marca desaparece sin esperar a otro envío
+      await price.fill("10");
+      await expect(price).not.toHaveAttribute("aria-invalid", "true");
     });
 
     test("ficha de un borrador: partidas con total, plan incluido, enviar como acción principal y editar", async ({ page }) => {
@@ -133,6 +185,16 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByRole("link", { name: "Editar el borrador" })).toBeVisible();
       await expect(page.getByText("Total sin IVA").locator("visible=true").first()).toBeVisible();
       await expect(page.getByText(/Empresa · /)).toBeVisible();
+      // L7: por debajo de xl, enviar/editar va antes que el resumen
+      const top = async (name: string) => (await page.getByRole("heading", { name, exact: true }).first().boundingBox())!.y;
+      if (vp.width < 1280) expect(await top("Enviar al destinatario")).toBeLessThan(await top("Resumen"));
+      // M1: cabeceras numéricas de las partidas alineadas a la derecha (la tabla aparece desde 640 px)
+      if (vp.width >= 640) {
+        expect(await page.getByRole("columnheader", { name: "Importe", exact: true }).evaluate((el) => getComputedStyle(el).textAlign)).toBe("right");
+        const th = (await page.getByRole("columnheader", { name: "Importe", exact: true }).boundingBox())!;
+        const total = (await page.locator("tfoot td").boundingBox())!;
+        expect(Math.abs(th.x + th.width - (total.x + total.width))).toBeLessThanOrEqual(1);
+      }
       await checks(page, "ficha borrador", true);
       await shot(page, "04-ficha-borrador", vp);
     });
@@ -141,6 +203,12 @@ for (const vp of VIEWPORTS) {
       await open(page, `/admin/ofertas/${ID(3)}/`, vp);
       await expect(page.getByRole("alert").filter({ hasText: "Pago en curso" }).first()).toBeVisible();
       await expect(page.getByLabel("Entiendo que el cobro llegará y habrá que devolverlo")).toBeVisible();
+      // L3: la huella del contenido se enseña entera (no truncada)
+      await expect(page.getByText(/^[0-9a-f]{64}$/)).toBeVisible();
+      // L5: las etiquetas de sesión llevan mayúscula inicial
+      await expect(page.getByText("Completada", { exact: true })).toBeVisible();
+      // L8: la casilla de confirmación es un objetivo táctil de al menos 44 px
+      expect((await page.getByLabel("Entiendo que el cobro llegará y habrá que devolverlo").locator("xpath=ancestor::label").boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await checks(page, "ficha pago en curso", true);
       await shot(page, "05-ficha-pago-en-curso", vp);
     });
@@ -150,8 +218,37 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByRole("button", { name: "Rechazar y devolver el importe" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Cancelar la cuota" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Enviar la oferta" })).toHaveCount(0);
+      // L7: por debajo de xl, las acciones destructivas van después de Resumen y Partidas (no encabezan la ficha)
+      if (vp.width < 1280) {
+        const y = async (name: string) => (await page.getByRole("heading", { name, exact: true }).first().boundingBox())!.y;
+        expect(await y("Rechazar el encargo")).toBeGreaterThan(await y("Partidas"));
+        expect(await y("Cuota recurrente")).toBeGreaterThan(await y("Resumen"));
+      }
+      // M4: devolver y cancelar la cuota piden confirmación explícita (casilla obligatoria)
+      const refundBox = page.getByLabel("Entiendo que se devuelve el cobro íntegro y no se puede deshacer");
+      const subBox = page.getByLabel("Entiendo que se cancela la cuota y no se puede deshacer");
+      await expect(refundBox).toBeVisible();
+      await expect(refundBox).toHaveAttribute("required", "");
+      await expect(subBox).toHaveAttribute("required", "");
+      const calls = () => state.calls.length;
+      const before = calls();
+      await page.getByRole("button", { name: "Rechazar y devolver el importe" }).click();
+      await page.getByRole("button", { name: "Cancelar la cuota" }).click();
+      expect(calls(), "sin confirmar no se llama a la base").toBe(before);
+      // M2: el botón destructivo se distingue también por forma (borde de 2 px), no solo por el tono
+      expect(await page.getByRole("button", { name: "Cancelar la cuota" }).evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("2px");
       await checks(page, "ficha pagada con cuota", true);
       await shot(page, "06-ficha-pagada-cuota", vp);
+      await refundBox.check();
+      await subBox.check();
+      await shot(page, "06b-ficha-pagada-cuota-confirmada", vp);
+      // Rechazada: se puede reintentar la devolución (con su confirmación)
+      await open(page, `/admin/ofertas/${ID(6)}/`, vp);
+      await expect(page.getByRole("heading", { name: "Reintentar la devolución", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Reintentar la devolución" })).toBeVisible();
+      await expect(page.getByLabel("Entiendo que se devuelve el cobro íntegro y no se puede deshacer")).toBeVisible();
+      await checks(page, "ficha rechazada", true);
+      await shot(page, "06c-ficha-rechazada-reintentar", vp);
       await open(page, `/admin/ofertas/${ID(7)}/`, vp);
       await expect(page.getByRole("button", { name: "Rechazar y devolver el importe" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Cancelar la oferta" })).toHaveCount(0);
@@ -163,7 +260,7 @@ for (const vp of VIEWPORTS) {
 
 test.describe("flujos con escritura (a 1280 px)", () => {
   test.describe.configure({ mode: "serial" });
-  const vp = VIEWPORTS[1];
+  const vp = VIEWPORTS.find((v) => v.name === "1280")!;
 
   test("crear un borrador abre su ficha con el aviso de creada y deja su fila en la traza", async ({ page }) => {
     await open(page, "/admin/ofertas/nueva/", vp);
@@ -178,14 +275,14 @@ test.describe("flujos con escritura (a 1280 px)", () => {
     await shot(page, "08-creada", vp);
   });
 
-  test("un formulario con error devuelve el aviso y conserva lo escrito", async ({ page }) => {
+  test("un formulario con error devuelve el aviso (con el nombre de la partida) y conserva lo escrito", async ({ page }) => {
     await open(page, "/admin/ofertas/nueva/", vp);
     await page.getByLabel("Correo del destinatario (obligatorio)").fill("flujo@example.test");
     await page.getByLabel("Título (obligatorio)").fill("Con importe roto");
     await page.getByLabel("Descripción de la partida 1").fill("Servicio");
     await page.getByLabel("Importe unitario (€, sin IVA)").first().fill("abc");
     await page.getByRole("button", { name: "Crear borrador" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: /importe/i })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: /Partida 1:.*importe/i })).toBeVisible();
     await expect(page.getByLabel("Título (obligatorio)")).toHaveValue("Con importe roto");
     await expectNoOverflow(page, "formulario con error");
     await shot(page, "09-nueva-con-error", vp);

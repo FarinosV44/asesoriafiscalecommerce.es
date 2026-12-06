@@ -102,5 +102,8 @@ describe("trailActionLabel y trailDetail", () => {
     expect(d).not.toContain("secreto");
     expect(trailDetail({ action: "offer.send", meta: null })).toBe("");
     expect(trailDetail({ action: "offer.update", meta: { fields: ["title", 3, "items"] } })).toBe("campos: title, items");
+    expect(trailDetail({ action: "offer.refund_requested", meta: { reference: "ECC-O-1", outcome: "already", count: 1 } })).toBe("resultado: ya estaba hecho");
+    expect(trailDetail({ action: "offer.session_expired", meta: { outcome: "ok", count: 3 } })).toBe("resultado: hecho (3)");
+    expect(trailDetail({ action: "offer.session_expired", meta: { outcome: "sk_live_x" } })).toBe("");
   });
 });

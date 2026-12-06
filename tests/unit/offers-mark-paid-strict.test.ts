@@ -1,13 +1,13 @@
 /**
  * OFFERS O2, nota baja de la auditoría final de O1: en accepted -> paid, offer_mark_paid exige el PaymentIntent y que la suscripción
- * vaya con las ofertas recurrentes y solo con ellas. 20261206170000_offers_mark_paid_strict.sql sobre PGlite con todas las anteriores.
+ * vaya con las ofertas recurrentes y solo con ellas. 20261206166000_offers_mark_paid_strict.sql sobre PGlite con todas las anteriores.
  */
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { generateLinkToken } from "@/lib/security/link-token";
 import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
-const MIGRATION = "20261206170000_offers_mark_paid_strict";
+const MIGRATION = "20261206166000_offers_mark_paid_strict";
 const ADMIN = "d3000000-0000-4000-8000-000000000001";
 const CLIENT = "d3000000-0000-4000-8000-000000000002";
 const ITEMS = [{ description: "Alta en el registro de IVA", quantity: 1, unit_amount_cents: 90_000 }];

@@ -69,7 +69,18 @@ const ACTION_LABEL: Record<string, string> = {
   "offer.cancel": "Cancelada",
   "offer.decline": "Encargo rechazado",
   "offer.sub_cancel": "Cuota marcada para cancelar",
+  "offer.refund_requested": "Devolución pedida a Stripe",
+  "offer.sub_cancel_stripe": "Baja de cuota pedida a Stripe",
+  "offer.session_expired": "Sesiones de pago caducadas en Stripe",
   "offer.anonymise": "Anonimizada",
+};
+/** Resultado de una llamada a Stripe del personal (vocabulario cerrado de admin_offer_audit_stripe). */
+const STRIPE_OUTCOME_LABEL: Record<string, string> = {
+  ok: "hecho",
+  already: "ya estaba hecho",
+  completed: "la sesión ya estaba pagada",
+  failed: "falló",
+  unavailable: "Stripe no disponible",
 };
 export const trailActionLabel = (action: string): string => ACTION_LABEL[action] ?? action;
 
@@ -82,6 +93,10 @@ export function trailDetail(e: Pick<OfferTrailEntry, "action" | "meta">): string
   if (typeof m.settling_payment === "boolean" && m.settling_payment) bits.push("con pago en curso");
   if (typeof m.open_sessions === "number" && m.open_sessions > 0) bits.push(`${m.open_sessions} sesión(es) de pago abiertas`);
   if (typeof m.reason_chars === "number" && m.reason_chars > 0) bits.push("con motivo");
+  if (typeof m.outcome === "string" && m.outcome in STRIPE_OUTCOME_LABEL) {
+    const n = typeof m.count === "number" && m.count > 1 ? ` (${m.count})` : "";
+    bits.push(`resultado: ${STRIPE_OUTCOME_LABEL[m.outcome]}${n}`);
+  }
   if (Array.isArray(m.fields)) bits.push(`campos: ${m.fields.filter((f): f is string => typeof f === "string").slice(0, 12).join(", ")}`);
   return bits.join(" · ");
 }

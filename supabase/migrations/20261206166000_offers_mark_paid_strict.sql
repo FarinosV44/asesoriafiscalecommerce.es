@@ -1,7 +1,10 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261206170000_offers_mark_paid_strict.sql: restaura offer_mark_paid tal como la dejó
--- 20261206110000_offers.sql (sin exigir PaymentIntent ni la forma de suscripción de la periodicidad). Idempotente.
--- No está en supabase/migrations a propósito: el CLI nunca la ejecuta. Probada en tests/unit/offers-mark-paid-strict.test.ts.
+-- OFFERS O2 (auditoría final de O1, nota baja): offer_mark_paid exige, en la transición accepted -> paid, el PaymentIntent y la forma
+-- de suscripción que corresponde a la periodicidad de la oferta:
+--   · p_payment_intent_id obligatorio (sin él una devolución total no podría cerrar la oferta);
+--   · p_subscription_id nulo si y solo si la oferta es de pago único.
+-- Lo demás (already_paid, duplicate, not_payable, importe, moneda y pagador) queda igual. CREATE OR REPLACE conserva los privilegios.
+-- Reversión: supabase/rollback/20261206166000_offers_mark_paid_strict.down.sql. Prueba: tests/unit/offers-mark-paid-strict.test.ts.
 -- =====================================================================
 
 create or replace function public.offer_mark_paid(
@@ -35,6 +38,11 @@ begin
   if o.status <> 'accepted' then
     update app_private.offer_sessions set state = 'completed' where session_id = p_session_id and state <> 'completed';
     return 'not_payable';
+  end if;
+  -- Forma del cobro (auditoría de O1, bajo): toda oferta pagada lleva el PaymentIntent que las devoluciones necesitan, y la suscripción
+  -- va con las ofertas recurrentes y solo con ellas. Si no, es un dato del webhook que no cuadra con la oferta: no se marca pagada.
+  if p_payment_intent_id is null or (p_subscription_id is null) is distinct from (o.billing_interval = 'one_off') then
+    raise exception 'offer_invalid_data' using errcode = '22023', hint = 'payment shape';
   end if;
   -- El pagador debe ser quien aceptó: con la cuenta borrada (accepted_by nulo) ya no hay pagador válido y el cobro se devuelve.
   if p_amount_subtotal is distinct from o.amount_cents::bigint or lower(coalesce(p_currency, '')) <> 'eur'

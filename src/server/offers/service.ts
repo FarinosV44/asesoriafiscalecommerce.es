@@ -97,6 +97,9 @@ export interface SentOffer {
   recipientName: string | null;
   title: string;
   expiresAt: string;
+  /** Importe total sin IVA (céntimos) y periodicidad, tal como los devuelve la base al enviar: el correo se arma solo con esto (L2). */
+  amountCents: number;
+  billingInterval: OfferInterval;
   termsVersion: string;
   /** Huella del contenido congelado (sha256 hex). */
   contentSha256: string;
@@ -111,7 +114,8 @@ export interface SentOffer {
  * TERMS_VERSION vigente, la pone el llamante). Un reenvío (solo con el enlace aún vigente) rota el enlace (el anterior deja de
  * valer) y renueva la caducidad. Devuelve el enlace en claro: quien llama lo mete en el correo y lo descarta.
  */
-export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts: { termsVersion: string }): Promise<SentOffer> {
+export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts: { termsVersion: string; expectSendCount?: number }): Promise<SentOffer> {
+  if (opts.expectSendCount !== undefined && !(Number.isInteger(opts.expectSendCount) && opts.expectSendCount >= 0 && opts.expectSendCount <= 10_000)) throw new OfferError("invalid", "send_count");
   const a = parseActor(actor);
   const offerId = parseId(id);
   const { token, hash } = (deps.newToken ?? generateLinkToken)();
@@ -121,6 +125,8 @@ export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts:
     p_id: offerId,
     p_token_hash: hash,
     p_terms_version: opts.termsVersion,
+    // Comprobación bajo el cerrojo de la fila: si otra petición se adelantó, la base responde offer_transition_invalid y no rota el enlace (L1).
+    p_expect_send_count: opts.expectSendCount ?? null,
   });
   return {
     id: String(r.id),
@@ -129,6 +135,8 @@ export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts:
     recipientName: (r.recipient_name as string | null) ?? null,
     title: String(r.title),
     expiresAt: String(r.expires_at),
+    amountCents: Number(r.amount_cents),
+    billingInterval: String(r.billing_interval) as OfferInterval,
     termsVersion: String(r.terms_version),
     contentSha256: String(r.content_sha256),
     resend: r.resend === true,
@@ -448,4 +456,15 @@ export async function markOfferSubscriptionCancel(deps: OfferDeps, actor: Actor,
 export async function isOfferSubscriptionCancelMarked(deps: OfferDeps, subscriptionId: string): Promise<boolean> {
   if (!SUBSCRIPTION_ID.test(subscriptionId)) throw new OfferError("invalid", "subscription");
   return call<boolean>(deps, "offer_subscription_cancel_marked", { p_subscription_id: subscriptionId });
+}
+
+/** Llamadas a Stripe del personal que se dejan en el rastro de auditoría (L3 de la auditoría de O2). */
+export type StripeAuditAction = "offer.refund_requested" | "offer.sub_cancel_stripe" | "offer.session_expired";
+/** Código de resultado (cerrado): nunca texto de Stripe. «already» = Stripe dijo que ya estaba hecho; «completed» = la sesión ya estaba completada. */
+export type StripeAuditOutcome = "ok" | "already" | "completed" | "failed" | "unavailable";
+
+/** Deja en admin_audit_log quién pidió una llamada a Stripe y cómo terminó. Se llama DESPUÉS de la llamada. */
+export async function auditOfferStripe(deps: OfferDeps, actor: Actor, id: string, action: StripeAuditAction, outcome: StripeAuditOutcome, count = 1): Promise<void> {
+  const a = parseActor(actor);
+  await call(deps, "admin_offer_audit_stripe", { p_admin: a.id, p_admin_email: a.email, p_id: parseId(id), p_action: action, p_outcome: outcome, p_count: count });
 }

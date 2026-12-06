@@ -61,8 +61,8 @@ function stripeDouble(over: Partial<StripeOps> = {}) {
   const calls: string[] = [];
   const ops: StripeOps = {
     expireSession: async (id) => (calls.push(`expire ${id}`), "expired"),
-    refundPaymentIntent: async (pi, key) => void calls.push(`refund ${pi} ${key}`),
-    cancelSubscription: async (sub) => void calls.push(`cancel ${sub}`),
+    refundPaymentIntent: async (pi, key) => (calls.push(`refund ${pi} ${key}`), "refunded" as const),
+    cancelSubscription: async (sub) => (calls.push(`cancel ${sub}`), "cancelled" as const),
     ...over,
   };
   return { ops, calls };
@@ -127,7 +127,7 @@ describe("sendOfferFlow: enviar y reenviar", () => {
     const id = await draft();
     const { email, sent, claims } = emailDouble();
     const first = await sendOfferFlow({ ...base, email, id, mode: "send" });
-    const second = await sendOfferFlow({ ...base, email, id, mode: "resend", lang: "en" });
+    const second = await sendOfferFlow({ ...base, email, id, mode: "resend", lang: "en", confirmResend: true });
     if (first.kind !== "sent" || second.kind !== "sent") throw new Error("debían enviarse");
     expect(second.sent.resend).toBe(true);
     expect(second.sent.token).not.toBe(first.sent.token);
@@ -146,7 +146,7 @@ describe("sendOfferFlow: enviar y reenviar", () => {
     const r = await sendOfferFlow({ ...base, email, id, mode: "send" });
     if (r.kind !== "sent") throw new Error("debía enviarse");
     const { sendOfferEmail } = await import("@/server/offers/offer-send");
-    const again = await sendOfferEmail(email, r.sent, { adminId: ADMIN, lang: "es", amountCents: 90_000, billingInterval: "one_off" });
+    const again = await sendOfferEmail(email, r.sent, { adminId: ADMIN, lang: "es" });
     expect(again).toBe("duplicate");
     expect(sent).toHaveLength(1);
   });
@@ -180,7 +180,7 @@ describe("sendOfferFlow: enviar y reenviar", () => {
     expect(first.kind).toBe("sent");
     // y al revés: «reenviar» un borrador tampoco
     const d2 = await draft();
-    expect(await sendOfferFlow({ ...base, email, id: d2, mode: "resend" })).toEqual({ kind: "refused", notice: "error-estado" });
+    expect(await sendOfferFlow({ ...base, email, id: d2, mode: "resend", confirmResend: true })).toEqual({ kind: "refused", notice: "error-estado" });
     expect((await row(d2)).status).toBe("draft");
   });
 
@@ -269,9 +269,10 @@ describe("declineOfferFlow: rechazar el encargo y devolver", () => {
     const order: string[] = [];
     const sub = (await row(p.id)).stripe_subscription_id as string;
     const s = stripeDouble({
-      refundPaymentIntent: async () => void order.push("refund"),
+      refundPaymentIntent: async () => (order.push("refund"), "refunded" as const),
       cancelSubscription: async () => {
         order.push(`cancel (marca ya: ${(await row(p.id)).sub_cancel_at !== null})`);
+        return "cancelled" as const;
       },
     });
     expect(await declineOfferFlow({ deps, actor, stripe: s.ops, id: p.id, reason: null })).toBe("rechazada");
@@ -292,7 +293,7 @@ describe("declineOfferFlow: rechazar el encargo y devolver", () => {
     const p = await paid();
     let fail = true;
     const calls: string[] = [];
-    const ops = stripeDouble({ refundPaymentIntent: async (pi, key) => { calls.push(key); if (fail) throw Object.assign(new Error("x"), { type: "StripeConnectionError" }); } }).ops;
+    const ops = stripeDouble({ refundPaymentIntent: async (pi, key) => { calls.push(key); if (fail) throw Object.assign(new Error("x"), { type: "StripeConnectionError" }); return "refunded" as const; } }).ops;
     expect(await declineOfferFlow({ deps, actor, stripe: ops, id: p.id, reason: null })).toBe("rechazada-stripe-fallo");
     expect((await row(p.id)).status).toBe("declined");
     fail = false;
@@ -367,11 +368,109 @@ describe("anonymiseOfferFlow y los avisos cerrados", () => {
   });
 });
 
+
+describe("auditoría de O2: L1 carrera de envío, confirmación de reenvío, L3 rastro de Stripe, I-2", () => {
+  const base = { deps, actor, lang: "es" as const, termsVersion: "2026-12-05", recurringOpen: false };
+  const trail = async (id: string, action: string) => (await t.db.query<{ admin_id: string; meta: Record<string, unknown> }>(`select admin_id, meta from public.admin_audit_log where action = $1 and target_id = $2`, [action, id])).rows;
+
+  it("L1: dos envíos que leyeron la ficha a la vez (el segundo con una lectura vieja) no rotan el enlace: gana el primero", async () => {
+    const id = await draft();
+    const { email, sent } = emailDouble();
+    // lectura vieja: la ficha tal como la vio la pantalla antes de que el primer clic enviara
+    const staleDetail = (await db.rpc("admin_offer_detail", { p_admin: ADMIN, p_admin_email: actor.email, p_id: id })).data;
+    const first = await sendOfferFlow({ ...base, email, id, mode: "send" });
+    expect(first.kind).toBe("sent");
+    const hash = (await row(id)).token_hash;
+    const staleDb: OfferDb = { rpc: (fn, args) => (fn === "admin_offer_detail" ? Promise.resolve({ data: staleDetail, error: null }) : db.rpc(fn, args)) };
+    const e = await sendOfferFlow({ ...base, deps: { db: staleDb }, email, id, mode: "send" }).catch((x) => x);
+    expect(e).toBeInstanceOf(OfferError);
+    expect((e as OfferError).code).toBe("transition_invalid");
+    expect(noticeForOfferError(e)).toBe("error-estado");
+    expect((await row(id)).token_hash).toBe(hash);
+    expect((await row(id)).send_count).toBe(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("un reenvío sin confirmar se rechaza sin tocar nada; confirmado, rota el enlace", async () => {
+    const id = await draft();
+    const { email, sent } = emailDouble();
+    await sendOfferFlow({ ...base, email, id, mode: "send" });
+    const hash = (await row(id)).token_hash;
+    expect(await sendOfferFlow({ ...base, email, id, mode: "resend" })).toEqual({ kind: "refused", notice: "confirmar-reenvio" });
+    expect((await row(id)).token_hash).toBe(hash);
+    expect(sent).toHaveLength(1);
+    expect((await sendOfferFlow({ ...base, email, id, mode: "resend", confirmResend: true })).kind).toBe("sent");
+    expect((await row(id)).token_hash).not.toBe(hash);
+  });
+
+  it("L2: el correo sale con el importe y la periodicidad que devolvió la base al enviar, no con una lectura aparte", async () => {
+    const id = await draft({ items: [{ description: "Alta", quantity: 3, unit_amount_cents: 123_450 }] });
+    const { email, sent } = emailDouble();
+    const r = await sendOfferFlow({ ...base, email, id, mode: "send" });
+    if (r.kind !== "sent") throw new Error("debía enviarse");
+    expect(r.sent).toMatchObject({ amountCents: 370_350, billingInterval: "one_off" });
+    expect(sent[0]!.text).toContain("3.703,50 €");
+  });
+
+  it("L3: rechazar deja el rastro de la devolución con quién la pidió y el resultado; repetirlo por otro administrador también", async () => {
+    const p = await paid();
+    const s = stripeDouble();
+    await declineOfferFlow({ deps, actor, stripe: s.ops, id: p.id, reason: null });
+    const other = { id: SUPPORT, email: "soporte@ecc.test" };
+    await t.db.query(`update public.staff set role = 'admin' where user_id = $1`, [SUPPORT]);
+    await declineOfferFlow({ deps, actor: other, stripe: s.ops, id: p.id, reason: null });
+    await t.db.query(`update public.staff set role = 'support' where user_id = $1`, [SUPPORT]);
+    const rows = await trail(p.id, "offer.refund_requested");
+    expect(rows.map((r) => [r.admin_id, r.meta.outcome])).toEqual([[ADMIN, "ok"], [SUPPORT, "ok"]]);
+  });
+
+  it("L3: un fallo de Stripe también deja su fila (failed), y I-2: «ya devuelto» es éxito con resultado already", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const p = await paid();
+    const failing = stripeDouble({ refundPaymentIntent: async () => { throw Object.assign(new Error("x"), { type: "StripeConnectionError" }); } });
+    expect(await declineOfferFlow({ deps, actor, stripe: failing.ops, id: p.id, reason: null })).toBe("rechazada-stripe-fallo");
+    const already = stripeDouble({ refundPaymentIntent: async () => "already" });
+    expect(await declineOfferFlow({ deps, actor, stripe: already.ops, id: p.id, reason: null })).toBe("rechazada-sin-cambio");
+    expect((await trail(p.id, "offer.refund_requested")).map((r) => r.meta.outcome)).toEqual(["failed", "already"]);
+  });
+
+  it("L3: la cuota y la caducidad de sesiones dejan su rastro; sin marca no se llama a Stripe ni se audita", async () => {
+    const p = await paid({ billing_interval: "month" }, true);
+    const s = stripeDouble();
+    await cancelSubscriptionFlow({ deps, actor, stripe: s.ops, id: p.id });
+    expect((await trail(p.id, "offer.sub_cancel_stripe")).map((r) => [r.admin_id, r.meta.outcome])).toEqual([[ADMIN, "ok"]]);
+    const gone = stripeDouble({ cancelSubscription: async () => "already" });
+    await cancelSubscriptionFlow({ deps, actor, stripe: gone.ops, id: p.id });
+    expect((await trail(p.id, "offer.sub_cancel_stripe")).map((r) => r.meta.outcome)).toEqual(["ok", "already"]);
+
+    const a = await accepted();
+    await linkOfferCheckoutSession(deps, a.id, CLIENT, session(), a.sess);
+    await cancelOfferFlow({ deps, actor, stripe: stripeDouble().ops, id: a.id, reason: null, confirmSettling: false });
+    const exp = await trail(a.id, "offer.session_expired");
+    expect(exp).toHaveLength(1);
+    expect(exp[0]!.meta).toMatchObject({ outcome: "ok", count: 2 });
+
+    const q = await paid({ billing_interval: "month" }, true);
+    const failDb: OfferDb = { rpc: (fn, args) => (fn === "admin_offer_mark_subscription_cancel" ? Promise.resolve({ data: null, error: { message: "offer_invalid_data" } }) : db.rpc(fn, args)) };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s2 = stripeDouble();
+    await cancelSubscriptionFlow({ deps: { db: failDb }, actor, stripe: s2.ops, id: q.id });
+    expect(s2.calls).toEqual([]);
+    expect(await trail(q.id, "offer.sub_cancel_stripe")).toEqual([]);
+  });
+
+  it("si la auditoría falla, la operación de Stripe ya hecha no se deshace ni cambia el aviso", async () => {
+    const p = await paid();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const noAudit: OfferDb = { rpc: (fn, args) => (fn === "admin_offer_audit_stripe" ? Promise.resolve({ data: null, error: { message: "boom" } }) : db.rpc(fn, args)) };
+    expect(await declineOfferFlow({ deps: { db: noAudit }, actor, stripe: stripeDouble().ops, id: p.id, reason: null })).toBe("rechazada");
+  });
+});
 describe("stripeOpsFrom: el adaptador real sobre el cliente de Stripe", () => {
   it("devolución con la clave de idempotencia, cancelación tolerante a «ya no existe» y caducidad que distingue sesión completada", async () => {
     const calls: unknown[] = [];
     const client = {
-      refunds: { create: async (p: unknown, o: unknown) => void calls.push(["refund", p, o]) },
+      refunds: { create: async (p: unknown, o: unknown) => { calls.push(["refund", p, o]); if ((p as { payment_intent: string }).payment_intent === "pi_done") throw Object.assign(new Error("x"), { code: "charge_already_refunded" }); if ((p as { payment_intent: string }).payment_intent === "pi_bad") throw Object.assign(new Error("y"), { code: "api_connection_error" }); } },
       subscriptions: { cancel: async (id: string) => { calls.push(["cancel", id]); if (id === "sub_gone") throw Object.assign(new Error("x"), { code: "resource_missing" }); if (id === "sub_bad") throw new Error("y"); } },
       checkout: {
         sessions: {
@@ -381,10 +480,14 @@ describe("stripeOpsFrom: el adaptador real sobre el cliente de Stripe", () => {
       },
     };
     const ops = stripeOpsFrom(client as never);
-    await ops.refundPaymentIntent("pi_1", "ecc-offer-refund-x");
+    expect(await ops.refundPaymentIntent("pi_1", "ecc-offer-refund-x")).toBe("refunded");
     expect(calls[0]).toEqual(["refund", { payment_intent: "pi_1" }, { idempotencyKey: "ecc-offer-refund-x" }]);
-    await expect(ops.cancelSubscription("sub_gone")).resolves.toBeUndefined();
+    await expect(ops.cancelSubscription("sub_gone")).resolves.toBe("already");
+    await expect(ops.cancelSubscription("sub_live")).resolves.toBe("cancelled");
     await expect(ops.cancelSubscription("sub_bad")).rejects.toThrow();
+    // I-2: «charge_already_refunded» es éxito (el dinero ya salió); cualquier otro error de Stripe sigue siéndolo
+    expect(await ops.refundPaymentIntent("pi_done", "k")).toBe("already");
+    await expect(ops.refundPaymentIntent("pi_bad", "k")).rejects.toThrow("y");
     expect(await ops.expireSession("cs_open")).toBe("expired");
     expect(await ops.expireSession("cs_done")).toBe("complete");
     expect(await ops.expireSession("cs_old")).toBe("expired");

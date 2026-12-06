@@ -44,7 +44,7 @@ export function emptyOfferForm(): OfferFormValues {
 }
 
 /** Estado que devuelven las acciones de crear y editar (useActionState): nada o un error con lo escrito. */
-export type OfferFormState = { error: string; values: OfferFormValues } | null;
+export type OfferFormState = { error: string; values: OfferFormValues; /** Fila (desde 0) a la que se refiere el error de una partida. */ row?: number } | null;
 
 /** Resultado de enviar o reenviar (useActionState). El enlace en claro se entrega UNA vez, a la pantalla de quien envía: no se guarda ni se registra. */
 export type SendOfferState =

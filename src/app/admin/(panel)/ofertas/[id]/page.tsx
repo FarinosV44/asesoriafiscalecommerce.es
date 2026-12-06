@@ -25,7 +25,7 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<str
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
-const SESSION_STATE: Record<string, string> = { open: "abierta", completed: "completada", expired: "caducada", failed: "fallida" };
+const SESSION_STATE: Record<string, string> = { open: "Abierta", completed: "Completada", expired: "Caducada", failed: "Fallida" };
 const mono = "font-mono text-xs [overflow-wrap:anywhere]";
 
 function limitsSummary(d: OfferDetail): string {
@@ -57,6 +57,8 @@ export default async function AdminOffer({ params, searchParams }: Props) {
   const blockedReason = recurring && !OFFER_RECURRING_PORTAL_READY ? "Esta oferta es de cuota recurrente y esas ofertas están cerradas hasta que el portal de Stripe impida al cliente cancelar la cuota por su cuenta (unidad PLANUI). El destinatario no podría pagarla: no se envía." : null;
   const cancellable = stored === "draft" || stored === "sent" || stored === "viewed" || stored === "accepted";
   const canDecline = stored === "paid";
+  // Rechazada pero la devolución aún no consta confirmada (Stripe falló o no estaba configurado): se puede reintentar, no se devuelve dos veces.
+  const retryRefund = stored === "declined";
   const hasMoney = stored === "paid" || stored === "declined" || stored === "refunded";
   const erasable = !anonymised && ["expired", "cancelled", "paid", "declined", "refunded"].includes(stored);
   const cancelledBy = d.cancelled_by === ZERO_UUID ? "el sistema (cancelación automática)" : d.cancelled_by ? "el personal" : null;
@@ -70,7 +72,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
     { label: "Encargo rechazado", at: d.declined_at },
     { label: "Devuelta", at: d.refunded_at },
     { label: "Cancelada", at: d.cancelled_at, extra: cancelledBy ? `por ${cancelledBy}` : undefined },
-    { label: "Baja de la cuota iniciada por ECC", at: d.sub_cancel_at },
+    { label: "Baja de la cuota pedida por ECC", at: d.sub_cancel_at, extra: "pendiente de confirmar" },
     { label: "Anonimizada", at: d.anonymised_at },
   ];
 
@@ -98,8 +100,13 @@ export default async function AdminOffer({ params, searchParams }: Props) {
         <p role="status" className="border-sand-300 mb-4 border bg-white p-3 text-sm">El enlace ha vencido; la tarea periódica la marcará como caducada. Ya no se puede reenviar: crea otra oferta.</p>
       ) : null}
 
+      {/* Aquí aparece, a todo el ancho, el enlace de un solo uso tras enviar o reenviar (lo pinta SendOfferPanel). */}
+      <div id="enlace-oferta" />
+
+      {/* Por debajo de xl las columnas se disuelven (contents) y se ordenan por grupos: enviar/editar, resumen y partidas, acciones destructivas, el resto. */}
       <div className="grid items-start gap-5 xl:grid-cols-3">
-        <div className="grid min-w-0 gap-5 xl:col-span-2">
+        <div className="grid min-w-0 gap-5 max-xl:contents xl:col-span-2">
+          <div className="grid min-w-0 gap-5 empty:hidden max-xl:order-2">
           <Panel title="Resumen" description={STATUS_HELP[status]}>
             <DefinitionList
               items={[
@@ -112,7 +119,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
                 { label: "Vigencia del enlace", value: `${d.validity_days} días` },
                 { label: "Caduca", value: d.expires_at ? fmtDateTime(d.expires_at) : "—" },
                 { label: "Versión de términos", value: d.terms_version ?? "—" },
-                { label: "Huella del contenido (sha256)", value: d.content_sha256 ? <span className={mono}>{d.content_sha256.slice(0, 16)}…</span> : "—" },
+                { label: "Huella del contenido (sha256)", value: d.content_sha256 ? <span className={mono}>{d.content_sha256}</span> : "—" },
               ]}
             />
             <p className="text-ink-500 mt-3 text-xs">El IVA no está incluido: lo calcula Stripe Tax con el país y el NIF-IVA del cliente cuando paga (D-065).</p>
@@ -166,7 +173,9 @@ export default async function AdminOffer({ params, searchParams }: Props) {
               <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{d.conditions}</p>
             </Panel>
           ) : null}
+          </div>
 
+          <div className="grid min-w-0 gap-5 empty:hidden max-xl:order-4">
           {d.stripe_checkout_session_id || d.sessions.length > 0 || d.stripe_payment_intent_id || d.stripe_subscription_id || d.refunds.length > 0 ? (
             <Panel title="Cobro en Stripe">
               <DefinitionList
@@ -197,7 +206,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
                     {d.refunds.map((r) => (
                       <li key={r.refund_id} className="flex flex-wrap items-center justify-between gap-2">
                         <span className={mono}>{r.refund_id}</span>
-                        <Pill tone={r.full ? "success" : "warning"}>{r.full ? "total" : "parcial"}</Pill>
+                        <Pill tone={r.full ? "success" : "warning"}>{r.full ? "Total" : "Parcial"}</Pill>
                       </li>
                     ))}
                   </ul>
@@ -235,17 +244,21 @@ export default async function AdminOffer({ params, searchParams }: Props) {
               </ol>
             )}
           </Panel>
+          </div>
         </div>
 
-        <div className="grid min-w-0 gap-5 max-xl:order-first">
-          {sendable ? <SendOfferPanel action={sendOfferAction} offerId={d.id} mode={stored === "draft" ? "send" : "resend"} blockedReason={blockedReason} /> : null}
+        <div className="grid min-w-0 gap-5 max-xl:contents">
+          <div className="grid min-w-0 gap-5 empty:hidden max-xl:order-1">
+            {sendable ? <SendOfferPanel action={sendOfferAction} offerId={d.id} mode={stored === "draft" ? "send" : "resend"} blockedReason={blockedReason} /> : null}
 
-          {stored === "draft" ? (
-            <Panel title="Editar" description="Solo los borradores se editan: al enviarla, el contenido queda congelado.">
-              <Link href={`/admin/ofertas/${d.id}/editar/`} className={buttonSecondary}>Editar el borrador</Link>
-            </Panel>
-          ) : null}
+            {stored === "draft" ? (
+              <Panel title="Editar" description="Solo los borradores se editan: al enviarla, el contenido queda congelado.">
+                <Link href={`/admin/ofertas/${d.id}/editar/`} className={buttonSecondary}>Editar el borrador</Link>
+              </Panel>
+            ) : null}
+          </div>
 
+          <div className="grid min-w-0 gap-5 empty:hidden max-xl:order-3">
           {cancellable ? (
             <Panel title="Cancelar la oferta" description="El enlace deja de valer. Las sesiones de pago abiertas se caducan en Stripe.">
               <form action={cancelOfferAction} className="grid gap-3">
@@ -254,7 +267,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
                   <div role="alert" className="border-warning-700 border bg-[#f5ebd8] p-3 text-sm">
                     <p className="font-bold">Hay un pago en curso.</p>
                     <p className="mt-1">Si cancelas ahora, el dinero llegará igualmente cuando Stripe lo liquide y el webhook lo devolverá. Cancela solo si estás seguro.</p>
-                    <label className="mt-2 flex min-h-9 items-start gap-2">
+                    <label className="mt-2 flex min-h-11 items-start gap-2">
                       <input type="checkbox" name="confirm_settling" required className="mt-0.5 size-4" />
                       <span>Entiendo que el cobro llegará y habrá que devolverlo</span>
                     </label>
@@ -270,8 +283,15 @@ export default async function AdminOffer({ params, searchParams }: Props) {
             </Panel>
           ) : null}
 
-          {canDecline ? (
-            <Panel title="Rechazar el encargo" description="Pagar no inicia el encargo (D-045). Si no lo aceptamos, se devuelve el importe íntegro.">
+          {canDecline || retryRefund ? (
+            <Panel
+              title={retryRefund ? "Reintentar la devolución" : "Rechazar el encargo"}
+              description={
+                retryRefund
+                  ? "El encargo ya está rechazado, pero la devolución no consta confirmada. Reintentar es seguro: Stripe no devuelve dos veces el mismo cobro."
+                  : "Pagar no inicia el encargo (D-045). Si no lo aceptamos, se devuelve el importe íntegro."
+              }
+            >
               <form action={declineOfferAction} className="grid gap-3">
                 <input type="hidden" name="id" value={d.id} />
                 <FilterField label="Motivo (opcional, interno, máximo 300 caracteres)">
@@ -280,8 +300,14 @@ export default async function AdminOffer({ params, searchParams }: Props) {
                 <p className="text-ink-500 text-xs">
                   Pide a Stripe la devolución íntegra del cobro{d.stripe_subscription_id ? " y cancela la cuota" : ""}. Es seguro repetirlo si algo falla: no se devuelve dos veces.
                 </p>
+                <label className="flex min-h-11 items-start gap-2 text-sm">
+                  <input type="checkbox" name="confirm_refund" required className="mt-1 size-4" />
+                  <span>Entiendo que se devuelve el cobro íntegro y no se puede deshacer</span>
+                </label>
                 <div>
-                  <SubmitButton className="adm-btn adm-btn-danger" pendingLabel="Rechazando…">Rechazar y devolver el importe</SubmitButton>
+                  <SubmitButton className="adm-btn adm-btn-danger" pendingLabel={retryRefund ? "Reintentando…" : "Rechazando…"}>
+                    {retryRefund ? "Reintentar la devolución" : "Rechazar y devolver el importe"}
+                  </SubmitButton>
                 </div>
               </form>
             </Panel>
@@ -290,12 +316,20 @@ export default async function AdminOffer({ params, searchParams }: Props) {
           {hasMoney && d.stripe_subscription_id ? (
             <Panel title="Cuota recurrente" description="La baja de estas cuotas solo la hace ECC: se anota antes de cancelar en Stripe.">
               <p className="text-ink-500 mb-3 text-sm">
-                {d.sub_cancel_at ? `Baja iniciada el ${fmtDateTime(d.sub_cancel_at)}. ` : ""}
+                {d.sub_cancel_at
+                  ? `Baja pedida el ${fmtDateTime(d.sub_cancel_at)}: pendiente de confirmar. La ficha no recibe el aviso de Stripe; comprueba en Stripe que la suscripción figura cancelada. `
+                  : ""}
                 Cancelar la cuota detiene los cobros futuros; no devuelve nada.
               </p>
-              <form action={cancelOfferSubscriptionAction}>
+              <form action={cancelOfferSubscriptionAction} className="grid gap-3">
                 <input type="hidden" name="id" value={d.id} />
-                <SubmitButton className="adm-btn adm-btn-danger" pendingLabel="Cancelando…">Cancelar la cuota</SubmitButton>
+                <label className="flex min-h-11 items-start gap-2 text-sm">
+                  <input type="checkbox" name="confirm_sub_cancel" required className="mt-1 size-4" />
+                  <span>Entiendo que se cancela la cuota y no se puede deshacer</span>
+                </label>
+                <div>
+                  <SubmitButton className="adm-btn adm-btn-danger" pendingLabel="Cancelando…">{d.sub_cancel_at ? "Repetir la baja de la cuota" : "Cancelar la cuota"}</SubmitButton>
+                </div>
               </form>
             </Panel>
           ) : null}
@@ -313,6 +347,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
               </Disclosure>
             </Panel>
           ) : null}
+          </div>
         </div>
       </div>
     </AdminShell>

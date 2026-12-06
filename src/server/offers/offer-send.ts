@@ -2,7 +2,6 @@ import "server-only";
 import { deliverAccountEmail, type DeliverDeps, type DeliverOutcome } from "@/server/email/deliver";
 import type { EmailLang } from "@/server/email/layout";
 import { renderOfferEmail } from "./offer-email";
-import type { OfferInterval } from "./schema";
 import type { SentOffer } from "./service";
 
 /**
@@ -26,8 +25,6 @@ export interface OfferEmailContext {
   /** Quien envía: titular del registro de correos. */
   adminId: string;
   lang?: EmailLang;
-  amountCents: number;
-  billingInterval: OfferInterval;
 }
 
 export function sendOfferEmail(deps: DeliverDeps, sent: SentOffer, ctx: OfferEmailContext): Promise<DeliverOutcome> {
@@ -39,7 +36,7 @@ export function sendOfferEmail(deps: DeliverDeps, sent: SentOffer, ctx: OfferEma
     to: sent.recipientEmail,
     render: () =>
       renderOfferEmail(
-        { reference: sent.reference, title: sent.title, recipientName: sent.recipientName, amountCents: ctx.amountCents, billingInterval: ctx.billingInterval, expiresAt: new Date(sent.expiresAt), url: sent.url },
+        { reference: sent.reference, title: sent.title, recipientName: sent.recipientName, amountCents: sent.amountCents, billingInterval: sent.billingInterval, expiresAt: new Date(sent.expiresAt), url: sent.url },
         { lang: ctx.lang },
       ),
   });

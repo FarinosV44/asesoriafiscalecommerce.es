@@ -147,9 +147,12 @@
   background: var(--adm-primary-hover);
   color: var(--color-white);
 }
+/* Destructive actions: a 2 px outline (not only the hue) tells them apart from the 1 px neutral buttons; still not a solid fill. */
 .adm .adm-btn-danger {
   border-color: var(--color-danger-700);
+  border-width: 2px;
   color: var(--color-danger-700);
+  font-weight: 700;
 }
 .adm .adm-btn-danger:hover:not(:disabled) {
   background: #f5e1df;
@@ -216,6 +219,10 @@
 }
 .adm :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select) {
   min-height: 2.5rem;
+}
+/* A field the server rejected: red AND a 2 px border, so the error does not depend on hue alone. Unlayered, so it beats the utilities. */
+.adm :where(input, select, textarea)[aria-invalid="true"] {
+  border: 2px solid var(--color-danger-700);
 }
 .adm :where(input, select, textarea):hover:not(:disabled) {
   border-color: var(--color-ink-500);
@@ -408,6 +415,10 @@
   text-align: left;
   text-transform: uppercase;
   white-space: nowrap;
+}
+/* Numeric columns: the header lines up with its figures (the cell carries text-right; the th rule above would otherwise win). */
+.adm-main div.overflow-x-auto > table thead th.text-right {
+  text-align: right;
 }
 .adm-main div.overflow-x-auto > table tbody tr {
   border-bottom: 1px solid var(--adm-rule-soft);

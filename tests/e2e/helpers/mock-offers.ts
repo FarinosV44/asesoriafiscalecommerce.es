@@ -29,6 +29,7 @@ interface Offer {
   stripe_subscription_id: string | null;
   stripe_payment_intent_id: string | null;
   sub_cancel_at: string | null;
+  accepted_at: string | null;
   paid_at: string | null;
   cancelled_at: string | null;
   declined_at: string | null;
@@ -58,6 +59,7 @@ const base = (n: number, over: Partial<Offer>): Offer => ({
   stripe_subscription_id: null,
   stripe_payment_intent_id: null,
   sub_cancel_at: null,
+  accepted_at: null,
   paid_at: null,
   cancelled_at: null,
   declined_at: null,
@@ -69,14 +71,14 @@ const base = (n: number, over: Partial<Offer>): Offer => ({
 
 export function seedOffers(): Offer[] {
   return [
-    base(1, { status: "draft", items: [{ description: "Alta", quantity: 2, unit_amount_cents: 123_450 }, { description: "Gestión trimestral del IVA de no establecidos, con presentación del modelo 303 y del resumen de operaciones", quantity: 4, unit_amount_cents: 25_000 }], grants_plan: "empresa", plan_limits: { seats: 5, entities: null } }),
-    base(2, { status: "sent", send_count: 1, sent_at: T(-2), expires_at: T(28), title: "Propuesta", recipient_name: null }),
-    base(3, { status: "accepted", send_count: 1, sent_at: T(-12), expires_at: T(18), sessions: [{ session_id: "cs_test_a1B2c3D4e5F6g7H8", state: "completed" }], settling_overdue: true }),
-    base(4, { status: "paid", send_count: 1, sent_at: T(-20), expires_at: T(10), paid_at: T(-15), stripe_payment_intent_id: "pi_3Pabcdefghij0123456789" }),
-    base(5, { status: "paid", billing_interval: "month", send_count: 1, sent_at: T(-20), expires_at: T(10), paid_at: T(-15), stripe_payment_intent_id: "pi_3Pabcdefghij0123456780", stripe_subscription_id: "sub_1Pabcdefghij0123456789", items: [{ description: "Cuota mensual de representación", quantity: 1, unit_amount_cents: 29_900 }] }),
-    base(6, { status: "declined", declined_at: T(-3), stripe_payment_intent_id: "pi_3Pabcdefghij0123456711", send_count: 1, sent_at: T(-30), paid_at: T(-20) }),
-    base(7, { status: "cancelled", cancelled_at: T(-4), send_count: 1, sent_at: T(-9) }),
-    base(8, { status: "expired", send_count: 1, sent_at: T(-60), expires_at: T(-30) }),
+    base(1, { status: "draft", created_at: T(-1), items: [{ description: "Alta", quantity: 2, unit_amount_cents: 123_450 }, { description: "Gestión trimestral del IVA de no establecidos, con presentación del modelo 303 y del resumen de operaciones", quantity: 4, unit_amount_cents: 25_000 }], grants_plan: "empresa", plan_limits: { seats: 5, entities: null } }),
+    base(2, { status: "sent", created_at: T(-5), send_count: 1, sent_at: T(-2), expires_at: T(28), title: "Propuesta", recipient_name: null }),
+    base(3, { status: "accepted", created_at: T(-20), accepted_at: T(-10), send_count: 1, sent_at: T(-12), expires_at: T(18), sessions: [{ session_id: "cs_test_a1B2c3D4e5F6g7H8", state: "completed" }], settling_overdue: true }),
+    base(4, { status: "paid", created_at: T(-30), accepted_at: T(-17), send_count: 1, sent_at: T(-20), expires_at: T(10), paid_at: T(-15), stripe_payment_intent_id: "pi_3Pabcdefghij0123456789" }),
+    base(5, { status: "paid", created_at: T(-30), accepted_at: T(-17), billing_interval: "month", send_count: 1, sent_at: T(-20), expires_at: T(10), paid_at: T(-15), stripe_payment_intent_id: "pi_3Pabcdefghij0123456780", stripe_subscription_id: "sub_1Pabcdefghij0123456789", items: [{ description: "Cuota mensual de representación", quantity: 1, unit_amount_cents: 29_900 }] }),
+    base(6, { status: "declined", created_at: T(-45), accepted_at: T(-24), declined_at: T(-3), stripe_payment_intent_id: "pi_3Pabcdefghij0123456711", send_count: 1, sent_at: T(-30), paid_at: T(-20) }),
+    base(7, { status: "cancelled", created_at: T(-12), cancelled_at: T(-4), send_count: 1, sent_at: T(-9) }),
+    base(8, { status: "expired", created_at: T(-70), send_count: 1, sent_at: T(-60), expires_at: T(-30) }),
   ];
 }
 
@@ -92,7 +94,7 @@ function detail(o: Offer) {
     plan_limits: o.plan_limits, engagement_template: o.engagement_template, conditions: o.conditions, validity_days: o.validity_days,
     terms_version: sent ? "2026-12-05" : null, content_sha256: sent ? "a3f1c2d4e5b6978899aabbccddeeff00112233445566778899aabbccddeeff00" : null,
     send_count: o.send_count, sent_at: o.sent_at, last_sent_at: o.sent_at, expires_at: o.expires_at, first_viewed_at: null,
-    accepted_at: ["accepted", "paid", "declined"].includes(o.status) ? T(-10) : null, accepted_by_email: ["accepted", "paid", "declined"].includes(o.status) ? o.recipient_email : null,
+    accepted_at: o.accepted_at, accepted_by_email: o.accepted_at ? o.recipient_email : null,
     paid_at: o.paid_at, declined_at: o.declined_at, refunded_at: null, cancelled_at: o.cancelled_at, cancelled_by: o.cancelled_at ? ID(900) : null, has_link: sent,
     anonymised_at: o.anonymised_at, stripe_checkout_session_id: o.sessions[0]?.session_id ?? null, stripe_subscription_id: o.stripe_subscription_id,
     stripe_payment_intent_id: o.stripe_payment_intent_id, stripe_refund_id: null, sessions: o.sessions, refunds: [], sub_cancel_at: o.sub_cancel_at, sub_cancel_by: o.sub_cancel_at ? ID(900) : null,
@@ -143,7 +145,7 @@ export function offersMock() {
       case "admin_offer_create": {
         const d = b.p_data as Partial<Offer> & { items: Offer["items"] };
         const n = ++seq;
-        const o = base(n, { id: ID(n), title: d.title ?? "", recipient_email: d.recipient_email ?? "", recipient_name: d.recipient_name ?? null, items: d.items, billing_interval: d.billing_interval ?? "one_off", grants_plan: d.grants_plan ?? null, plan_limits: d.plan_limits ?? {}, conditions: d.conditions ?? null, validity_days: d.validity_days ?? 30, created_at: new Date().toISOString() });
+        const o = base(n, { id: ID(n), created_at: new Date().toISOString(), title: d.title ?? "", recipient_email: d.recipient_email ?? "", recipient_name: d.recipient_name ?? null, items: d.items, billing_interval: d.billing_interval ?? "one_off", grants_plan: d.grants_plan ?? null, plan_limits: d.plan_limits ?? {}, conditions: d.conditions ?? null, validity_days: d.validity_days ?? 30 });
         offers.unshift(o);
         audit("offer.create", o.id, { reference: o.reference });
         return send(200, { id: o.id, reference: o.reference }), true;
@@ -159,13 +161,21 @@ export function offersMock() {
       case "admin_offer_send": {
         const o = find(b.p_id);
         if (!o) return fail("offer_not_found"), true;
+        // Como la base real: el recuento esperado se comprueba antes de tocar nada (L1 de la auditoría).
+        if (typeof b.p_expect_send_count === "number" && b.p_expect_send_count !== o.send_count) return fail("offer_transition_invalid"), true;
         const first = o.status === "draft";
         o.status = o.status === "draft" ? "sent" : o.status;
         o.send_count += 1;
         o.sent_at = new Date().toISOString();
         o.expires_at = new Date(Date.now() + o.validity_days * 86_400_000).toISOString();
         audit(first ? "offer.send" : "offer.resend", o.id, { from: first ? "draft" : "sent", send_count: o.send_count });
-        return send(200, { id: o.id, reference: o.reference, recipient_email: o.recipient_email, recipient_name: o.recipient_name, title: o.title, expires_at: o.expires_at, terms_version: "2026-12-05", content_sha256: "a".repeat(64), resend: !first }), true;
+        return send(200, { id: o.id, reference: o.reference, recipient_email: o.recipient_email, recipient_name: o.recipient_name, title: o.title, expires_at: o.expires_at, terms_version: "2026-12-05", content_sha256: "a".repeat(64), amount_cents: total(o), billing_interval: o.billing_interval, resend: !first }), true;
+      }
+      case "admin_offer_audit_stripe": {
+        const o = find(b.p_id);
+        if (!o) return fail("offer_not_found"), true;
+        audit(String(b.p_action), o.id, { reference: o.reference, outcome: b.p_outcome, count: b.p_count });
+        return send(200, null), true;
       }
       case "admin_offer_cancel": {
         const o = find(b.p_id);

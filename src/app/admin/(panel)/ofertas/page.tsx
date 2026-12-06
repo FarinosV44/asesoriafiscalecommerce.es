@@ -69,7 +69,7 @@ export default async function AdminOffers({ searchParams }: Props) {
           </EmptyState>
         ) : (
           <>
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto xl:block">
             <table>
               <thead>
                 <tr>
@@ -111,11 +111,11 @@ export default async function AdminOffers({ searchParams }: Props) {
             </table>
             </div>
 
-            <ul className="grid divide-y md:hidden" aria-label="Ofertas">
+            <ul className="bg-sand-300 grid gap-px md:grid-cols-2 xl:hidden" aria-label="Ofertas">
               {page.rows.map((o) => {
                 const st = (isOfferStatus(o.effective_status) ? o.effective_status : "draft") as OfferStatus;
                 return (
-                  <li key={o.id} className="border-sand-300 grid gap-1.5 p-3.5">
+                  <li key={o.id} className="grid content-start gap-1.5 bg-white p-3.5 md:[&:last-child:nth-child(odd)]:col-span-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <Link href={`/admin/ofertas/${o.id}/`} className={`${tableLink} [overflow-wrap:anywhere]`}>{o.reference}</Link>
                       <Pill tone={STATUS_TONE[st]}>{STATUS_LABEL[st]}</Pill>

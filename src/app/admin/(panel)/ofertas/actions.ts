@@ -57,7 +57,7 @@ export async function createOfferAction(_prev: OfferFormState, form: FormData): 
   const values = readOfferForm(form);
   if (offerLimited("write", admin.user.id)) return { error: "limite-uso", values };
   const parsed = parseOfferForm(values, { recurringOpen: OFFER_RECURRING_PORTAL_READY });
-  if (!parsed.ok) return { error: parsed.error, values };
+  if (!parsed.ok) return { error: parsed.error, values, ...(parsed.row === undefined ? {} : { row: parsed.row }) };
   let id: string;
   try {
     id = (await createOfferDraft(offerDeps(admin), offerActor(admin), parsed.input)).id;
@@ -76,7 +76,7 @@ export async function updateOfferAction(_prev: OfferFormState, form: FormData): 
   const values = readOfferForm(form);
   if (offerLimited("write", admin.user.id)) return { error: "limite-uso", values };
   const parsed = parseOfferForm(values, { recurringOpen: OFFER_RECURRING_PORTAL_READY });
-  if (!parsed.ok) return { error: parsed.error, values };
+  if (!parsed.ok) return { error: parsed.error, values, ...(parsed.row === undefined ? {} : { row: parsed.row }) };
   try {
     await updateOfferDraft(offerDeps(admin), offerActor(admin), id, parsed.input);
   } catch (e) {
@@ -99,7 +99,7 @@ export async function sendOfferAction(_prev: SendOfferState, form: FormData): Pr
   const lang = form.get("lang") === "en" ? "en" : "es";
   if (offerLimited("send", admin.user.id)) return { ok: false, notice: "limite-uso" };
   try {
-    const r = await sendOfferFlow({ deps: offerDeps(admin), actor: offerActor(admin), email: liveDeliverDeps(), id, mode, lang, termsVersion: TERMS_VERSION, recurringOpen: OFFER_RECURRING_PORTAL_READY });
+    const r = await sendOfferFlow({ deps: offerDeps(admin), actor: offerActor(admin), email: liveDeliverDeps(), id, mode, lang, termsVersion: TERMS_VERSION, recurringOpen: OFFER_RECURRING_PORTAL_READY, confirmResend: form.get("confirm_resend") === "on" });
     revalidatePath(BASE);
     revalidatePath(`${BASE}${id}/`);
     if (r.kind === "refused") return { ok: false, notice: r.notice };
@@ -129,6 +129,8 @@ export async function declineOfferAction(form: FormData): Promise<void> {
   await assertSameOrigin();
   const admin = await requireAdmin();
   const id = idOf(form);
+  // Devolver el cobro no se deshace: sin la casilla de confirmación no se toca nada (la pantalla también la exige, pero esto es lo que vale).
+  if (form.get("confirm_refund") !== "on") back(id, "confirmar-devolucion");
   if (offerLimited("stripe", admin.user.id)) back(id, "limite-uso");
   let notice: string;
   try {
@@ -144,6 +146,7 @@ export async function cancelOfferSubscriptionAction(form: FormData): Promise<voi
   await assertSameOrigin();
   const admin = await requireAdmin();
   const id = idOf(form);
+  if (form.get("confirm_sub_cancel") !== "on") back(id, "confirmar-baja");
   if (offerLimited("stripe", admin.user.id)) back(id, "limite-uso");
   let notice: string;
   try {

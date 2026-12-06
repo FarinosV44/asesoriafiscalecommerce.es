@@ -29,6 +29,15 @@ const LIMIT_TEXT: Record<string, { label: string; placeholder: string }> = {
   importsPerMonth: { label: "Importaciones al mes", placeholder: "número" },
 };
 
+type ItemField = "description" | "quantity" | "price";
+/** Qué campo de la partida señala cada error del servidor, y el mensaje que se pinta junto a él. */
+const ERROR_FIELD: Record<string, ItemField> = { descripcion: "description", cantidad: "quantity", importe: "price" };
+const ROW_ERROR: Record<ItemField, string> = {
+  description: "Falta la descripción (hasta 200 caracteres)",
+  quantity: "Cantidad no válida (de 1 a 100)",
+  price: "Importe no válido",
+};
+
 export function OfferForm({
   action,
   initial,
@@ -61,7 +70,19 @@ export function OfferForm({
     if (cents !== null && qty > 0) total += cents * qty;
     else if (touched) incomplete++;
   }
-  const error = state?.error ? (OFFER_FORM_ERRORS[state.error] ?? OFFER_FORM_ERRORS.error) : null;
+  // Campo de la partida señalada por el servidor que sigue mal AHORA (al corregirlo, la marca desaparece sin esperar a otro envío).
+  const badField = (i: number): ItemField | undefined => {
+    const field = state?.row === i && state.error ? ERROR_FIELD[state.error] : undefined;
+    const it = v.items[i];
+    if (!field || !it) return undefined;
+    const stillBad =
+      field === "description" ? it.description.trim() === "" || it.description.trim().length > 200
+      : field === "quantity" ? !/^\d{1,3}$/.test(it.quantity.trim()) || Number(it.quantity.trim()) < 1 || Number(it.quantity.trim()) > 100
+      : parseEuros(it.price) === null;
+    return stillBad ? field : undefined;
+  };
+  const base = state?.error ? (OFFER_FORM_ERRORS[state.error] ?? OFFER_FORM_ERRORS.error) : null;
+  const error = base && state?.row !== undefined ? `Partida ${state.row + 1}: ${base}` : base;
   // Un error del servidor se anuncia y se lleva a la vista: el botón está al final de un formulario largo y el aviso arriba.
   const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -72,7 +93,7 @@ export function OfferForm({
     <form action={formAction} className="grid gap-5" noValidate={false}>
       {offerId ? <input type="hidden" name="id" value={offerId} /> : null}
       {error ? (
-        <p ref={alertRef} tabIndex={-1} role="alert" className="border-danger-700 border bg-[#f5e1df] p-3 text-sm focus:outline-none">
+        <p ref={alertRef} tabIndex={-1} role="alert" className="border-danger-700 scroll-mt-16 border bg-[#f5e1df] p-3 text-sm focus:outline-none">
           {error}
         </p>
       ) : null}
@@ -107,8 +128,11 @@ export function OfferForm({
             <input name="validity_days" type="number" inputMode="numeric" min={1} max={90} step={1} required value={v.validity_days} onChange={(e) => set("validity_days", e.target.value)} className={inputClass} />
           </FilterField>
           <FilterField label="Plantilla de encargo (opcional)">
-            <input name="engagement_template" maxLength={60} pattern="[a-z0-9\-]{1,60}" title="Minúsculas, cifras y guiones" autoComplete="off" spellCheck={false} value={v.engagement_template} onChange={(e) => set("engagement_template", e.target.value)} className={inputClass} />
+            <input name="engagement_template" maxLength={60} pattern="[a-z0-9\-]{1,60}" title="Minúsculas, cifras y guiones" aria-describedby="plantilla-ayuda" autoComplete="off" spellCheck={false} value={v.engagement_template} onChange={(e) => set("engagement_template", e.target.value)} className={inputClass} />
           </FilterField>
+          <p id="plantilla-ayuda" className="text-ink-500 text-xs sm:col-span-2">
+            Identificador de la plantilla de encargo que usará el personal al aceptar el encargo: minúsculas, cifras y guiones, hasta 60 caracteres. Déjalo vacío si no hay ninguna.
+          </p>
         </div>
         {!recurringOpen ? (
           <p className="text-ink-500 mt-3 text-xs">
@@ -122,27 +146,35 @@ export function OfferForm({
         description="Importes en euros sin IVA (por ejemplo 900 o 1.234,50). El IVA lo calcula Stripe Tax con los datos de facturación del cliente al pagar."
       >
         <ul className="grid gap-3" aria-label="Partidas de la oferta">
-          {v.items.map((it, i) => (
-            <li key={i} className="border-sand-300 grid grid-cols-[minmax(0,1fr)_5.5rem_11.5rem_auto] items-end gap-2 border-b pb-3 max-md:grid-cols-[5.5rem_minmax(0,1fr)_auto] last:border-b-0 last:pb-0">
-              <FilterField label={`Descripción de la partida ${i + 1}`} className="max-md:col-span-3">
-                <input name="item_description" maxLength={200} autoComplete="off" value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} className={inputClass} />
-              </FilterField>
-              <FilterField label="Cantidad">
-                <input name="item_quantity" inputMode="numeric" maxLength={3} autoComplete="off" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })} className={`${inputClass} tabular-nums`} />
-              </FilterField>
-              <FilterField label="Importe unitario (€, sin IVA)">
-                <input name="item_price" inputMode="decimal" maxLength={20} autoComplete="off" placeholder="0,00" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} className={`${inputClass} text-right tabular-nums`} />
-              </FilterField>
-              <button
-                type="button"
-                disabled={v.items.length <= 1}
-                onClick={() => setV((p) => ({ ...p, items: p.items.filter((_, j) => j !== i) }))}
-                className="adm-btn adm-btn-danger"
-              >
-                Quitar<span className="sr-only"> la partida {i + 1}</span>
-              </button>
-            </li>
-          ))}
+          {v.items.map((it, i) => {
+            const bad = badField(i);
+            const errId = `partida-${i + 1}-error`;
+            const invalid = (f: ItemField) => (bad === f ? true : undefined);
+            return (
+              <li key={i} className="border-sand-300 grid grid-cols-[minmax(0,1fr)_5.5rem_11.5rem_auto] items-end gap-2 border-b pb-3 max-lg:grid-cols-[5.5rem_minmax(0,1fr)_auto] last:border-b-0 last:pb-0">
+                <FilterField label={`Descripción de la partida ${i + 1}`} className="max-lg:col-span-3">
+                  <input name="item_description" maxLength={200} autoComplete="off" value={it.description} aria-invalid={invalid("description")} aria-describedby={bad === "description" ? errId : undefined} onChange={(e) => setItem(i, { description: e.target.value })} className={`${inputClass}`} />
+                </FilterField>
+                <FilterField label="Cantidad">
+                  <input name="item_quantity" inputMode="numeric" maxLength={3} autoComplete="off" value={it.quantity} aria-invalid={invalid("quantity")} aria-describedby={bad === "quantity" ? errId : undefined} onChange={(e) => setItem(i, { quantity: e.target.value })} className={`${inputClass} tabular-nums`} />
+                </FilterField>
+                <FilterField label="Importe unitario (€, sin IVA)">
+                  <input name="item_price" inputMode="decimal" maxLength={20} autoComplete="off" placeholder="0,00" value={it.price} aria-invalid={invalid("price")} aria-describedby={bad === "price" ? errId : undefined} onChange={(e) => setItem(i, { price: e.target.value })} className={`${inputClass} text-right tabular-nums`} />
+                </FilterField>
+                {/* Con una sola partida no hay nada que quitar: el botón no aparece (en vez de quedar desactivado sin explicación). */}
+                {v.items.length > 1 ? (
+                  <button type="button" onClick={() => setV((p) => ({ ...p, items: p.items.filter((_, j) => j !== i) }))} className="adm-btn adm-btn-danger">
+                    Quitar<span className="sr-only"> la partida {i + 1}</span>
+                  </button>
+                ) : null}
+                {bad ? (
+                  <p id={errId} className="text-danger-700 col-span-full text-xs font-semibold">
+                    {ROW_ERROR[bad]}
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <button type="button" disabled={v.items.length >= maxItems} onClick={() => setV((p) => ({ ...p, items: [...p.items, emptyOfferItem()] }))} className={buttonSecondary}>
@@ -151,7 +183,7 @@ export function OfferForm({
           <p className="text-sm" aria-live="polite">
             <span className="text-ink-500">Total sin IVA: </span>
             <strong className="tabular-nums">{formatCents(total)}</strong>
-            {incomplete > 0 ? <span className="text-warning-700 block text-xs sm:ml-2 sm:inline">{incomplete} partida(s) sin completar</span> : null}
+            {incomplete > 0 ? <span className="text-warning-700 block text-xs sm:ml-2 sm:inline">{incomplete === 1 ? "1 partida sin completar" : `${incomplete} partidas sin completar`}</span> : null}
           </p>
         </div>
       </Panel>
@@ -174,7 +206,7 @@ export function OfferForm({
                     <input name={`limit_${k}`} maxLength={10} autoComplete="off" placeholder={t.placeholder} value={v.limits[k] ?? ""} onChange={(e) => setLimit(k, e.target.value)} className={inputClass} />
                   </FilterField>
                 ))}
-                <FilterField label="API privada">
+                <FilterField label="API privada" className="sm:[&:last-child:nth-child(odd)]:col-span-2">
                   <select name="limit_apiPrivate" value={v.limits.apiPrivate ?? ""} onChange={(e) => setLimit("apiPrivate", e.target.value)} className={inputClass}>
                     <option value="">La del plan</option>
                     <option value="on">Incluida</option>

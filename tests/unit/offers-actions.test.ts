@@ -97,6 +97,24 @@ describe("sendOfferAction", () => {
   });
 });
 
+describe("confirmaciones del servidor (M4): sin la casilla no se toca la base ni Stripe", () => {
+  it("rechazar y devolver exige confirm_refund; cancelar la cuota exige confirm_sub_cancel", async () => {
+    expect(await digestOf(actions.declineOfferAction(form({ id: ID, reason: "x" })))).toContain("r=confirmar-devolucion");
+    expect(await digestOf(actions.cancelOfferSubscriptionAction(form({ id: ID })))).toContain("r=confirmar-baja");
+    expect(h.db.calls).toEqual([]);
+  });
+});
+
+describe("error de partida (M3)", () => {
+  it("el estado lleva la fila (desde 0) del error para marcarla en el formulario", async () => {
+    const f = form(okForm);
+    f.append("item_description", "Otra");
+    f.append("item_quantity", "1");
+    f.append("item_price", "no");
+    expect(await actions.createOfferAction(null, f)).toMatchObject({ error: "importe", row: 1 });
+  });
+});
+
 describe("tope por administrador", () => {
   it("al agotar el cupo de anonimizar, la acción redirige a «limite-uso» sin llegar a la base", async () => {
     const results: string[] = [];

@@ -25,6 +25,7 @@ export function formatCents(cents: number | null | undefined, lang: MoneyLang = 
 
 /**
  * Lee un importe en euros escrito por una persona y lo devuelve en céntimos enteros, o null si no es un importe claro.
+ *  - Un grupo de miles nunca empieza por cero («0.900» o «01.234» no son importes: se rechazan en lugar de adivinar).
  *  - Con coma: la coma es el separador decimal («900,5», «1.234,56»; los puntos solo pueden ser separadores de miles de tres cifras).
  *  - Sin coma: un único punto seguido de una o dos cifras es decimal («900.50»); en otro caso los puntos son miles («1.234», «1.234.567»).
  *  - Sin signo, sin símbolo, sin notación científica, como mucho dos decimales, nunca cero.
@@ -35,13 +36,13 @@ export function parseEuros(input: string): number | null {
   let intPart: string;
   let decPart = "";
   if (s.includes(",")) {
-    const m = /^(\d{1,3}(?:\.\d{3})+|\d+),(\d{1,2})$/.exec(s);
+    const m = /^([1-9]\d{0,2}(?:\.\d{3})+|\d+),(\d{1,2})$/.exec(s);
     if (!m) return null;
     intPart = m[1]!.replace(/\./g, "");
     decPart = m[2]!;
   } else if (/^\d+\.\d{1,2}$/.test(s)) {
     [intPart, decPart] = s.split(".") as [string, string];
-  } else if (/^(\d{1,3}(?:\.\d{3})+|\d+)$/.test(s)) {
+  } else if (/^([1-9]\d{0,2}(?:\.\d{3})+|\d+)$/.test(s)) {
     intPart = s.replace(/\./g, "");
   } else {
     return null;

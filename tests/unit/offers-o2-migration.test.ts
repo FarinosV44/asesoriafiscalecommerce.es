@@ -1,5 +1,5 @@
 /**
- * OFFERS O2: 20261206180000_offers_o2.sql sobre PGlite con todas las anteriores.
+ * OFFERS O2: 20261206167000_offers_o2.sql sobre PGlite con todas las anteriores.
  *  - email_log admite el tipo offer_sent (y sigue rechazando uno desconocido).
  *  - admin_offer_list devuelve settling_overdue (pago en curso desde hace más de 7 días) y conserva privilegios y auditoría.
  *  - Reversión: restaura la lista anterior y la restricción de tipos; idempotente.
@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generateLinkToken } from "@/lib/security/link-token";
 import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
-const MIGRATION = "20261206180000_offers_o2";
+const MIGRATION = "20261206167000_offers_o2";
 const ADMIN = "d4000000-0000-4000-8000-000000000001";
 const CLIENT = "d4000000-0000-4000-8000-000000000002";
 const ITEMS = [{ description: "Alta en el registro de IVA", quantity: 1, unit_amount_cents: 90_000 }];
@@ -46,7 +46,7 @@ describe("la migración", () => {
   it("existe, va después de la de ofertas, la de equipos y la de pago estricto, y tiene su reversión", () => {
     const names = migrationFiles().map((f) => path.basename(f, ".sql"));
     expect(names).toContain(MIGRATION);
-    for (const before of ["20261206110000_offers", "20261206120000_team", "20261206170000_offers_mark_paid_strict"]) expect(names.indexOf(MIGRATION)).toBeGreaterThan(names.indexOf(before));
+    for (const before of ["20261206110000_offers", "20261206120000_team", "20261206166000_offers_mark_paid_strict"]) expect(names.indexOf(MIGRATION)).toBeGreaterThan(names.indexOf(before));
     expect(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`))).toMatch(/admin_offer_list/);
   });
 });
@@ -96,6 +96,78 @@ describe("admin_offer_list: settling_overdue", () => {
   });
 });
 
+
+describe("admin_offer_send: recuento esperado bajo el cerrojo (L1) e importe en la respuesta (L2)", () => {
+  const draft = async () =>
+    (await svc<{ r: { id: string } }>(`select public.admin_offer_create($1, 'admin@ecc.test', $2::jsonb) as r`, [ADMIN, JSON.stringify({ recipient_email: "ana@acme.test", title: "Oferta", items: ITEMS })]))[0]!.r.id;
+  const send = (id: string, expect: number | null) => {
+    const tok = generateLinkToken();
+    return svc<{ r: Record<string, unknown> }>(`select public.admin_offer_send($1, 'admin@ecc.test', $2, $3, 'v1', $4) as r`, [ADMIN, id, tok.hash, expect]).then((rows) => ({ r: rows[0]!.r, hash: tok.hash }));
+  };
+  const hashOf = async (id: string) => (await t.db.query<{ token_hash: string }>(`select token_hash from public.offers where id = $1`, [id])).rows[0]!.token_hash;
+
+  it("devuelve importe y periodicidad (el correo se arma solo con lo enviado)", async () => {
+    const id = await draft();
+    const { r } = await send(id, 0);
+    expect(r).toMatchObject({ amount_cents: 90_000, billing_interval: "one_off", resend: false });
+  });
+
+  it("un recuento que ya no coincide es offer_transition_invalid y NO rota el enlace ni cuenta el envío", async () => {
+    const id = await draft();
+    const first = await send(id, 0);
+    // segundo clic de la misma pantalla (creía 0 envíos): se rechaza y el enlace recién enviado sigue siendo el primero
+    await expect(send(id, 0)).rejects.toThrow(/offer_transition_invalid/);
+    expect(await hashOf(id)).toBe(first.hash);
+    expect((await t.db.query<{ send_count: number }>(`select send_count from public.offers where id = $1`, [id])).rows[0]!.send_count).toBe(1);
+    // un reenvío consciente (cree 1) sí rota
+    const second = await send(id, 1);
+    expect(second.r.resend).toBe(true);
+    expect(await hashOf(id)).toBe(second.hash);
+    await expect(send(id, 1)).rejects.toThrow(/offer_transition_invalid/);
+  });
+
+  it("sin recuento (null) conserva el comportamiento anterior; la firma antigua de 5 argumentos ya no existe", async () => {
+    const id = await draft();
+    await send(id, null);
+    await send(id, null);
+    expect((await t.db.query<{ n: number }>(`select count(*)::int as n from pg_proc where proname = 'admin_offer_send'`)).rows[0]!.n).toBe(1);
+  });
+
+  it("solo service_role lo ejecuta", async () => {
+    const id = await draft();
+    const tok = generateLinkToken();
+    await expect(t.as(CLIENT, "aal2", `select public.admin_offer_send($1, 'a@b.test', $2, $3, 'v1', 0)`, [ADMIN, id, tok.hash])).rejects.toThrow(/permission denied/);
+    await expect(t.as(null, "aal1", `select public.admin_offer_send($1, 'a@b.test', $2, $3, 'v1', 0)`, [ADMIN, id, tok.hash])).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("admin_offer_audit_stripe (L3)", () => {
+  const some = async () =>
+    (await svc<{ r: { id: string } }>(`select public.admin_offer_create($1, 'admin@ecc.test', $2::jsonb) as r`, [ADMIN, JSON.stringify({ recipient_email: "ana@acme.test", title: "Oferta", items: ITEMS })]))[0]!.r.id;
+  const rows = async (id: string, action: string) => (await t.db.query<{ admin_id: string; meta: Record<string, unknown> }>(`select admin_id, meta from public.admin_audit_log where action = $1 and target_id = $2`, [action, id])).rows;
+
+  it("deja una fila con el administrador y el código de resultado, sin texto libre", async () => {
+    const id = await some();
+    for (const [action, outcome] of [["offer.refund_requested", "ok"], ["offer.sub_cancel_stripe", "failed"], ["offer.session_expired", "completed"]] as const)
+      await svc(`select public.admin_offer_audit_stripe($1, 'admin@ecc.test', $2, $3, $4, 2)`, [ADMIN, id, action, outcome]);
+    const r = await rows(id, "offer.refund_requested");
+    expect(r).toHaveLength(1);
+    expect(r[0]!.admin_id).toBe(ADMIN);
+    expect(r[0]!.meta).toEqual({ reference: expect.stringMatching(/^ECC-O-/), outcome: "ok", count: 2 });
+    expect((await rows(id, "offer.sub_cancel_stripe"))[0]!.meta.outcome).toBe("failed");
+    expect((await rows(id, "offer.session_expired"))[0]!.meta.outcome).toBe("completed");
+  });
+
+  it("rechaza acciones y resultados fuera de la lista cerrada, ofertas inexistentes y a quien no es administrador", async () => {
+    const id = await some();
+    await expect(svc(`select public.admin_offer_audit_stripe($1, 'a@b.test', $2, 'offer.cancel', 'ok')`, [ADMIN, id])).rejects.toThrow(/offer_invalid_data/);
+    await expect(svc(`select public.admin_offer_audit_stripe($1, 'a@b.test', $2, 'offer.refund_requested', 'sk_live_SECRETO')`, [ADMIN, id])).rejects.toThrow(/offer_invalid_data/);
+    await expect(svc(`select public.admin_offer_audit_stripe($1, 'a@b.test', gen_random_uuid(), 'offer.refund_requested', 'ok')`, [ADMIN])).rejects.toThrow(/offer_not_found/);
+    await expect(svc(`select public.admin_offer_audit_stripe($1, 'a@b.test', $2, 'offer.refund_requested', 'ok')`, [CLIENT, id])).rejects.toThrow();
+    await expect(t.as(CLIENT, "aal2", `select public.admin_offer_audit_stripe($1, 'a@b.test', $2, 'offer.refund_requested', 'ok')`, [ADMIN, id])).rejects.toThrow(/permission denied/);
+    expect(await rows(id, "offer.refund_requested")).toHaveLength(0);
+  });
+});
 describe("reversión", () => {
   it("restaura la lista sin settling_overdue y la restricción sin offer_sent; idempotente", async () => {
     const own = await createTestDb();
@@ -112,6 +184,11 @@ describe("reversión", () => {
     expect(rows).toEqual([]);
     const cols = (await own.db.query<{ n: string }>(`select pg_get_function_result('public.admin_offer_list(uuid,text,text,text,timestamptz,uuid,integer)'::regprocedure) as n`)).rows[0]!.n;
     expect(cols).not.toMatch(/settling_overdue/);
+    // admin_offer_send vuelve a su firma de 5 argumentos y la función de rastro de Stripe desaparece
+    const sig = (await own.db.query<{ a: string }>(`select pg_get_function_identity_arguments(oid) as a from pg_proc where proname = 'admin_offer_send'`)).rows.map((r) => r.a);
+    expect(sig).toHaveLength(1);
+    expect(sig[0]).not.toMatch(/p_expect_send_count/);
+    expect((await own.db.query(`select 1 from pg_proc where proname = 'admin_offer_audit_stripe'`)).rows).toEqual([]);
     await expect(own.as(ADMIN, "aal2", `select * from public.admin_offer_list($1, 'a@b.test')`, [ADMIN])).rejects.toThrow(/permission denied/);
   }, 120_000);
 });

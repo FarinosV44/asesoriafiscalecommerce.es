@@ -79,6 +79,19 @@ describe("parseOfferForm", () => {
     expect(bad({ billing_interval: "year" }, false)).toBe("recurrente-bloqueado");
   });
 
+  it("los errores de una partida dicen QUÉ partida (índice en el formulario, contando también las filas vacías que se descartan)", () => {
+    const items = [
+      { description: "ok", quantity: "1", price: "10" },
+      { description: "", quantity: "1", price: "" }, // vacía: se descarta, pero cuenta como fila 2
+      { description: "mala", quantity: "1", price: "abc" },
+    ];
+    expect(parseOfferForm(valid({ items }), { recurringOpen: false })).toEqual({ ok: false, error: "importe", row: 2 });
+    expect(parseOfferForm(valid({ items: [{ description: "", quantity: "1", price: "5" }] }), { recurringOpen: false })).toEqual({ ok: false, error: "descripcion", row: 0 });
+    expect(parseOfferForm(valid({ items: [{ description: "a", quantity: "0", price: "5" }, { description: "b", quantity: "1", price: "5" }] }), { recurringOpen: false })).toEqual({ ok: false, error: "cantidad", row: 0 });
+    // un error que no es de una partida no lleva fila
+    expect(parseOfferForm(valid({ title: "" }), { recurringOpen: false })).toEqual({ ok: false, error: "titulo" });
+  });
+
   it("el plan Empresa admite límites propios; un valor inválido es «limites»", () => {
     const l = emptyOfferForm().limits;
     const ok = parseOfferForm(valid({ grants_plan: "empresa", limits: { ...l, seats: "5", entities: "sin", apiPrivate: "on" } }), { recurringOpen: false });

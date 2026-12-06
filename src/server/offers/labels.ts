@@ -16,11 +16,11 @@ export const STATUS_LABEL: Record<OfferStatus, string> = {
   cancelled: "Cancelada",
 };
 
-export type StatusTone = "neutral" | "coral" | "danger" | "warning" | "success";
+export type StatusTone = "neutral" | "info" | "danger" | "warning" | "success";
 export const STATUS_TONE: Record<OfferStatus, StatusTone> = {
   draft: "neutral",
-  sent: "coral",
-  viewed: "coral",
+  sent: "info",
+  viewed: "info",
   accepted: "warning",
   paid: "success",
   declined: "danger",
@@ -76,6 +76,9 @@ export const OFFER_NOTICES: Record<string, Notice> = {
     tone: "error",
     text: "Oferta cancelada, pero no se han podido caducar todas las sesiones de pago en Stripe. Caducan solas en 24 horas como mucho; si alguna se pagara, el cobro se devuelve.",
   },
+  "confirmar-reenvio": { tone: "error", text: "Un reenvío genera un enlace nuevo y deja sin valor el que ya tiene el destinatario: marca la casilla para confirmarlo." },
+  "confirmar-devolucion": { tone: "error", text: "Marca la casilla para confirmar que se devuelve el cobro íntegro y que no se puede deshacer." },
+  "confirmar-baja": { tone: "error", text: "Marca la casilla para confirmar que se cancela la cuota y que no se puede deshacer." },
   "confirmar-pago": {
     tone: "error",
     text: "Hay un pago en curso: marca la casilla para confirmar que quieres cancelar de todos modos.",
@@ -91,10 +94,10 @@ export const OFFER_NOTICES: Record<string, Notice> = {
   },
   "rechazada-stripe-fallo": {
     tone: "error",
-    text: "Encargo rechazado, pero no se ha podido pedir la devolución a Stripe. Vuelve a pulsar «Rechazar» para reintentarlo (es seguro repetirlo) o devuélvelo a mano en Stripe.",
+    text: "Encargo rechazado, pero no se ha podido pedir la devolución a Stripe. Usa «Reintentar la devolución» en la ficha (es seguro repetirlo: no se devuelve dos veces) o devuélvelo a mano en Stripe.",
   },
   "rechazada-sin-cambio": { tone: "ok", text: "La oferta ya estaba rechazada; se ha vuelto a comprobar la devolución." },
-  "cuota-cancelada": { tone: "ok", text: "Cuota cancelada en Stripe (marcada antes como baja iniciada por ECC)." },
+  "cuota-cancelada": { tone: "ok", text: "Baja de la cuota pedida a Stripe (marcada antes como baja iniciada por ECC). Consta como pendiente de confirmar hasta que Stripe avise de la cancelación." },
   "cuota-sin-stripe": { tone: "error", text: "Stripe no está configurado en este entorno: no se ha marcado ni cancelado nada." },
   "cuota-fallo": { tone: "error", text: "No se ha podido cancelar la cuota en Stripe. Es seguro repetirlo." },
   "cuota-no-aplica": { tone: "error", text: "Esta oferta no tiene una cuota activa que cancelar." },

@@ -9,7 +9,7 @@ import { parseLimitField } from "./plans-form";
  * navegador se acota al leerlo y se valida aquí ANTES del servicio (que vuelve a validar con zod y la base con sus restricciones). Cada
  * fallo es una CLAVE cerrada (OFFER_FORM_ERRORS), nunca texto del navegador.
  */
-export type OfferFormParsed = { ok: true; input: CreateOfferInput } | { ok: false; error: string };
+export type OfferFormParsed = { ok: true; input: CreateOfferInput } | { ok: false; error: string; /** Fila (desde 0, tal como está en el formulario) del error de una partida. */ row?: number };
 
 /** Filas que se leen como mucho del formulario (el tope real es OFFER_MAX_ITEMS; el exceso se rechaza, no se ignora en silencio). */
 const MAX_ROWS_READ = OFFER_MAX_ITEMS + 20;
@@ -42,7 +42,7 @@ const TEMPLATE = /^[a-z0-9-]{1,60}$/;
 
 /** Valida y convierte los valores en bruto a la entrada del servicio (importes en céntimos enteros, sin IVA). */
 export function parseOfferForm(v: OfferFormValues, opts: { recurringOpen: boolean }): OfferFormParsed {
-  const fail = (error: string): OfferFormParsed => ({ ok: false, error });
+  const fail = (error: string, row?: number): OfferFormParsed => (row === undefined ? { ok: false, error } : { ok: false, error, row });
 
   const email = v.recipient_email.trim();
   if (email === "") return fail("correo");
@@ -52,17 +52,17 @@ export function parseOfferForm(v: OfferFormValues, opts: { recurringOpen: boolea
   if (title === "" || title.length > 200) return fail("titulo");
 
   // Una fila vacía (sin texto ni importe y con la cantidad por defecto) se descarta; una a medias es un error.
-  const filled = v.items.filter((i) => i.description.trim() !== "" || i.price.trim() !== "" || !["", "1"].includes(i.quantity.trim()));
+  const filled = v.items.map((row, index) => ({ row, index })).filter(({ row: i }) => i.description.trim() !== "" || i.price.trim() !== "" || !["", "1"].includes(i.quantity.trim()));
   if (filled.length < 1 || filled.length > OFFER_MAX_ITEMS) return fail("partidas");
   const items: { description: string; quantity: number; unit_amount_cents: number }[] = [];
   let total = 0;
-  for (const row of filled) {
+  for (const { row, index } of filled) {
     const description = row.description.trim();
-    if (description === "" || description.length > 200) return fail("descripcion");
+    if (description === "" || description.length > 200) return fail("descripcion", index);
     const qty = row.quantity.trim();
-    if (!QUANTITY.test(qty) || Number(qty) < 1 || Number(qty) > 100) return fail("cantidad");
+    if (!QUANTITY.test(qty) || Number(qty) < 1 || Number(qty) > 100) return fail("cantidad", index);
     const cents = parseEuros(row.price);
-    if (cents === null || cents > OFFER_MAX_UNIT_CENTS) return fail("importe");
+    if (cents === null || cents > OFFER_MAX_UNIT_CENTS) return fail("importe", index);
     total += Number(qty) * cents;
     items.push({ description, quantity: Number(qty), unit_amount_cents: cents });
   }
