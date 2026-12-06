@@ -4,6 +4,7 @@ import { pageMarkdown } from "@/lib/agent/markdown";
 import { handleMcpMessage, type McpDeps } from "@/lib/agent/mcp";
 import { limitIp } from "@/lib/client-ip";
 import { allow } from "@/lib/leads/rate-limit";
+import { groupIpKey } from "@/server/auth/ip-group";
 
 /** Endpoint MCP de solo lectura: sin estado, sin autenticación, solo contenido público. No se registran cuerpos ni argumentos. */
 const MAX_BODY = 64 * 1024;
@@ -36,7 +37,7 @@ const baseDeps: McpDeps = {
 /** Dependencias de una petición: añade el límite de las herramientas de enlace, que depende de la IP. */
 const depsFor = (ip: string | null): McpDeps => ({
   ...baseDeps,
-  limit: (_tool, kind) => kind === "check" || (ip ? allow(`mcp-link:${ip}`, LINKS_PER_10_MIN, 10 * 60_000) : allow("mcp-anon-link", ANON_LINKS_PER_10_MIN, 10 * 60_000)),
+  limit: (_tool, kind) => kind === "check" || (ip ? allow(`mcp-link:${groupIpKey(ip, 56)}`, LINKS_PER_10_MIN, 10 * 60_000) : allow("mcp-anon-link", ANON_LINKS_PER_10_MIN, 10 * 60_000)),
 });
 
 /**
@@ -87,7 +88,7 @@ export async function POST(req: Request) {
   }
   // Sin IP identificable (cadena de proxies inesperada) no hay límite por IP: se aplica un techo compartido, alto, solo a este endpoint.
   const ip = limitIp(req.headers);
-  if (!(ip ? allow(`mcp:${ip}`, PER_MINUTE, 60_000) : allow("mcp-anon", ANON_PER_MINUTE, 60_000))) return new Response("Too many requests\n", { status: 429, headers: { ...noStore, "Retry-After": "60" } });
+  if (!(ip ? allow(`mcp:${groupIpKey(ip, 56)}`, PER_MINUTE, 60_000) : allow("mcp-anon", ANON_PER_MINUTE, 60_000))) return new Response("Too many requests\n", { status: 429, headers: { ...noStore, "Retry-After": "60" } });
   const text = await readBody(req);
   if (text === null) return new Response("Payload too large\n", { status: 413, headers: noStore });
   let msg: unknown;
@@ -96,7 +97,7 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400, headers: noStore });
   }
-  if ((msg as { method?: unknown } | null)?.method === "tools/call" && ip && !allow(`mcp-day:${ip}`, CALLS_PER_DAY, 24 * 60 * 60_000))
+  if ((msg as { method?: unknown } | null)?.method === "tools/call" && ip && !allow(`mcp-day:${groupIpKey(ip, 56)}`, CALLS_PER_DAY, 24 * 60 * 60_000))
     return new Response("Too many requests\n", { status: 429, headers: { ...noStore, "Retry-After": "3600" } });
   const reply = handleMcpMessage(msg, depsFor(ip));
   if (reply === null) return new Response(null, { status: 202, headers: noStore });
