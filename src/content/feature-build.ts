@@ -11,33 +11,33 @@
  */
 export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   // Gratis
-  "free.diagnosis": false,
+  "free.diagnosis": true,
   "free.calendar": true, // D6: calendario en /app/calendario/ (plazos, marcas, recordatorios y .ics)
-  "free.registrations": false,
-  "free.oss-counter": false,
+  "free.registrations": true,
+  "free.oss-counter": true,
   // Control
-  "control.everything-in-free": false,
-  "control.import": false,
-  "control.vat-estimate": false,
-  "control.epr-gpsr": false,
-  "control.reports": false,
-  "control.seats": false,
+  "control.everything-in-free": true,
+  "control.import": true,
+  "control.vat-estimate": true,
+  "control.epr-gpsr": true,
+  "control.reports": true,
+  "control.seats": true,
   // Gestión (software + servicios)
-  "gestion.control-included": false,
+  "gestion.control-included": true,
   "gestion.adviser": true,
   "gestion.obligations": true,
   "gestion.registrations": true,
   "gestion.representation": true,
   // Empresa
-  "empresa.multinational": false,
-  "empresa.multi-company": false,
+  "empresa.multinational": true,
+  "empresa.multi-company": true,
   "empresa.integrations": true,
-  "empresa.contact": false,
+  "empresa.contact": true,
   "empresa.quote": true,
   // Módulos de la portada (pestañas del área privada)
-  "module.paises": false,
+  "module.paises": true,
   "module.calendario": true,
-  "module.umbral": false,
-  "module.documentos": false,
-  "module.servicios": false,
+  "module.umbral": true,
+  "module.documentos": true,
+  "module.servicios": true,
 };
