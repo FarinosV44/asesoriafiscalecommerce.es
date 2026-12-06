@@ -1958,27 +1958,30 @@ test.describe("documentos (D8)", () => {
     await expect(page.getByTestId("document-submit")).toBeFocused();
   });
 
-  for (const [name, width, height] of [
-    ["mobile", 390, 844],
-    ["desktop", 1280, 900],
-    ["wide", 1920, 1080],
-  ] as const) {
-    test(`capturas ${name}`, async ({ page, context }) => {
-      await page.setViewportSize({ width, height });
+  // Capturas para la auditoría visual (docs/screenshots/d8/): solo con E2E_SHOTS=1, para que una ejecución normal no reescriba los archivos.
+  for (const width of WIDTHS_D8) {
+    test(`capturas ${width}`, async ({ page, context }) => {
+      test.skip(!process.env.E2E_SHOTS, "solo con E2E_SHOTS=1");
+      await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
       await page.emulateMedia({ reducedMotion: "reduce" });
+      const out = (n: string, lang: string) => `docs/screenshots/d8/${n}-${lang}-${width}.png`;
       for (const lang of ["en", "es"] as const) {
         await setup(context, { members: roleMembers("owner") }, lang);
         await gotoReady(page, "/app/documentos/");
-        await page.screenshot({ path: `test-results/d8-screens/vacio-${lang}-${name}.png`, fullPage: true });
+        await page.screenshot({ path: out("vacio", lang), fullPage: true });
         await setup(context, { members: roleMembers("owner"), docs: several() }, lang);
         await gotoReady(page, "/app/documentos/");
-        await page.screenshot({ path: `test-results/d8-screens/lista-${lang}-${name}.png`, fullPage: true });
+        await page.screenshot({ path: out("lista", lang), fullPage: true });
         await gotoReady(page, `/app/documentos/${DOC_A}/`);
+        await page.screenshot({ path: out("ficha", lang), fullPage: true });
         await page.getByTestId("document-delete").click();
-        await page.screenshot({ path: `test-results/d8-screens/ficha-${lang}-${name}.png`, fullPage: true });
+        await page.screenshot({ path: out("borrar", lang), fullPage: true });
         await setup(context, { members: roleMembers("viewer"), docs: several() }, lang);
         await gotoReady(page, "/app/documentos/");
-        await page.screenshot({ path: `test-results/d8-screens/lector-${lang}-${name}.png`, fullPage: true });
+        await page.screenshot({ path: out("lector", lang), fullPage: true });
+        await setup(context, { members: roleMembers("owner"), docs: MANY(45) }, lang);
+        await gotoReady(page, "/app/documentos/?page=2");
+        await page.screenshot({ path: out("paginada", lang), fullPage: true });
       }
     });
   }
