@@ -454,9 +454,162 @@ describe("residual de D1: el tope por empresa no corre antes de la RLS", () => {
   });
 });
 
+/** Mensaje de error (o «sin error») con los identificadores dados cambiados por marcadores: para comparar dos respuestas. */
+const errorText = async (p: Promise<unknown>, ids: string[] = []) =>
+  p.then(
+    () => "sin error",
+    (e: Error) => ids.reduce((m, id, i) => m.replaceAll(id, `<id${i}>`), String(e.message)),
+  );
+
+describe("auditoría de seguridad de D3 (7d204f6)", () => {
+  it("1. todo plan que admiten los CHECK de la base tiene rango y límites por defecto", async () => {
+    const rows = (
+      await t.db.query<{ rel: string; col: string; def: string }>(
+        `select c.conrelid::regclass::text as rel, a.attname as col, pg_get_constraintdef(c.oid) as def
+           from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+          where c.contype = 'c' and c.connamespace = 'public'::regnamespace
+            and a.attname in ('plan', 'pending_plan', 'plan_override', 'plan_id', 'grants_plan')`,
+      )
+    ).rows;
+    const plans = new Set(rows.flatMap((r) => [...r.def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1])));
+    expect(rows.map((r) => `${r.rel}.${r.col}`)).toEqual(expect.arrayContaining(["subscriptions.plan", "user_plan_overrides.plan_override", "plan_config.plan_id"]));
+    expect([...plans].sort()).toEqual(["control", "empresa", "free"]);
+    for (const p of plans) {
+      const r = await t.one<{ rank: number | null; lim: unknown }>(`select app_private.plan_rank($1) as rank, app_private.plan_default_limits($1) as lim`, [p]);
+      expect(r.rank, p).not.toBeNull();
+      expect(r.lim, p).not.toBeNull();
+    }
+  });
+
+  it("1. un plan que la base no conoce falla cerrado: plan_allows false (nunca null), guardas plan_limit:<función> y plan_limit 0", async () => {
+    const u = uid();
+    await t.users(u);
+    const e = await entityFor(t, u);
+    const original = (await t.one<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'subscriptions_plan_check'`)).def;
+    // Lo que haría una migración futura que añade un plan al CHECK y olvida plan_rank y plan_default_limits.
+    await t.db.exec(`alter table public.subscriptions drop constraint subscriptions_plan_check;
+                     alter table public.subscriptions add constraint subscriptions_plan_check check (plan in ('free', 'control', 'empresa', 'starter'));`);
+    await subscribe(t, u, "starter");
+    await setEnforce(t, true);
+    try {
+      for (const f of Object.keys(FEATURE_MIN_PLAN)) {
+        expect((await t.one<{ v: boolean | null }>(`select app_private.plan_allows($1, $2) as v`, [u, f])).v, f).toBe(false);
+      }
+      await expect(insertEpr(t, u, e)).rejects.toThrow(/plan_limit:epr/);
+      await expect(insertProduct(t, u, e)).rejects.toThrow(/plan_limit:productos/);
+      for (const k of NUMERIC_LIMIT_KEYS) expect(Number((await t.one<{ v: string | null }>(`select app_private.plan_limit($1, $2) as v`, [u, k])).v), k).toBe(0);
+    } finally {
+      await setEnforce(t, false);
+      await t.db.query(`delete from public.subscriptions where user_id = $1`, [u]);
+      await t.db.exec(`alter table public.subscriptions drop constraint subscriptions_plan_check; alter table public.subscriptions add constraint subscriptions_plan_check ${original};`);
+    }
+    // Con enforce_limits apagado sigue todo abierto.
+    expect((await t.one<{ v: boolean }>(`select app_private.plan_allows($1, 'epr') as v`, [u])).v).toBe(true);
+  });
+
+  const MOVABLE = ["country_registrations", "deadline_marks", "custom_deadlines", "sales_imports", "oss_sales", "epr_quantities", "products", "deadline_alert_prefs", "documents"];
+
+  it("2. nadie cambia entity_id en las tablas con tope o guarda de plan (ni el servidor): no se mueven filas a otra empresa", async () => {
+    for (const tbl of MOVABLE) {
+      for (const role of ["authenticated", "service_role"]) {
+        const ok = (await t.one<{ ok: boolean }>(`select has_column_privilege($1, $2, 'entity_id', 'UPDATE') as ok`, [role, `public.${tbl}`])).ok;
+        expect(ok, `${role} UPDATE(entity_id) en ${tbl}`).toBe(false);
+      }
+    }
+    const u = uid();
+    await t.users(u);
+    const [a, b] = [await entityFor(t, u, "A"), await entityFor(t, u, "B")];
+    await t.asService(`insert into public.custom_deadlines (entity_id, due_on, title) select $1, current_date, 'B' || i from generate_series(1, 3) i`, [b]);
+    await expect(t.asService(`update public.custom_deadlines set entity_id = $1 where entity_id = $2`, [a, b])).rejects.toThrow(/permission denied/);
+    // El resto de columnas que el servidor ya escribía siguen disponibles.
+    await t.asService(`update public.custom_deadlines set title = 'Renombrado' where entity_id = $1`, [b]);
+    for (const tbl of MOVABLE.filter((x) => x !== "sales_imports")) {
+      // Todas las columnas salvo entity_id (GRANT por columnas en lugar del de tabla).
+      const missing = await t.one<{ cols: string[] | null }>(
+        `select array_agg(column_name::text order by column_name) as cols from information_schema.columns
+          where table_schema = 'public' and table_name = $1 and column_name <> 'entity_id' and not has_column_privilege('service_role', $2, column_name, 'UPDATE')`,
+        [tbl, `public.${tbl}`],
+      );
+      expect(missing.cols, `service_role sigue actualizando el resto de columnas de ${tbl}`).toBeNull();
+    }
+  });
+
+  describe("3. disparadores anteriores que corrían antes de la RLS", () => {
+    let RA: string;
+    let RO: string;
+    let BUSY: string;
+    let STRANGER: string;
+    beforeAll(async () => {
+      RA = (await t.one<{ id: string }>(`insert into public.country_registrations (entity_id, country, kind) values ($1, 'IT', 'vat') returning id`, [EA])).id;
+      RO = (await t.one<{ id: string }>(`insert into public.country_registrations (entity_id, country, kind) values ($1, 'IT', 'vat') returning id`, [EO])).id;
+      [BUSY, STRANGER] = [uid(), uid()];
+      await t.users(BUSY, STRANGER);
+      const c = (await t.one<{ id: string }>(`insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'Ocupado') returning id`, [BUSY])).id;
+      await t.db.query(`insert into public.case_messages (case_id, author_id, body) select $1, $2, 'm' || i from generate_series(1, 20) i`, [c, BUSY]);
+    });
+
+    it("ninguno es ya BEFORE ROW salvo el límite de mensajes, que sale antes si el autor no es quien escribe", async () => {
+      const rows = (
+        await t.db.query<{ tgname: string; before: boolean }>(
+          `select tg.tgname, (tg.tgtype & 2) <> 0 as before from pg_trigger tg join pg_proc p on p.oid = tg.tgfoid
+            where not tg.tgisinternal and p.proname in ('same_entity_refs', 'cases_domain_guard', 'country_registrations_guard') order by 1`,
+        )
+      ).rows;
+      expect(rows.map((r) => r.tgname)).toEqual(["cases_domain_guard", "country_registrations_guard", "custom_deadlines_refs", "documents_refs", "oss_sales_refs", "service_payments_refs"]);
+      for (const r of rows) expect(r.before, r.tgname).toBe(false);
+    });
+
+    it("same_entity_refs: quien no es de la empresa no averigua de quién es un registro (mismo error de la RLS)", async () => {
+      const ins = (reg: string) => errorText(t.as(OUTSIDER, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, current_date, 'x', $2)`, [EA, reg]), [reg]);
+      const inA = await ins(RA);
+      expect(inA).toMatch(RLS_REJECT);
+      expect(await ins(RO)).toBe(inA);
+      expect(await ins("00000000-0000-4000-8000-00000000abcd")).toBe(inA);
+      // Quien sí escribe sigue sin poder enlazar un registro de otra empresa.
+      await expect(t.as(OWNER, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, current_date, 'x', $2)`, [EA, RO])).rejects.toThrow(/cross_entity_reference:registration_id/);
+    });
+
+    it("cases_domain_guard: quien no es de la empresa no averigua si alguien es miembro (mismo error de la RLS)", async () => {
+      const ins = (client: string) => errorText(t.as(OUTSIDER, "aal1", `insert into public.cases (client_id, entity_id, service_id, title) values ($1, $2, 'oss', 'sonda')`, [client, EA]), [client]);
+      const member = await ins(ADM);
+      expect(member).toMatch(RLS_REJECT);
+      expect(await ins(STRANGER)).toBe(member);
+      // El servidor sigue sin poder abrir un expediente de una empresa para quien no es miembro.
+      await expect(t.asService(`insert into public.cases (client_id, entity_id, service_id, title) values ($1, $2, 'oss', 'x')`, [STRANGER, EA])).rejects.toThrow(/case_client_not_member/);
+    });
+
+    it("case_messages_client_limit: nadie averigua cuántos mensajes escribió otro ni toma su bloqueo (sale antes de contar)", async () => {
+      const ins = (author: string) =>
+        errorText(t.as(OUTSIDER, "aal1", `insert into public.case_messages (case_id, author_id, body) values ('00000000-0000-4000-8000-0000000000ff', $1, 'sonda')`, [author]), [author]);
+      const busy = await ins(BUSY);
+      // Si el disparador hubiera pasado del primer `if`, habría tomado el bloqueo 7002 del autor y fallado con message_rate_limit.
+      expect(busy).toMatch(RLS_REJECT);
+      expect(busy).not.toMatch(/message_rate_limit/);
+      expect(await ins(STRANGER)).toBe(busy);
+      // El límite propio sigue: el autor ocupado no escribe más en su expediente.
+      const c = (await t.one<{ id: string }>(`select id from public.cases where client_id = $1`, [BUSY])).id;
+      await expect(t.as(BUSY, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'otro')`, [c, BUSY])).rejects.toThrow(/message_rate_limit/);
+    });
+
+    it("country_registrations_guard: la misma respuesta para una empresa ajena y para una que no existe", async () => {
+      const ins = (entity: string) => errorText(t.as(OUTSIDER, "aal1", `insert into public.country_registrations (entity_id, country, kind, representative) values ($1, 'ES', 'vat', 'ecc')`, [entity]), [entity]);
+      const a = await ins(EA);
+      expect(a).toBe(await ins("00000000-0000-4000-8000-00000000beef"));
+      expect(a).not.toMatch(/registration_capability_not_confirmed|cross_entity_reference/);
+    });
+  });
+});
+
 describe("reversión", () => {
   const snapshot = async (db: TestDb) => ({
     triggers: (await db.db.query(`select tgrelid::regclass::text as rel, tgname, pg_get_triggerdef(oid) as def from pg_trigger where not tgisinternal order by 1, 2`)).rows,
+    columnGrants: (
+      await db.db.query(
+        `select grantee, table_name, column_name, privilege_type from information_schema.column_privileges
+          where table_schema = 'public' and grantee in ('anon', 'authenticated', 'service_role') order by 1, 2, 3, 4`,
+      )
+    ).rows,
+    tableGrants: (await db.db.query(`select grantee, table_name, privilege_type from information_schema.role_table_grants where table_schema = 'public' order by 1, 2, 3`)).rows,
     functions: (
       await db.db.query(
         `select n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) as args, replace(p.prosrc, chr(13), '') as prosrc, p.prosecdef, p.proconfig::text as cfg,

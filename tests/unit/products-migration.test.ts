@@ -74,7 +74,7 @@ describe("estructura y privilegios", () => {
     expect(r.qual).toMatch(/mfa_ok\(\).*not_anonymous\(\)/s);
   });
 
-  it("privilegios efectivos: anon nada; authenticated sin cambiar entity_id ni la autoría; service_role completo", async () => {
+  it("privilegios efectivos: anon nada; authenticated sin cambiar entity_id ni la autoría; service_role todo salvo cambiar entity_id", async () => {
     const q = async (role: string, priv: string, col?: string) =>
       (await t.one<{ ok: boolean }>(col ? `select has_column_privilege($1, 'public.products', $3, $2) as ok` : `select has_table_privilege($1, 'public.products', $2) as ok`, col ? [role, priv, col] : [role, priv])).ok;
     for (const p of ["select", "insert", "update", "delete"]) expect(await q("anon", p), `anon ${p}`).toBe(false);
@@ -85,7 +85,10 @@ describe("estructura y privilegios", () => {
     expect(await q("authenticated", "insert", "created_by")).toBe(false);
     expect(await q("authenticated", "insert", "rp_kind")).toBe(false);
     expect(await q("authenticated", "insert", "entity_id")).toBe(true);
-    for (const p of ["select", "insert", "update", "delete"]) expect(await q("service_role", p), `service ${p}`).toBe(true);
+    for (const p of ["select", "insert", "delete"]) expect(await q("service_role", p), `service ${p}`).toBe(true);
+    // Auditoría de D3 (20261207120000_app_entitlements): UPDATE por columnas, sin entity_id (no se mueven filas a otra empresa).
+    expect(await q("service_role", "update", "safety_information")).toBe(true);
+    expect(await q("service_role", "update", "entity_id")).toBe(false);
   });
 
   it("F4: sin funciones ni disparadores propios de productos (el enlace al registro es una clave foránea compuesta)", async () => {
