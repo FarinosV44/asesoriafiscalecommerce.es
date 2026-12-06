@@ -24,9 +24,13 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   subscriptions: () => [`select user_id from public.subscriptions where user_id = $1`, [A]],
   usage_counters: () => [`select user_id from public.usage_counters where user_id = $1`, [A]],
   email_log: () => [`select id from public.email_log where user_id = $1`, [A]],
+  // Aceptación de condiciones (*_terms.sql): historial de solo inserción, solo lo lee su titular.
+  terms_acceptances: () => [`select id from public.terms_acceptances where user_id = $1`, [A]],
   staff: () => [`select user_id from public.staff where user_id = $1`, [S1]],
   // Cobro (*_billing.sql): el titular lee su propia excepción de plan (sin la nota).
   user_plan_overrides: () => [`select user_id from public.user_plan_overrides where user_id = $1`, [A]],
+  // Cambios de suscripción (PLANUI, *_subscription_events.sql): la persona lee sus filas, sin el comentario.
+  subscription_events: () => [`select id from public.subscription_events where user_id = $1`, [A]],
   // Dominio (*_app_domain.sql): todo cuelga de la entidad de A.
   entities: () => [`select id from public.entities where id = $1`, [entityA]],
   entity_members: () => [`select user_id from public.entity_members where entity_id = $1`, [entityA]],
@@ -46,7 +50,7 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   calendar_feed_tokens: () => [`select user_id from public.calendar_feed_tokens where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
-const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies"];
+const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events"];
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -58,11 +62,13 @@ beforeAll(async () => {
   await t.db.query(`insert into public.subscriptions (user_id, plan, status) values ($1, 'control', 'active')`, [A]);
   await t.db.query(`insert into public.usage_counters (user_id, period, metric, value) values ($1, '2026-12', 'sales_imports', 1)`, [A]);
   await t.db.query(`insert into public.email_log (user_id, kind, dedupe_key, status) values ($1, 'welcome', 'welcome', 'sent')`, [A]);
+  await t.db.query(`insert into public.terms_acceptances (user_id, terms_version, business_declared, source) values ($1, '2026-12-05', true, 'accept_page')`, [A]);
   await t.db.query(`insert into public.stripe_webhook_events (event_id, type) values ('evt_a', 'checkout.session.completed')`);
   await t.db.query(`insert into public.admin_audit_log (admin_id, action) values ($1, 'overview.view')`, [S1]);
   await t.db.query(`insert into public.admin_backup_attempts (user_id) values ($1)`, [S1]);
   await t.db.query(`insert into public.user_plan_overrides (user_id, plan_override, note) values ($1, 'control', 'acuerdo')`, [A]);
   await t.db.query(`insert into public.plan_config (plan_id, limits) values ('control', '{"storageMb": 4096}')`);
+  await t.db.query(`insert into public.subscription_events (user_id, kind, stripe_subscription_id, plan, period_end, reason, comment) values ($1, 'cancel_requested', 'sub_a', 'control', now() + interval '20 days', 'too_expensive', 'solo A lo ve')`, [A]);
   const run = (await t.one<{ id: string }>(`insert into public.billing_reconciliation_runs (trigger, status) values ('cron', 'ok') returning id`)).id;
   await t.db.query(`insert into public.billing_discrepancies (run_id, user_id, kind) values ($1, $2, 'state_mismatch')`, [run, A]);
   await t.asService(
@@ -83,6 +89,17 @@ beforeAll(async () => {
   );
   await t.db.query(`insert into public.service_payments (entity_id, payer_id, item_id, price_ref, amount_cents) values ($1, $2, 'alta-oss', 'prices:oss-ioss#0@D-047', 15000)`, [entityA, A]);
   await t.db.query(`insert into public.deadline_alert_prefs (entity_id, user_id, topic, days_before) values ($1, $2, 'oss', 7)`, [entityA, A]);
+  // Ofertas (*_offers.sql): solo servidor; ni quien la acepta la lee por RLS (tests/unit/offers-migration.test.ts).
+  await t.db.query(
+    `insert into public.offers (reference, recipient_email, title, items, amount_cents, created_by) values ('ECC-O-2026-0001', 'ana@acme.test', 'Oferta', '[{"description":"x","quantity":1,"unit_amount_cents":100}]', 100, $1)`,
+    [ADMIN],
+  );
+  // Usuarios de la empresa (*_team.sql): solo por funciones; ni el owner de la empresa las lee por RLS (tests/unit/team-migration.test.ts).
+  await t.db.query(
+    `insert into public.entity_invitations (entity_id, email_key, email_hint, role, token_hash, invited_by, expires_at) values ($1, $2, app_private.team_email_hint('d@x.test'), 'member', $3, $4, now() + interval '7 days')`,
+    [entityA, "d".repeat(64), "e".repeat(64), A],
+  );
+  await t.db.query(`insert into public.entity_team_events (entity_id, actor_id, action, role) values ($1, $2, 'invite', 'member')`, [entityA, A]);
   await t.db.query(`insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity) values ($1, 'ES', 'packaging', 'paper', 2026, 'Y', 'kg', 100)`, [entityA]);
   await t.db.query(`insert into public.products (entity_id, name, category) values ($1, 'Auriculares', 'electronics')`, [entityA]);
   await t.db.query(`insert into public.calendar_feed_tokens (entity_id, user_id, token_hash) values ($1, $2, $3)`, [entityA, A, "f".repeat(64)]);

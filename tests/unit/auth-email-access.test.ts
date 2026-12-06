@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { PRIVACY_POLICY_VERSION } from "@/content/site";
 import { validateNewPassword } from "@/lib/auth/validate";
 import { authCopy } from "@/content/platform/auth-copy";
 import {
@@ -108,7 +107,7 @@ function setup(
   return { deps, queued, reserved, released: () => released, generateLink, updateUserById, sleep, allowCalls, events, order, elapsed: () => clock - 1_000_000 };
 }
 
-const signup = (over: Record<string, unknown> = {}) => ({ email: "Ana@Example.com ", password: PW, consent: true, companyName: " Acme GmbH ", country: "DE", vatNumber: "DE 123.456-789", ...over });
+const signup = (over: Record<string, unknown> = {}) => ({ email: "Ana@Example.com ", password: PW,companyName: " Acme GmbH ", country: "DE", vatNumber: "DE 123.456-789", ...over });
 
 describe("confirmLink", () => {
   it("enlace propio a /auth/confirm/ con token_hash, tipo y next saneado", () => {
@@ -141,7 +140,7 @@ describe("política de contraseña local (la misma que el formulario y que Supab
 });
 
 describe("registro con Resend (generateLink + nuestro correo)", () => {
-  it("crea el usuario con generateLink (contraseña, consentimiento, idioma), añade la empresa normalizada solo a la cuenta nueva y encola la confirmación con token_hash", async () => {
+  it("crea el usuario con generateLink (contraseña e idioma; ninguna marca de aceptación, D-072), añade la empresa normalizada solo a la cuenta nueva y encola la confirmación con token_hash", async () => {
     const f = setup();
     expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
     expect(f.generateLink).toHaveBeenCalledWith({
@@ -149,7 +148,7 @@ describe("registro con Resend (generateLink + nuestro correo)", () => {
       email: "Ana@Example.com",
       password: PW,
       options: {
-        data: { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, lang: "en" },
+        data: { lang: "en" },
         redirectTo: `${SITE}/auth/callback/?${NEXT_Q}`,
       },
     });
@@ -199,14 +198,15 @@ describe("registro con Resend (generateLink + nuestro correo)", () => {
   it("S1: cuenta existente SIN confirmar: ni la contraseña ni la empresa de quien escribe se aplican; contraseña aleatoria y enlace a /recuperar/nueva/", async () => {
     const f = setup({ link: okExisting() });
     expect(await signUpWithEmailCore(f.deps, signup())).toEqual({ ok: true });
-    // generateLink solo lleva consentimiento e idioma: ningún dato de empresa que GoTrue pudiera mezclar en la cuenta ajena.
+    // generateLink solo lleva el idioma: ningún dato de empresa ni marca de aceptación que GoTrue pudiera mezclar en la cuenta ajena.
     const data = (f.generateLink.mock.calls[0]![0] as { options: { data: Record<string, unknown> } }).options.data;
-    expect(Object.keys(data).sort()).toEqual(["lang", "privacy_accepted", "privacy_policy_version"]);
+    expect(Object.keys(data).sort()).toEqual(["lang"]);
     // Una sola escritura: la contraseña aleatoria (32 bytes en base64url), distinta de la escrita, y los datos de empresa del
     // pre-registro borrados (null); nunca los de quien escribe ahora.
     expect(f.updateUserById).toHaveBeenCalledTimes(1);
     const [id, attrs] = f.updateUserById.mock.calls[0] as unknown as [string, { password?: string; user_metadata?: unknown }];
     expect(id).toBe("user-9");
+    // La aceptación no viaja en los metadatos (D-072): quien confirma el correo acepta en /aceptar-condiciones/.
     expect(attrs.user_metadata).toEqual({ company_name: null, country_of_establishment: null, vat_number: null });
     expect(attrs.password).toMatch(/^[A-Za-z0-9_-]{43,}$/);
     expect(attrs.password).not.toBe(PW);
@@ -386,8 +386,6 @@ describe("registro: validación en el servidor (mismas reglas que el formulario)
     [{ password: "corta" }, "password"],
     [{ password: null }, "password"],
     [{ password: "x".repeat(201) }, "password"],
-    [{ consent: false }, "consent"],
-    [{ consent: "true" }, "consent"],
     [{ companyName: "   " }, "company"],
     [{ companyName: 7 }, "company"],
     [{ companyName: "x".repeat(161) }, "company"],
@@ -410,10 +408,21 @@ describe("registro: validación en el servidor (mismas reglas que el formulario)
     expect(f.generateLink).not.toHaveBeenCalled();
   });
   it("los errores salen en el idioma de la petición", async () => {
-    const en = await signUpWithEmailCore(setup({ lang: "en" }).deps, signup({ consent: false }));
-    const es = await signUpWithEmailCore(setup({ lang: "es" }).deps, signup({ consent: false }));
-    expect(en).toMatchObject({ ok: false, message: expect.stringMatching(/accept the legal notice/) });
-    expect(es).toMatchObject({ ok: false, message: expect.stringMatching(/aceptar el aviso legal/) });
+    const en = await signUpWithEmailCore(setup({ lang: "en" }).deps, signup({ country: "" }));
+    const es = await signUpWithEmailCore(setup({ lang: "es" }).deps, signup({ country: "" }));
+    expect(en).toMatchObject({ ok: false, field: "country", message: authCopy("en").validation.countryRequired });
+    expect(es).toMatchObject({ ok: false, field: "country", message: authCopy("es").validation.countryRequired });
+  });
+
+  it("D-072: el alta no pide ni registra aceptaciones; las casillas que llegaran del cliente se ignoran y no viajan a GoTrue", async () => {
+    for (const extra of [{}, { consent: false, terms: false, business: false }, { consent: true, terms: true, business: true, privacy_accepted: true, terms_accepted: true }]) {
+      const f = setup();
+      expect(await signUpWithEmailCore(f.deps, signup(extra)), JSON.stringify(extra)).toEqual({ ok: true });
+      const data = (f.generateLink.mock.calls[0]![0] as { options: { data: Record<string, unknown> } }).options.data;
+      expect(data).toEqual({ lang: "en" });
+      const meta = (f.updateUserById.mock.calls[0] as unknown as [string, { user_metadata: Record<string, unknown> }])[1].user_metadata;
+      expect(Object.keys(meta).sort()).toEqual(["company_name", "country_of_establishment", "vat_number"]);
+    }
   });
 });
 

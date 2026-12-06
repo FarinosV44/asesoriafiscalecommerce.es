@@ -196,11 +196,12 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
       const e = await entityFor(u);
       await activeEngagement(e, `update public.engagements set includes_app = false where entity_id = $1`);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [u])).plan).toBe("free");
-      await t.db.query(`update public.engagements set includes_app = true, ends_on = current_date - 2, starts_on = current_date - 30 where entity_id = $1`, [e]);
+      // Las fechas, en el día de Madrid como account_plan: con current_date (UTC) el caso «empieza mañana» fallaba entre la medianoche de Madrid y la UTC.
+      await t.db.query(`update public.engagements set includes_app = true, ends_on = (now() at time zone 'Europe/Madrid')::date - 2, starts_on = (now() at time zone 'Europe/Madrid')::date - 30 where entity_id = $1`, [e]);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [u])).plan).toBe("free");
-      await t.db.query(`update public.engagements set ends_on = null, starts_on = current_date + 1 where entity_id = $1`, [e]);
+      await t.db.query(`update public.engagements set ends_on = null, starts_on = (now() at time zone 'Europe/Madrid')::date + 1 where entity_id = $1`, [e]);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [u])).plan).toBe("free");
-      await t.db.query(`update public.engagements set starts_on = current_date - 1 where entity_id = $1`, [e]);
+      await t.db.query(`update public.engagements set starts_on = (now() at time zone 'Europe/Madrid')::date - 1 where entity_id = $1`, [e]);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [u])).plan).toBe("control");
       // Un encargo terminado ya no sube el plan.
       await t.db.query(`update public.engagements set status = 'ended', ended_at = now(), end_reason = 'completed' where entity_id = $1`, [e]);
@@ -340,6 +341,8 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
     });
 
     it("excepciones por usuario: alta, lectura sin nota en la auditoría y baja", async () => {
+      // La migración 20261206160000 (U8b) exige el correo confirmado: la cuenta de prueba se confirma antes.
+      await t.db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [OUTSIDER]);
       const id = await admin(`select public.admin_set_user_override($1, 'a@x.test', $2, 'empresa', '{"seats": 7}', 'cortesía de prueba', now() + interval '30 days') as r`, [ADMIN, `${OUTSIDER}@example.test`]);
       expect(id).toEqual([{ r: OUTSIDER }]);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [OUTSIDER])).plan).toBe("empresa");
@@ -403,6 +406,8 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
     it("deja plan_limit como el stub del dominio, quita todo lo de cobro y se puede volver a aplicar", async () => {
       const own = await createTestDb();
       await own.users(OWNER);
+      // Las ofertas (*_offers.sql) dependen del cobro (valid_plan_limits, user_plan_overrides): se revierten antes.
+      await own.db.exec(readSql(path.join(rollbackDir, "20261206110000_offers.down.sql")));
       await own.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
       const left = await own.one<{ tables: number; fns: number }>(
         `select (select count(*)::int from pg_tables where schemaname = 'public' and tablename in ('plan_config', 'user_plan_overrides', 'billing_config', 'billing_reconciliation_runs', 'billing_discrepancies')) as tables,

@@ -3,7 +3,7 @@
  * emergencia del backoffice, solo para service_role. Portado de AFD (mfa-rls.test.ts) sobre la migración de cimientos.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { PRIVACY_POLICY_VERSION } from "@/content/site";
+import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
 import { createTestDb, type TestDb } from "./helpers/pglite";
 
 const MFA = "11111111-1111-4111-8111-111111111111"; // con factor verificado
@@ -19,13 +19,21 @@ const MFA_TABLES = [
   "admin_audit_log", "admin_backup_attempts", "advisory_requests",
   // Cobro (U7, *_billing.sql).
   "plan_config", "user_plan_overrides", "billing_config", "billing_reconciliation_runs", "billing_discrepancies",
+  // Cambios de suscripción de la persona (PLANUI, *_subscription_events.sql).
+  "subscription_events",
   // Dominio del área privada (D1, *_app_domain.sql).
   "entities", "entity_members", "provider_capabilities", "engagements", "country_registrations", "deadline_marks",
   "custom_deadlines", "sales_imports", "oss_sales", "documents", "service_payments", "deadline_alert_prefs",
+  // Ofertas personalizadas (OFFERS, *_offers.sql).
+  "offers",
+  // Usuarios de la empresa (TEAM, *_team.sql).
+  "entity_invitations", "entity_team_events",
   // Control EPR y GPSR (*_epr.sql, *_products.sql).
   "epr_quantities", "products",
   // Calendario (D6, *_calendar.sql).
   "calendar_feed_tokens",
+  // Aceptación de condiciones (LEGAL-2, *_terms.sql).
+  "terms_acceptances",
 ];
 
 beforeAll(async () => {
@@ -94,8 +102,12 @@ describe("segundo factor exigido en la base de datos", () => {
     await expect(t.as(PLAIN, "aal1", `select public.open_client_case($1, 'oss', 'Anon', 'spam spam')`, [entityOf[PLAIN]], anon)).rejects.toThrow(/not authenticated/);
     await t.as(PLAIN, "aal1", `select public.set_marketing_consent(true)`, [], anon);
     expect((await t.one<{ m: unknown }>(`select marketing_consent_at as m from public.profiles where id = $1`, [PLAIN])).m).toBeNull();
+    // PLAIN ya aceptó (fixture de LEGAL-2): sin la política, la RPC anónima tampoco la registra; después se repone.
+    await t.db.query(`update public.profiles set privacy_accepted_at = null, privacy_policy_version = null, terms_version = null, terms_accepted_at = null, business_declared_at = null where id = $1`, [PLAIN]);
     expect((await t.as<{ ok: boolean }>(PLAIN, "aal1", `select public.accept_privacy_policy($1) as ok`, [PRIVACY_POLICY_VERSION], anon))[0].ok).toBe(false);
-    expect((await t.one<{ a: unknown }>(`select privacy_accepted_at as a from public.profiles where id = $1`, [PLAIN])).a).toBeNull();
+    expect((await t.as<{ ok: boolean }>(PLAIN, "aal1", `select public.accept_terms($1, true) as ok`, [TERMS_VERSION], anon))[0].ok).toBe(false);
+    expect(await t.one(`select privacy_accepted_at as a, terms_version as v from public.profiles where id = $1`, [PLAIN])).toEqual({ a: null, v: null });
+    await t.acceptCurrent(PLAIN);
     // is_anonymous = false (o ausente) es una sesión normal.
     expect((await t.as(PLAIN, "aal1", `select id from public.cases`, [], { is_anonymous: false })).length).toBe(1);
   });

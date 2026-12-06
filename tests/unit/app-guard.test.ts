@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TERMS_VERSION } from "@/content/site";
 
 /** `redirect` de Next lanza; el doble hace lo mismo para poder comprobar el destino. */
 class Redirect extends Error {
@@ -28,10 +29,9 @@ vi.mock("@/lib/supabase/mfa-session", () => ({
 vi.mock("@/server/session", () => ({
   requireSessionUser: async (next: string) => {
     if (!state.session) throw new Redirect(`/acceso/?next=${encodeURIComponent(next)}`);
-    return state.session;
-  },
-  requirePrivacyAccepted: async () => {
+    // La guarda única (LEGAL-2) también desvía a quien no tiene aceptación vigente; su lógica se prueba en terms-gate.test.ts.
     if (state.acceptedRedirect) throw new Redirect("/aceptar-condiciones/");
+    return state.session;
   },
 }));
 vi.mock("@/server/auth/profile-sync", () => ({ syncProfileFromSignup: async () => state.syncResult }));
@@ -139,14 +139,36 @@ describe("verifiedAcceptedSession (acciones de servidor)", () => {
   const withProfile = (row: Record<string, unknown> | null) => {
     state.session = { supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row }) }) }) }) }, user: { id: "u1" }, amr: [], sessionId: "s1" };
   };
-  it("condiciones aceptadas (o sin fila de perfil, como en la página) → la sesión", async () => {
-    withProfile({ privacy_accepted_at: "2026-12-01T00:00:00Z" });
-    expect((await verifiedAcceptedSession())?.user.id).toBe("u1");
-    withProfile(null);
+  const ACCEPTED = { privacy_accepted_at: "2026-12-01T00:00:00Z", terms_version: TERMS_VERSION, business_declared_at: "2026-12-05T00:00:00Z" };
+  it("aceptación vigente (privacidad, condiciones en TERMS_VERSION y declaración) → la sesión", async () => {
+    withProfile(ACCEPTED);
     expect((await verifiedAcceptedSession())?.user.id).toBe("u1");
   });
-  it("con las condiciones sin aceptar → null, sin redirigir (la página habría ido a /aceptar-condiciones/)", async () => {
-    withProfile({ privacy_accepted_at: null });
+  it("LEGAL-2: falla cerrado: sin fila de perfil, privacidad sin aceptar, condiciones antiguas o ausentes, o sin declaración → null, sin redirigir", async () => {
+    for (const row of [null, { ...ACCEPTED, privacy_accepted_at: null }, { ...ACCEPTED, terms_version: "2026-01-01" }, { ...ACCEPTED, terms_version: null }, { ...ACCEPTED, business_declared_at: null }]) {
+      withProfile(row);
+      expect(await verifiedAcceptedSession(), JSON.stringify(row)).toBeNull();
+    }
+  });
+  it("LEGAL-2: un error al leer el perfil (devuelto o lanzado) NO deja pasar la acción", async () => {
+    state.session = { supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: ACCEPTED, error: { message: "rls" } }) }) }) }) }, user: { id: "u1" }, amr: [], sessionId: "s1" };
+    expect(await verifiedAcceptedSession()).toBeNull();
+    state.session = {
+      supabase: {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => {
+                throw new Error("red");
+              },
+            }),
+          }),
+        }),
+      },
+      user: { id: "u1" },
+      amr: [],
+      sessionId: "s1",
+    };
     expect(await verifiedAcceptedSession()).toBeNull();
   });
   it("sin sesión verificada → null", async () => {

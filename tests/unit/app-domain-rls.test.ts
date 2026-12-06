@@ -17,7 +17,7 @@ const PRO = "c0000000-0000-4000-8000-000000000001"; // profesional
 const SUP = "c0000000-0000-4000-8000-000000000002"; // soporte
 const ADMIN = "c0000000-0000-4000-8000-000000000003"; // administrador del despacho
 const MF = "d0000000-0000-4000-8000-000000000001"; // con factor verificado
-const NP = "d0000000-0000-4000-8000-000000000002"; // sin aceptar la privacidad
+const NP = "d0000000-0000-4000-8000-000000000002"; // sin ninguna aceptación (ni privacidad ni condiciones)
 
 let t: TestDb;
 let EA: string;
@@ -86,7 +86,8 @@ const EA_READS: Record<string, string> = {
 
 beforeAll(async () => {
   t = await createTestDb();
-  await t.users(A, M, V, AD, B, PRO, SUP, ADMIN, MF, NP);
+  await t.users(A, M, V, AD, B, PRO, SUP, ADMIN, MF);
+  await t.pendingUsers(NP); // sin ninguna aceptación (LEGAL-2)
   await t.db.query(`update public.profiles set privacy_accepted_at = now(), privacy_policy_version = '2026-12-03' where id <> $1`, [NP]);
   await t.db.query(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified')`, [MF]);
   await t.db.query(
@@ -391,18 +392,18 @@ describe("alta de empresa (create_entity)", () => {
     expect(await t.as(B, "aal1", `select user_id, role from public.entity_members where entity_id = $1`, [id])).toEqual([{ user_id: B, role: "owner" }]);
   });
 
-  it("exige el país de establecimiento (ISO alfa-2) y la política de privacidad aceptada", async () => {
+  it("exige el país de establecimiento (ISO alfa-2) y la aceptación vigente (condiciones y privacidad, LEGAL-2)", async () => {
     await expect(t.as(B, "aal1", `select public.create_entity('Sin país', null, null)`)).rejects.toThrow(/check/);
     await expect(t.as(B, "aal1", `select public.create_entity('Mal país', 'ESP', null)`)).rejects.toThrow(/check/);
     await expect(t.as(B, "aal1", `select public.create_entity('', 'ES', null)`)).rejects.toThrow(/check/);
-    await expect(t.as(NP, "aal1", `select public.create_entity('No acepta SL', 'ES', null)`)).rejects.toThrow(/privacy_not_accepted/);
+    await expect(t.as(NP, "aal1", `select public.create_entity('No acepta SL', 'ES', null)`)).rejects.toThrow(/terms_not_accepted/);
     await expect(t.as(null, "aal1", `select public.create_entity('Anon SL', 'ES', null)`)).rejects.toThrow(/permission denied/);
   });
 
-  it("el owner tiene que ser el propietario de facturación (ni el servidor lo salta)", async () => {
-    await expect(t.asService(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [EB, A])).rejects.toThrow(/entity_owner_must_be_billing_owner|duplicate key/);
+  it("el owner tiene que ser el propietario de facturación (ni el propietario de la base lo salta: lo impide el disparador)", async () => {
+    await expect(t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [EB, A])).rejects.toThrow(/entity_owner_must_be_billing_owner|duplicate key/);
     const E = (await one<{ id: string }>(`insert into public.entities (billing_owner_id, legal_name, country_of_establishment) values ($1, 'Huérfana', 'DE') returning id`, [B])).id;
-    await expect(t.asService(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [E, A])).rejects.toThrow(/entity_owner_must_be_billing_owner/);
+    await expect(t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [E, A])).rejects.toThrow(/entity_owner_must_be_billing_owner/);
   });
 });
 

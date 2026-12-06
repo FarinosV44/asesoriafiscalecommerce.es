@@ -39,21 +39,23 @@ describe("nav-config: contrato del menú", () => {
     for (const n of visibleNav()) expect(pageFor(n.href), `${n.id} (${n.href}) sin page.tsx`).not.toBeNull();
   });
 
-  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Calendario (D6), Empresas (D4), Ajustes y Seguridad", () => {
-    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "calendario", "equipo", "ajustes", "seguridad"]);
+  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Calendario (D6), Plan y facturas (PLANUI), Empresas (D4), Ajustes y Seguridad", () => {
+    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "calendario", "plan", "equipo", "ajustes", "seguridad"]);
     expect(existsSync(path.join(APP_DIR, "bienvenida/page.tsx"))).toBe(true);
     expect(existsSync(path.join(APP_DIR, "(shell)/layout.tsx"))).toBe(true);
   });
 
-  it("la pestaña Plan (PLANUI) está en la configuración pero oculta tras una constante hasta que exista su página", () => {
+  it("la pestaña Plan y facturas (PLANUI) está habilitada, visible en el grupo Cuenta y con sus tres páginas", () => {
     const plan = APP_NAV.find((n) => n.id === "plan");
     expect(plan).toBeDefined();
-    expect(PLAN_TAB_ENABLED).toBe(false);
+    expect(PLAN_TAB_ENABLED).toBe(true);
     expect(plan!.enabled).toBe(PLAN_TAB_ENABLED);
-    expect(visibleNav().some((n) => n.id === "plan")).toBe(false);
-    expect(navByGroup().flatMap((g) => g.items).some((n) => n.id === "plan")).toBe(false);
-    // Si alguien la habilita sin crear /app/plan/, la prueba de arriba falla: aquí se comprueba que la página aún no existe.
-    expect(pageFor("/app/plan/")).toBeNull();
+    expect(plan!.group).toBe("cuenta");
+    expect(visibleNav().some((n) => n.id === "plan")).toBe(true);
+    expect(navByGroup().find((g) => g.group.id === "cuenta")!.items.map((n) => n.id)).toEqual(["plan", "equipo", "ajustes", "seguridad"]);
+    for (const href of ["/app/plan/", "/app/plan/cambiar/", "/app/suscripcion/"]) expect(pageFor(href), href).not.toBeNull();
+    // La vuelta de Stripe y el cambio de periodo mantienen marcada la pestaña Plan.
+    for (const path of ["/app/plan/", "/app/plan/cambiar/", "/app/suscripcion/"]) expect(isNavActive(plan!, path)).toBe(true);
   });
 
   it("añadir una pestaña es añadir una línea: aparece en su grupo y respeta el orden del array", () => {

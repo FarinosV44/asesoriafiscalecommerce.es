@@ -58,7 +58,6 @@ const supabase = {
 };
 vi.mock("@/server/session", () => ({
   requireSessionUser: async () => ({ supabase, user: { id: "u1", app_metadata: { providers: ["google"] } }, amr: [], sessionId: null }),
-  requirePrivacyAccepted: async () => undefined,
 }));
 
 const { default: Page } = await import("@/app/(plataforma)/app/bienvenida/page");

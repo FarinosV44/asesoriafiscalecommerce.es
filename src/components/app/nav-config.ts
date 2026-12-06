@@ -43,10 +43,10 @@ export interface AppNavItem {
 }
 
 /**
- * La pestaña «Plan» (unidad PLANUI: plan y suscripción, docs/LAUNCH-PLAN.md) aún no existe. Cuando PLANUI aporte `/app/plan/`, basta poner esta constante a
- * `true`: la entrada ya está en el menú. Una prueba exige que toda entrada habilitada tenga su `page.tsx`.
+ * La pestaña «Plan y facturas» (unidad PLANUI: /app/plan/, /app/plan/cambiar/ y /app/suscripcion/) existe y está habilitada. La constante
+ * se conserva como interruptor: una prueba exige que toda entrada habilitada tenga su `page.tsx`.
  */
-export const PLAN_TAB_ENABLED = false;
+export const PLAN_TAB_ENABLED = true;
 
 /**
  * ÚNICA fuente del menú del área privada (barra lateral y menú móvil). Cada unidad posterior añade UNA línea:

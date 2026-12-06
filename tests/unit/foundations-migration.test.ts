@@ -23,7 +23,9 @@ const AUTHENTICATED_EXECUTE = [
   "app_private.my_accessible_entity_ids",
   "app_private.my_entity_ids",
   "app_private.not_anonymous",
+  "app_private.terms_ok", // LEGAL-2: la evalúan las políticas terms_required_*
   "public.accept_privacy_policy",
+  "public.accept_terms",
   "public.create_entity",
   "public.delete_entity",
   "public.entity_contacts",
@@ -31,6 +33,14 @@ const AUTHENTICATED_EXECUTE = [
   "public.my_entitlements",
   "public.open_client_case",
   "public.set_marketing_consent",
+  // Usuarios de la empresa (TEAM, *_team.sql).
+  "public.team_accept",
+  "public.team_change_role",
+  "public.team_invite",
+  "public.team_leave",
+  "public.team_list",
+  "public.team_remove_member",
+  "public.team_revoke_invitation",
 ];
 
 describe("migraciones de Supabase", () => {

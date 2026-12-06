@@ -43,6 +43,12 @@ export const AUDIT_ACTIONS = [
   "plans.view",
   "system.view",
   "audit.view",
+  // Escritas por logAdmin desde /admin/planes/ (U8b): comprobación en seco contra Stripe y reprocesado de eventos fallidos.
+  "billing.reconcile",
+  "billing.events_retry",
+  // Escritas por las funciones SQL de la migración 20261206160000 (U8b): cierre de un desajuste y descarte de un evento.
+  "discrepancy.resolve",
+  "billing.event_discard",
   // Escritas por las funciones SQL de los dominios (U1 encargos y documentos, U7 planes): se listan para poder filtrarlas.
   "capability.set",
   "registration.hand_back",
@@ -55,5 +61,17 @@ export const AUDIT_ACTIONS = [
   "plan.override_set",
   "plan.override_deleted",
   "plan.enforcement_set",
+  "offer.create",
+  "offer.update",
+  "offer.send",
+  "offer.resend",
+  "offer.cancel",
+  "offer.decline",
+  "offer.list",
+  "offer.detail",
+  "offer.anonymise",
+  "offer.sub_cancel",
+  "offer.expire_sweep",
+  "offer.purge",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
