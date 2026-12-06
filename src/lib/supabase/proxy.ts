@@ -4,6 +4,7 @@ import { decideAdminAccess } from "@/server/admin/access";
 import { loadAdminFacts } from "@/server/admin/facts";
 import { supabaseConfig } from "./config";
 import { supabaseCookieOptions } from "./cookie-options";
+import { dropDuplicateInvitationCookies } from "@/server/team/links";
 import { sessionMfaState } from "./mfa-session";
 
 /**
@@ -32,6 +33,9 @@ const ADMIN_MFA_NEXT = "/admin/";
  */
 export async function privateAreaProxy(request: NextRequest, opts: { redirectAnonymous?: boolean; refreshOnly?: boolean } = {}): Promise<NextResponse> {
   const redirectAnonymous = opts.redirectAnonymous ?? true;
+  // L1 (TEAM-UI): ANTES de cualquier refresco (que reescribe la cabecera Cookie desde un Map y colapsa duplicados), se quitan las cookies de
+  // invitación repetidas de la petición: la página y la acción las verán como «no encontrada» y no la última, que puede ser una plantada.
+  dropDuplicateInvitationCookies(request);
   // refreshOnly (/invitacion/continuar/): solo refresca las cookies de la sesión si la hay; ni redirige, ni 404, ni lee staff, ni exige el
   // segundo factor (la página lo trata ella: con un TOTP pendiente va al desafío). Un anónimo pasa tal cual.
   if (opts.refreshOnly) return refreshSessionOnly(request);

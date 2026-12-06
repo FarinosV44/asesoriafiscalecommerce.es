@@ -8,8 +8,19 @@ import { isProduction, site } from "@/content/site";
  */
 export const INVITATION_ROUTE_PREFIX = "/invitacion/";
 
-/** Cookie corta que guarda el token mientras la persona inicia sesión o crea la cuenta (la ruta de la página la fija; httpOnly). */
+/**
+ * Cookie corta que guarda el token mientras la persona inicia sesión o crea la cuenta (httpOnly). Tiene DOS nombres (L1, auditoría TEAM-UI):
+ *  - `__Host-ecc_invite` cuando el sitio va por https (producción y staging): el prefijo `__Host-` obliga al navegador a exigir `Secure`,
+ *    `Path=/` y NINGÚN `Domain`, así que ni un subdominio ni otra ruta pueden plantar una cookie con ese nombre (cookie tossing): el
+ *    ataque deja de existir en origen. Coste asumido: con `Path=/` la cookie viaja a todas las rutas del propio sitio durante 2 h (solo al
+ *    mismo origen, httpOnly, y se borra al aceptar); el token solo sirve a quien tenga la sesión del correo invitado.
+ *  - `ecc_invite` (con `Path=/invitacion/`) en local por http, donde `Secure` no es posible y el prefijo no se puede usar.
+ * Además, en los dos casos, más de una cookie con el mismo nombre se trata como «no encontrada» (defensa en profundidad).
+ */
 export const INVITATION_COOKIE = "ecc_invite";
+export const INVITATION_COOKIE_HOST = "__Host-ecc_invite";
+/** Los dos nombres: lo que se borra y lo que se cuenta. */
+export const INVITATION_COOKIE_NAMES = [INVITATION_COOKIE_HOST, INVITATION_COOKIE] as const;
 /** Vida de la cookie: 2 h, lo que tarda en crear la cuenta y confirmar el correo; la invitación misma caduca a los 7 días. */
 export const INVITATION_COOKIE_MAX_AGE_S = 2 * 60 * 60;
 /**
@@ -20,26 +31,75 @@ export const INVITATION_COOKIE_MAX_AGE_S = 2 * 60 * 60;
  */
 export const INVITATION_CONTINUE_PATH = "/invitacion/continuar/";
 
-/** Ruta a la que se limita la cookie: la de la invitación y la de continuar, nada más (la cookie no viaja a /app/ ni al resto del sitio). */
+/** Ruta de la variante http de la cookie: la de la invitación y la de continuar, nada más. La variante `__Host-` va con `Path=/` (lo exige el prefijo). */
 export const INVITATION_COOKIE_PATH = INVITATION_ROUTE_PREFIX;
 
-/**
- * Opciones de la cookie `ecc_invite`: httpOnly (el JavaScript de la página no la lee), SameSite=Lax, de vida corta (2 h), limitada a
- * `/invitacion/` y `Secure` en producción o cuando el sitio va por https (en local con http no se puede).
- */
+/** ¿Va la cookie con `Secure` (y, por tanto, con el nombre `__Host-`)? En producción o cuando el sitio va por https; en local con http no se puede. */
+export function invitationCookieSecure(siteUrl: string = site.url, production: boolean = isProduction): boolean {
+  return production || siteUrl.startsWith("https://");
+}
+
+/** Nombre de la cookie que usa esta instalación (ver INVITATION_COOKIE). */
+export function invitationCookieName(siteUrl: string = site.url, production: boolean = isProduction): string {
+  return invitationCookieSecure(siteUrl, production) ? INVITATION_COOKIE_HOST : INVITATION_COOKIE;
+}
+
+/** Opciones de la cookie de un nombre dado: httpOnly, SameSite=Lax, 2 h; `__Host-` con `Secure` y `Path=/`; la variante http limitada a `/invitacion/`. */
+function optionsFor(name: string, secure: boolean) {
+  return { httpOnly: true, secure: name === INVITATION_COOKIE_HOST ? true : secure, sameSite: "lax" as const, path: name === INVITATION_COOKIE_HOST ? "/" : INVITATION_COOKIE_PATH, maxAge: INVITATION_COOKIE_MAX_AGE_S };
+}
+
+/** Opciones de la cookie que escribe esta instalación (ver `invitationCookieName`). */
 export function invitationCookieOptions(siteUrl: string = site.url, production: boolean = isProduction) {
-  return { httpOnly: true, secure: production || siteUrl.startsWith("https://"), sameSite: "lax" as const, path: INVITATION_COOKIE_PATH, maxAge: INVITATION_COOKIE_MAX_AGE_S };
+  return optionsFor(invitationCookieName(siteUrl, production), invitationCookieSecure(siteUrl, production));
 }
 
 /**
- * El token de la cookie `ecc_invite` SOLO si la cabecera Cookie trae exactamente una con ese nombre. Con dos (otra planteada desde un
- * subdominio o desde otra ruta: «cookie tossing») no se sabe cuál es la nuestra: se trata como «no encontrada» (y la acción de aceptar
- * borra la suya). `value` es lo que devolvió `cookies().get` (el valor que Next eligió).
+ * Borra TODAS las variantes de la cookie (las dos formas del nombre, cada una con su ruta): así un intento de plantar una cookie duplicada
+ * no sobrevive a una aceptación ni a un «no encontrada». `set` es `cookies().set` o `response.cookies.set`. No puede borrar una cookie
+ * plantada con `Domain=` desde un subdominio (el navegador solo borra la del mismo ámbito): con `__Host-` esa no se lee nunca.
  */
-export function singleInvitationCookie(cookieHeader: string | null | undefined, value: string | undefined): string | null {
-  if (!value || !cookieHeader) return null;
-  const count = cookieHeader.split(";").filter((part) => part.trim().split("=")[0] === INVITATION_COOKIE).length;
-  return count === 1 ? value : null;
+export function clearInvitationCookies(
+  set: (name: string, value: string, options: ReturnType<typeof invitationCookieOptions>) => unknown,
+  siteUrl: string = site.url,
+  production: boolean = isProduction,
+): void {
+  const secure = invitationCookieSecure(siteUrl, production);
+  for (const name of INVITATION_COOKIE_NAMES) set(name, "", { ...optionsFor(name, secure), maxAge: 0 });
+}
+
+/** Cuántas cookies con ese nombre trae la cabecera Cookie. */
+function countCookies(cookieHeader: string | null | undefined, name: string): number {
+  if (!cookieHeader) return 0;
+  return cookieHeader.split(";").filter((part) => part.trim().split("=")[0] === name).length;
+}
+
+/**
+ * El token de la cookie de invitación SOLO si la cabecera Cookie trae exactamente una con ese nombre. Con dos (otra planteada desde un
+ * subdominio o desde otra ruta: «cookie tossing») no se sabe cuál es la nuestra: se trata como «no encontrada» (y la acción de aceptar
+ * borra todas las variantes). `value` es lo que devolvió `cookies().get` (el valor que Next eligió).
+ */
+export function singleInvitationCookie(cookieHeader: string | null | undefined, value: string | undefined, name: string = invitationCookieName()): string | null {
+  if (!value) return null;
+  return countCookies(cookieHeader, name) === 1 ? value : null;
+}
+
+/**
+ * Para el proxy: si la cabecera Cookie ORIGINAL trae más de una cookie de invitación (de cualquiera de los dos nombres), las quita de la
+ * petición antes de reenviarla. Hace falta porque el refresco de sesión escribe `request.cookies.set(...)`, que reconstruye la cabecera desde
+ * un Map y colapsa los duplicados (gana el último): sin esto la página y la acción verían UNA cookie, la plantada, en vez de «no encontrada».
+ * Devuelve cuántas variantes ha quitado.
+ */
+export function dropDuplicateInvitationCookies(request: { headers: Pick<Headers, "get">; cookies: { delete(name: string): unknown } }): number {
+  const header = request.headers.get("cookie");
+  let dropped = 0;
+  for (const name of INVITATION_COOKIE_NAMES) {
+    if (countCookies(header, name) > 1) {
+      request.cookies.delete(name);
+      dropped++;
+    }
+  }
+  return dropped;
 }
 
 export const invitationPath = (token: string): string => `${INVITATION_ROUTE_PREFIX}${token}/`;

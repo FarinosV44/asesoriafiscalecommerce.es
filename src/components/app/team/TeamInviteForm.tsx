@@ -49,7 +49,14 @@ export function TeamInviteForm({ lang, entityId, myRole, seats, plansHref }: { l
   const seatLine = seats ? (seats.limit === null ? c.seats.unlimited(seats.used) : `${c.seats.used(seats.used, seats.limit)}${state === "available" ? `. ${c.seats.freeLeft(seats.limit - seats.used)}` : ""}`) : null;
 
   return (
-    <Card id="invitar" title={c.invite.title} description={c.invite.lead} testId="team-invite" actions={seatLine ? <span className="mt-3 mb-1 xl:my-0"><Pill tone={state === "full" ? "warn" : "neutral"}>{seatLine}</Pill></span> : undefined}>
+    <Card id="invitar" title={c.invite.title} description={c.invite.lead} testId="team-invite">
+      {/* Las plazas van SIEMPRE en el mismo sitio, bajo la explicación y encima del formulario, a cualquier ancho (N2): antes saltaban de la
+          cabecera a una línea propia entre 1024 y 1280 px. */}
+      {seatLine && (
+        <p className="mb-5" data-testid="team-seat-line">
+          <Pill tone={state === "full" ? "warn" : "neutral"}>{seatLine}</Pill>
+        </p>
+      )}
       {state === "full" ? (
         <Alert tone="warn" title={c.seats.fullTitle} testId="team-seats-full">
           <p>{c.seats.fullText}</p>
@@ -60,13 +67,26 @@ export function TeamInviteForm({ lang, entityId, myRole, seats, plansHref }: { l
           </p>
         </Alert>
       ) : (
-        <form className="max-w-xl space-y-5" noValidate onSubmit={submit} data-testid="team-invite-form">
-          <TextField label={c.invite.email} type="email" autoComplete="off" name="email" value={email} onChange={(v) => (setEmail(v), error && setError(null))} error={error} hint={c.invite.emailHint} maxLength={254} inputRef={(el) => void (field.current = el)} />
-          <RadioGroup legend={c.invite.role} options={roles.map((r) => ({ value: r, label: c.roleHelp[r] }))} value={role} onChange={(v) => setRole(v as TeamRole)} />
-          <NoticeBox notice={notice} copy={c} plansHref={plansHref} />
-          <SubmitButton loading={busy} loadingLabel={c.invite.sending}>
-            {c.invite.submit}
-          </SubmitButton>
+        // Desde lg, dos columnas que ocupan todo el ancho útil de la tarjeta (N2): campo y botón a la izquierda (el botón abajo, a la altura de la
+        // última opción) y las opciones de rol a la derecha. Apilado por debajo de lg, en el orden campo, rol, botón. El aviso va debajo, a todo
+        // el ancho de la tarjeta, igual que el de la lista de miembros (N5).
+        <form className="grid gap-x-8 gap-y-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr]" noValidate onSubmit={submit} data-testid="team-invite-form">
+          <div className="min-w-0 lg:col-start-1">
+            <TextField label={c.invite.email} type="email" autoComplete="off" name="email" value={email} onChange={(v) => (setEmail(v), error && setError(null))} error={error} hint={c.invite.emailHint} maxLength={254} inputRef={(el) => void (field.current = el)} />
+          </div>
+          <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <RadioGroup cards legend={c.invite.role} options={roles.map((r) => ({ value: r, label: c.roleHelp[r] }))} value={role} onChange={(v) => setRole(v as TeamRole)} />
+          </div>
+          <div className="min-w-0 lg:col-start-1 lg:self-end">
+            <SubmitButton loading={busy} loadingLabel={c.invite.sending}>
+              {c.invite.submit}
+            </SubmitButton>
+          </div>
+          {notice && (
+            <div className="min-w-0 lg:col-span-2">
+              <NoticeBox notice={notice} copy={c} plansHref={plansHref} />
+            </div>
+          )}
         </form>
       )}
       {state === "full" && notice && (

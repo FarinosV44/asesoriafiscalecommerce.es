@@ -49,7 +49,7 @@ describe("aceptar una invitación", () => {
     const accept = exportedBodies(src).find((f) => f.name === "acceptInvitationAction")!;
     expect(accept.body).toMatch(/_form: FormData/);
     expect(accept.body).not.toMatch(/\b_form\b\.|\bformData\b/);
-    expect(accept.body).toMatch(/store\.get\(INVITATION_COOKIE\)/);
+    expect(accept.body).toMatch(/store\.get\(invitationCookieName\(\)\)/);
   });
   it("sin service_role: acepta con el cliente de la sesión y con limitador", () => {
     expect(src).not.toMatch(/createServiceClient|teamServiceDeps|SERVICE_ROLE/);

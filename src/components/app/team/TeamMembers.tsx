@@ -88,8 +88,8 @@ function MemberRow({ lang, c, entityId, myRole, member, onNotice }: { lang: Plat
       {manageable && (
         <div className="flex shrink-0 flex-col gap-3 2xl:items-end">
           {confirming ? (
-            <div role="group" aria-label={c.members.remove} className="flex flex-col gap-3 2xl:items-end">
-              <p className="text-ink-900 max-w-md text-sm 2xl:text-right">{c.members.removeConfirm(name)}</p>
+            <div role="group" aria-label={c.members.remove} className="flex flex-col gap-3">
+              <p className="text-ink-900 max-w-md text-left text-sm">{c.members.removeConfirm(name)}</p>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <button type="button" className={buttonClasses({ variant: "secondary", className: ROW_BUTTON })} disabled={busy !== null} onClick={remove} data-testid="team-remove-yes">
                   {c.members.removeYes}

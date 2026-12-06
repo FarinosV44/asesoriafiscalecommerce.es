@@ -85,9 +85,9 @@ describe("traza: quién actuó", () => {
 });
 
 describe("cookie de la invitación", () => {
-  it("httpOnly, SameSite=Lax, de vida corta, limitada a /invitacion/ y segura con https", () => {
+  it("httpOnly, SameSite=Lax, de vida corta y segura con https (__Host-, Path=/; ver team-invite-cookie-name.test.ts)", () => {
     const o = invitationCookieOptions("https://asesoriafiscalecommerce.es");
-    expect(o).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/invitacion/", maxAge: INVITATION_COOKIE_MAX_AGE_S });
+    expect(o).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: INVITATION_COOKIE_MAX_AGE_S }); // L1: __Host- exige Path=/
     expect(o.maxAge).toBeLessThanOrEqual(2 * 60 * 60);
     expect(invitationCookieOptions("http://localhost:3491").secure).toBe(false);
     expect(INVITATION_COOKIE).toBe("ecc_invite");

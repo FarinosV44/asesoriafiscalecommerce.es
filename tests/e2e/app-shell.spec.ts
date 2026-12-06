@@ -1620,6 +1620,23 @@ test.describe("empresas (D4)", () => {
 const ownUser = () => ({ user: { ...baseUser(), id: randomUUID() } });
 const TEAM_URL = "/app/ajustes/usuarios/";
 const SHOTS = "docs/screenshots/team-ui";
+// Cookie de la invitación (L1): con el sitio por https (el servidor de la prueba se compila con el valor por defecto) es `__Host-ecc_invite` con Path=/;
+// con NEXT_PUBLIC_SITE_URL en http es `ecc_invite` con Path=/invitacion/ (src/server/team/links.ts).
+const SECURE_SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://asesoriafiscalecommerce.es").startsWith("https://");
+const INVITE_COOKIE = SECURE_SITE ? "__Host-ecc_invite" : "ecc_invite";
+const INVITE_PATH = SECURE_SITE ? "/" : "/invitacion/";
+/**
+ * Captura a página completa EN REPOSO (N7 y artefacto de captura de la cabecera móvil): vuelve arriba (la cabecera fija y el menú lateral se
+ * pintan donde estaba el desplazamiento en una captura completa), quita el puntero de encima de cualquier botón (el estado `hover` y su transición
+ * de 200 ms salían en las capturas como botones «a medio deshabilitar») y espera a que acaben las transiciones.
+ */
+async function snap(page: Page, path: string) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  await page.waitForTimeout(350);
+  await page.screenshot({ path, fullPage: true });
+}
 const TEAM_WIDTHS = [320, 375, 768, 1024, 1280, 1920];
 const teamCalls = (fn: string) => mock.team.calls.filter((c) => c.fn === fn);
 const memberRow = (page: Page, name: string | RegExp) => page.getByTestId("team-member").filter({ hasText: name });
@@ -1885,10 +1902,11 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
     expect(res.headers()["cache-control"]).toMatch(/no-store/);
     expect(res.headers()["x-robots-tag"]).toMatch(/noindex/);
     const cookie = res.headers()["set-cookie"]!;
-    expect(cookie).toContain(`ecc_invite=${TOKENS.ok}`);
+    expect(cookie).toContain(`${INVITE_COOKIE}=${TOKENS.ok}`);
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=lax/i);
-    expect(cookie).toMatch(/Path=\/invitacion\//);
+    expect(cookie).toMatch(new RegExp(`Path=${INVITE_PATH}(;|$)`));
+    if (SECURE_SITE) expect(cookie).not.toMatch(/Domain=/i);
     expect(cookie).toMatch(/Max-Age=7200/);
     // Un GET no consulta ni escribe en la base de datos.
     expect(mock.team.calls.length).toBe(before.calls);
@@ -1917,8 +1935,8 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
     const html = await page.content();
     expect(html).not.toContain(TOKENS.ok);
     expect(await page.evaluate(() => document.cookie)).not.toContain("ecc_invite");
-    const jar = (await context.cookies()).find((c) => c.name === "ecc_invite")!;
-    expect(jar).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/invitacion/" });
+    const jar = (await context.cookies()).find((c) => c.name === INVITE_COOKIE)!;
+    expect(jar).toMatchObject({ httpOnly: true, sameSite: "Lax", path: INVITE_PATH });
     expect(jar.expires - Date.now() / 1000).toBeLessThanOrEqual(2 * 60 * 60 + 5);
     expect(csp).toEqual([]);
     await page.reload();
@@ -1950,7 +1968,7 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
     await context.addCookies([{ name: "ecc_lang", value: "en", url: ORIGIN }]);
     reset();
     const open = async (token: string | null) => {
-      await context.clearCookies({ name: "ecc_invite" });
+      await context.clearCookies({ name: INVITE_COOKIE });
       if (token) await page.goto(`/invitacion/${token}/`);
       else await page.goto("/invitacion/continuar/");
       await page.waitForLoadState("networkidle");
@@ -1992,7 +2010,7 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
     expect(accepts[0]!.args.p_token_hash).not.toBe(sha256(TOKENS.ok));
     expect(JSON.stringify(accepts)).not.toContain(TOKENS.ok);
     const cookies = await context.cookies();
-    expect(cookies.find((c) => c.name === "ecc_invite")).toBeUndefined();
+    expect(cookies.find((c) => c.name === INVITE_COOKIE)).toBeUndefined();
     expect(cookies.find((c) => c.name === "ecc_entity")?.value).toBe(ENTITY_B);
     await expect(page.locator("h1")).toContainText("Acme GmbH");
   });
@@ -2023,13 +2041,17 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
       const shown = (mode === "not_found" ? "" : await result.innerText()) + (await page.locator("main").innerText());
       expect(shown).not.toMatch(/team_|plan_limit|hunter2|10\.0\.0\.7|XX000|connection reset/);
       await expect(page.getByTestId("invitation-accept-form")).toHaveCount(keepsButton ? 1 : 0);
-      expect((await context.cookies()).some((c) => c.name === "ecc_invite")).toBe(keepsCookie);
+      expect((await context.cookies()).some((c) => c.name === INVITE_COOKIE)).toBe(keepsCookie);
       expect(page.url()).toMatch(/\/invitacion\/continuar\/$/);
       // Con las condiciones sin aceptar: el enlace vuelve a EXACTAMENTE /invitacion/continuar/ y es la acción principal.
       if (mode === "privacy" || mode === "terms") await expect(page.getByTestId("invitation-terms-link")).toHaveAttribute("href", "/aceptar-condiciones/?next=%2Finvitacion%2Fcontinuar%2F");
       // Con otra cuenta: no hay botón coral de aceptar y cambiar de cuenta pasa a ser la acción principal.
       if (mode !== "not_found") await expect(page.getByTestId("invitation-signout")).toBeVisible();
-      if (mode === "mismatch") expect(await page.getByTestId("invitation-signout").getAttribute("class")).toContain("bg-coral-500");
+      // Con la cuenta sin confirmar (N1): «Aceptar» pasa a secundario y la principal es cambiar de cuenta.
+      if (mode === "unverified") {
+        expect(await page.getByTestId("invitation-accept-form").getByRole("button").getAttribute("class")).not.toContain("bg-coral-500");
+        expect(await page.getByTestId("invitation-signout").getAttribute("class")).toContain("bg-coral-500");
+      } else if (mode === "mismatch") expect(await page.getByTestId("invitation-signout").getAttribute("class")).toContain("bg-coral-500");
       else if (keepsButton) expect(await page.getByTestId("invitation-signout").getAttribute("class")).not.toContain("bg-coral-500");
     });
   }
@@ -2048,24 +2070,34 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
     await page.locator('input[name="business"]').check();
     await page.getByRole("button", { name: "Accept and continue" }).click();
     await expect(page).toHaveURL(/\/invitacion\/continuar\/$/);
-    expect((await context.cookies()).some((c) => c.name === "ecc_invite")).toBe(true);
+    expect((await context.cookies()).some((c) => c.name === INVITE_COOKIE)).toBe(true);
     await page.getByRole("button", { name: "Accept the invitation" }).click();
     await expect(page).toHaveURL(/\/app\/$/);
     expect(teamCalls("team_accept")).toHaveLength(1);
   });
 
-  test("cookie duplicada (cookie tossing): dos `ecc_invite` se tratan como «no encontrada» sin consultar la base", async ({ request, context }) => {
+  test("cookie duplicada (cookie tossing): dos cookies de invitación se tratan como «no encontrada» sin consultar la base", async ({ request, context }) => {
     await setup(context);
     const before = mock.team.lookups;
-    const res = await request.get("/invitacion/continuar/", { headers: { cookie: `ecc_invite=${TOKENS.ok}; ecc_invite=${TOKENS.evil}` } });
+    const res = await request.get("/invitacion/continuar/", { headers: { cookie: `${INVITE_COOKIE}=${TOKENS.ok}; ${INVITE_COOKIE}=${TOKENS.evil}` } });
     expect(res.status()).toBe(200);
     const html = await res.text();
     expect(html).toContain("We cannot find this invitation");
     expect(html).not.toContain("Acme GmbH");
     expect(mock.team.lookups).toBe(before);
     // Con una sola, sí la encuentra.
-    const one = await request.get("/invitacion/continuar/", { headers: { cookie: `ecc_invite=${TOKENS.ok}` } });
+    const one = await request.get("/invitacion/continuar/", { headers: { cookie: `${INVITE_COOKIE}=${TOKENS.ok}` } });
     expect(await one.text()).toContain("Acme GmbH");
+    // Y con sesión (el proxy refresca la cookie de sesión y reescribiría la cabecera Cookie): igual, «no encontrada» (L1).
+    const afterOne = mock.team.lookups;
+    const withSession = await request.get("/invitacion/continuar/", { headers: { cookie: `${INVITE_COOKIE}=${TOKENS.ok}; sb-127-auth-token=viejo; ${INVITE_COOKIE}=${TOKENS.evil}` } });
+    expect(await withSession.text()).toContain("We cannot find this invitation");
+    expect(mock.team.lookups).toBe(afterOne);
+    // Con https, una cookie con el nombre de respaldo plantada desde otro sitio no se lee: solo cuenta __Host-.
+    if (SECURE_SITE) {
+      const planted = await request.get("/invitacion/continuar/", { headers: { cookie: `ecc_invite=${TOKENS.evil}; ${INVITE_COOKIE}=${TOKENS.ok}` } });
+      expect(await planted.text()).toContain("Acme GmbH");
+    }
   });
 
   test("consulta saturada con sesión: se avisa y el botón de aceptar sigue ahí (aceptar tiene su propio límite)", async ({ page, context }) => {
@@ -2076,7 +2108,7 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
     for (let i = 0; i < 31; i++) await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("invitation-busy")).toBeVisible();
     await expect(page.getByRole("button", { name: "Accept the invitation" })).toBeVisible();
-    await page.screenshot({ path: `${SHOTS}/estado-invitacion-consulta-saturada-en-375.png`, fullPage: true });
+    await snap(page, `${SHOTS}/estado-invitacion-consulta-saturada-en-375.png`);
   });
 
   test("«¿no es la cuenta correcta?»: cierra la sesión y vuelve a entrar con destino la invitación, sin token en la URL", async ({ page, context }) => {
@@ -2087,7 +2119,7 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
     await expect(page).toHaveURL(/\/acceso\/\?next=%2Finvitacion%2Fcontinuar%2F$/);
     expect(mock.logouts.length).toBeGreaterThan(0);
     expect(page.url()).not.toContain(TOKENS.ok);
-    expect((await context.cookies()).some((c) => c.name === "ecc_invite")).toBe(true);
+    expect((await context.cookies()).some((c) => c.name === INVITE_COOKIE)).toBe(true);
   });
 
   test("español: la página de la invitación y sus errores", async ({ page, context }) => {
@@ -2125,12 +2157,12 @@ test.describe("usuarios de la empresa: maquetación medida", () => {
         expect(Math.abs(field!.width - submit!.width), "botón del ancho del campo").toBeLessThanOrEqual(1);
         // Todos los controles de las filas son operables con el dedo (44 px de alto mínimo).
         for (const b of await page.locator("main button:visible, main select:visible").all()) expect((await b.boundingBox())!.height, await b.innerText().catch(() => "")).toBeGreaterThanOrEqual(43);
-        await page.screenshot({ path: `${SHOTS}/propietario-${lang}-${width}.png`, fullPage: true });
+        await snap(page, `${SHOTS}/propietario-${lang}-${width}.png`);
         // Con formularios abiertos: reenviar, confirmar quitar.
         await inviteRow(page, "c•••@acme.example").getByTestId("team-resend").click();
         await memberRow(page, "pablo@acme.example").getByTestId("team-remove").click();
         await measure("propietario con confirmaciones");
-        await page.screenshot({ path: `${SHOTS}/propietario-abiertos-${lang}-${width}.png`, fullPage: true });
+        await snap(page, `${SHOTS}/propietario-abiertos-${lang}-${width}.png`);
         // Con avisos de error (plazas y límite).
         await page.getByTestId("team-invite-form").getByRole("textbox").fill("seats@acme.example");
         await page.getByRole("button", { name: lang === "en" ? "Send invitation" : "Enviar invitación" }).click();
@@ -2140,7 +2172,7 @@ test.describe("usuarios de la empresa: maquetación medida", () => {
         await setup(context, { members: [{ role: "member", entity: entityOf() }], team: { ...teamAs("member"), members: teamAs("member").members!.map((m) => ({ ...m, full_name: m.role === "admin" ? TEAM_LONG_NAME : m.full_name, email: null })) } }, lang);
         await gotoReady(page, TEAM_URL);
         await measure("miembro");
-        await page.screenshot({ path: `${SHOTS}/miembro-${lang}-${width}.png`, fullPage: true });
+        await snap(page, `${SHOTS}/miembro-${lang}-${width}.png`);
         await setup(context, { team: { seats: { used: 3, limit: 3 } } }, lang);
         await gotoReady(page, TEAM_URL);
         await measure("plazas completas");
@@ -2150,16 +2182,17 @@ test.describe("usuarios de la empresa: maquetación medida", () => {
         await page.goto(`/invitacion/${TOKENS.ok}/`);
         await page.waitForLoadState("networkidle");
         await measure("invitación anónima");
-        await page.screenshot({ path: `${SHOTS}/invitacion-anonimo-${lang}-${width}.png`, fullPage: true });
+        await snap(page, `${SHOTS}/invitacion-anonimo-${lang}-${width}.png`);
         await setup(context, { ...ownUser(), team: { acceptMode: "mismatch" } }, lang);
         await page.goto(`/invitacion/${TOKENS.evil}/`);
         await page.waitForLoadState("networkidle");
         await measure("invitación con sesión");
         await page.getByRole("button", { name: lang === "en" ? "Accept the invitation" : "Aceptar la invitación" }).click();
         await expect(page.getByTestId("invitation-result")).toBeVisible();
+        await expect(page.locator('[data-testid="invitation-accept-form"] button[aria-busy="true"]')).toHaveCount(0);
         await measure("invitación con resultado");
-        await page.screenshot({ path: `${SHOTS}/invitacion-sesion-error-${lang}-${width}.png`, fullPage: true });
-        await context.clearCookies({ name: "ecc_invite" });
+        await snap(page, `${SHOTS}/invitacion-sesion-error-${lang}-${width}.png`);
+        await context.clearCookies({ name: INVITE_COOKIE });
         await page.goto(`/invitacion/${TOKENS.expired}/`);
         await page.waitForLoadState("networkidle");
         await measure("invitación caducada");
@@ -2209,7 +2242,7 @@ test.describe("usuarios de la empresa: maquetación medida", () => {
       await page.getByRole("button", { name: lang === "en" ? "Accept the invitation" : "Aceptar la invitación" }).click();
       await expect(page.getByTestId("invitation-result")).toBeVisible();
       await check("invitación con error");
-      await context.clearCookies({ name: "ecc_invite" });
+      await context.clearCookies({ name: INVITE_COOKIE });
       await page.goto(`/invitacion/${TOKENS.unknown}/`);
       await page.waitForLoadState("networkidle");
       await check("invitación no encontrada");
@@ -2222,6 +2255,7 @@ test.describe("usuarios de la empresa: estados y avisos medidos", () => {
   const STATE_RUNS: Array<["en" | "es", number]> = [["en", 320], ["en", 375], ["en", 1280], ["en", 1920], ["es", 375], ["es", 1280]];
   for (const [lang, width] of STATE_RUNS) {
     test(`${lang} a ${width} px: confirmaciones, avisos, plazas llenas, salir, aceptada y páginas de la invitación sin desbordes (capturas)`, async ({ page, context }) => {
+      test.setTimeout(120_000); // ~20 capturas en reposo por ejecución (snap espera 350 ms a cada una)
       await page.setViewportSize({ width, height: 900 });
       const t = lang === "en" ? { send: "Send invitation", accept: "Accept the invitation", cancel: "Cancel" } : { send: "Enviar invitación", accept: "Aceptar la invitación", cancel: "Cancelar" };
       const measure = async (label: string) => {
@@ -2229,7 +2263,7 @@ test.describe("usuarios de la empresa: estados y avisos medidos", () => {
         expect(o.offenders, `${label} @${lang}/${width}`).toEqual([]);
         expect(o.scrollWidth, `${label} @${lang}/${width}`).toBeLessThanOrEqual(o.vw);
       };
-      const shot = async (name: string) => page.screenshot({ path: `${SHOTS}/estado-${name}-${lang}-${width}.png`, fullPage: true });
+      const shot = async (name: string) => snap(page, `${SHOTS}/estado-${name}-${lang}-${width}.png`);
       const longTeam = freshTeam();
       longTeam.members[1] = { ...longTeam.members[1]!, full_name: TEAM_LONG_NAME, email: "una.direccion.muy.larga.de.correo.de.prueba@subdominio.de-una-empresa-con-nombre-largo.example" };
 
@@ -2287,13 +2321,13 @@ test.describe("usuarios de la empresa: estados y avisos medidos", () => {
       await expect(page.getByTestId("invitation-unavailable")).toBeVisible();
       await measure("caducada");
       await shot("invitacion-caducada");
-      await context.clearCookies({ name: "ecc_invite" });
+      await context.clearCookies({ name: INVITE_COOKIE });
       await page.goto(`/invitacion/${TOKENS.unknown}/`);
       await page.waitForLoadState("networkidle");
       await expect(page.getByTestId("invitation-not-found")).toBeVisible();
       await measure("no encontrada");
       await shot("invitacion-no-encontrada");
-      await context.clearCookies({ name: "ecc_invite" });
+      await context.clearCookies({ name: INVITE_COOKIE });
       await page.goto(`/invitacion/${TOKENS.broken}/`);
       await page.waitForLoadState("networkidle");
       await expect(page.getByTestId("invitation-error")).toBeVisible();
@@ -2305,9 +2339,122 @@ test.describe("usuarios de la empresa: estados y avisos medidos", () => {
         await page.waitForLoadState("networkidle");
         await page.getByRole("button", { name: t.accept }).click();
         await expect(page.getByTestId("invitation-result")).toBeVisible();
+        // La captura va con la acción terminada: sin botón en carga (aria-busy) ni deshabilitado.
+        await expect(page.locator('[data-testid="invitation-accept-form"] button[aria-busy="true"]')).toHaveCount(0);
         await measure(`invitación ${mode}`);
         await shot(`invitacion-${mode}`);
       }
     });
   }
+});
+
+// ── Ronda visual de TEAM-UI (N1-N8) y cabecera móvil fija ───────────────────────────────────────────────────────────────────────
+test.describe("usuarios de la empresa: ronda visual", () => {
+  for (const width of [1024, 1280, 1920]) {
+    test(`en a ${width} px: plazas en un sitio fijo, formulario a todo el ancho en dos columnas, roles del mismo alto, avisos del mismo ancho y confirmación a la izquierda`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await setup(context, { ...ownUser(), team: freshTeam() }, "en");
+      await gotoReady(page, TEAM_URL);
+      const card = (await page.getByTestId("team-invite").boundingBox())!;
+      const form = (await page.getByTestId("team-invite-form").boundingBox())!;
+      const pill = (await page.getByTestId("team-seat-line").boundingBox())!;
+      const lead = (await page.getByTestId("team-invite").locator("p").first().boundingBox())!;
+      // N2: la píldora va SIEMPRE bajo la explicación y alineada con el formulario, a cualquier ancho.
+      expect(pill.y, "bajo la explicación").toBeGreaterThanOrEqual(lead.y + lead.height - 1);
+      expect(Math.abs(pill.x - form.x), "alineada con el formulario").toBeLessThanOrEqual(1);
+      expect(form.width / card.width, "el formulario usa el ancho útil de la tarjeta").toBeGreaterThan(0.85);
+      const field = (await page.getByTestId("team-invite-form").getByRole("textbox").boundingBox())!;
+      const radios = await page.getByTestId("team-invite-form").locator("fieldset label").all();
+      expect(radios.length).toBeGreaterThanOrEqual(2);
+      const boxes = await Promise.all(radios.map((r) => r.boundingBox()));
+      // N3: tarjetas-opción del mismo alto dentro de la misma fila.
+      const rows = new Map<number, number[]>();
+      for (const b of boxes) rows.set(Math.round(b!.y / 4), [...(rows.get(Math.round(b!.y / 4)) ?? []), b!.height]);
+      for (const heights of rows.values()) expect(Math.max(...heights) - Math.min(...heights), "mismo alto").toBeLessThanOrEqual(1);
+      // N2: campo y rol en dos columnas desde lg.
+      expect(boxes[0]!.x, "rol en la columna derecha").toBeGreaterThanOrEqual(field.x + field.width);
+      // Avisos: el de error del formulario y el de éxito de la lista, del mismo ancho (N5).
+      await page.getByTestId("team-invite-form").getByRole("textbox").fill("cooldown@acme.example");
+      await page.getByRole("button", { name: "Send invitation" }).click();
+      await expect(page.getByTestId("team-notice")).toBeVisible();
+      await memberRow(page, "pablo@acme.example").getByTestId("team-role-select").selectOption("viewer");
+      await memberRow(page, "pablo@acme.example").getByTestId("team-role-save").click();
+      await expect(page.getByTestId("team-members-notice")).toBeVisible();
+      const n1 = (await page.getByTestId("team-notice").boundingBox())!;
+      const n2 = (await page.getByTestId("team-members-notice").boundingBox())!;
+      expect(Math.abs(n1.width - n2.width), "avisos del mismo ancho").toBeLessThanOrEqual(1);
+      // N4: el texto de confirmar quitar va alineado a la izquierda a cualquier ancho.
+      await memberRow(page, "pablo@acme.example").getByTestId("team-remove").click();
+      const confirm = memberRow(page, "pablo@acme.example").getByRole("group").locator("p").first();
+      await expect(confirm).toBeVisible();
+      expect(await confirm.evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(left|start)$/);
+    });
+  }
+
+  test("320 px: la cabecera móvil fija no tapa ningún control al enfocarlo con el teclado ni al desplazarse", async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 320, height: 700 });
+    // Sin movimiento reducido el desplazamiento al enfocar es suave (scroll-behavior: smooth) y se mediría a medio camino.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setup(context, { ...ownUser(), team: freshTeam() }, "en");
+    await gotoReady(page, TEAM_URL);
+    const header = (await page.locator("header.sticky").first().boundingBox())!;
+    expect(header.height).toBeGreaterThan(0);
+    // Tabulación real (como una persona con teclado): cada control de <main> que recibe el foco queda entero a la vista, por debajo de la cabecera
+    // fija y sin nada encima (WCAG 2.2, 2.4.11). El desplazamiento al enfocar lo hace el navegador con el scroll-padding-top global.
+    let seen = 0;
+    for (let i = 0; i < 70; i++) {
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(60);
+      const hit = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || !el.closest("main")) return null;
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 10));
+        return { y: r.top, bottom: r.bottom, vh: innerHeight, covered: !(top && (el === top || el.contains(top) || top.contains(el))), what: `${el.tagName}.${el.getAttribute("type") ?? ""} ${(el.textContent ?? "").trim().slice(0, 30)} rect=${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}x${Math.round(r.height)} sobre=${top?.tagName}.${top?.className?.toString().slice(0, 30)}` };
+      });
+      if (!hit) continue;
+      seen++;
+      expect(hit.covered, `tapado: ${hit.what}`).toBe(false);
+      expect(hit.y, `debajo de la cabecera: ${hit.what}`).toBeGreaterThanOrEqual(header.height - 1);
+      expect(hit.bottom, `a la vista: ${hit.what}`).toBeLessThanOrEqual(hit.vh + 1);
+    }
+    expect(seen).toBeGreaterThan(10);
+  });
+
+  test("invitación: título equilibrado, 24 px hasta el párrafo y marca de agua sin pisar el texto del panel", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, {}, "en");
+    await context.clearCookies({ name: "sb-127-auth-token" });
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    const h1 = page.locator("h1");
+    expect(await h1.evaluate((el) => getComputedStyle(el).textWrapStyle)).toBe("balance");
+    const hb = (await h1.boundingBox())!;
+    const lead = (await page.getByTestId("invitation-page").locator("h1 + p").boundingBox())!;
+    expect(lead.y - (hb.y + hb.height), "espacio título-párrafo").toBeGreaterThanOrEqual(22);
+    expect(lead.y - (hb.y + hb.height), "espacio título-párrafo").toBeLessThanOrEqual(34);
+    // El hueco de la marca de agua queda por debajo de la última línea del panel.
+    const lastPoint = (await page.locator("aside li").last().boundingBox())!;
+    const mark = (await page.locator("aside [aria-hidden='true']").last().boundingBox())!;
+    expect(mark.y).toBeGreaterThanOrEqual(lastPoint.y + lastPoint.height - 1);
+  });
+
+  test("N1: con la cuenta sin confirmar «Aceptar» es secundario y la acción principal es cambiar de cuenta", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, { ...ownUser(), team: { acceptMode: "unverified" } }, "en");
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Accept the invitation" }).click();
+    await expect(page.getByTestId("invitation-result")).toBeVisible();
+    await expect(page.locator('[data-testid="invitation-accept-form"] button[aria-busy="true"]')).toHaveCount(0);
+    await page.mouse.move(0, 0); // sin el puntero encima (el hover cambia el fondo)
+    await page.waitForTimeout(350);
+    const bg = (b: string) => page.getByRole("button", { name: b }).evaluate((el) => getComputedStyle(el).backgroundColor);
+    const accept = await bg("Accept the invitation");
+    const signOut = await bg("Sign out and use another account");
+    expect(accept, "Aceptar ya no es coral").not.toBe(signOut);
+    expect(accept).not.toBe("rgb(242, 70, 46)");
+    expect(signOut).toBe("rgb(242, 70, 46)");
+  });
 });

@@ -12,7 +12,7 @@ export default function Page() {
       <ul>
         <li><code>ecc_lang</code> (cookie propia, un año, solo la lee el servidor): guarda el idioma de la plataforma que has elegido, inglés o español.</li>
         <li><code>ecc_entity</code> (cookie propia, un año, httpOnly, ruta <code>/app</code>, solo la lee el servidor): recuerda cuál de tus empresas tienes abierta en el área privada. Es una preferencia: el servidor comprueba cada vez que sigues siendo miembro de esa empresa.</li>
-        <li><code>ecc_invite</code> (cookie propia, httpOnly, ruta <code>/invitacion/</code>, dos horas, solo la lee el servidor): guarda el código de la invitación a una empresa que has abierto desde el correo mientras inicias sesión o creas tu cuenta. Es estrictamente necesaria para aceptar la invitación; se borra al aceptarla y caduca sola a las dos horas.</li>
+        <li><code>__Host-ecc_invite</code> (cookie propia, httpOnly, segura, ruta <code>/</code>, dos horas, solo la lee el servidor; en un entorno local sin https se llama <code>ecc_invite</code>): guarda el código de la invitación a una empresa que has abierto desde el correo mientras inicias sesión o creas tu cuenta. Es estrictamente necesaria para aceptar la invitación; se borra al aceptarla y caduca sola a las dos horas.</li>
         <li>Cookies de sesión de Supabase Auth (cookie propia, solo se envían por conexión cifrada): mantienen abierta tu sesión una vez que entras en tu cuenta. No se instalan antes de entrar ni de registrarte.</li>
       </ul>
       <h2>Almacenamiento técnico</h2>

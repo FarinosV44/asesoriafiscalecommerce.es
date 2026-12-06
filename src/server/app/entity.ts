@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { canManageRole, ENTITY_COOKIE, ENTITY_LIST_COLUMNS, entitiesFromRows, pickActiveEntity, roleAtLeast, UUID_RE, type EntityRef, type EntityRole } from "./entity-core";
-import { requireAppUser, verifiedAcceptedSession, type AppUser } from "./guard";
+import { requireAppUser, verifiedAcceptedSession, type AcceptedSession, type AppUser } from "./guard";
 import { onboardingUrl } from "./profile";
 
 /**
@@ -102,10 +102,10 @@ export async function requireEntityAccess(entityId: unknown, minRole: EntityRole
 /**
  * Lo mismo que `requireEntityAccess` para quien ya tiene la sesión verificada Y con las condiciones vigentes (`verifiedAcceptedSession`):
  * así una acción puede usar la identidad de esa sesión (p. ej. la clave de un limitador) ANTES de leer las pertenencias, sin pedir la
- * sesión dos veces. Nunca recibe una sesión sin comprobar la aceptación: el tipo de `s` es el que devuelve esa guarda.
+ * sesión dos veces. Nunca recibe una sesión sin comprobar la aceptación: `s` es un tipo MARCADO (`AcceptedSession`) que solo produce esa guarda (I1).
  */
 export async function requireEntityAccessFor(
-  s: { supabase: SupabaseClient; user: User },
+  s: AcceptedSession,
   entityId: unknown,
   minRole: EntityRole = "viewer",
 ): Promise<{ supabase: SupabaseClient; user: User; entity: EntityRef; role: EntityRole } | null> {

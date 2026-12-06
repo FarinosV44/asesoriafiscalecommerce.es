@@ -15,7 +15,7 @@ import { sessionMfaState } from "@/lib/supabase/mfa-session";
 import { createSessionClient } from "@/lib/supabase/server";
 import { allowInvitationLookup, allowInvitationLookupUser } from "@/server/auth/limiters";
 import { teamServiceDeps } from "@/server/team/deps";
-import { INVITATION_CONTINUE_PATH, INVITATION_COOKIE, singleInvitationCookie } from "@/server/team/links";
+import { INVITATION_CONTINUE_PATH, invitationCookieName, singleInvitationCookie } from "@/server/team/links";
 import { lookupInvitation, type PublicInvitation } from "@/server/team/service";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -61,8 +61,8 @@ export default async function Page() {
   const state = supabase ? await sessionMfaState(supabase).catch(() => null) : null;
   if (state?.blocked) redirect(mfaChallengeUrl(INVITATION_CONTINUE_PATH));
   const email = state?.user.email ?? null;
-  // Cookie única: con dos `ecc_invite` (otra plantada desde un subdominio) no se sabe cuál es la nuestra → «no encontrada».
-  const token = singleInvitationCookie((await headers()).get("cookie"), (await cookies()).get(INVITATION_COOKIE)?.value);
+  // Cookie única: con dos cookies de invitación (otra plantada desde un subdominio) no se sabe cuál es la nuestra → «no encontrada».
+  const token = singleInvitationCookie((await headers()).get("cookie"), (await cookies()).get(invitationCookieName())?.value);
   const view = await load(token, state?.user.id ?? null);
 
   if (view.kind === "found") {
@@ -70,7 +70,7 @@ export default async function Page() {
     // Una empresa cuyo nombre queda vacío al sanearlo (solo había caracteres invisibles) se rotula con un texto de reserva.
     const company = i.legalName || c.companyFallback;
     return (
-      <AuthShell lang={lang} title={c.title} lead={c.lead(company, i.inviterName)} footer={c.contact} testId="invitation-page">
+      <AuthShell spacious lang={lang} title={c.title} lead={c.lead(company, i.inviterName)} footer={c.contact} testId="invitation-page">
         <dl className="border-sand-300 bg-cream-100 grid gap-y-0.5 rounded-card border p-4 sm:grid-cols-[auto_1fr] sm:items-baseline sm:gap-x-6 sm:gap-y-3" data-testid="invitation-details">
           <dt className="text-ink-700 text-sm font-semibold">{c.company}</dt>
           <dd className="wrap-anywhere mb-3 font-semibold sm:mb-0" data-testid="invitation-company">
@@ -126,7 +126,7 @@ export default async function Page() {
   const e = t.errors;
   if (view.kind === "unavailable")
     return (
-      <AuthShell lang={lang} title={c.unavailableTitle} lead={c.unavailable[view.hint]} footer={c.contact} testId="invitation-unavailable">
+      <AuthShell spacious lang={lang} title={c.unavailableTitle} lead={c.unavailable[view.hint]} footer={c.contact} testId="invitation-unavailable">
         {cta}
       </AuthShell>
     );
@@ -134,7 +134,7 @@ export default async function Page() {
   // el botón de aceptar.
   if (view.kind === "busy")
     return (
-      <AuthShell lang={lang} title={c.busyTitle} lead={c.busyText} testId="invitation-busy">
+      <AuthShell spacious lang={lang} title={c.busyTitle} lead={c.busyText} testId="invitation-busy">
         {state ? (
           <div className="mt-2 space-y-5">
             <p className="text-ink-700 wrap-anywhere text-sm">{c.signedInAs(email ?? "")}</p>
@@ -147,12 +147,12 @@ export default async function Page() {
     );
   if (view.kind === "error")
     return (
-      <AuthShell lang={lang} title={c.titleGeneric} lead={e.unavailable} testId="invitation-error">
+      <AuthShell spacious lang={lang} title={c.titleGeneric} lead={e.unavailable} testId="invitation-error">
         {null}
       </AuthShell>
     );
   return (
-    <AuthShell lang={lang} title={c.notFoundTitle} lead={c.notFoundText} footer={c.contact} testId="invitation-not-found">
+    <AuthShell spacious lang={lang} title={c.notFoundTitle} lead={c.notFoundText} footer={c.contact} testId="invitation-not-found">
       {cta}
     </AuthShell>
   );

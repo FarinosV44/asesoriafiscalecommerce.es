@@ -115,14 +115,14 @@ describe("3: refresco de sesión en /invitacion/continuar/", () => {
 describe("4: cookie duplicada (cookie tossing)", () => {
   const T = "k".repeat(43);
   it("con una sola cookie ecc_invite vale; con ninguna o con varias, no", () => {
-    expect(singleInvitationCookie(`${INVITATION_COOKIE}=${T}`, T)).toBe(T);
-    expect(singleInvitationCookie(`a=1; ${INVITATION_COOKIE}=${T}; b=2`, T)).toBe(T);
-    expect(singleInvitationCookie(`${INVITATION_COOKIE}=${T}; ${INVITATION_COOKIE}=${"u".repeat(43)}`, T)).toBeNull();
-    expect(singleInvitationCookie(`a=1;  ${INVITATION_COOKIE}=x;${INVITATION_COOKIE}=y`, "x")).toBeNull();
-    expect(singleInvitationCookie("a=1", undefined)).toBeNull();
+    expect(singleInvitationCookie(`${INVITATION_COOKIE}=${T}`, T, INVITATION_COOKIE)).toBe(T);
+    expect(singleInvitationCookie(`a=1; ${INVITATION_COOKIE}=${T}; b=2`, T, INVITATION_COOKIE)).toBe(T);
+    expect(singleInvitationCookie(`${INVITATION_COOKIE}=${T}; ${INVITATION_COOKIE}=${"u".repeat(43)}`, T, INVITATION_COOKIE)).toBeNull();
+    expect(singleInvitationCookie(`a=1;  ${INVITATION_COOKIE}=x;${INVITATION_COOKIE}=y`, "x", INVITATION_COOKIE)).toBeNull();
+    expect(singleInvitationCookie("a=1", undefined, INVITATION_COOKIE)).toBeNull();
     expect(singleInvitationCookie(null, undefined)).toBeNull();
     // Otra cookie cuyo nombre solo termina igual no cuenta.
-    expect(singleInvitationCookie(`x_${INVITATION_COOKIE}=1; ${INVITATION_COOKIE}=${T}`, T)).toBe(T);
+    expect(singleInvitationCookie(`x_${INVITATION_COOKIE}=1; ${INVITATION_COOKIE}=${T}`, T, INVITATION_COOKIE)).toBe(T);
   });
   it("la página y la acción leen la cookie con singleInvitationCookie", () => {
     expect(read("src/app/(plataforma)/(acceso)/invitacion/continuar/page.tsx")).toMatch(/singleInvitationCookie\(/);

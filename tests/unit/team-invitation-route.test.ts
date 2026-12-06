@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { generateLinkToken } from "@/lib/security/link-token";
-import { INVITATION_CONTINUE_PATH, INVITATION_COOKIE } from "@/server/team/links";
+import { INVITATION_CONTINUE_PATH, INVITATION_COOKIE, INVITATION_COOKIE_HOST, invitationCookieName } from "@/server/team/links";
 
 const { GET } = await import("@/app/(plataforma)/(acceso)/invitacion/[token]/route");
 const call = (token: string) => GET(new Request(`https://ecc.test/invitacion/${token}/`) as never, { params: Promise.resolve({ token }) });
@@ -23,10 +23,13 @@ describe("GET /invitacion/<token>/", () => {
     expect(res.headers.get("cache-control")).toMatch(/no-store/);
     expect(res.headers.get("x-robots-tag")).toMatch(/noindex/);
     const c = cookieHeader(res);
-    expect(c).toContain(`${INVITATION_COOKIE}=${token}`);
+    // site.url por defecto es https: la cookie lleva el prefijo __Host- (Secure, Path=/, sin Domain; L1).
+    expect(invitationCookieName()).toBe(INVITATION_COOKIE_HOST);
+    expect(c).toContain(`${INVITATION_COOKIE_HOST}=${token}`);
+    expect(c).not.toMatch(/Domain=/i);
     expect(c).toMatch(/HttpOnly/i);
     expect(c).toMatch(/SameSite=lax/i);
-    expect(c).toMatch(/Path=\/invitacion\//);
+    expect(c).toMatch(/Path=\/(;|$)/);
     expect(c).toMatch(/Max-Age=7200/);
     // Secure solo con https (site.url por defecto lo es).
     expect(c).toMatch(/Secure/i);
@@ -38,7 +41,9 @@ describe("GET /invitacion/<token>/", () => {
       expect(res.status).toBe(303);
       expect(res.headers.get("location")).toBe(INVITATION_CONTINUE_PATH);
       const c = cookieHeader(res);
-      expect(c).toMatch(new RegExp(`${INVITATION_COOKIE}=;`));
+      // Borra TODAS las variantes (los dos nombres), no solo la propia.
+      expect(c).toMatch(new RegExp(`${INVITATION_COOKIE_HOST}=;`));
+      expect(c).toMatch(new RegExp(`(^|, )${INVITATION_COOKIE}=;`));
       expect(c).toMatch(/Max-Age=0/);
       expect(c).not.toContain(`=${bad}`);
     }

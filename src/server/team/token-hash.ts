@@ -10,21 +10,32 @@ import { generateLinkToken, isWellFormedLinkToken, type LinkToken } from "@/lib/
  * si la calculó este servidor: lo que mande un cliente nunca coincide con la huella de ningún token (no puede calcularla sin el
  * secreto). La base sigue siendo la puerta (topes, plazas, roles); esto solo cierra el enlace plantado.
  *
- * Operación: el secreto es obligatorio en producción (32 caracteres o más; falla cerrado: sin él no se invita, ni se acepta, ni se
+ * Operación: el secreto es obligatorio fuera de development y test (producción y staging incluidos; 32 caracteres o más; falla cerrado: sin él no se invita, ni se acepta, ni se
  * consulta). Cambiarlo invalida las invitaciones pendientes (hay que reenviarlas): es el comportamiento buscado si se filtrara.
- * Fuera de producción hay un secreto de desarrollo para que las pruebas y el entorno local funcionen sin configurar nada.
+ * Solo con NODE_ENV development/test y SITE_ENV distinto de production hay un secreto de desarrollo para que las pruebas y el entorno local funcionen sin configurar nada.
  */
 export const TEAM_INVITE_SECRET_ENV = "TEAM_INVITE_TOKEN_SECRET";
 const DEV_SECRET = "ecc-desarrollo-solo-no-usar-en-produccion-team-invite-0000";
 const MIN_SECRET_LENGTH = 32;
 
+let missingLogged = false;
+
+/**
+ * Secreto de desarrollo SOLO con NODE_ENV «development» o «test» Y SITE_ENV distinto de «production» (el mismo criterio que `mfaRequired`,
+ * src/server/admin/access.ts). Cualquier otro caso (producción, NODE_ENV sin definir o «staging», SITE_ENV=production con otro NODE_ENV: `next
+ * start` lo respeta y solo avisa) sin un secreto real de 32 caracteres o más FALLA CERRADO: el de desarrollo está en el repositorio y quien
+ * lo lea podría calcular la huella de un token elegido por él. Se registra UNA vez que falta (sin el valor).
+ */
 function secretFrom(env: NodeJS.ProcessEnv): string {
   const configured = env[TEAM_INVITE_SECRET_ENV];
-  if (env.NODE_ENV === "production") {
-    if (!configured || configured.length < MIN_SECRET_LENGTH) throw new Error("team_invite_secret_missing");
-    return configured;
+  if (configured && configured.length >= MIN_SECRET_LENGTH) return configured;
+  const devOnly = (env.NODE_ENV === "development" || env.NODE_ENV === "test") && env.SITE_ENV !== "production";
+  if (devOnly && !configured) return DEV_SECRET;
+  if (!missingLogged) {
+    missingLogged = true;
+    console.error(`[team] ${TEAM_INVITE_SECRET_ENV} falta o tiene menos de ${MIN_SECRET_LENGTH} caracteres: no se pueden crear, consultar ni aceptar invitaciones.`);
   }
-  return configured && configured.length >= MIN_SECRET_LENGTH ? configured : DEV_SECRET;
+  throw new Error("team_invite_secret_missing");
 }
 
 /** HMAC-SHA256 en hexadecimal (64 caracteres, la forma que exige la base) del token. Lanza si el token no tiene la forma de los nuestros. */

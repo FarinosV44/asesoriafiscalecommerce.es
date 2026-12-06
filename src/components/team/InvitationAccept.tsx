@@ -18,7 +18,7 @@ const LINK = "w-full sm:w-auto";
  * tiene su pantalla clara (correo distinto o sin verificar, condiciones sin aceptar, sin plazas, caducada, revocada, usada, no
  * encontrada). Una sola acción primaria a la vez: si la invitación ya no sirve o es de otra cuenta, no hay nada que reintentar y el botón
  * de aceptar desaparece (con correo distinto la acción principal pasa a ser cambiar de cuenta); con las condiciones sin aceptar, la acción
- * principal es ir a aceptarlas y volver aquí.
+ * principal es ir a aceptarlas y volver aquí; con la cuenta sin confirmar «Aceptar» es secundario y la principal es cambiar de cuenta.
  */
 export function InvitationAccept({ lang }: { lang: PlatformLang }) {
   const c = teamCopy(lang).invitationPage;
@@ -29,12 +29,17 @@ export function InvitationAccept({ lang }: { lang: PlatformLang }) {
   let extra: React.ReactNode = null;
   let retry = true;
   let signOutPrimary = false;
+  // Con la cuenta sin confirmar, reintentar solo sirve DESPUÉS de abrir el correo de confirmación: «Aceptar» pasa a secundario y la acción
+  // principal es cambiar de cuenta (N1), igual que con otra cuenta o con las condiciones sin aceptar.
+  let retryVariant: "primary" | "ghost" = "primary";
   switch (state.code) {
     case null:
       break;
     case "email_mismatch":
       if (state.hint === "unverified") {
         alert = { title: c.unverifiedTitle, text: c.unverifiedText, tone: "warn" };
+        retryVariant = "ghost";
+        signOutPrimary = true;
       } else {
         // Otra cuenta: aceptar de nuevo no sirve de nada; lo útil es entrar con la cuenta invitada.
         alert = { title: c.mismatchTitle, text: c.mismatchText, tone: "error" };
@@ -79,7 +84,7 @@ export function InvitationAccept({ lang }: { lang: PlatformLang }) {
       {extra}
       {retry && (
         <form action={action} data-testid="invitation-accept-form">
-          <SubmitButton loading={pending} loadingLabel={c.accepting}>
+          <SubmitButton loading={pending} loadingLabel={c.accepting} variant={retryVariant}>
             {c.accept}
           </SubmitButton>
         </form>

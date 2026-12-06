@@ -9,16 +9,16 @@ import { rememberActiveEntity } from "@/server/app/entity-cookie";
 import { allowInvitationAccept } from "@/server/auth/limiters";
 import { acceptCore, type AcceptState } from "@/server/team/actions-core";
 import { teamSessionDeps } from "@/server/team/deps";
-import { INVITATION_CONTINUE_PATH, INVITATION_COOKIE, invitationCookieOptions, singleInvitationCookie } from "@/server/team/links";
+import { INVITATION_CONTINUE_PATH, clearInvitationCookies, invitationCookieName, singleInvitationCookie } from "@/server/team/links";
 import { createSessionClient } from "@/lib/supabase/server";
 
 /**
  * Acepta la invitación. ES EL ÚNICO camino que cambia algo (POST explícito del botón «Aceptar»): abrir la página no acepta nada. El
- * token sale SOLO de la cookie `ecc_invite` (el formulario no lleva ni lee ningún campo; con más de una cookie con ese nombre se
+ * token sale SOLO de la cookie de invitación (`__Host-ecc_invite` con https, `ecc_invite` en local) (el formulario no lleva ni lee ningún campo; con más de una cookie con ese nombre se
  * trata como «no encontrada»), la persona sale de la sesión, y primero se comprueba el origen, la sesión (`requireSessionUser`: segundo
  * factor y condiciones vigentes; sin ellas redirige a /aceptar-condiciones/ con vuelta a esta invitación) y el limitador; después
  * `team_accept` (cliente de la SESIÓN, no service_role) vuelve a exigir correo verificado igual al invitado, plazas y condiciones. La
- * cookie se borra al aceptar y cuando el token no corresponde a ninguna invitación o hay cookies repetidas; con correo distinto,
+ * cookie se borra (TODAS sus variantes, los dos nombres, no solo la propia) al aceptar y cuando el token no corresponde a ninguna invitación o hay cookies repetidas; con correo distinto,
  * plazas, condiciones o un fallo se conserva para reintentar, y caducada, revocada o usada también (la pantalla las explica al
  * recargar). Nunca se devuelve texto de la base ni el token.
  */
@@ -30,9 +30,9 @@ export async function acceptInvitationAction(_prev: AcceptState, _form: FormData
       const s = await requireSessionUser(INVITATION_CONTINUE_PATH);
       return allowInvitationAccept(s.user.id) ? { userId: s.user.id, team: teamSessionDeps(s.supabase) } : "limited";
     },
-    token: async () => singleInvitationCookie((await headers()).get("cookie"), store.get(INVITATION_COOKIE)?.value),
+    token: async () => singleInvitationCookie((await headers()).get("cookie"), store.get(invitationCookieName())?.value),
   });
-  if (result.clearToken) store.set(INVITATION_COOKIE, "", { ...invitationCookieOptions(), maxAge: 0 });
+  if (result.clearToken) clearInvitationCookies((name, value, options) => store.set(name, value, options));
   if (!result.ok) return { code: result.code, ...(result.hint ? { hint: result.hint } : {}) };
   await rememberActiveEntity(result.entityId);
   revalidatePath("/app", "layout");

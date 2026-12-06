@@ -47,6 +47,14 @@ export async function requireAppUser(next: string): Promise<AppUser> {
   return { ...s, profile };
 }
 
+declare const acceptedSessionBrand: unique symbol;
+/**
+ * Sesión verificada (segundo factor) Y con las condiciones vigentes aceptadas. Tipo MARCADO (I1, auditoría TEAM-UI): solo `verifiedAcceptedSession`
+ * lo produce, así que una función que lo pida (p. ej. `requireEntityAccessFor`) no puede recibir por error la sesión de `verifiedSession` ni un
+ * objeto armado a mano: el compilador lo rechaza.
+ */
+export type AcceptedSession = { supabase: SupabaseClient; user: User } & { readonly [acceptedSessionBrand]: true };
+
 /** Sesión verificada para una acción de servidor: sin redirigir (la acción devuelve un mensaje). Null sin sesión o con el 2FA pendiente. */
 export async function verifiedSession(): Promise<{ supabase: SupabaseClient; user: User } | null> {
   const supabase = await createSessionClient();
@@ -60,8 +68,8 @@ export async function verifiedSession(): Promise<{ supabase: SupabaseClient; use
  * una acción de servidor se puede invocar sin pasar por la página, así que no puede dar por buena una sesión que la página habría
  * desviado a /aceptar-condiciones/. FALLA CERRADO: sin perfil, con un error de lectura o con una versión que no es TERMS_VERSION → null.
  */
-export async function verifiedAcceptedSession(): Promise<{ supabase: SupabaseClient; user: User } | null> {
+export async function verifiedAcceptedSession(): Promise<AcceptedSession | null> {
   const s = await verifiedSession();
   if (!s) return null;
-  return hasCurrentAcceptance(await readLegalProfile(s.supabase, s.user.id)) ? s : null;
+  return hasCurrentAcceptance(await readLegalProfile(s.supabase, s.user.id)) ? (s as AcceptedSession) : null;
 }
