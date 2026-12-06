@@ -125,6 +125,10 @@ const USE_SERVER_REVIEWED = [
   // limitador propio antes de leer pertenencias; el rol (member o superior) se comprueba sobre un entityId explícito y se escribe con
   // la sesión de la persona bajo RLS, GRANT por columna y disparadores (una fila de ECC no se toca desde aquí).
   "app/(plataforma)/app/registration-actions.ts",
+  // EPR (interfaz): mismo contrato que D4 y D5. Sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio;
+  // limitador propio, rol owner o admin sobre un entityId explícito y derecho `epr` del plan leído en el servidor ANTES de llamar a
+  // los servicios de EPR; la escritura va con la sesión de la persona bajo RLS (epr-ui-actions.test.ts, epr-ui-guards.test.ts).
+  "app/(plataforma)/app/epr-actions.ts",
   // Servicios (D9): pedir un servicio y escribir en un expediente propio; origen, sesión con 2FA y condiciones, limitador antes de leer pertenencias,
   // pertenencia y rol de un entityId explícito, sesión de la persona bajo RLS (sin service_role; el aviso al equipo va por el registro de envíos).
   "app/(plataforma)/app/(shell)/servicios/actions.ts",
