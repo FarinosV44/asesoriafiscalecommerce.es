@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { updateAdvisoryRequestAction } from "@/app/admin/(panel)/encargos/actions";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { getAdvisoryRequest } from "@/server/admin/advisory";
 import { ADMIN_NOTE_MAX, REQUEST_STATUSES, REQUEST_STATUS_LABEL, REQUEST_STATUS_TONE, type RequestStatus } from "@/server/admin/advisory-query";
@@ -65,13 +66,7 @@ export default async function AdminRequest({ params, searchParams }: Props) {
         <Panel title="Gestión" description="El pago no sustituye la aceptación del encargo (D-045): el enlace se envía con la hoja de encargo.">
           <form action={updateAdvisoryRequestAction} className="grid gap-3">
             <input type="hidden" name="id" value={d.id} />
-            <FilterField label="Estado">
-              <select name="status" defaultValue={d.status} className={inputClass}>
-                {REQUEST_STATUSES.map((s) => (
-                  <option key={s} value={s}>{REQUEST_STATUS_LABEL[s]}</option>
-                ))}
-              </select>
-            </FilterField>
+            <PremiumSelect name="status" label="Estado" defaultValue={d.status} options={REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] }))} />
             <FilterField label="Enlace de pago de Stripe (opcional)">
               <input name="payment_link" type="url" defaultValue={d.payment_link ?? ""} maxLength={260} autoComplete="off" className={inputClass} />
             </FilterField>

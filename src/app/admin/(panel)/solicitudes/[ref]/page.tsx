@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { setLeadStatus } from "@/app/admin/(panel)/actions";
 import { AdminShell } from "@/components/admin/shell";
 import { buttonPrimary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
+import { PremiumSelect } from "@/components/app/ui";
 import { leadRows } from "@/lib/leads/format";
 import { getLead, leadStatuses } from "@/lib/leads/store";
 import { logAdmin } from "@/server/admin/audit";
@@ -46,12 +47,7 @@ export default async function LeadDetail({ params, searchParams }: Props) {
           <Panel title="Estado comercial">
             <form action={setLeadStatus} className="grid gap-3">
               <input type="hidden" name="reference" value={l.reference} />
-              <label className="grid gap-1 text-xs">
-                <span className="text-ink-500">Estado</span>
-                <select name="status" defaultValue={l.status} className="border-sand-500 min-h-9 border bg-white px-2 text-sm">
-                  {leadStatuses.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </label>
+              <PremiumSelect name="status" label="Estado" defaultValue={l.status} options={leadStatuses.map((s) => ({ value: s, label: s }))} />
               <button type="submit" className={buttonPrimary}>Guardar estado</button>
             </form>
           </Panel>

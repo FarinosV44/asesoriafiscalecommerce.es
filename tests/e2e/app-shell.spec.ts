@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expectMenuFits, expectSelected, openSelect, pickOption } from "./helpers/premium-select";
 
 /**
  * Área privada /app/ (ECC-U6, D-062, D-066): marco, Inicio, Ajustes, Seguridad, incorporación y 404. Con sesión: no hay Supabase
@@ -772,7 +773,7 @@ test.describe("incorporación", () => {
     await gotoReady(page, "/app/");
     expect(new URL(page.url()).pathname).toBe("/app/bienvenida/");
     await expect(page.getByLabel("Legal name")).toHaveValue("Acme Co.");
-    await expect(page.getByLabel("Country of establishment")).toHaveValue("KR");
+    await expectSelected(page.getByLabel("Country of establishment"), "KR");
     await expect(page.getByLabel("VAT number")).toHaveValue("KR1234567890");
   });
 
@@ -791,7 +792,7 @@ test.describe("incorporación", () => {
     await expect(page.getByLabel("Legal name")).toBeFocused();
     expect(mock.creates).toEqual([]);
     await page.getByLabel("Legal name").fill("Acme Co.");
-    await page.getByLabel("Country of establishment").selectOption("KR");
+    await pickOption(page.getByLabel("Country of establishment"), "KR");
     await page.getByLabel("VAT number").fill("###");
     await page.getByLabel("VAT number").blur();
     await expect(page.getByText(/Check the VAT number/)).toBeVisible();
@@ -817,7 +818,7 @@ test.describe("incorporación", () => {
     await setup(context, { profile: noCompany() });
     await gotoReady(page, "/app/bienvenida/");
     await page.getByLabel("Legal name").fill("Nordic Gadgets AB");
-    await page.getByLabel("Country of establishment").selectOption("SE");
+    await pickOption(page.getByLabel("Country of establishment"), "SE");
     const fields = page.getByTestId("profile-fields");
     await fields.getByRole("group", { name: /Countries you sell to/ }).getByLabel("Germany").check();
     await fields.getByRole("group", { name: /Countries you sell to/ }).getByLabel("France").check();
@@ -888,7 +889,7 @@ test.describe("Ajustes", () => {
     await gotoReady(page, "/app/ajustes/");
     const form = page.getByTestId("company-form-settings");
     await expect(form.getByLabel("Company name")).toHaveValue("Acme Co.");
-    await expect(form.getByLabel("Country of establishment")).toHaveValue("KR");
+    await expectSelected(form.getByLabel("Country of establishment"), "KR");
     await expect(form.getByLabel("VAT number")).toHaveValue("KR1234567890");
     await expect(form.getByLabel("Your name")).toHaveValue("Ana Pérez");
     await expect(page.getByTestId("settings-email")).toHaveText("ana@acme.example");
@@ -898,7 +899,7 @@ test.describe("Ajustes", () => {
     await expect(form.getByLabel("Company name")).toBeFocused();
     expect(mock.patches).toEqual([]);
     await form.getByLabel("Company name").fill("Acme Korea Ltd");
-    await form.getByLabel("Country of establishment").selectOption("DE");
+    await pickOption(form.getByLabel("Country of establishment"), "DE");
     await form.getByLabel("VAT number").fill("");
     await form.getByLabel("Your name").fill("");
     await form.getByRole("button", { name: "Save changes" }).click();
@@ -1528,7 +1529,7 @@ test.describe("empresas (D4)", () => {
     await gotoReady(page, "/app/equipo/nueva/");
     await expect(page.locator("h1")).toHaveText("Add a company");
     await page.getByLabel("Legal name").fill("Second Shop SL");
-    await page.getByLabel("Country of establishment").selectOption("ES");
+    await pickOption(page.getByLabel("Country of establishment"), "ES");
     await page.getByLabel("VAT number").fill("es b12345678");
     await page.getByLabel("Skip for now").check();
     await page.getByRole("button", { name: "Create company", exact: true }).click();
@@ -1546,7 +1547,7 @@ test.describe("empresas (D4)", () => {
     await setup(context, { entityLimit: 1 });
     await gotoReady(page, "/app/equipo/nueva/");
     await page.getByLabel("Legal name").fill("Third Shop SL");
-    await page.getByLabel("Country of establishment").selectOption("FR");
+    await pickOption(page.getByLabel("Country of establishment"), "FR");
     await page.getByLabel("Skip for now").check();
     await page.getByRole("button", { name: "Create company", exact: true }).click();
     const limit = page.getByTestId("entity-plan-limit");
@@ -1563,7 +1564,7 @@ test.describe("empresas (D4)", () => {
     await setup(context, { entityLimit: 1 }, "es");
     await gotoReady(page, "/app/equipo/nueva/");
     await page.getByLabel("Razón social").fill("Tercera Tienda SL");
-    await page.getByLabel("País de establecimiento").selectOption("FR");
+    await pickOption(page.getByLabel("País de establecimiento"), "FR");
     await page.getByLabel("Saltar por ahora").check();
     await page.getByRole("button", { name: "Crear la empresa", exact: true }).click();
     await expect(page.getByTestId("entity-plan-limit")).toContainText("Has llegado al número de empresas que incluye tu plan");
@@ -1787,7 +1788,7 @@ test.describe("calendario (D6)", () => {
     expect(cal.writes.filter((w) => w.startsWith("custom-add"))).toEqual([]);
     await form.getByLabel("What is it?").fill(`  Review   VAT   registration  `);
     await form.getByLabel("Date").fill(addDays(todayMadrid(), 20));
-    await form.getByLabel(/Country/).selectOption("FR");
+    await pickOption(form.getByLabel(/Country/), "FR");
     await form.getByRole("button", { name: "Add deadline" }).click();
     await expect(page.getByTestId("add-deadline-ok")).toHaveText("Deadline added.");
     expect(cal.writes.at(-1)).toBe(`custom-add Review VAT registration ${addDays(todayMadrid(), 20)} FR`);
@@ -1832,15 +1833,49 @@ test.describe("calendario (D6)", () => {
     expect(cal.writes.at(-1)).toBe("custom-delete");
   });
 
+  test("selectores abiertos a 390 y 1280 px: el menú cabe en la ventana, se abre hacia arriba si abajo no hay sitio y el buscador filtra", async ({ page, context }) => {
+    for (const [name, width, height] of [["390", 390, 844], ["1280", 1280, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await open(page, context);
+      const filter = page.getByTestId("country-filter");
+      await openSelect(filter);
+      await expectMenuFits(filter);
+      await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
+      await page.screenshot({ path: `docs/screenshots/selects/calendario-${name}.png` });
+      await page.keyboard.press("Escape");
+      // «Añadir plazo»: lista larga de países, con buscador, al pie de la página (el menú sube si abajo no cabe).
+      const form = page.getByTestId("add-deadline-form");
+      const country = form.getByLabel(/Country/);
+      await country.scrollIntoViewIfNeeded();
+      await openSelect(country);
+      await expectMenuFits(country);
+      await page.getByRole("searchbox").fill("germ");
+      await expect(page.getByRole("option")).toHaveCount(1);
+      await expect(page.getByRole("option")).toHaveText(/Germany/);
+      await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
+      await page.screenshot({ path: `docs/screenshots/selects/calendario-anadir-${name}.png` });
+      await page.keyboard.press("Enter");
+      await expectSelected(country, "DE");
+      await expect(country).toBeFocused();
+      // Recordatorios: lista corta, sin buscador.
+      const days = page.getByTestId("reminder-days");
+      await days.scrollIntoViewIfNeeded();
+      await openSelect(days);
+      await expectMenuFits(days);
+      await expect(page.getByRole("searchbox")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+    }
+  });
+
   test("filtro de país: solo los plazos de ese país; «todos» los devuelve", async ({ page, context }) => {
     await open(page, context);
     const total = await items(page).count();
-    await page.getByTestId("country-filter").selectOption("FR");
+    await pickOption(page.getByTestId("country-filter"), "FR");
     await expect(items(page)).toHaveCount(1);
     await expect(items(page).first()).toContainText("Pay local fee");
-    await page.getByTestId("country-filter").selectOption("");
+    await pickOption(page.getByTestId("country-filter"), "");
     await expect(items(page)).toHaveCount(total);
-    await page.getByTestId("country-filter").selectOption("DE");
+    await pickOption(page.getByTestId("country-filter"), "DE");
     expect(await items(page).count()).toBeGreaterThanOrEqual(1);
   });
 
@@ -1880,15 +1915,15 @@ test.describe("calendario (D6)", () => {
     await expect(card).toContainText("ana@acme.example");
     await card.getByLabel("Mis plazos propios").check();
     await card.getByLabel("Declaración OSS (modelo 369)").check();
-    await page.getByTestId("reminder-days").selectOption("3");
+    await pickOption(page.getByTestId("reminder-days"), "3");
     await card.getByRole("button", { name: "Guardar recordatorios" }).click();
     await expect(page.getByTestId("reminders-saved")).toBeVisible();
     expect(cal.writes.slice(-3)).toEqual(["prefs-update 0", "prefs-insert custom,oss 3 es", "prefs-delete 303,349,ioss,intrastat,390"]);
     await gotoReady(page, "/app/calendario/");
     await expect(page.getByTestId("reminders-card").getByLabel("Mis plazos propios")).toBeChecked();
-    await expect(page.getByTestId("reminder-days")).toHaveValue("3");
+    await expectSelected(page.getByTestId("reminder-days"), "3");
     await page.getByTestId("reminders-card").getByLabel("Mis plazos propios").uncheck();
-    await page.getByTestId("reminder-days").selectOption("14");
+    await pickOption(page.getByTestId("reminder-days"), "14");
     await page.getByTestId("reminders-card").getByRole("button", { name: "Guardar recordatorios" }).click();
     await expect(page.getByTestId("reminders-saved")).toBeVisible();
     expect(cal.writes.filter((w) => w.startsWith("prefs-update")).at(-1)).toBe("prefs-update 1");
@@ -2082,7 +2117,7 @@ test.describe("calendario (D6)", () => {
             const left = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().left) : null);
             const bottom = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().bottom) : null);
             const date = e.querySelector("#deadline-date");
-            const country = e.querySelector("[data-testid=add-deadline-form] select");
+            const country = e.querySelector("[data-testid=add-deadline-form] [role=combobox]");
             const title = e.querySelector("[data-testid=add-deadline-form] input[type=text], [data-testid=add-deadline-form] input:not([type])");
             const checks = [...e.querySelectorAll("[data-testid=reminders-form] input[type=checkbox]")];
             const days = e.querySelector("[data-testid=reminder-days]");
@@ -2818,8 +2853,8 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await page.getByTestId("obligations-card").locator("table:visible tr", { hasText: "VAT number" }).filter({ hasText: "Germany" }).getByRole("link", { name: "Add" }).click();
     const form = page.getByTestId("registration-form");
     await expect(form).toBeVisible();
-    await expect(form.getByLabel("Country")).toHaveValue("DE");
-    await expect(form.getByLabel("Type of registration")).toHaveValue("vat");
+    await expectSelected(form.getByLabel("Country"), "DE");
+    await expectSelected(form.getByLabel("Type of registration"), "vat");
   });
 
   test("alta: valida en el cliente, guarda con el entityId de la empresa activa, vuelve al listado con aviso y la fila sale", async ({ page, context }) => {
@@ -2831,10 +2866,10 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await form.getByRole("button", { name: "Save registration" }).click();
     await expect(errorsOf(page).first()).toBeVisible();
     expect(mock.regWrites).toEqual([]);
-    await form.getByLabel("Type of registration").selectOption({ label: "VAT number" });
-    await form.getByLabel("Country").selectOption({ label: "Germany" });
+    await pickOption(form.getByLabel("Type of registration"), { label: "VAT number" });
+    await pickOption(form.getByLabel("Country"), { label: "Germany" });
     await form.getByLabel("Number or identifier").fill("DE987654321");
-    await form.getByLabel("Status").selectOption({ label: "Granted" });
+    await pickOption(form.getByLabel("Status"), { label: "Granted" });
     await form.getByRole("button", { name: "Save registration" }).click();
     await page.waitForURL(/\/app\/paises\/?\?notice=saved/);
     await expect(page.getByTestId("registration-notice")).toContainText("Registration saved.");
@@ -2851,9 +2886,9 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await setup(context, withProfile("owner", { registrations: [reg()] }));
     await gotoReady(page, "/app/paises/?add=1");
     const form = page.getByTestId("registration-form");
-    await form.getByLabel("Type of registration").selectOption({ label: "VAT number" });
-    await form.getByLabel("Country").selectOption({ label: "Germany" });
-    await form.getByLabel("Status").selectOption({ label: "Planned" });
+    await pickOption(form.getByLabel("Type of registration"), { label: "VAT number" });
+    await pickOption(form.getByLabel("Country"), { label: "Germany" });
+    await pickOption(form.getByLabel("Status"), { label: "Planned" });
     await form.getByRole("button", { name: "Save registration" }).click();
     await expect(page.getByText("You already have this registration for that country")).toBeVisible();
     await expect(alertOf(page).filter({ hasText: "Something went wrong" })).toHaveCount(0);
@@ -2867,7 +2902,7 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await table(page).getByRole("link", { name: /Edit Germany: VAT number/ }).click();
     const form = page.getByTestId("registration-form");
     await expect(form.getByLabel("Number or identifier")).toHaveValue("DE123456789");
-    await expect(form.getByLabel("Country")).toHaveValue("DE");
+    await expectSelected(form.getByLabel("Country"), "DE");
     await form.getByLabel("Number or identifier").fill("DE111222333");
     await form.getByRole("button", { name: "Save registration" }).click();
     await page.waitForURL(/notice=saved/);
@@ -2924,13 +2959,33 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await setup(context, withProfile("owner", { registrations: [reg(), reg({ id: "33333333-3333-4333-8333-333333333333", country: "FR", identifier: "FR12345" })] }));
     await gotoReady(page, "/app/paises/");
     await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(2);
-    await page.getByTestId("country-filter").getByLabel("Country").selectOption("FR");
+    await pickOption(page.getByTestId("country-filter").getByLabel("Country"), "FR");
     await page.getByTestId("country-filter").getByRole("button", { name: "Filter" }).click();
     await page.waitForURL(/filter=FR/);
     await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(1);
     await expect(page.locator("#registros table:visible")).toContainText("FR12345");
     await page.getByRole("link", { name: "Clear filter" }).click();
     await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(2);
+  });
+
+  test("selector de país abierto a 390 y 1280 px: el menú cabe en la ventana, no desborda y el filtro sigue siendo un GET", async ({ page, context }) => {
+    await setup(context, withProfile("owner", { registrations: [reg(), reg({ id: "33333333-3333-4333-8333-333333333333", country: "FR", identifier: "FR12345" })] }));
+    for (const [name, width, height] of [["390", 390, 844], ["1280", 1280, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await gotoReady(page, "/app/paises/");
+      const trigger = page.getByTestId("country-filter").getByLabel("Country");
+      await openSelect(trigger);
+      await expectMenuFits(trigger);
+      await expect(page.getByRole("option")).toHaveCount(3);
+      await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
+      await page.screenshot({ path: `docs/screenshots/selects/paises-${name}.png` });
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+    // El valor viaja en el campo oculto con el nombre de siempre.
+    await expect(page.getByTestId("country-filter").locator('input[type=hidden][name=filter]')).toHaveValue("");
+    await pickOption(page.getByTestId("country-filter").getByLabel("Country"), "FR");
+    await expect(page.getByTestId("country-filter").locator('input[type=hidden][name=filter]')).toHaveValue("FR");
   });
 
   test("detalle de país: estado con motivos, registros del país y plazos; un país que no existe da 404 dentro del marco", async ({ page, context }) => {

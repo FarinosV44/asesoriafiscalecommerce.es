@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
-import { FilterField, inputClass, Pager } from "@/components/admin/list";
+import { Pager } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel } from "@/components/admin/ui";
 import { listAudit, logAdmin } from "@/server/admin/audit";
 import { AUDIT_ACTIONS } from "@/server/admin/audit-meta";
@@ -32,14 +33,13 @@ export default async function AdminAudit({ searchParams }: Props) {
       <PageHeader title="Auditoría" description="Registro de accesos y acciones del panel, solo de inserción: ni los administradores pueden modificarlo ni borrarlo." />
 
       <form method="get" action="/admin/auditoria/" role="search" aria-label="Filtrar el registro" className="mb-5 flex flex-wrap items-end gap-2">
-        <FilterField label="Acción">
-          <select name="accion" defaultValue={action ?? ""} className={inputClass}>
-            <option value="">Todas</option>
-            {AUDIT_ACTIONS.map((a) => (
-              <option key={a} value={a}>{a}</option>
-            ))}
-          </select>
-        </FilterField>
+        <PremiumSelect
+          name="accion"
+          label="Acción"
+          defaultValue={action ?? ""}
+          className="w-full sm:w-64"
+          options={[{ value: "", label: "Todas" }, ...AUDIT_ACTIONS.map((a) => ({ value: a, label: a }))]}
+        />
         <button type="submit" className={buttonPrimary}>Filtrar</button>
         {action ? <Link href="/admin/auditoria/" className={buttonSecondary}>Limpiar</Link> : null}
       </form>

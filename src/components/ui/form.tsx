@@ -1,33 +1,18 @@
 "use client";
 
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { PremiumSelect } from "@/components/app/ui/premium-select";
 import { buttonClasses } from "./button";
+import { FormLabelsProvider, useFormLabels, type FormLabels } from "./form-labels";
 import { Icon } from "./icon";
+
+export { FormLabelsProvider, type FormLabels };
 
 /**
  * Piezas de formulario con el mismo comportamiento en todo el sitio:
  * etiqueta visible, ayuda, error en línea enlazado con aria-describedby y aria-invalid,
  * foco visible y estados de carga y éxito. Sin librerías.
  */
-
-/**
- * Textos fijos de los controles («(opcional)», mostrar contraseña, «Un momento…»). Por defecto, español (sitio público); la
- * plataforma (D-066) envuelve sus páginas en `FormLabelsProvider` con el idioma de la persona.
- */
-export interface FormLabels {
-  optional: string;
-  showPassword: string;
-  hidePassword: string;
-  loading: string;
-  choose: string;
-}
-
-const DEFAULT_LABELS: FormLabels = { optional: "(opcional)", showPassword: "Mostrar contraseña", hidePassword: "Ocultar contraseña", loading: "Un momento…", choose: "Elige una opción" };
-const FormLabelsContext = createContext<FormLabels>(DEFAULT_LABELS);
-
-export function FormLabelsProvider({ labels, children }: { labels: FormLabels; children: ReactNode }) {
-  return <FormLabelsContext.Provider value={labels}>{children}</FormLabelsContext.Provider>;
-}
 
 export interface TextFieldProps {
   label: string;
@@ -53,7 +38,7 @@ export interface TextFieldProps {
 
 export function TextField({ label, value, onChange, onBlur, error, hint, type = "text", autoComplete, inputMode, optional, required = !optional, multiline, rows = 5, maxLength, name, inputRef, extra }: TextFieldProps) {
   const id = useId();
-  const labels = useContext(FormLabelsContext);
+  const labels = useFormLabels();
   const hintId = `${id}-hint`;
   const errId = `${id}-err`;
   const [reveal, setReveal] = useState(false);
@@ -162,28 +147,33 @@ export function CheckField({ label, checked, onChange, error, onBlur, inputRef, 
   );
 }
 
+/**
+ * Campo de elección con el selector premium (app/ui/premium-select): mismo aspecto, teclado y menú flotante en toda la
+ * plataforma. Conserva la firma del antiguo `<select>` nativo, así que los formularios no cambian. Con `optional` se añade
+ * al principio la opción vacía (con el texto del marcador) para poder volver a «sin elegir»; en un campo obligatorio no hace
+ * falta. `inputRef` recibe el botón del selector: los formularios solo le llaman `focus()` para llevar el foco al primer error.
+ */
 export function SelectField({ label, value, onChange, onBlur, options, error, hint, placeholder, optional, required = !optional, inputRef }: { label: string; value: string; onChange: (v: string) => void; onBlur?: () => void; options: Array<{ value: string; label: string }>; error?: string | null; hint?: ReactNode; placeholder?: string; optional?: boolean; required?: boolean; inputRef?: (el: HTMLSelectElement | null) => void }) {
-  const id = useId();
-  const labels = useContext(FormLabelsContext);
-  const hintId = `${id}-hint`;
-  const errId = `${id}-err`;
-  const describedBy = [hint ? hintId : null, error ? errId : null].filter(Boolean).join(" ") || undefined;
+  const labels = useFormLabels();
+  const empty = placeholder ?? labels.choose;
   return (
-    <div>
-      <label htmlFor={id} className="form-label">
-        {label}
-        {optional && <span className="form-optional">{labels.optional}</span>}
-      </label>
-      <select id={id} ref={inputRef} className="form-input" value={value} required={required} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} aria-invalid={error ? true : undefined} aria-describedby={describedBy}>
-        <option value="">{placeholder ?? labels.choose}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <FieldMessages hint={hint} hintId={hintId} error={error} errId={errId} />
-    </div>
+    <PremiumSelect
+      label={
+        <>
+          {label}
+          {optional && <span className="form-optional">{labels.optional}</span>}
+        </>
+      }
+      value={value}
+      onChange={onChange}
+      onBlur={onBlur}
+      options={optional ? [{ value: "", label: empty }, ...options] : options}
+      placeholder={empty}
+      error={error}
+      hint={hint}
+      required={required}
+      triggerRef={inputRef ? (el) => inputRef(el as unknown as HTMLSelectElement | null) : undefined}
+    />
   );
 }
 
@@ -213,7 +203,7 @@ export function FormSuccess({ title, children, action }: { title: string; childr
 
 /** `variant`: primary (coral) es la acción principal de la pantalla; en una pantalla con varios formularios, el resto va en secondary. */
 export function SubmitButton({ loading, children, loadingLabel, variant, className = "w-full" }: { loading: boolean; children: ReactNode; loadingLabel?: string; variant?: "primary" | "secondary"; /** Ancho y alineación del botón; por defecto, ancho completo. */ className?: string }) {
-  const labels = useContext(FormLabelsContext);
+  const labels = useFormLabels();
   return (
     // onMouseDown: el botón no roba el foco al campo, para que el error de «blur» no desplace el botón justo antes del clic.
     <button type="submit" className={buttonClasses({ variant, size: "lg", className })} disabled={loading} aria-busy={loading} onMouseDown={(e) => e.preventDefault()}>

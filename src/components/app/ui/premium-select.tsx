@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useFormLabels } from "@/components/ui/form-labels";
 import { AppIcon } from "./icons";
 
 export interface PremiumOption {
@@ -9,6 +10,8 @@ export interface PremiumOption {
   label: string;
   /** Línea secundaria bajo la etiqueta (opcional). */
   description?: string;
+  /** Se ve, pero no se puede elegir (p. ej. una periodicidad aún cerrada). El teclado la salta. */
+  disabled?: boolean;
 }
 
 /** A partir de este número de opciones el menú ofrece su propio buscador. */
@@ -24,7 +27,11 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").to
  * escribir una letra salta a la opción que empieza así. Con listas largas aparece un buscador. El menú va en un portal
  * con `position: fixed`, así ningún contenedor con `overflow` lo recorta, y se abre hacia arriba si abajo no cabe.
  * El valor viaja en un `<input type="hidden">`: sirve igual dentro de un formulario GET o de una Server Action que un
- * `<select>` nativo. Sin scripts en línea.
+ * selector nativo. Sin scripts en línea.
+ *
+ * Los textos por defecto (placeholder, buscador, sin resultados) salen de `FormLabelsProvider`, así que siguen el idioma de la
+ * plataforma; el panel de administración (sin proveedor) usa los de español. El menú se pinta dentro del tema del panel
+ * (`.adm`) cuando el selector vive en él: un portal a `<body>` lo dejaría fuera de las variables de color y de forma.
  */
 export function PremiumSelect({
   name,
@@ -36,18 +43,21 @@ export function PremiumSelect({
   id,
   hint,
   error,
-  placeholder = "Elige una opción",
-  searchPlaceholder = "Buscar…",
-  noResultsLabel = "Sin resultados",
+  placeholder,
+  searchPlaceholder,
+  noResultsLabel,
   hideLabel = false,
   disabled = false,
   submitOnChange = false,
   className = "",
   compact = false,
   testId,
+  required = false,
+  onBlur,
+  triggerRef,
 }: {
   name?: string;
-  label: string;
+  label: ReactNode;
   options: readonly PremiumOption[];
   /** Valor controlado; si se omite, el componente lleva su propio estado desde `defaultValue`. */
   value?: string;
@@ -67,7 +77,17 @@ export function PremiumSelect({
   className?: string;
   compact?: boolean;
   testId?: string;
+  /** Marca el campo como obligatorio para las tecnologías de apoyo (la validación la hace quien lo usa). */
+  required?: boolean;
+  /** Se llama cuando el foco sale del selector y el menú está cerrado, o al cerrarse el menú sin volver a él. */
+  onBlur?: () => void;
+  /** Recibe el botón del selector (para llevarle el foco al primer error de un formulario). */
+  triggerRef?: (el: HTMLButtonElement | null) => void;
 }) {
+  const labels = useFormLabels();
+  placeholder ??= labels.choose;
+  searchPlaceholder ??= labels.search;
+  noResultsLabel ??= labels.noResults;
   const uid = useId();
   const triggerId = id ?? `${uid}-btn`;
   const listId = `${uid}-list`;
@@ -80,7 +100,8 @@ export function PremiumSelect({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [pos, setPos] = useState<{ top: number; left: number; width: number; up: boolean; maxList: number } | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const typed = useRef({ text: "", at: 0 });
@@ -96,6 +117,7 @@ export function PremiumSelect({
   const place = () => {
     const r = trigger.current?.getBoundingClientRect();
     if (!r) return;
+    setHost(trigger.current?.closest<HTMLElement>(".adm") ?? document.body);
     const searchH = searchable ? 50 : 0;
     const natural = Math.min(MAX_LIST, shown.length * 42 + 14) + searchH;
     const below = window.innerHeight - r.bottom - GAP - 8;
@@ -160,9 +182,15 @@ export function PremiumSelect({
     setPos(null);
     setQuery("");
     if (refocus) trigger.current?.focus();
+    else onBlur?.();
+  }
+  /** Siguiente opción elegible desde `from` en esa dirección (las deshabilitadas se saltan); si no hay, `from`. */
+  function stepFrom(from: number, dir: 1 | -1) {
+    for (let i = from + dir; i >= 0 && i < shown.length; i += dir) if (!shown[i].disabled) return i;
+    return from;
   }
   function pick(o: PremiumOption | undefined) {
-    if (!o) return;
+    if (!o || o.disabled) return;
     if (o.value !== value) {
       if (controlled === undefined) setInner(o.value);
       onChange?.(o.value);
@@ -190,19 +218,19 @@ export function PremiumSelect({
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        setActive((i) => Math.min(shown.length - 1, i + 1));
+        setActive((i) => stepFrom(i, 1));
         break;
       case "ArrowUp":
         e.preventDefault();
-        setActive((i) => Math.max(0, i - 1));
+        setActive((i) => stepFrom(i, -1));
         break;
       case "Home":
         e.preventDefault();
-        setActive(0);
+        setActive(Math.max(0, stepFrom(-1, 1)));
         break;
       case "End":
         e.preventDefault();
-        setActive(Math.max(0, shown.length - 1));
+        setActive(Math.max(0, stepFrom(shown.length, -1)));
         break;
       case "Enter":
         e.preventDefault();
@@ -241,7 +269,10 @@ export function PremiumSelect({
       </span>
       {name && <input type="hidden" name={name} value={value} />}
       <button
-        ref={trigger}
+        ref={(el) => {
+          trigger.current = el;
+          triggerRef?.(el);
+        }}
         id={triggerId}
         type="button"
         role="combobox"
@@ -252,11 +283,15 @@ export function PremiumSelect({
         aria-activedescendant={searchable ? undefined : activeId}
         aria-describedby={describedBy}
         aria-invalid={error ? true : undefined}
+        aria-required={required || undefined}
         disabled={disabled}
         data-testid={testId}
         data-value={value}
         onClick={() => (open ? close(false) : openMenu())}
         onKeyDown={onKey}
+        onBlur={() => {
+          if (!open) onBlur?.();
+        }}
         className={`app-field flex w-full min-w-0 items-center justify-between gap-2 px-3.5 text-left ${compact ? "min-h-12 text-[0.95rem]" : "min-h-12"} ${open ? "app-field-open" : ""}`}
       >
         <span className={`truncate ${selected ? "" : "text-ink-500"}`}>{selected?.label ?? placeholder}</span>
@@ -303,7 +338,7 @@ export function PremiumSelect({
                     setActive(0);
                   }}
                   onKeyDown={onKey}
-                  className="min-h-12 w-full min-w-0 bg-transparent text-[0.95rem] outline-none placeholder:text-ink-500"
+                  className="app-menu-search min-h-12 w-full min-w-0 bg-transparent text-[0.95rem] outline-none placeholder:text-ink-500"
                 />
               </div>
             )}
@@ -321,9 +356,14 @@ export function PremiumSelect({
                     id={`${uid}-opt-${i}`}
                     role="option"
                     aria-selected={isSel}
-                    onPointerMove={() => setActive(i)}
+                    aria-disabled={o.disabled || undefined}
+                    data-value={o.value}
+                    onPointerMove={() => !o.disabled && setActive(i)}
+                    // El foco se queda en el selector (o en el buscador): un clic en una opción cerrada no lo suelta al <body>,
+                    // que dejaría el menú abierto sin que Esc lo cerrase.
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(o)}
-                    className={`flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.95rem] ${i === active ? "bg-cream-200" : ""} ${isSel ? "font-semibold" : ""}`}
+                    className={`flex min-h-10 items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.95rem] ${o.disabled ? "cursor-not-allowed text-ink-500" : "cursor-pointer"} ${i === active && !o.disabled ? "bg-cream-200" : ""} ${isSel ? "font-semibold" : ""}`}
                   >
                     <span className="min-w-0">
                       <span className="block break-words">{o.label}</span>
@@ -335,7 +375,7 @@ export function PremiumSelect({
               })}
             </ul>
           </div>,
-          document.body,
+          host ?? document.body,
         )}
     </div>
   );

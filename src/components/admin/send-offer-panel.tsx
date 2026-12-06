@@ -4,7 +4,8 @@ import { useActionState, useEffect, useRef, useState, useSyncExternalStore, type
 import { createPortal } from "react-dom";
 import type { SendOfferState } from "@/lib/offers/form-values";
 import { OFFER_NOTICES } from "@/server/offers/labels";
-import { FilterField, inputClass } from "./list";
+import { PremiumSelect } from "@/components/app/ui";
+import { FilterField } from "./list";
 import { SubmitButton } from "./submit-button";
 import { buttonPrimary, buttonSecondary, Panel } from "./ui";
 
@@ -112,12 +113,15 @@ export function SendOfferPanel({
             <input type="hidden" name="mode" value={mode} />
             <input type="hidden" name="expect_send_count" value={sendCount} />
             <input type="hidden" name="expect_updated_at" value={updatedAt} />
-            <FilterField label="Idioma del correo">
-              <select name="lang" defaultValue="es" className={inputClass}>
-                <option value="es">Español</option>
-                <option value="en">Inglés</option>
-              </select>
-            </FilterField>
+            <PremiumSelect
+              name="lang"
+              label="Idioma del correo"
+              defaultValue="es"
+              options={[
+                { value: "es", label: "Español" },
+                { value: "en", label: "Inglés" },
+              ]}
+            />
             {resend ? (
               <label className="flex min-h-11 items-start gap-2 text-sm">
                 <input type="checkbox" name="confirm_resend" required className="mt-1 size-4" />

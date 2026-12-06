@@ -313,6 +313,63 @@
 .adm-option-active {
   background: var(--color-cream-100);
 }
+
+/*
+ * Premium select (src/components/app/ui/premium-select) inside the panel. The menu is portalled into the nearest .adm, so it
+ * inherits the theme variables; here it takes the panel's own shape, type scale and coral focus, like the other controls.
+ * Unlayered, so these beat the kit's rules in globals.css.
+ */
+/* The platform's two-column subgrid rule for fields (globals.css) would stretch a select across three rows of the panel's own grids. */
+@media (min-width: 640px) {
+  .adm .grid:has(> div > .form-label) > div:has(> .form-label):not([class*="col-span"]) {
+    display: block;
+    grid-row: auto;
+    grid-template-rows: none;
+  }
+}
+.adm .form-label {
+  color: var(--color-ink-500);
+  font-size: 0.75rem;
+  font-weight: 400;
+  margin-bottom: 0.25rem;
+}
+.adm .app-field {
+  background: var(--color-white);
+  border-radius: 3px;
+  font-size: 0.875rem;
+  min-height: 2.5rem;
+}
+.adm .app-field:hover:not(:disabled) {
+  border-color: var(--color-ink-500);
+}
+.adm .app-field:focus-visible,
+.adm .app-field-open {
+  border-color: var(--color-coral-700);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-coral-700) 14%, transparent);
+  outline: 2px solid var(--color-coral-700);
+  outline-offset: 0;
+}
+.adm .app-field[aria-invalid="true"] {
+  border: 2px solid var(--color-danger-700);
+}
+.adm .app-menu {
+  background: var(--color-white);
+  border-radius: 6px;
+}
+.adm .app-menu [role="option"] {
+  border-radius: 3px;
+  font-size: 0.875rem;
+}
+.adm .adm-menu-search,
+.adm .app-menu-search {
+  background: transparent;
+  border: 0;
+  min-height: 2.75rem;
+  min-width: 0;
+  outline: none;
+  padding: 0;
+  width: 100%;
+}
 .adm-filter-card {
   background: var(--color-white);
   border: 1px solid var(--color-sand-300);
@@ -445,6 +502,9 @@
     font-size: 16px;
   }
   .adm .adm-field,
+  .adm .app-field,
+  .adm .app-menu [role="option"],
+  .adm .app-menu-search,
   .adm [data-variant],
   .adm .adm-btn {
     font-size: 16px;
@@ -452,7 +512,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .adm-menu {
+  .adm-menu,
+  .adm .app-menu {
     animation: none;
   }
 }
