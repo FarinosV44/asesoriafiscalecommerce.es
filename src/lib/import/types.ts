@@ -26,9 +26,9 @@
  *  - `txCount`: filas del archivo sumadas en el grupo.
  */
 
-/** Fuentes de `sales_aggregates`/`sales_imports`. Los lectores de este directorio solo producen las dos últimas. */
+/** Fuentes de `sales_aggregates`/`sales_imports`. Los lectores de este directorio producen las tres últimas. */
 export type SalesSource = "manual" | "csv_generic" | "amazon_vtr" | "shopify_orders";
-export type ImportSource = Extract<SalesSource, "amazon_vtr" | "shopify_orders">;
+export type ImportSource = Extract<SalesSource, "csv_generic" | "amazon_vtr" | "shopify_orders">;
 export type SalesScheme = "domestic" | "intra_eu_b2c_distance" | "intra_eu_b2b" | "export" | "import" | "stock_transfer" | "deemed_supplier" | "unknown";
 export type SalesCustomer = "b2c" | "b2b" | "unknown";
 /** `tbe_services`: servicios electrónicos, de telecomunicaciones y de radiodifusión a consumidores (igual que VATEST). */
@@ -66,7 +66,17 @@ export type SkipReason =
   | "transaction_type_other"
   | "cancelled"
   | "unpaid"
-  | "line_item_row";
+  | "line_item_row"
+  /** CSV genérico (D7): fila en una moneda que no es el euro (el umbral de 10.000 € se mide en euros; nada se convierte). */
+  | "currency_not_eur"
+  /** CSV genérico: venta a una empresa con número de IVA (no cuenta para el umbral de ventas a distancia). */
+  | "b2b_excluded"
+  /** CSV genérico: tipo de cliente que no es B2C ni B2B. */
+  | "bad_customer"
+  /** CSV genérico: destino igual al país de establecimiento (no es una venta a distancia intracomunitaria). */
+  | "own_country"
+  /** CSV genérico, al preparar el guardado: mes y país cuyo neto sale negativo (más devoluciones que ventas). Cuenta grupos, no filas. */
+  | "negative_total";
 
 export const IMPORT_ERROR_CODES = [
   "file_too_large",

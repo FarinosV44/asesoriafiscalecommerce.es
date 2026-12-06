@@ -19,8 +19,9 @@ const BAR: Record<ThresholdState, string> = { below: "bg-success-700", near: "bg
  * el mensaje del estado, los avisos y la nota de estimación. Solo muestra lo que calcula `status.ts` con las ventas introducidas;
  * ningún importe sale de otra parte.
  */
-export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdStatus; lang: PlatformLang }) {
+export function ThresholdCard({ threshold: th, lang, showSalesLink = true }: { threshold: ThresholdStatus; lang: PlatformLang; /** Falso en la propia pantalla de ventas (D7): enlazarse a sí misma no sirve. */ showSalesLink?: boolean }) {
   const c = homeCopy(lang).threshold;
+  const salesLink = SALES_ROUTE_READY && showSalesLink;
   const catalog = statusCatalog(lang);
   const applies = th.state !== "not_applicable";
   const pct = Math.max(0, Math.min(100, th.percent));
@@ -34,7 +35,7 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
           <Alert live={false} tone="info" title={c.noSalesTitle} testId="threshold-no-data">
             {c.noSales}
           </Alert>
-          {SALES_ROUTE_READY && (
+          {salesLink && (
             <div>
               <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
                 {c.salesCta}
@@ -81,7 +82,7 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
           </ul>
         )}
         {th.hasOssRegistration && applies && <p className="text-ink-700 text-sm">{c.hasOss}</p>}
-        {SALES_ROUTE_READY && applies && (
+        {salesLink && applies && (
           <div>
             <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
               {c.salesCta}

@@ -1,0 +1,271 @@
+import { salesCopy, type UiImportCode } from "@/content/platform/sales-copy";
+import { toCommitPayload } from "@/lib/import/commit-rows";
+import { readGenericSales } from "@/lib/import/generic-sales";
+import { STREAM_CSV_LIMITS } from "@/lib/import/stream-csv";
+import type { ImportErrorCode, ImportSuccess, SkipReason, ImportWarning } from "@/lib/import/types";
+import type { PlatformLang } from "@/lib/platform-lang";
+import { UUID_RE, type EntityRole } from "@/server/app/entity-core";
+import { classifyDbError } from "@/server/db-errors";
+import type { SalesCommitter } from "./commit";
+
+/**
+ * POST /api/app/upload/ventas/?entity=<uuid>: importación del CSV genérico de ventas de UNA empresa (multipart: `file`, `notice`,
+ * `confirmPartial`). Va por una ruta y no por una acción de servidor porque el proxy copia en memoria el cuerpo de cada petición con
+ * un tope (128 KB) y truncaría el archivo: esta ruta queda fuera del proxy (matcher de `src/proxy.ts`), así que TODA la guarda es de
+ * aquí. Mismo patrón que la subida de documentos de D8 (`src/server/documents/upload.ts`).
+ *
+ * Orden: mismo origen (403, CSRF) → sesión con 2FA y condiciones, pertenencia a la empresa con rol member o superior (403) → límite por
+ * titular (429) → multipart (415) → Content-Length (413) → función del plan `csv_generico` (402; antes de leer el cuerpo) → escritor
+ * disponible (503) → subidas simultáneas de la persona, de la IP y del proceso (429/503) → cuerpo leído en streaming con tope de
+ * bytes y plazo (413 / 408) → archivo presente (422) → AVISO DE ENCARGADO aceptado en el servidor (422) → lectura por lista blanca de
+ * columnas con límites duros (30 MB, 300.000 filas, 20 s) → meses parciales sin confirmar (409) → `sales_import_commit` (cupo mensual
+ * y plan otra vez en la base de datos, sustitución por periodo, una importación en curso por empresa, huella para no importar dos
+ * veces el mismo archivo). El archivo NO se guarda: solo agregados, huella y recuentos. Ningún texto de la base de datos ni valor del
+ * archivo sale en la respuesta.
+ */
+export interface SalesAccess {
+  userId: string;
+  role: EntityRole;
+  /** País de establecimiento de la empresa (ISO-2): las filas con ese destino se dejan fuera. */
+  country: string | null;
+  /** Cliente de sesión de la persona: opaco para el manejador, lo devuelve `access` y lo usa `csvAllowed` para leer los derechos. */
+  client?: unknown;
+}
+
+export interface SalesUploadDeps {
+  lang(): Promise<PlatformLang>;
+  /** Mismo origen: el Origin de la petición es el propio sitio. */
+  sameOrigin(req: Request): boolean;
+  access(entityId: unknown, minRole: EntityRole): Promise<SalesAccess | null>;
+  allow(userId: string): boolean;
+  /** ¿Incluye el plan de la empresa la función `csv_generico`? (Con el cobro apagado, siempre.) */
+  csvAllowed(access: SalesAccess, entityId: string): Promise<boolean>;
+  /**
+   * Escritor de la importación (clave de servicio): se llama DESPUÉS de origen, sesión, rol, plan y cabeceras, nunca antes.
+   * Null si el servidor no la tiene: la importación no está disponible.
+   */
+  committer(): SalesCommitter | null;
+  /** IP del cliente para el tope de subidas simultáneas por IP; null si no hay una identificable (entonces solo valen los demás topes). */
+  ip?(req: Request): string | null;
+  /** Plazos de lectura del cuerpo (por defecto `READ_LIMITS`); las pruebas los acortan. */
+  readLimits?: ReadLimits;
+  /** Límites del lector (solo pueden bajar respecto de los duros); las pruebas los acortan. */
+  readerHooks?: Parameters<typeof readGenericSales>[2];
+  log?(event: { op: string; code?: string }): void;
+}
+
+const NO_STORE = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } as const;
+
+/** Cuerpo máximo: el archivo más la sobrecarga del multipart. */
+export const MAX_FILE_BYTES = STREAM_CSV_LIMITS.maxBytes;
+export const MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024;
+
+type UploadStatusCode = UiImportCode;
+const READER_STATUS: Partial<Record<ImportErrorCode, number>> = { file_too_large: 413, timeout: 408, aborted: 408 };
+const STATUS: Partial<Record<UploadStatusCode, number>> = {
+  sign_in: 401,
+  too_many: 429,
+  forbidden: 403,
+  not_found: 404,
+  bad_type: 415,
+  too_large: 413,
+  empty: 422,
+  notice_required: 422,
+  plan_limit: 402,
+  import_limit: 402,
+  partial_period: 409,
+  duplicate: 409,
+  unavailable: 503,
+  upload_failed: 502,
+  failed: 500,
+};
+
+type Body = { ok: false; code: UiImportCode; message: string; field?: string; periods?: string[] };
+function respond(lang: PlatformLang, code: UiImportCode, extra: { headers?: Record<string, string>; status?: number; field?: string; periods?: string[] } = {}): Response {
+  const body: Body = { ok: false, code, message: salesCopy(lang).importCard.errors[code] };
+  if (extra.field) body.field = extra.field;
+  if (extra.periods) body.periods = extra.periods;
+  const status = extra.status ?? STATUS[code] ?? READER_STATUS[code as ImportErrorCode] ?? 422;
+  return Response.json(body, { status, headers: { ...NO_STORE, ...extra.headers } });
+}
+
+export interface ReadLimits {
+  /** Tiempo máximo sin recibir ningún byte. */
+  idleMs: number;
+  /** Tiempo máximo total de lectura del cuerpo. */
+  totalMs: number;
+}
+export const READ_LIMITS: ReadLimits = { idleMs: 10_000, totalMs: 120_000 };
+
+const TIMED_OUT = Symbol("timed-out");
+
+/**
+ * Lee el cuerpo en streaming y corta en cuanto supera `maxBytes` (no se fía de Content-Length) o se agota el plazo (un cliente que
+ * manda un byte de vez en cuando no retiene una ranura para siempre). Null si supera el tope; "timeout" si se agota el plazo.
+ */
+export async function readBytesCapped(req: Request, maxBytes: number, limits: ReadLimits = READ_LIMITS): Promise<Uint8Array | null | "timeout"> {
+  if (!req.body) return new Uint8Array(0);
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const startedAt = Date.now();
+  for (;;) {
+    const left = limits.totalMs - (Date.now() - startedAt);
+    if (left <= 0) {
+      await reader.cancel().catch(() => {});
+      return "timeout";
+    }
+    const pending = reader.read();
+    pending.catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const clock = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), Math.min(limits.idleMs, left));
+    });
+    const got = await Promise.race([pending, clock]).finally(() => clearTimeout(timer));
+    if (got === TIMED_OUT) {
+      await reader.cancel().catch(() => {});
+      return "timeout";
+    }
+    if (got.done) break;
+    total += got.value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(got.value);
+  }
+  const buf = new Uint8Array(total);
+  let o = 0;
+  for (const c of chunks) {
+    buf.set(c, o);
+    o += c.byteLength;
+  }
+  return buf;
+}
+
+/**
+ * Importaciones en curso en este proceso. Cada una retiene hasta ~30 MB (más copias al partir el multipart), así que se acota por
+ * persona y por IP (se toman ANTES de la ranura global: ni una cuenta ni varias desde una misma IP se llevan todas) y en total.
+ */
+export const MAX_UPLOADS_IN_FLIGHT = 3;
+export const MAX_UPLOADS_PER_USER = 1;
+export const MAX_UPLOADS_PER_IP = 2;
+let inFlight = 0;
+const perUser = new Map<string, number>();
+const perIp = new Map<string, number>();
+export const uploadsInFlight = () => inFlight;
+export const uploadsInFlightFor = (userId: string) => perUser.get(userId) ?? 0;
+export const uploadsInFlightForIp = (ip: string) => perIp.get(ip) ?? 0;
+
+export async function handleSalesUpload(req: Request, deps: SalesUploadDeps): Promise<Response> {
+  const lang = await deps.lang();
+  if (!deps.sameOrigin(req)) return respond(lang, "forbidden");
+  const entityParam = new URL(req.url).searchParams.get("entity");
+  const entityId = entityParam && UUID_RE.test(entityParam) ? entityParam.toLowerCase() : null;
+  const access = entityId ? await deps.access(entityId, "member") : null;
+  if (!access || !entityId) return respond(lang, "forbidden");
+  if (!deps.allow(access.userId)) return respond(lang, "too_many", { headers: { "Retry-After": "60" } });
+  const contentType = req.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("multipart/form-data")) return respond(lang, "bad_type");
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_REQUEST_BYTES) return respond(lang, "too_large");
+  // La función de pago, antes de leer 30 MB: Gratis recibe el aviso de plan sin retener nada. La base de datos la vuelve a exigir.
+  let allowed: boolean;
+  try {
+    allowed = await deps.csvAllowed(access, entityId);
+  } catch {
+    return respond(lang, "failed");
+  }
+  if (!allowed) return respond(lang, "plan_limit");
+  const committer = deps.committer();
+  if (!committer) return respond(lang, "unavailable", { headers: { "Retry-After": "60" } });
+
+  // Primero la ranura de la persona, después la de la IP y al final la global. Se toman las tres juntas, sin esperas entre medias.
+  const mine = perUser.get(access.userId) ?? 0;
+  if (mine >= MAX_UPLOADS_PER_USER) return respond(lang, "too_many", { headers: { "Retry-After": "10" } });
+  const ip = deps.ip?.(req) ?? null;
+  const fromIp = ip === null ? 0 : (perIp.get(ip) ?? 0);
+  if (ip !== null && fromIp >= MAX_UPLOADS_PER_IP) return respond(lang, "too_many", { headers: { "Retry-After": "10" } });
+  if (inFlight >= MAX_UPLOADS_IN_FLIGHT) return respond(lang, "unavailable", { headers: { "Retry-After": "5" } });
+  perUser.set(access.userId, mine + 1);
+  if (ip !== null) perIp.set(ip, fromIp + 1);
+  inFlight += 1;
+  try {
+    return await upload(req, deps, committer, lang, access, entityId, contentType);
+  } catch {
+    deps.log?.({ op: "sales_upload", code: "exception" });
+    return respond(lang, "failed");
+  } finally {
+    inFlight -= 1;
+    const left = (perUser.get(access.userId) ?? 1) - 1;
+    if (left <= 0) perUser.delete(access.userId);
+    else perUser.set(access.userId, left);
+    if (ip !== null) {
+      const ipLeft = (perIp.get(ip) ?? 1) - 1;
+      if (ipLeft <= 0) perIp.delete(ip);
+      else perIp.set(ip, ipLeft);
+    }
+  }
+}
+
+/** Lo que la pantalla enseña del resultado: recuentos y códigos, nunca valores del archivo. */
+export interface UploadSummary {
+  ok: true;
+  outcome: "created" | "duplicate";
+  importId: string;
+  months: number;
+  rowsRead: number;
+  rowsUsed: number;
+  skipped: Partial<Record<SkipReason, number>>;
+  warnings: ImportWarning[];
+}
+
+async function upload(req: Request, deps: SalesUploadDeps, committer: SalesCommitter, lang: PlatformLang, access: SalesAccess, entityId: string, contentType: string): Promise<Response> {
+  const body = await readBytesCapped(req, MAX_REQUEST_BYTES, deps.readLimits);
+  if (body === null) return respond(lang, "too_large");
+  if (body === "timeout") return respond(lang, "upload_failed", { status: 408, headers: { Connection: "close" } });
+  let form: FormData;
+  try {
+    form = await new Response(body as BodyInit, { headers: { "content-type": contentType } }).formData();
+  } catch {
+    return respond(lang, "failed");
+  }
+  const file = form.get("file");
+  if (!file || typeof file !== "object" || !("arrayBuffer" in file)) return respond(lang, "empty", { field: "file" });
+  // El aviso se exige en el servidor: la casilla del navegador solo orienta.
+  if (form.get("notice") !== "accepted") return respond(lang, "notice_required", { field: "notice" });
+  const bytes = new Uint8Array(await (file as File).arrayBuffer());
+  if (bytes.byteLength === 0) return respond(lang, "empty", { field: "file" });
+  if (bytes.byteLength > MAX_FILE_BYTES) return respond(lang, "too_large", { field: "file" });
+
+  const read = await readGenericSales(bytes, { ...(access.country ? { ownCountry: access.country } : {}) }, deps.readerHooks);
+  if (!read.ok) return respond(lang, read.code);
+  return finish(read, deps, committer, lang, access, entityId, form.get("confirmPartial") === "1");
+}
+
+async function finish(read: ImportSuccess, deps: SalesUploadDeps, committer: SalesCommitter, lang: PlatformLang, access: SalesAccess, entityId: string, confirmed: boolean): Promise<Response> {
+  // Un mes a medias sustituiría lo que decían los archivos anteriores sobre ese mes entero: se pide confirmación antes de guardar.
+  if (read.partialPeriods.length > 0 && !confirmed) return respond(lang, "partial_period", { periods: read.partialPeriods });
+  const payload = toCommitPayload(read);
+  if (!payload.ok) return respond(lang, payload.code === "no_usable_rows" ? "no_usable_rows" : "bad_input");
+
+  const saved = await committer.commit(entityId, access.userId, payload.payload);
+  if (!saved.ok) {
+    const c = classifyDbError(saved.error);
+    // Solo el tipo y el código SQLSTATE: el mensaje de la base de datos puede llevar nombres o valores.
+    deps.log?.({ op: "sales_import_commit", code: c.detail ?? c.code ?? c.error });
+    if (c.error === "plan_limit") return respond(lang, c.detail === "importsPerMonth" ? "import_limit" : "plan_limit");
+    if (c.error === "forbidden") return respond(lang, "forbidden");
+    return respond(lang, "failed");
+  }
+  const summary: UploadSummary = {
+    ok: true,
+    outcome: saved.outcome,
+    importId: saved.importId,
+    months: read.periods.length,
+    rowsRead: read.rowsRead,
+    rowsUsed: read.rowsUsed,
+    skipped: payload.payload.skipped,
+    warnings: read.warnings,
+  };
+  return Response.json(summary, { status: saved.outcome === "created" ? 201 : 200, headers: NO_STORE });
+}

@@ -141,8 +141,9 @@ describe("tarjetas de la pantalla", () => {
     expect(html).toMatch(/91% of the threshold/);
     expect(html).toContain("Close to the threshold");
     expect(html).toContain('data-testid="estimate-note"');
-    // La pantalla de ventas (D7) aún no existe: ningún enlace hacia ella.
-    expect(html).not.toContain("/app/ventas/");
+    // La pantalla de ventas (D7) existe: Inicio enlaza a ella, y la propia pantalla de ventas lo omite (showSalesLink={false}).
+    expect(html).toMatch(/href="\/app\/ventas\/?"/);
+    expect(render(createElement(ThresholdCard, { threshold: view.threshold, lang: "en", showSalesLink: false }))).not.toContain("/app/ventas");
     const es = render(createElement(ThresholdCard, { threshold: { ...view.threshold, lang: "es" }, lang: "es" }));
     expect(es).toContain("9.123,45");
     expect(es).toContain("91 % del umbral");
@@ -151,7 +152,8 @@ describe("tarjetas de la pantalla", () => {
   it("sin ventas registradas (ni este año ni el anterior) el umbral es un estado neutro: sin píldora, sin cifra, sin medidor ni mensaje de «por debajo»; la nota se mantiene", () => {
     const none = buildStatusView({ entity: { country: "DE", vatNumber: null, createdAt: "" }, detail: { complianceProfile: {}, intraEuOperations: null, intrastatObliged: null }, registrations: [], sales: [], today: "2026-12-05", lang: "en" });
     for (const lang of ["en", "es"] as const) {
-      const html = render(createElement(ThresholdCard, { threshold: { ...none.threshold, lang }, lang }));
+      // Sin el enlace a Ventas: el botón también es una píldora y aquí se comprueba que no hay píldora de estado.
+      const html = render(createElement(ThresholdCard, { threshold: { ...none.threshold, lang }, lang, showSalesLink: false }));
       expect(html).toContain('data-testid="threshold-no-data"');
       expect(html).toContain(lang === "en" ? "No sales data yet" : "Aún no hay datos de ventas");
       expect(html).not.toContain("rounded-pill");

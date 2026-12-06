@@ -64,6 +64,11 @@ const SERVICE_CLIENT_ALLOWED = [
   "app/api/stripe/reconcile/route.ts",
   // Dependencias de las acciones de cobro: el usuario sale siempre de la sesión (nunca del formulario) y solo escribe estado de cobro.
   "server/billing/deps.ts",
+  // Importación de ventas (D7): ÚNICO escritor de sales_import_commit (función solo para service_role, que vuelve a comprobar dentro
+  // pertenencia, rol, plan y cupo). Solo lo construye app/api/app/upload/ventas/route.ts, DESPUÉS de handleSalesUpload comprobar origen,
+  // sesión con 2FA y condiciones, pertenencia con rol member o superior y la función csv_generico del plan; la empresa y el usuario
+  // salen de esa comprobación, nunca del cuerpo. Hace una sola llamada con agregados ya validados y no devuelve el error de la base.
+  "server/sales/commit.ts",
 ];
 /**
  * Rutas de unidades que aún no están en esta rama (vistas en la rama de U7; la ruta del cron ya se integró y está revisada arriba). NO son una exención: ninguna
@@ -119,6 +124,9 @@ const USE_SERVER_REVIEWED = [
   // limitador propio antes de leer pertenencias; el rol (member o superior) se comprueba sobre un entityId explícito y se escribe con
   // la sesión de la persona bajo RLS, GRANT por columna y disparadores (una fila de ECC no se toca desde aquí).
   "app/(plataforma)/app/registration-actions.ts",
+  // Ventas (D7): mismo contrato que D5. Escribe oss_sales con la sesión de la persona bajo RLS y GRANT por columna (solo filas manuales,
+  // nunca import_id ni source); la importación de archivos NO pasa por aquí (va por la ruta de subida).
+  "app/(plataforma)/app/sales-actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
 ];
