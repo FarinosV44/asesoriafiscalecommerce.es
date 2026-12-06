@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregatesFromOssSales, parseOssChoice, parseVatParams, parseYear, vatHref } from "@/lib/app/vat-input";
+import { aggregatesFromOssSales, parseOssChoice, parseVatParams, parseYear } from "@/lib/app/vat-input";
 import { availableYears, buildVatYearView, formatRate, quarterLabel } from "@/lib/app/vat-view";
 import { computeVat, stockCountriesOf } from "@/server/vat/core";
 
@@ -29,11 +29,6 @@ describe("parámetros de la URL", () => {
     expect(parseVatParams({}, [2025], 2026).year).toBe(2025);
   });
 
-  it("vatHref no ensucia la URL con los valores por defecto", () => {
-    expect(vatHref({})).toBe("/app/iva/");
-    expect(vatHref({ year: 2026, oss: "auto" })).toBe("/app/iva/?year=2026");
-    expect(vatHref({ year: 2025, oss: "no" })).toBe("/app/iva/?year=2025&oss=no");
-  });
 });
 
 describe("filas de oss_sales → agregados del módulo", () => {
@@ -174,8 +169,9 @@ describe("estimación de un año (vendedor alemán, módulo VATEST)", () => {
 
 describe("formatos", () => {
   it("trimestres y tipos", () => {
-    expect(quarterLabel("2026-Q3")).toBe("Q3 2026");
-    expect(quarterLabel("raro")).toBe("raro");
+    expect(quarterLabel("2026-Q3", "en")).toBe("Q3 2026");
+    expect(quarterLabel("2026-Q3", "es")).toBe("3T 2026");
+    expect(quarterLabel("raro", "es")).toBe("raro");
     expect(formatRate(21, "en")).toBe("21%");
     expect(formatRate(5.5, "es")).toBe("5,5 %");
     expect(formatRate(null, "es")).toBe("—");

@@ -1,5 +1,5 @@
 import type { PlatformLang } from "@/lib/platform-lang";
-import { VAT_ESTIMATE_TEXT_EN, type CaveatCode, type HintCode, type Regime } from "@/rules/vat-estimate";
+import { VAT_ESTIMATE_REVIEW_STATUS, VAT_ESTIMATE_TEXT_EN, type CaveatCode, type HintCode, type Regime } from "@/rules/vat-estimate";
 
 /**
  * Textos de `/app/iva/` (unidad VATEST-UI): inglés natural primero (D-066) y español de España. Solo datos y funciones puras, sin imports
@@ -10,6 +10,9 @@ import { VAT_ESTIMATE_TEXT_EN, type CaveatCode, type HintCode, type Regime } fro
  * (las cifras salen del cálculo, y el único importe que aparece en un texto es el umbral legal de 10.000 €, que el módulo ya cita). Los
  * avisos del módulo (`CaveatCode`, `HintCode`) llevan su texto inglés en `VAT_ESTIMATE_TEXT_EN` (una sola fuente) y aquí el español.
  */
+/** El texto de «contrástalo con un asesor» solo habla de revisión pendiente mientras el módulo la tenga pendiente. */
+const REVIEW_PENDING = VAT_ESTIMATE_REVIEW_STATUS === "pending";
+
 const MONTHS: Record<PlatformLang, readonly string[]> = {
   en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
   es: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
@@ -78,7 +81,7 @@ const EN = {
   },
   upsell: {
     title: "VAT estimate by country",
-    text: "Control adds, for each destination country and OSS quarter, the taxable base, the rate applied and the VAT it would carry, plus where you stand against the EUR 10,000 threshold.",
+    text: "Control adds, for each country whose VAT applies and each quarter, the taxable base, the rate applied and the VAT it would carry, plus where you stand against the EUR 10,000 threshold.",
     limit: "The VAT estimate by country is part of the Control plan.",
     plans: "See plans",
     registrations: "Go to countries and registrations",
@@ -110,6 +113,7 @@ const EN = {
     profile: "Complete your company profile so we can take your stock in other EU countries into account.",
     profileCta: "Complete the profile",
     stock: (names: string) => `Stock in other EU countries, from your profile: ${names}. Sales to those countries are treated as local sales.`,
+    stockOtherEu: "Your profile lists stock in \u201cother EU countries\u201d without naming them, so sales to those countries cannot be treated as local sales here.",
     noYear: (year: number) => `No sales to estimate in ${year}.`,
   },
   stats: {
@@ -119,12 +123,12 @@ const EN = {
     vat: "Estimated VAT",
     vatHint: "Base times the rate, country by country",
     vatPartial: "Not every country has a rate in our list",
-    countries: "Destination countries",
-    countriesHint: "With sales in the year",
+    countries: "Countries whose VAT applies",
+    countriesHint: "Your own country counts when its VAT applies",
   },
   byCountry: {
-    title: "By destination country",
-    lead: "The VAT each country would carry on your sales of the year, with the regime that applies.",
+    title: "By VAT country",
+    lead: "The VAT each country would carry on your sales of the year, with the regime that applies. A country is listed when its VAT applies: the destination country or, for distance sales below the threshold, your own.",
     caption: "VAT estimate by country",
     country: "Country",
     regime: "Regime",
@@ -135,8 +139,8 @@ const EN = {
     partial: "Partial",
   },
   byQuarter: {
-    title: "By OSS quarter",
-    lead: "The same figures by calendar quarter, the period of the Union OSS return. Each row is one country and one regime.",
+    title: "By quarter",
+    lead: "The same figures by calendar quarter. Each row is one country and one regime. Only Destination rows can go in the Union OSS return.",
     caption: "VAT estimate by quarter and country",
     quarter: "Quarter",
     country: "Country",
@@ -173,6 +177,8 @@ const EN = {
     },
     foreignDispatch: VAT_ESTIMATE_TEXT_EN.threshold_not_applicable_foreign_dispatch,
     nonEu: "The EUR 10,000 threshold only applies to businesses established in an EU Member State, so there is no threshold for your company.",
+    stockDifference: (names: string) =>
+      `You hold stock in ${names}. This estimate treats sales to those countries as local sales and leaves them out of the threshold figure, so it can be lower than the counter on the Sales screen, which adds all your sales to other EU countries.`,
     sources: "Sources",
     hintsTitle: "What this means for registration",
     hintCountries: (names: string) => `Countries: ${names}.`,
@@ -204,7 +210,10 @@ const EN = {
     title: "What this page is and is not",
     estimate: { title: "An estimate", text: "It applies the standard VAT rate of each country to the sales you entered. It does not take your purchases, returns beyond those entered, reduced rates or special schemes into account." },
     notFiling: { title: "Not a filing", text: "This page does not file a return or a payment with any tax authority and does not say what you must pay. The figures are not an accounting record." },
-    adviser: { title: "Check it with an adviser", text: "The rules behind it are pending review by a tax adviser. If you want someone to look at your case, tell us and we will tell you whether and how we can help." },
+    adviser: {
+      title: "Check it with an adviser",
+      text: `${REVIEW_PENDING ? "The rules behind it are pending review by a tax adviser. " : ""}If you want someone to look at your case, tell us and we will tell you whether and how we can help.`,
+    },
     cta: "Ask about your case",
   },
   note: {
@@ -224,7 +233,7 @@ const ES: Copy = {
   },
   upsell: {
     title: "Estimación de IVA por país",
-    text: "Control añade, para cada país de destino y trimestre del OSS, la base imponible, el tipo aplicado y el IVA que llevaría, además de cómo estás frente al umbral de 10.000 €.",
+    text: "Control añade, para cada país cuyo IVA se aplica y cada trimestre, la base imponible, el tipo aplicado y el IVA que llevaría, además de cómo estás frente al umbral de 10.000 €.",
     limit: "La estimación de IVA por país está incluida en el plan Control.",
     plans: "Ver planes",
     registrations: "Ir a países y registros",
@@ -256,6 +265,7 @@ const ES: Copy = {
     profile: "Completa el perfil de la empresa para que podamos tener en cuenta tu stock en otros países de la UE.",
     profileCta: "Completar el perfil",
     stock: (names: string) => `Stock en otros países de la UE, según tu perfil: ${names}. Las ventas a esos países se tratan como ventas locales.`,
+    stockOtherEu: "Tu perfil indica stock en \u00abotros países de la UE\u00bb sin decir cuáles, así que aquí no se pueden tratar como ventas locales las ventas a esos países.",
     noYear: (year: number) => `No hay ventas que estimar en ${year}.`,
   },
   stats: {
@@ -265,12 +275,12 @@ const ES: Copy = {
     vat: "IVA estimado",
     vatHint: "Base por el tipo, país a país",
     vatPartial: "No todos los países tienen tipo en nuestra lista",
-    countries: "Países de destino",
-    countriesHint: "Con ventas en el año",
+    countries: "Países cuyo IVA se aplica",
+    countriesHint: "Tu país cuenta si se aplica su IVA",
   },
   byCountry: {
-    title: "Por país de destino",
-    lead: "El IVA que llevaría cada país sobre tus ventas del año, con el régimen que se aplica.",
+    title: "Por país del IVA",
+    lead: "El IVA que llevaría cada país sobre tus ventas del año, con el régimen que se aplica. Sale cada país cuyo IVA se aplica: el de destino o, en las ventas a distancia por debajo del umbral, el tuyo.",
     caption: "Estimación de IVA por país",
     country: "País",
     regime: "Régimen",
@@ -281,8 +291,8 @@ const ES: Copy = {
     partial: "Parcial",
   },
   byQuarter: {
-    title: "Por trimestre del OSS",
-    lead: "Las mismas cifras por trimestre natural, el periodo de la declaración del OSS de la Unión. Cada fila es un país y un régimen.",
+    title: "Por trimestre",
+    lead: "Las mismas cifras por trimestre natural. Cada fila es un país y un régimen. Solo las filas de Destino pueden ir en la declaración del OSS de la Unión.",
     caption: "Estimación de IVA por trimestre y país",
     quarter: "Trimestre",
     country: "País",
@@ -319,6 +329,8 @@ const ES: Copy = {
     },
     foreignDispatch: ES_NOTES.threshold_not_applicable_foreign_dispatch,
     nonEu: "El umbral de 10.000 € solo se aplica a empresas establecidas en un Estado miembro de la UE, así que tu empresa no tiene umbral.",
+    stockDifference: (names: string) =>
+      `Tienes stock en ${names}. Esta estimación trata las ventas a esos países como ventas locales y no las suma a la cifra del umbral, así que puede ser menor que la del contador de Ventas, que suma todas tus ventas a otros países de la UE.`,
     sources: "Fuentes",
     hintsTitle: "Qué significa para el registro",
     hintCountries: (names: string) => `Países: ${names}.`,
@@ -350,7 +362,10 @@ const ES: Copy = {
     title: "Qué es esta pantalla y qué no",
     estimate: { title: "Una estimación", text: "Aplica el tipo general de IVA de cada país a las ventas que has introducido. No tiene en cuenta tus compras, las devoluciones que no hayas introducido, los tipos reducidos ni los regímenes especiales." },
     notFiling: { title: "No es una declaración", text: "Esta pantalla no presenta ninguna declaración ni pago ante ninguna Administración tributaria y no dice lo que tienes que pagar. Las cifras no son un registro contable." },
-    adviser: { title: "Contrástala con un asesor", text: "Las reglas en que se apoya están pendientes de revisión por un asesor fiscal. Si quieres que alguien mire tu caso, cuéntanoslo y te diremos si podemos ayudarte y cómo." },
+    adviser: {
+      title: "Contrástala con un asesor",
+      text: `${REVIEW_PENDING ? "Las reglas en que se apoya están pendientes de revisión por un asesor fiscal. " : ""}Si quieres que alguien mire tu caso, cuéntanoslo y te diremos si podemos ayudarte y cómo.`,
+    },
     cta: "Consultar tu caso",
   },
   note: {

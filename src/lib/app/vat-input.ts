@@ -31,15 +31,6 @@ export function parseVatParams(sp: Params, available: readonly number[], current
   return { year: parseYear(sp.year, available, available.includes(currentYear) ? currentYear : (available[0] ?? currentYear)), oss: parseOssChoice(sp.oss) };
 }
 
-/** Enlace a la pantalla con el cálculo elegido (los valores por defecto no ensucian la URL). */
-export function vatHref(p: { year?: number; oss?: OssChoice }): string {
-  const q = new URLSearchParams();
-  if (p.year !== undefined) q.set("year", String(p.year));
-  if (p.oss && p.oss !== "auto") q.set("oss", p.oss);
-  const s = q.toString();
-  return `/app/iva/${s ? `?${s}` : ""}`;
-}
-
 export interface OssSalesAggregation {
   aggregates: SalesAggregate[];
   /** Totales anuales (`month` nulo): no tienen desglose mensual ni trimestral y no entran en la estimación. */

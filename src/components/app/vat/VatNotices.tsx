@@ -13,14 +13,17 @@ import { Card } from "../ui/card";
  * Avisos sobre los datos de entrada: totales anuales que no entran, filas ilegibles, manual y archivo en el mismo mes y país, perfil
  * incompleto o el stock de otros países que se ha tenido en cuenta. Dicen lo que se ha dejado fuera, no lo arreglan.
  */
-export function VatDataNotes({ data, lang, canManage }: { data: Pick<VatCoreResult, "aggregation" | "profileComplete" | "stockCountries">; lang: PlatformLang; canManage: boolean }) {
-  const c = vatCopy(lang).data;
+export function VatDataNotes({ data, lang, canManage }: { data: Pick<VatCoreResult, "aggregation" | "profileComplete" | "stockCountries" | "stockOtherEu">; lang: PlatformLang; canManage: boolean }) {
+  const copy = vatCopy(lang);
+  const c = copy.data;
   const { aggregation: a } = data;
   const notes: Array<{ key: string; text: string; tone: "info" | "warn" }> = [];
   if (a.annualRows > 0) notes.push({ key: "annual", text: c.annual(a.annualRows), tone: "warn" });
   if (a.unreadableRows > 0) notes.push({ key: "unreadable", text: c.unreadable(a.unreadableRows), tone: "warn" });
   if (a.overlappingSources) notes.push({ key: "overlap", text: c.overlap, tone: "warn" });
   if (data.stockCountries.length > 0) notes.push({ key: "stock", text: c.stock(data.stockCountries.map((k) => countryLabel(k, lang)).join(", ")), tone: "info" });
+  // Stock en «otros países de la UE» sin nombrar: no se puede tratar como local. Se dice, con el matiz del art. 73 LIVA que ya da el módulo.
+  if (data.stockOtherEu) notes.push({ key: "stock-other-eu", text: `${c.stockOtherEu} ${copy.notes.stock_in_other_state_threshold_nuance}`, tone: "warn" });
   if (notes.length === 0 && data.profileComplete) return null;
   return (
     <div className="space-y-3" data-testid="vat-data-notes">

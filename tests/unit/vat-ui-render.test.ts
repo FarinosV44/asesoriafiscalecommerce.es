@@ -104,8 +104,8 @@ describe.each(["en", "es"] as const)("componentes de /app/iva/ (%s)", (lang) => 
   it("por trimestre: una fila por trimestre, país y régimen, con el tipo, y los totales de cada trimestre", () => {
     const html = render(createElement(VatQuarters, { view, lang }));
     const t = strip(html);
-    expect(t).toContain("Q1 2026");
-    expect(t).toContain("Q2 2026");
+    expect(t).toContain(lang === "en" ? "Q1 2026" : "1T 2026");
+    expect(t).toContain(lang === "en" ? "Q2 2026" : "2T 2026");
     expect(html).toContain('data-testid="vat-quarter-totals"');
     expect(t).toContain(lang === "en" ? "20%" : "20 %");
     expect(t).toContain(lang === "en" ? "€1,400.00" : "1.400,00 €");
@@ -218,5 +218,50 @@ describe("versión", () => {
     expect(core.estimate.versions.estimate).toBe(VAT_ESTIMATE_VERSION);
     expect(vatCopy("en").note.version(VAT_ESTIMATE_VERSION, "28 Nov 2026")).toContain(VAT_ESTIMATE_VERSION);
     expect(vatCopy("es").note.version(VAT_ESTIMATE_VERSION, "28 nov 2026")).toContain(VAT_ESTIMATE_VERSION);
+  });
+});
+
+describe.each(["en", "es"] as const)("país del IVA, stock sin nombrar y diferencia con el contador de Ventas (%s)", (lang) => {
+  /** Vendedor español por debajo del umbral que vende a FR y DE: todo en régimen de origen, con el IVA de España. */
+  const es = computeVat({ today: "2026-12-06", establishmentCountry: "ES", ossSales: [sale(2026, 1, "FR", 300_000), sale(2026, 2, "DE", 200_000)], registrations: [], stockMarkets: [], oss: "auto" });
+  const esView = buildVatYearView(es.estimate, 2026, lang);
+
+  it("un vendedor español por debajo del umbral aparece con su propio país y régimen de origen, y la pantalla no lo llama «destino»", () => {
+    expect(esView.countries.map((c) => [c.country, c.regimes])).toEqual([["ES", ["origin"]]]);
+    const c = vatCopy(lang);
+    // Los títulos y la cifra agrupan por «país cuyo IVA se aplica», que en origen es el propio: ninguno puede decir «destino».
+    for (const label of [c.stats.countries, c.byCountry.title, c.byQuarter.title]) expect(label).not.toMatch(/destination|destino/i);
+    const text = strip(render(createElement(VatStats, { view: esView, lang })));
+    expect(text).toContain(c.stats.countries);
+    expect(text).not.toMatch(/destination|destino/i);
+    const table = strip(render(createElement(VatCountries, { view: esView, lang })));
+    expect(table).toContain(c.byCountry.title);
+    expect(table).toContain(c.regime.origin.label);
+  });
+
+  it("stock en «otros países de la UE» sin nombrar: se avisa, con el matiz del art. 73 que da el módulo; sin él no hay aviso", () => {
+    const other = computeVat({ today: "2026-12-06", establishmentCountry: "DE", ossSales: [sale(2026, 1, "FR", 100_000)], registrations: [], stockMarkets: ["OTHER_EU"], oss: "auto" });
+    expect(other.stockOtherEu).toBe(true);
+    expect(other.stockCountries).toEqual([]);
+    const html = render(createElement(VatDataNotes, { data: other, lang, canManage: true }));
+    expect(html).toContain('data-testid="vat-note-stock-other-eu"');
+    expect(strip(html)).toContain(vatCopy(lang).data.stockOtherEu);
+    expect(strip(html)).toContain(vatCopy(lang).notes.stock_in_other_state_threshold_nuance);
+    const none = computeVat({ today: "2026-12-06", establishmentCountry: "DE", ossSales: [sale(2026, 1, "FR", 100_000)], registrations: [], stockMarkets: ["PL"], oss: "auto" });
+    expect(none.stockOtherEu).toBe(false);
+    expect(render(createElement(VatDataNotes, { data: none, lang, canManage: true }))).not.toContain("vat-note-stock-other-eu");
+  });
+
+  it("umbral con stock en otro país: una línea explica por qué la cifra puede ser menor que la del contador de Ventas; sin stock no sale", () => {
+    const withStock = render(createElement(VatThreshold, { estimate: core.estimate, view: buildVatYearView(core.estimate, 2026, lang), lang, stockCountries: core.stockCountries }));
+    expect(withStock).toContain('data-testid="vat-threshold-stock"');
+    expect(strip(withStock)).toContain(vatCopy(lang).threshold.stockDifference(lang === "en" ? "Poland" : "Polonia"));
+    const without = render(createElement(VatThreshold, { estimate: es.estimate, view: esView, lang, stockCountries: es.stockCountries }));
+    expect(without).not.toContain("vat-threshold-stock");
+  });
+
+  it("el texto de la revisión pendiente sigue al estado del módulo", () => {
+    expect(vatCopy("en").help.adviser.text).toMatch(/pending review by a tax adviser/);
+    expect(vatCopy("es").help.adviser.text).toMatch(/pendientes de revisión por un asesor fiscal/);
   });
 });

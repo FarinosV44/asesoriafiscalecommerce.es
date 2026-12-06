@@ -88,13 +88,14 @@ export function buildVatYearView(estimate: VatEstimate, year: number, lang: Plat
   };
 }
 
-/** Códigos de aviso que dependen de un año concreto y no tienen sentido fuera de él. */
+/** Orden en que se enseñan las indicaciones de registro del año elegido: primero las de registro y al final el aviso de IVA de origen. */
 export const HINT_ORDER: readonly HintCode[] = ["non_eu_union_oss_or_local_registration", "oss_union_or_local_registration", "oss_union_registered", "local_registration_stock", "below_threshold_origin_vat"];
 
-/** `AAAA-Qn` → `Qn AAAA`, sin traducir (los trimestres se escriben igual en los dos idiomas). */
-export const quarterLabel = (q: string): string => {
+/** `AAAA-Qn` → `Qn AAAA` en inglés y `nT AAAA` en español (como en el calendario, `src/rules/calendar.ts`). */
+export const quarterLabel = (q: string, lang: PlatformLang): string => {
   const m = /^(\d{4})-Q([1-4])$/.exec(q);
-  return m ? `Q${m[2]} ${m[1]}` : q;
+  if (!m) return q;
+  return lang === "en" ? `Q${m[2]} ${m[1]}` : `${m[2]}T ${m[1]}`;
 };
 
 /** Tipo en porcentaje con la coma o el punto de cada idioma (`21 %`, `5,5 %`); `—` si no hay tipo. */

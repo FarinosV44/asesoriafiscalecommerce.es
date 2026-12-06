@@ -15,7 +15,7 @@ import { estimateVat, type VatEstimate } from "@/rules/vat-estimate";
  *  - `ossRegistered`: un registro OSS de la Unión con estado «concedido» (los pendientes no cuentan: aún no rigen) o lo que elija la
  *    persona. La fecha de alta no se usa (el módulo aplica destino desde el mes 1 y lo avisa).
  *  - `stockCountries`: los Estados de la UE con stock que la persona indicó en el perfil (distintos del de establecimiento). `OTHER_EU`
- *    no se puede convertir en un país y se ignora.
+ *    no se puede convertir en un país y no entra en el cálculo, pero `stockOtherEu` lo señala para que la pantalla lo avise.
  */
 export interface VatCoreInput {
   today: string;
@@ -32,6 +32,8 @@ export interface VatCoreResult {
   years: number[];
   aggregation: OssSalesAggregation;
   stockCountries: string[];
+  /** El perfil tiene stock en «otros países de la UE» sin nombrarlos: no se puede tratar como venta local y la pantalla lo avisa. */
+  stockOtherEu: boolean;
   profileComplete: boolean;
   /** El registro OSS que figura en sus registros (concedido). */
   ossFromRegistrations: boolean;
@@ -54,5 +56,6 @@ export function computeVat(input: VatCoreInput): VatCoreResult {
   const estimate = estimateVat({ today: input.today, establishmentCountry: input.establishmentCountry, aggregates: aggregation.aggregates, ossRegistered: ossApplied, stockCountries });
   // Los años con ventas se pueden elegir aunque el módulo no los resuma en `threshold.years` (un vendedor de fuera de la UE no tiene umbral).
   const years = [...new Set([...availableYears(estimate), ...aggregation.aggregates.map((a) => Number(a.period.slice(0, 4))).filter((y) => y <= Number(input.today.slice(0, 4)))])].sort((a, b) => b - a);
-  return { estimate, years, aggregation, stockCountries, profileComplete: input.stockMarkets !== null, ossFromRegistrations, ossApplied };
+  const stockOtherEu = (input.stockMarkets ?? []).some((m) => normaliseCountry(m) === "OTHER_EU");
+  return { estimate, years, aggregation, stockCountries, stockOtherEu, profileComplete: input.stockMarkets !== null, ossFromRegistrations, ossApplied };
 }

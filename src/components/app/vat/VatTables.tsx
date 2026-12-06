@@ -100,7 +100,7 @@ function QuarterTotals({ totals, lang }: { totals: readonly VatQuarterTotal[]; l
     <ul className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3" aria-label={c.total} data-testid="vat-quarter-totals">
       {totals.map((t) => (
         <li key={t.quarter} className="border-sand-300 bg-cream-100 rounded-card min-w-0 border p-4">
-          <p className="text-ink-700 text-sm font-medium">{quarterLabel(t.quarter)}</p>
+          <p className="text-ink-700 text-sm font-medium">{quarterLabel(t.quarter, lang)}</p>
           <p className="font-display wrap-anywhere mt-1 text-xl leading-tight font-semibold tabular-nums">
             <VatCell cents={t.vatCents} complete={t.vatComplete} lang={lang} />
           </p>
@@ -115,7 +115,7 @@ function QuarterTotals({ totals, lang }: { totals: readonly VatQuarterTotal[]; l
 export function VatQuarters({ view, lang }: { view: VatYearView; lang: PlatformLang }) {
   const c = vatCopy(lang).byQuarter;
   const columns: Column<VatQuarterRow>[] = [
-    { key: "quarter", header: c.quarter, cell: (r) => <span className="whitespace-nowrap">{quarterLabel(r.quarter)}</span> },
+    { key: "quarter", header: c.quarter, cell: (r) => <span className="whitespace-nowrap">{quarterLabel(r.quarter, lang)}</span> },
     {
       key: "country",
       header: `${c.country} / ${c.regime}`,

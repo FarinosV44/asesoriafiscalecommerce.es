@@ -128,7 +128,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
           {c.data.noYear(year)}
         </Alert>
       )}
-      <VatThreshold estimate={estimate} view={view} lang={lang} />
+      <VatThreshold estimate={estimate} view={view} lang={lang} stockCountries={data.stockCountries} />
       <VatExcluded estimate={estimate} lang={lang} />
       <VatCaveats estimate={estimate} lang={lang} />
       <VatHelp lang={lang} />

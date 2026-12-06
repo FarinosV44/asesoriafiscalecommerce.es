@@ -28,7 +28,7 @@ function barTone(percent: number): string {
  * en curso se enseña además el estado y la barra (es lo único que el módulo resume); de los demás, los datos. El estado `not_applicable`
  * por salida desde otro Estado NO reutiliza el mensaje de `status-text.ts` (habla de empresas fuera de la UE) ni enseña un porcentaje.
  */
-export function VatThreshold({ estimate, view, lang }: { estimate: VatEstimate; view: VatYearView; lang: PlatformLang }) {
+export function VatThreshold({ estimate, view, lang, stockCountries = [] }: { estimate: VatEstimate; view: VatYearView; lang: PlatformLang; stockCountries?: readonly string[] }) {
   const copy = vatCopy(lang);
   const c = copy.threshold;
   const catalog = statusCatalog(lang);
@@ -75,6 +75,11 @@ export function VatThreshold({ estimate, view, lang }: { estimate: VatEstimate; 
         {message && (
           <p className="text-ink-900 wrap-anywhere" data-testid="vat-threshold-message">
             {message}
+          </p>
+        )}
+        {stockCountries.length > 0 && (
+          <p className="text-ink-700 wrap-anywhere text-sm" data-testid="vat-threshold-stock">
+            {c.stockDifference(stockCountries.map((k) => countryLabel(k, lang)).join(", "))}
           </p>
         )}
         {y && (
