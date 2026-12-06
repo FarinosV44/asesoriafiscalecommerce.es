@@ -444,7 +444,7 @@ describe("storage: bucket entity-documents por ruta de entidad", () => {
     await expect(t.as(null, "aal1", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
     expect(await t.as(null, "aal1", `delete from storage.objects where name = $1 returning name`, [objectName])).toEqual([]);
     await expect(t.as(A, "aal2", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
-    // D8 (20261206080000_documents_client.sql) abre el borrado (y la subida de lo ya registrado) de lo que el cliente gestiona:
+    // D8 (20261207090000_documents_client.sql) abre el borrado (y la subida de lo ya registrado) de lo que el cliente gestiona:
     // lo suyo se prueba en documents-client-rls.test.ts. Lo que sigue cerrado: lo subido por el personal y los huérfanos.
     const staffPath = (await one<{ p: string }>(`select storage_path as p from public.documents where id = $1`, [docStaff])).p;
     await t.db.query(`insert into storage.objects (bucket_id, name) select 'entity-documents', $1 where not exists (select 1 from storage.objects where name = $1)`, [staffPath]);

@@ -23,7 +23,7 @@
 --      borrado a medias dejaría «prueba» sin archivo). Quien ya era probatorio conserva sus opciones (alargar o acortar el plazo,
 --      desmarcar) aunque falte el objeto.
 --
--- Reversión: supabase/rollback/20261206080000_documents_client.down.sql. Depende de D1; no toca sus tablas.
+-- Reversión: supabase/rollback/20261207090000_documents_client.down.sql. Depende de D1; no toca sus tablas.
 
 -- =====================================================================
 -- 1. Alta de la fila (solo servidor)

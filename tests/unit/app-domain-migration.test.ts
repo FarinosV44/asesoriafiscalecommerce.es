@@ -80,7 +80,7 @@ describe("estructura y privilegios", () => {
     const storage = (await db.query<{ policyname: string; permissive: string; cmd: string }>(
       `select policyname, permissive, cmd from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`,
     )).rows;
-    // D8 (20261206080000_documents_client.sql) no toca el bucket: el cliente sigue sin INSERT ni DELETE (solo escribe el servidor con la
+    // D8 (20261207090000_documents_client.sql) no toca el bucket: el cliente sigue sin INSERT ni DELETE (solo escribe el servidor con la
     // clave de servicio; documents-client-migration.test.ts).
     expect(storage).toEqual([
       { policyname: "entity_documents_mfa_required", permissive: "RESTRICTIVE", cmd: "ALL" },
@@ -612,7 +612,7 @@ describe("reversión", () => {
   it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
     // Referencia: el esquema sin esta migración ni las que la prueba revierte antes: cobro de U7 y CRON (que se revierten
     // aunque no dependan del dominio) y las que cuelgan de él (EPR, productos…: referencian entities o country_registrations).
-    const REVERTED_LATER = new Set(["20261204100000_billing.sql", "20261205130000_cron.sql", "20261206160000_admin_planes.sql", "20261206080000_documents_client.sql"]); // la última cuelga de las tablas de cobro
+    const REVERTED_LATER = new Set(["20261204100000_billing.sql", "20261205130000_cron.sql", "20261206160000_admin_planes.sql", "20261206166000_offers_mark_paid_strict.sql", "20261206167000_offers_o2.sql", "20261207090000_documents_client.sql"]); // admin_planes cuelga de las tablas de cobro; las dos de ofertas, de las ofertas; documents_client, de las tablas de cobro
     const dependsOnDomain = (f: string) => /\bpublic\.(entities|entity_members|country_registrations)\b/.test(readSql(f));
     const dependents = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql` && (REVERTED_LATER.has(path.basename(f)) || dependsOnDomain(f)));
     expect(dependents.map((f) => path.basename(f))).toEqual(expect.arrayContaining(["20261206110000_offers.sql", "20261206130000_epr.sql", "20261206140000_products.sql", ...REVERTED_LATER]));

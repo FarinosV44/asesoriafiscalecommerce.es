@@ -1,5 +1,5 @@
 /**
- * Documentos de la empresa (unidad D8, supabase/migrations/20261206080000_documents_client.sql) sobre PGlite. Modelo tras la
+ * Documentos de la empresa (unidad D8, supabase/migrations/20261207090000_documents_client.sql) sobre PGlite. Modelo tras la
  * auditoría de seguridad (F2, F3, F6, F7): el SERVIDOR (service_role) es el único que escribe objetos y da de alta filas
  * (`document_register`, solo service_role, que comprueba que el objeto existe con el tamaño declarado); el cliente conserva sin
  * INSERT ni DELETE el bucket (D1 intacto); `document_delete` (sesión de la persona) se niega mientras el objeto exista; el título
@@ -19,7 +19,7 @@ const B = "b0000000-0000-4000-8000-000000000001"; // owner de EB (otro cliente)
 const MF = "d0000000-0000-4000-8000-000000000001"; // con factor verificado (owner de EF)
 const STAFF = "e0000000-0000-4000-8000-000000000001"; // admin del despacho (staff)
 
-const MIGRATION = "20261206080000_documents_client";
+const MIGRATION = "20261207090000_documents_client";
 let t: TestDb;
 let EA: string;
 let EB: string;

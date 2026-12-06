@@ -1,5 +1,5 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261206080000_documents_client.sql (unidad D8)
+-- Reversión de supabase/migrations/20261207090000_documents_client.sql (unidad D8)
 --
 -- Quita las dos funciones y el CHECK del título, y devuelve `admin_document_retention_set` a la definición de D1 (sin la
 -- comprobación de que el objeto existe). Las políticas de storage de D1 («sin INSERT ni DELETE de cliente» en entity-documents)
