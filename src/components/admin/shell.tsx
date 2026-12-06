@@ -14,6 +14,7 @@ const nav: NavGroup[] = [
       { id: "overview", label: "Resumen", href: "/admin/", icon: "dashboard" },
       { id: "leads", label: "Solicitudes web", href: "/admin/solicitudes/", icon: "inbox" },
       { id: "requests", label: "Encargos", href: "/admin/encargos/", icon: "inbox" },
+      { id: "offers", label: "Ofertas", href: "/admin/ofertas/", icon: "tag" },
       { id: "cases", label: "Expedientes", href: "/admin/expedientes/", icon: "inbox" },
     ],
   },
@@ -45,7 +46,7 @@ const nav: NavGroup[] = [
   },
 ];
 
-export type Section = "overview" | "leads" | "requests" | "cases" | "users" | "subscriptions" | "plans" | "content" | "seo" | "audit" | "system" | "settings";
+export type Section = "overview" | "leads" | "requests" | "offers" | "cases" | "users" | "subscriptions" | "plans" | "content" | "seo" | "audit" | "system" | "settings";
 
 export async function AdminShell({ current, children }: { current: Section; children: ReactNode }) {
   // Una capa más de guarda (la memoriza React dentro del render): sin admin verificado no se pinta ni el menú.

@@ -182,7 +182,7 @@ export function SidebarNav({
   return (
     <>
       {/* Phone bar */}
-      <div className="adm-topbar sticky top-0 z-30 flex items-center justify-between gap-3 px-4 py-2 md:hidden">
+      <header className="adm-topbar sticky top-0 z-30 flex items-center justify-between gap-3 px-4 py-2 md:hidden">
         <div className="flex min-w-0 items-center gap-2">
           {brand}
           <span className="text-ink-500 truncate text-xs">· {sectionLabel}</span>
@@ -197,7 +197,7 @@ export function SidebarNav({
           <Icon name={drawer ? "close" : "menu"} className="size-5" />
           <span className="sr-only">{drawer ? "Cerrar menú" : "Abrir menú"}</span>
         </button>
-      </div>
+      </header>
       {drawer ? (
         <>
           <button
