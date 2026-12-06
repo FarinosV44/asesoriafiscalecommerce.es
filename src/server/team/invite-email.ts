@@ -40,6 +40,8 @@ const STRIP = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Co}\p{Cn}]/gu;
 export function cleanUserText(s: string | null | undefined, max: number): string {
   const t = (s ?? "")
     .normalize("NFKC")
+    // El punto ideográfico (U+3002; NFKC le lleva también el de medio ancho y el de forma vertical) hace de punto de dominio igual que «.».
+    .replace(/\u3002/g, ".")
     .replace(/[\t\n\v\f\r\u2028\u2029]/g, " ")
     .replace(STRIP, "")
     .replace(/@/g, " (at) ")

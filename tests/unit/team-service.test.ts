@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { generateLinkToken, hashLinkToken } from "@/lib/security/link-token";
+import { teamTokenHash } from "@/server/team/token-hash";
 import { TeamError, teamErrorFrom } from "@/server/team/errors";
 import { invitationPath, invitationUrl, tokenFromInvitationPath, INVITATION_CONTINUE_PATH } from "@/server/team/links";
 import { normaliseInviteEmail } from "@/server/team/schema";
@@ -25,6 +26,9 @@ import {
 import { createTestDb, type TestDb } from "./helpers/pglite";
 
 let t: TestDb;
+// L2 (ronda final): el secreto de desarrollo de las huellas exige además un Supabase local; esta prueba simula el entorno de desarrollo.
+vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+
 const newId = () => randomUUID();
 const emailOf = (id: string) => `${id}@example.test`;
 
@@ -337,7 +341,7 @@ describe("aceptar", () => {
     const rpc = vi.fn(asUser(guest).rpc);
     const r = await acceptInvitation({ db: { rpc } }, inv.token);
     expect(r).toEqual({ entityId: c.entity, legalName: "Acme GmbH", role: "member", alreadyMember: false });
-    expect(rpc).toHaveBeenCalledWith("team_accept", { p_token_hash: hashLinkToken(inv.token) });
+    expect(rpc).toHaveBeenCalledWith("team_accept", { p_token_hash: teamTokenHash(inv.token) });
     expect(JSON.stringify(rpc.mock.calls)).not.toContain(inv.token);
     expect(await acceptInvitation(deps(guest), inv.token)).toMatchObject({ role: "member", alreadyMember: true });
   });
@@ -394,5 +398,24 @@ describe("búsqueda previa al inicio de sesión y barrido (service_role, reloj i
     expect(await expireDueInvitations({ db: service })).toBe(0);
     expect(await code(expireDueInvitations(deps(c.owner)))).toBe("forbidden");
     expect(await code(expireDueInvitations({ db: { rpc: async () => ({ data: "x", error: null }) } }))).toBe("unavailable");
+  });
+});
+
+describe("enlace plantado (auditoría): una huella elegida por quien llama no corresponde a ningún enlace utilizable", () => {
+  it("el titular llama a team_invite con sha256(token que conoce): ni la consulta pública ni aceptar encuentran la invitación; la vía normal sí", async () => {
+    const c = await company();
+    const guest = newId();
+    await mkUsers(guest);
+    const known = generateLinkToken(); // quien llama conoce known.token y su sha256 (known.hash)
+    const planted = await asUser(c.owner).rpc("team_invite", { p_entity: c.entity, p_email: emailOf(guest), p_role: "member", p_token_hash: known.hash });
+    expect(planted.error).toBeNull(); // la base sigue aceptando la huella (es la puerta de topes, plazas y roles), pero:
+    expect(await lookupInvitation({ db: service }, known.token)).toBeNull();
+    expect(await code(acceptInvitation(deps(guest), known.token))).toBe("invitation_not_found");
+    // La invitación real (el servidor calcula el HMAC) se encuentra y se acepta con su token.
+    const other = newId();
+    await mkUsers(other);
+    const real = await inviteMember(deps(c.owner), { entityId: c.entity, email: emailOf(other), role: "member" });
+    expect(await lookupInvitation({ db: service }, real.token)).toMatchObject({ legalName: "Acme GmbH", status: "pending" });
+    expect(await acceptInvitation(deps(other), real.token)).toMatchObject({ entityId: c.entity, alreadyMember: false });
   });
 });

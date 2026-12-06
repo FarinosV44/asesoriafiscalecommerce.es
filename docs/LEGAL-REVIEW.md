@@ -95,6 +95,7 @@ Para el letrado, además:
 - **EPR, categorías**: no hay lista verificada de categorías por país y flujo; envases sugiere los seis materiales del formulario de presupuesto (paper, plastic, glass, metal, wood, composite). RAEE, pilas, textiles y otros, sin lista.
 - **EPR, pasos y avisos**: los textos de los pasos (registrar, completar cantidades, revisar solapes, comprobar plazos) son genéricos y no citan plazos, tasas ni importes (una prueba lo vigila). Confirmar redacción.
 - **EPR, quién está obligado**: el resumen reutiliza `planForEntity` (`status.ts`) y solo marca como esperados los requisitos EPR «identificados» o «posibles»; hereda la revisión pendiente de `STATUS_VERSION`.
+- **EPR, interfaz (ronda de arreglos, 06/12/2026)**, textos de `src/content/platform/epr-copy.ts` pendientes de revisión: (a) «Aparatos eléctricos y pilas» ya no dice «Es posible con un colaborador» (no hay colaborador registrado en LEGAL-MATRIX): «Cuéntanos tu caso y te diremos si podemos ayudarte y cómo»; confirmar que no promete un servicio. (b) El aviso de frecuencia afirma que en España los RAEE se informan cada trimestre (art. 8 RD 110/2015, LEGAL-MATRIX fila 5, verificado en literal) y que el resto de países y flujos fija la suya; confirmar redacción y cita. (c) «Requisito: Aplica según tus datos» y el resto de textos de la pantalla siguen sin revisor.
 
 ## Canales (D-042)
 Amazon FBM, Etsy, eBay, dropshipping y productos digitales: notas de revisión en cada página (`src/content/pages/channels.ts`).

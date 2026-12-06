@@ -92,6 +92,13 @@ export interface StreamCsvOptions {
 
 const noop = () => undefined;
 
+/**
+ * Cede el bucle de eventos (una macrotarea): sin esto, un archivo ya en memoria se analizaría de una vez entre dos esperas de
+ * microtareas, congelando el proceso (1,4 a 2,7 s con 30 MB, auditoría de D7, M1) e impidiendo que el plazo `maxMillis` venza.
+ */
+const yieldToEventLoop = (): Promise<void> =>
+  new Promise((resolve) => (typeof setImmediate === "function" ? setImmediate(resolve) : setTimeout(resolve, 0)));
+
 /** Origen de porciones con lectura que se puede cancelar. */
 interface Source {
   next(): Promise<IteratorResult<Uint8Array>>;
@@ -404,6 +411,9 @@ export async function* streamCsv(input: CsvInput, opts: StreamCsvOptions = {}): 
         }
         yield* handle(lead ? concat(lead, slice) : slice);
         lead = undefined;
+        // Entre porción y porción (64 KB, unos pocos milisegundos de análisis) el bucle de eventos respira y el plazo puede vencer.
+        await yieldToEventLoop();
+        checkClock();
       }
     }
     if (lead) {

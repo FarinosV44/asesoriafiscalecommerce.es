@@ -35,10 +35,10 @@ export const UPCOMING_DAYS = 45;
 export const REASONS_ON_CARD = 3;
 
 /**
- * La pantalla del contador de ventas (D7) aún no existe. Hasta que exista, Inicio no enlaza a `/app/ventas/`. D7 pone esta constante
- * a `true`; una prueba exige entonces que la página esté (mismo patrón que `PLAN_TAB_ENABLED`).
+ * La pantalla del contador de ventas (D7, `/app/ventas/`) existe: Inicio enlaza a ella. Una prueba exige que la página esté mientras
+ * esta constante sea `true` (mismo patrón que `PLAN_TAB_ENABLED`).
  */
-export const SALES_ROUTE_READY = false;
+export const SALES_ROUTE_READY = true;
 
 /* ---------- Filas de la base de datos → entradas de status.ts (se descartan las malformadas) ---------- */
 

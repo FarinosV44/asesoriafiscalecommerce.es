@@ -12,6 +12,9 @@ import { cleanUserText, renderEntityInviteEmail } from "@/server/team/invite-ema
 import { invitationUrl } from "@/server/team/links";
 import type { Invited, TeamDb } from "@/server/team/service";
 
+// L2 (ronda final): el secreto de desarrollo de las huellas exige además un Supabase local; esta prueba simula el entorno de desarrollo.
+vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+
 const ENTITY = "11111111-1111-4111-8111-111111111111";
 const INVITER = "22222222-2222-4222-8222-222222222222";
 const INV_ID = "33333333-3333-4333-8333-333333333333";

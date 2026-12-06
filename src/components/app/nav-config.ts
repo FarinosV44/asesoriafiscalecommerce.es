@@ -58,10 +58,13 @@ export const APP_NAV: readonly AppNavItem[] = [
   { id: "inicio", href: "/app/", label: { en: "Home", es: "Inicio" }, icon: "dashboard", group: "resumen" },
   { id: "paises", href: "/app/paises/", label: { en: "Countries", es: "Países y registros" }, icon: "globe", group: "cumplimiento" },
   { id: "iva", href: "/app/iva/", label: { en: "VAT by country", es: "IVA por país" }, icon: "euro", group: "cumplimiento" },
+  { id: "epr", href: "/app/epr/", label: { en: "EPR", es: "EPR" }, icon: "box", group: "cumplimiento" },
   { id: "calendario", href: "/app/calendario/", label: { en: "Calendar", es: "Calendario" }, icon: "calendar", group: "cumplimiento" },
+  { id: "ventas", href: "/app/ventas/", label: { en: "Sales", es: "Ventas" }, icon: "chart", group: "cumplimiento" },
   { id: "servicios", href: "/app/servicios/", label: { en: "Services", es: "Servicios" }, icon: "briefcase", group: "gestion" },
   { id: "plan", href: "/app/plan/", label: { en: "Plan and invoices", es: "Plan y facturas" }, icon: "card", also: ["/app/suscripcion/"], group: "cuenta", enabled: PLAN_TAB_ENABLED },
   { id: "equipo", href: "/app/equipo/", label: { en: "Companies", es: "Empresas" }, icon: "building", group: "cuenta" },
+  { id: "usuarios", href: "/app/ajustes/usuarios/", label: { en: "Users", es: "Usuarios" }, icon: "users", group: "cuenta" },
   { id: "ajustes", href: "/app/ajustes/", label: { en: "Settings", es: "Ajustes" }, icon: "sliders", group: "cuenta" },
   { id: "seguridad", href: "/app/seguridad/", label: { en: "Security", es: "Seguridad" }, icon: "shield", group: "cuenta" },
 ];

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { site } from "@/content/site";
 import { notify } from "@/lib/leads/notify";
 import { limitIp } from "@/lib/client-ip";
+import { groupIpKey } from "@/server/auth/ip-group";
 import { allow } from "@/lib/leads/rate-limit";
 import { leadSchema } from "@/lib/leads/schema";
 import { newReference, saveLead, updateNotification, type StoredLead } from "@/lib/leads/store";
@@ -9,7 +10,8 @@ import { newReference, saveLead, updateNotification, type StoredLead } from "@/l
 export async function POST(req: NextRequest) {
   // Sin IP identificable no se limita por IP (fail-open); el formulario conserva honeypot y tiempo mínimo.
   const ip = limitIp(req.headers);
-  if (ip && !allow(`lead:${ip}`)) {
+  // IPv6 agrupada por /56 (R1, D-077): quien controla un /56 no fabrica 65.000 claves cambiando de /64.
+  if (ip && !allow(`lead:${groupIpKey(ip, 56)}`)) {
     return NextResponse.json({ ok: false, error: "Demasiadas solicitudes. Llámanos al +34 960 382 362." }, { status: 429 });
   }
 

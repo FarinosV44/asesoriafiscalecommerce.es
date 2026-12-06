@@ -40,6 +40,11 @@ export interface Contribution {
   vatCents?: number;
   /** No suma una fila más a `txCount` (segunda aportación de la misma fila, como el reembolso de un pedido de Shopify). */
   sameRow?: boolean;
+  /**
+   * La fila trae solo el mes (CSV genérico: `2026-03`), no un día: el mes cuenta como completo y no genera aviso de mes parcial.
+   * La fecha va como `{ iso: true, year, a: mes, b: 1 }`.
+   */
+  wholePeriod?: boolean;
 }
 
 export type RowOutcome = { skip: SkipReason } | { contributions: Contribution[]; warnings?: ImportWarning[] };
@@ -59,6 +64,8 @@ export interface SalesImportOptions {
   pricesIncludeVat?: boolean;
   /** Cancela la lectura (acaba con `aborted`). */
   signal?: AbortSignal;
+  /** CSV genérico: país de establecimiento de la empresa (ISO-2). Las filas con ese destino se descartan (`own_country`). */
+  ownCountry?: string;
 }
 
 /**
@@ -121,6 +128,7 @@ interface RawGroup {
   netCents: number;
   vatCents?: number;
   txCount: number;
+  whole: boolean;
 }
 
 interface Finished {
@@ -155,7 +163,7 @@ class Aggregator {
     let g = this.groups.get(key);
     if (!g) {
       if (this.groups.size >= MAX_RAW_GROUPS) throw new ImportError("too_many_groups");
-      g = { date: d, arrivalCountry: c.arrivalCountry, customer: c.customer, collectedBy: c.collectedBy, currency: c.currency, netCents: 0, txCount: 0 };
+      g = { date: d, arrivalCountry: c.arrivalCountry, customer: c.customer, collectedBy: c.collectedBy, currency: c.currency, netCents: 0, txCount: 0, whole: false };
       if (c.departureCountry !== undefined) g.departureCountry = c.departureCountry;
       if (c.scheme !== undefined) g.scheme = c.scheme;
       this.groups.set(key, g);
@@ -163,6 +171,7 @@ class Aggregator {
     g.netCents += c.netCents;
     if (c.vatCents !== undefined) g.vatCents = (g.vatCents ?? 0) + c.vatCents;
     if (!c.sameRow) g.txCount += 1;
+    if (c.wholePeriod) g.whole = true;
   }
 
   /** Decide el orden de las fechas no ISO, funde por mes y comprueba los topes de `sales_import_commit`. */
@@ -196,7 +205,10 @@ class Aggregator {
       a.txCount = (a.txCount ?? 0) + g.txCount;
       currencies.add(g.currency);
       const dr = days.get(when.period);
-      if (dr) {
+      if (g.whole) {
+        // Un mes dado entero (sin día) no es un mes parcial: cubre del día 1 al último.
+        days.set(when.period, { min: 1, max: daysInPeriod(when.period) });
+      } else if (dr) {
         dr.min = Math.min(dr.min, when.day);
         dr.max = Math.max(dr.max, when.day);
       } else {

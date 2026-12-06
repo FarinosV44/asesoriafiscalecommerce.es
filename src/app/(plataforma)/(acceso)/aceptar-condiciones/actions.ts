@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { platformLang } from "@/lib/platform-i18n";
-import { acceptanceDestination } from "@/lib/auth/terms";
+import { acceptanceDestination, INVITATION_RETURN_PATH } from "@/lib/auth/terms";
 import { acceptTermsCore, type AcceptState } from "@/server/auth/accept-terms";
 import { queueWelcomeEmail } from "@/server/email/account-emails";
 import { assertSameOrigin } from "@/server/request-origin";
@@ -29,5 +29,11 @@ export async function acceptTerms(_prev: AcceptState, formData: FormData): Promi
     { terms: formData.get("terms"), business: formData.get("business"), privacy: formData.get("privacy") },
   );
   if (!r.ok) return r.state;
-  redirect(acceptanceDestination(formData.get("next")));
+  const dest = acceptanceDestination(formData.get("next"));
+  // Volver a la invitación NO usa redirect(): Next dibujaría la página de destino dentro de la respuesta de esta acción con las cookies de
+  // ESTA petición (`/aceptar-condiciones/`). Con https la cookie `__Host-ecc_invite` (`Path=/`) sí viaja ahí, pero en local por http la `ecc_invite`
+  // (ruta `/invitacion/`) no, y saldría «no encontrada»: la navegación completa vale para las dos variantes.
+  // Se devuelve el destino y el formulario hace una navegación completa.
+  if (dest === INVITATION_RETURN_PATH) return { error: null, hardNavigateTo: INVITATION_RETURN_PATH };
+  redirect(dest);
 }
