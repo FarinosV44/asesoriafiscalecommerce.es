@@ -196,6 +196,8 @@ test.describe("VATEST-UI: pantalla", () => {
     // Umbral: superado el año anterior, con el mensaje del estado y la barra.
     await expect(page.getByTestId("vat-threshold")).toContainText("Threshold exceeded last year");
     await expect(page.getByTestId("vat-threshold").getByRole("meter")).toBeVisible();
+    // La barra va al 10 %: color neutro (el estado lo dice la píldora), no rojo.
+    await expect(page.getByTestId("vat-threshold").getByRole("meter").locator("> div")).not.toHaveClass(/bg-(danger|warning|success)/);
     // Nota de estimación y versión del módulo.
     await expect(page.getByTestId("estimate-note")).toContainText("Estimate, not a tax return");
     await expect(page.getByTestId("vat-version")).toContainText("2026.12-v4");
@@ -320,7 +322,9 @@ test.describe("VATEST-UI: pantalla", () => {
     await expect(page.getByTestId("vat-stats")).toHaveCount(0);
     await expect(page.getByTestId("vat-countries")).toHaveCount(0);
     // El enlace a Ventas existe solo cuando existe la ruta (`SALES_ROUTE_READY`, D7): no se enlaza a una 404.
-    await expect(page.locator('main a[href="/app/ventas/"]')).toHaveCount(SALES_READY ? 2 : 0);
+    // Un solo enlace (el del estado vacío) y secundario: la vista no tiene botón principal ni dos enlaces iguales.
+    await expect(page.locator('main a[href="/app/ventas/"]')).toHaveCount(SALES_READY ? 1 : 0);
+    if (SALES_READY) await expect(empty.locator('a[href="/app/ventas/"]')).toHaveClass(/ring-1/);
     await expect(page.getByTestId("estimate-note")).toBeVisible();
     await expect(page.getByTestId("vat-version")).toContainText("2026.12-v4");
   });
@@ -416,11 +420,10 @@ test.describe("VATEST-UI: maquetación", () => {
                 return { scrolls: region.scrollWidth > region.clientWidth + 1, id: region.closest("section")?.getAttribute("data-testid") };
               }),
           );
-          // Países cabe a cualquier ancho en que se vea la tabla (md); Trimestres tiene seis columnas y solo se ve la tabla desde xl (con la barra lateral, a 1024 px no caben).
+          // Países y Trimestres cambian de tarjetas a tabla en el mismo punto (md) y ninguna desplaza de lado (la de trimestres encoge y parte el texto).
           for (const t of tables) expect(t.scrolls, `${t.id} desplaza de lado @${width}`).toBe(false);
           if (width < 768) expect(tables).toHaveLength(0);
-          if (width >= 1280) expect(tables.length, "las dos tablas visibles desde xl").toBe(2);
-          if (width >= 768 && width < 1280) expect(tables.length, "solo la de países entre md y xl").toBe(1);
+          if (width >= 768) expect(tables.length, "las dos tablas visibles desde md").toBe(2);
           // Las tres cifras: una fila desde 640 px y apiladas por debajo, todas de la misma altura en la fila.
           const stats = await page.getByTestId("vat-stats").locator("> div").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), height: Math.round(r.height) })));
           expect(stats).toHaveLength(3);

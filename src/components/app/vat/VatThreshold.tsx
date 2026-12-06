@@ -11,7 +11,17 @@ import { Card } from "../ui/card";
 import { Pill, type PillTone } from "../ui/pill";
 
 const TONE: Record<ThresholdState, PillTone> = { below: "ok", near: "warn", exceeded_current_year: "stop", exceeded_previous_year: "stop", not_applicable: "info" };
-const BAR: Record<ThresholdState, string> = { below: "bg-success-700", near: "bg-warning-700", exceeded_current_year: "bg-danger-700", exceeded_previous_year: "bg-danger-700", not_applicable: "bg-sand-500" };
+
+/**
+ * Color de la barra según lo llena que está, no según el estado: con el umbral superado el año anterior el estado es «stop» aunque este año
+ * vaya al 10 %, y una barra casi vacía en rojo asusta sin informar. La píldora de arriba sigue llevando el estado; la barra es neutra hasta
+ * el 80 %, ámbar desde ahí y roja al llegar al 100 %.
+ */
+function barTone(percent: number): string {
+  if (percent >= 100) return "bg-danger-700";
+  if (percent >= 80) return "bg-warning-700";
+  return "bg-ink-700";
+}
 
 /**
  * El umbral de 10.000 € del año elegido, con lo que el módulo calcula (`threshold`), y qué significa para el registro (`hints`). Del año
@@ -57,7 +67,7 @@ export function VatThreshold({ estimate, view, lang }: { estimate: VatEstimate; 
               {c.thresholdOf(formatEuros(cur.crossBorderCents, lang), formatEuros(th.thresholdCents, lang))}
             </p>
             <div role="meter" aria-label={c.meterLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={c.percent(cur.percent)} className="bg-sand-300 ring-sand-500/60 h-3 w-full overflow-hidden rounded-full ring-1 ring-inset">
-              <div className={`${BAR[cur.state]} h-full rounded-full`} style={{ width: `${pct}%` }} />
+              <div className={`${barTone(cur.percent)} h-full rounded-full`} style={{ width: `${pct}%` }} />
             </div>
             <p className="text-ink-700 text-sm">{c.percent(cur.percent)}</p>
           </div>

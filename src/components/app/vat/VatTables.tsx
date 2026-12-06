@@ -73,6 +73,7 @@ export function VatCountries({ view, lang }: { view: VatYearView; lang: Platform
           rows={view.countries}
           rowKey={(r) => r.country}
           minWidth="min-w-[34rem]"
+          stackCardPairs
           footer={{ label: c.total, cells: { base: formatEuros(view.totals.baseCents, lang), vat: <VatCell cents={view.totals.vatCents} complete={view.totals.vatComplete} lang={lang} /> } }}
         />
         {present.length > 0 && (
@@ -115,8 +116,19 @@ export function VatQuarters({ view, lang }: { view: VatYearView; lang: PlatformL
   const c = vatCopy(lang).byQuarter;
   const columns: Column<VatQuarterRow>[] = [
     { key: "quarter", header: c.quarter, cell: (r) => <span className="whitespace-nowrap">{quarterLabel(r.quarter)}</span> },
-    { key: "country", header: c.country, primary: true, rowHeader: true, cell: (r) => <span className="font-semibold">{countryLabel(r.country, lang)}</span> },
-    { key: "regime", header: c.regime, cell: (r) => <RegimePill regime={r.regime} lang={lang} /> },
+    {
+      key: "country",
+      header: `${c.country} / ${c.regime}`,
+      primary: true,
+      rowHeader: true,
+      // País y régimen en una sola columna (el régimen bajo el nombre): con seis columnas la tabla no cabe entre md y xl con la barra lateral.
+      cell: (r) => (
+        <span className="flex flex-col items-start gap-1.5">
+          <span className="font-semibold">{countryLabel(r.country, lang)}</span>
+          <RegimePill regime={r.regime} lang={lang} />
+        </span>
+      ),
+    },
     { key: "rate", header: c.rate, align: "right", cell: (r) => r.ratePcts.map((p) => formatRate(p, lang)).join(" / ") },
     { key: "base", header: c.base, align: "right", cell: (r) => formatEuros(r.baseCents, lang) },
     { key: "vat", header: c.vat, align: "right", cell: (r) => <VatCell cents={r.vatCents} complete={r.vatComplete} lang={lang} /> },
@@ -125,7 +137,7 @@ export function VatQuarters({ view, lang }: { view: VatYearView; lang: PlatformL
     <Card title={c.title} description={c.lead} testId="vat-quarters">
       <div className="space-y-4">
         <QuarterTotals totals={view.quarterTotals} lang={lang} />
-        <DataTable caption={c.caption} columns={columns} rows={view.quarters} rowKey={(r) => r.key} minWidth="min-w-[40rem]" cardsBelow="xl" />
+        <DataTable caption={c.caption} columns={columns} rows={view.quarters} rowKey={(r) => r.key} minWidth="min-w-0" stackCardPairs />
       </div>
     </Card>
   );

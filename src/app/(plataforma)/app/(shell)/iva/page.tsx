@@ -42,12 +42,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const { entity, canManage, supabase } = ctx;
   const access = featureAccess(await loadEntityEntitlements(supabase, entity.id), "estimacion_iva");
 
-  const header = (
+  const headerWith = (withSales: boolean) => (
     <PageHeader
       title={c.page.title}
       description={c.page.lead}
       actions={
-        SALES_ROUTE_READY && (
+        withSales && SALES_ROUTE_READY && (
           <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
             {c.page.sales}
           </AppLink>
@@ -55,6 +55,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       }
     />
   );
+  const header = headerWith(true);
 
   if (!access.allowed) {
     return (
@@ -79,7 +80,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   if (data.aggregation.aggregates.length === 0) {
     return (
       <div className="space-y-6">
-        {header}
+        {/* El enlace a las ventas va en el propio estado vacío: dos iguales en la misma vista sobran. */}
+        {headerWith(false)}
         <VatDataNotes data={data} lang={lang} canManage={canManage} />
         <Card testId="vat-empty" title={c.empty.heading}>
           <EmptyState
@@ -88,7 +90,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
             title={c.empty.title}
             action={
               SALES_ROUTE_READY ? (
-                <AppLink href="/app/ventas/" className={buttonClasses({ className: "w-full sm:w-auto" })}>
+                <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
                   {c.empty.cta}
                 </AppLink>
               ) : undefined
