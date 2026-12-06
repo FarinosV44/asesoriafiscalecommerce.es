@@ -57,21 +57,21 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <div className="space-y-6">
       <PageHeader eyebrow={entity.legalName} title={row.title} description={categoryLabel} back={{ href: "/app/documentos/", label: c.back }} actions={<DownloadButton lang={lang} entityId={entity.id} documentId={row.id} name={row.title} variant="secondary" />} />
       <Card title={c.title} id="documento">
-        <dl className="grid items-baseline gap-x-6 gap-y-3 sm:grid-cols-[auto_1fr]" data-testid="document-facts">
+        <dl className="grid items-baseline gap-x-6 gap-y-3 sm:grid-cols-[auto_minmax(0,1fr)]" data-testid="document-facts">
           <dt className="text-ink-700 text-sm font-semibold">{c.facts.type}</dt>
-          <dd>{(copy.list.types as Record<string, string>)[row.mime_type] ?? row.mime_type}</dd>
+          <dd className="min-w-0">{(copy.list.types as Record<string, string>)[row.mime_type] ?? row.mime_type}</dd>
           <dt className="text-ink-700 text-sm font-semibold">{c.facts.size}</dt>
-          <dd>{formatBytes(row.size_bytes, lang)}</dd>
+          <dd className="min-w-0">{formatBytes(row.size_bytes, lang)}</dd>
           <dt className="text-ink-700 text-sm font-semibold">{c.facts.added}</dt>
-          <dd>{formatDay(row.created_at, lang)}</dd>
+          <dd className="min-w-0">{formatDay(row.created_at, lang)}</dd>
           <dt className="text-ink-700 text-sm font-semibold">{c.facts.by}</dt>
-          <dd>{by}</dd>
+          <dd className="min-w-0">{by}</dd>
           <dt className="text-ink-700 text-sm font-semibold">{copy.list.cols.expires}</dt>
-          <dd>
+          <dd className="min-w-0">
             <ExpiryBadge copy={copy.list} lang={lang} expiresOn={row.expires_on} today={today} />
           </dd>
           <dt className="text-ink-700 text-sm font-semibold">{c.facts.fingerprint}</dt>
-          <dd className="font-mono text-sm break-all">{row.sha256}</dd>
+          <dd className="min-w-0 font-mono text-sm break-all">{row.sha256}</dd>
         </dl>
       </Card>
       {!canEdit ? (

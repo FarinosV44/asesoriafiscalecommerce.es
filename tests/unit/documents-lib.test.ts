@@ -1,7 +1,6 @@
-import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { decodePdfNames, detectFileKind, inspectPdf, KIND_EXT, KIND_MIME } from "@/lib/documents/file-type";
-import { cleanTitle, downloadFileName, expiryStatus, formatBytes, formatDay, isIsoDate, madridToday, parseDocumentMeta, safeDisplayName, titleFromFileName } from "@/lib/documents/rules";
+import { detectFileKind, KIND_EXT, KIND_MIME } from "@/lib/documents/file-type";
+import { cleanTitle, DOCUMENTS_PAGE_SIZE, downloadFileName, expiryStatus, formatBytes, formatDay, isIsoDate, madridToday, pageCount, parseDocumentMeta, parsePage, safeDisplayName, titleFromFileName } from "@/lib/documents/rules";
 
 const bytes = (...n: number[]) => Uint8Array.from(n);
 const text = (s: string) => new TextEncoder().encode(s);
@@ -44,45 +43,7 @@ describe("detectFileKind: el tipo sale de los bytes, no del nombre ni del tipo d
   });
 });
 
-describe("inspectPdf: contenido activo, cifrado y flujos que no se pueden revisar", () => {
-  const pdf = (body: string) => text(`%PDF-1.7\n${body}\n%%EOF\n`);
-  it("un PDF sencillo está limpio", () => {
-    expect(inspectPdf(pdf("1 0 obj\n<< /Type /Catalog >>\nendobj"))).toEqual({ encrypted: false, active: false, uninspectable: false });
-  });
-  it.each(["/JavaScript", "/JS", "/OpenAction", "/AA", "/Launch", "/SubmitForm", "/EmbeddedFile", "/XFA", "/RichMedia", "/GoToR"])("detecta %s", (key) => {
-    expect(inspectPdf(pdf(`1 0 obj\n<< ${key} 2 0 R >>\nendobj`)).active).toBe(true);
-  });
-  it("detecta el nombre disfrazado con #xx (/Java#53cript)", () => {
-    expect(inspectPdf(pdf("<< /Java#53cript 2 0 R >>")).active).toBe(true);
-    expect(decodePdfNames("/Java#53cript")).toBe("/JavaScript");
-  });
-  it("los enlaces /URI se permiten", () => {
-    expect(inspectPdf(pdf("<< /S /URI /URI (https://example.com) >>")).active).toBe(false);
-  });
-  it("detecta un PDF cifrado", () => {
-    expect(inspectPdf(pdf("trailer\n<< /Encrypt 5 0 R /Root 1 0 R >>")).encrypted).toBe(true);
-  });
-  it("mira dentro de los flujos FlateDecode", () => {
-    const inner = deflateSync(Buffer.from("<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>"));
-    const body = Buffer.concat([Buffer.from("%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode /Length 10 >>\nstream\n"), inner, Buffer.from("\nendstream\nendobj\n%%EOF\n")]);
-    const info = inspectPdf(new Uint8Array(body));
-    expect(info.active).toBe(true);
-    expect(info.uninspectable).toBe(false);
-  });
-  it("un flujo Flate limpio no es activo", () => {
-    const inner = deflateSync(Buffer.from("BT /F1 12 Tf (Hola) Tj ET"));
-    const body = Buffer.concat([Buffer.from("%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n"), inner, Buffer.from("\nendstream\nendobj\n")]);
-    expect(inspectPdf(new Uint8Array(body))).toEqual({ encrypted: false, active: false, uninspectable: false });
-  });
-  it("falla cerrado: filtro desconocido, compresión rota o flujo sin cerrar", () => {
-    expect(inspectPdf(pdf("<< /Filter /LZWDecode >>\nstream\nxx\nendstream")).uninspectable).toBe(true);
-    expect(inspectPdf(pdf("<< /Filter /FlateDecode >>\nstream\nesto no es zlib\nendstream")).uninspectable).toBe(true);
-    expect(inspectPdf(pdf("<< >>\nstream\nsin cierre")).uninspectable).toBe(true);
-  });
-  it("las imágenes (DCTDecode) no hace falta descomprimirlas", () => {
-    expect(inspectPdf(pdf("<< /Filter /DCTDecode >>\nstream\n\u00ff\u00d8\u00ff\nendstream")).uninspectable).toBe(false);
-  });
-});
+// La revisión de PDF (pdf-scan.ts y el hilo con plazo) se prueba en documents-pdf.test.ts.
 
 describe("safeDisplayName y títulos", () => {
   it("quita la ruta, los caracteres de control y los de dirección de texto", () => {
@@ -198,5 +159,20 @@ describe("caducidad y formatos", () => {
     expect(formatDay("2026-12-05T23:30:00Z", "es")).toBe("06/12/2026");
     expect(formatDay(null)).toBe("");
     expect(formatDay("basura")).toBe("");
+  });
+});
+
+describe("paginación de la lista", () => {
+  it("parsePage acepta enteros de 1 a 1000 y todo lo demás es la primera página", () => {
+    expect(parsePage("3")).toBe(3);
+    expect(parsePage(["2", "9"])).toBe(2);
+    for (const raw of [undefined, null, "", "0", "-1", "1.5", "abc", "1001", "99999", "00x", 5, {}]) expect(parsePage(raw), String(raw)).toBe(1);
+    expect(parsePage("1000")).toBe(1000);
+  });
+  it("pageCount da al menos una página y divide de 20 en 20", () => {
+    expect([0, 1, 20, 21, 40, 41, 2000].map((n) => pageCount(n))).toEqual([1, 1, 1, 2, 2, 3, 100]);
+    expect(pageCount(Number.NaN)).toBe(1);
+    expect(pageCount(-5)).toBe(1);
+    expect(DOCUMENTS_PAGE_SIZE).toBe(20);
   });
 });

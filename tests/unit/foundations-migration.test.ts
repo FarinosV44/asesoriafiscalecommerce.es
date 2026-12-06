@@ -27,7 +27,6 @@ const AUTHENTICATED_EXECUTE = [
   "public.create_entity",
   "public.delete_entity",
   "public.document_delete",
-  "public.document_register",
   "public.entity_contacts",
   "public.entity_entitlements",
   "public.my_entitlements",

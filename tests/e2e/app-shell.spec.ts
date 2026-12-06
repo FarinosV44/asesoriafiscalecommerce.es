@@ -17,6 +17,8 @@ const ORIGIN = (process.env.E2E_BASE_URL ?? "http://localhost:3241").replace(/[/
 const PORT = Number(process.env.E2E_MOCK_PORT ?? 54399);
 const FACTOR_ID = "11111111-2222-4333-8444-555555555555";
 const USER_ID = "00000000-0000-4000-8000-0000000000a1";
+/** Clave de servicio del servidor de Next en estas pruebas (SUPABASE_SERVICE_ROLE_KEY): solo con ella se escribe en el bucket (D8, F3). */
+const SERVICE_KEY = process.env.E2E_SERVICE_KEY ?? "e2e-service-role-key";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
 test.use({ locale: "en-US" });
@@ -268,12 +270,22 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, id);
   }
   // ── Documentos (D8): PostgREST, funciones y storage ──
+  // Como D1: el navegador y la sesión de la persona NO escriben en el bucket ni dan de alta filas; solo el servidor con la clave de servicio.
+  const isService = req.headers.authorization === `Bearer ${SERVICE_KEY}`;
   if (p === "/rest/v1/documents" && req.method === "GET") {
     const eq = (k: string) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
     const entity = url.searchParams.get("entity_id") ? eq("entity_id") : null;
     const id = url.searchParams.get("id") ? eq("id") : null;
-    const rows = mock.docs.filter((d) => atLeast(d.entity_id, "viewer") && (!entity || d.entity_id === entity) && (!id || d.id === id));
-    return send(res, 200, [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+    const sha = url.searchParams.get("sha256") ? eq("sha256") : null;
+    const all = mock.docs
+      .filter((d) => atLeast(d.entity_id, "viewer") && (!entity || d.entity_id === entity) && (!id || d.id === id) && (!sha || d.sha256 === sha))
+      .sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : all.length;
+    const rows = all.slice(offset, offset + limit);
+    const range = rows.length === 0 ? `*/${all.length}` : `${offset}-${offset + rows.length - 1}/${all.length}`;
+    res.writeHead(200, { ...CORS, "content-type": "application/json", ...(/count=exact/.test(String(req.headers.prefer ?? "")) ? { "content-range": range } : {}) });
+    return res.end(JSON.stringify(rows));
   }
   if (p === "/rest/v1/documents" && req.method === "PATCH") {
     const id = (url.searchParams.get("id") ?? "").replace(/^eq\./, "");
@@ -287,11 +299,16 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (p === "/rest/v1/rpc/document_register" && req.method === "POST") {
     const b = await body(req);
     mock.docLog.push("register");
+    // Solo service_role: con la sesión de la persona la función no existe para ella.
+    if (!isService) return send(res, 403, { code: "42501", message: "permission denied for function document_register", details: null, hint: null });
     if (mock.registerError) return send(res, 400, { code: "P0001", message: mock.registerError, details: null, hint: null });
-    if (!atLeast(String(b.p_entity), "member")) return send(res, 403, { code: "42501", message: "document_forbidden", details: null, hint: null });
+    if (b.p_user !== USER_ID || !atLeast(String(b.p_entity), "member")) return send(res, 403, { code: "42501", message: "document_forbidden", details: null, hint: null });
+    // La base de datos exige el objeto ya escrito, con el tamaño declarado.
+    const written = mock.objects.get(String(b.p_path));
+    if (!written || written.bytes.length !== Number(b.p_size)) return send(res, 400, { code: "P0001", message: "document_object_missing", details: null, hint: null });
     if (mock.docs.some((d) => d.entity_id === b.p_entity && d.sha256 === b.p_sha256)) return send(res, 409, { code: "P0001", message: "document_duplicate", details: null, hint: null });
     const id = randomUUID();
-    mock.docs.push({ id, entity_id: String(b.p_entity), storage_path: String(b.p_path), title: String(b.p_title), category: String(b.p_category), mime_type: String(b.p_mime), size_bytes: Number(b.p_size), sha256: String(b.p_sha256), created_at: new Date().toISOString(), expires_on: b.p_expires_on ? String(b.p_expires_on) : null, uploaded_by: USER_ID, uploaded_by_staff: false, evidence: false, engagement_id: null });
+    mock.docs.push({ id, entity_id: String(b.p_entity), storage_path: String(b.p_path), title: String(b.p_title), category: String(b.p_category), mime_type: String(b.p_mime), size_bytes: Number(b.p_size), sha256: String(b.p_sha256), created_at: new Date().toISOString(), expires_on: b.p_expires_on ? String(b.p_expires_on) : null, uploaded_by: String(b.p_user), uploaded_by_staff: false, evidence: false, engagement_id: null });
     return send(res, 200, id);
   }
   if (p === "/rest/v1/rpc/document_delete" && req.method === "POST") {
@@ -299,6 +316,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     mock.docLog.push("delete-row");
     const i = mock.docs.findIndex((d) => d.id === b.p_document && manageable(d));
     if (i < 0) return send(res, 400, { code: "P0001", message: "document_not_found", details: null, hint: null });
+    // F2: la fila no se borra mientras su objeto siga en el bucket.
+    if (mock.objects.has(mock.docs[i]!.storage_path)) return send(res, 400, { code: "P0001", message: "document_object_exists", details: null, hint: null });
     mock.docs.splice(i, 1);
     return send(res, 204);
   }
@@ -307,8 +326,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const path = decodeURIComponent(obj[2]!);
     const bytes = await rawBody(req);
     mock.docLog.push(`upload:${path}`);
-    // Política de storage: solo con la fila ya registrada para esa ruta por esta persona.
-    if (mock.failObjectUpload || !mock.docs.some((d) => d.storage_path === path && atLeast(d.entity_id, "member"))) return send(res, 400, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy: secreto-interno" });
+    // Sin INSERT de cliente (D1): solo la clave de servicio escribe objetos; el resto, la RLS lo deniega.
+    if (mock.failObjectUpload || !isService) return send(res, 400, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy: secreto-interno" });
     mock.objects.set(path, { bytes, contentType: String(req.headers["content-type"] ?? "application/octet-stream") });
     return send(res, 200, { Key: `entity-documents/${path}`, Id: randomUUID() });
   }
@@ -333,8 +352,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (p === "/storage/v1/object/entity-documents" && req.method === "DELETE") {
     const prefixes = ((await body(req)).prefixes ?? []) as string[];
     mock.docLog.push("delete-object");
-    // Política de storage: solo se borra mientras la fila existe y el cliente la gestiona; si no, la lista vuelve vacía sin error.
-    const removed = prefixes.filter((path) => mock.docs.some((d) => d.storage_path === path && manageable(d)) && mock.objects.delete(path));
+    // Sin DELETE de cliente (D1): con la sesión la lista vuelve vacía sin error; con la clave de servicio se borra.
+    const removed = isService ? prefixes.filter((path) => mock.objects.delete(path)) : [];
     return send(res, 200, removed.map((name) => ({ name, bucket_id: "entity-documents" })));
   }
   if (p === "/rest/v1/profiles" && req.method === "GET") return send(res, 200, mock.profile ? [mock.profile] : []);
@@ -1563,7 +1582,8 @@ test.describe("documentos (D8)", () => {
     await page.getByLabel("Expiry date").fill(day(200));
     await page.getByTestId("document-submit").click();
     await expect(page.getByTestId("document-uploaded")).toHaveText("Uploaded: Signed contract 2026.");
-    expect(mock.docLog.filter((l) => l === "register" || l.startsWith("upload:"))).toEqual(["register", expect.stringMatching(new RegExp(`^upload:${ENTITY_A}/[0-9a-f-]{36}\\.pdf$`))]);
+    // El servidor (clave de servicio) escribe primero el objeto y después da de alta la fila; el mock rechaza ambas cosas con la sesión.
+    expect(mock.docLog.filter((l) => l === "register" || l.startsWith("upload:"))).toEqual([expect.stringMatching(new RegExp(`^upload:${ENTITY_A}/[0-9a-f-]{36}\\.pdf$`)), "register"]);
     expect(mock.docs).toHaveLength(1);
     expect(mock.docs[0]).toMatchObject({ title: "Signed contract 2026", category: "contract", mime_type: "application/pdf", entity_id: ENTITY_A, expires_on: day(200) });
     expect([...mock.objects.values()][0]).toMatchObject({ contentType: "application/pdf" });
@@ -1618,7 +1638,19 @@ test.describe("documentos (D8)", () => {
     expect(mock.objects.size).toBe(1);
   });
 
-  test("si el almacenamiento falla después de registrar, la fila se retira y no se promete nada", async ({ page, context }) => {
+  test("si el alta falla después de escribir el objeto, el servidor retira el objeto y no queda nada", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    mock.registerError = "hard_limit:documents detalle interno";
+    await fillAndSend(page, { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(alertOf(page)).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("detalle interno");
+    expect(mock.docs).toHaveLength(0);
+    expect(mock.objects.size).toBe(0);
+    expect(mock.docLog.filter((l) => l === "register" || l.startsWith("upload:") || l === "delete-object")).toEqual([expect.stringMatching(/^upload:/), "register", "delete-object"]);
+  });
+
+  test("si el almacenamiento falla al escribir el objeto, no se registra nada y no se promete nada", async ({ page, context }) => {
     await setup(context, { members: roleMembers("owner") });
     await gotoReady(page, "/app/documentos/");
     mock.failObjectUpload = true;
@@ -1626,7 +1658,54 @@ test.describe("documentos (D8)", () => {
     await expect(alertOf(page)).toContainText("We could not save the file. Nothing was added.");
     await expect(page.locator("body")).not.toContainText("secreto-interno");
     expect(mock.docs).toHaveLength(0);
-    expect(mock.docLog).toEqual(expect.arrayContaining(["register", expect.stringMatching(/^upload:/), "delete-row"]));
+    expect(mock.docLog.filter((l) => l === "register" || l === "delete-row")).toEqual([]);
+    expect(mock.docLog).toEqual([expect.stringMatching(/^upload:/)]);
+  });
+
+  const MANY = (n: number) =>
+    Array.from({ length: n }, (_v, i) =>
+      docOf({ id: `eeeeeeee-eeee-4eee-8eee-${String(1000 + i).padStart(12, "0")}`, title: `Doc ${String(i + 1).padStart(2, "0")}`, sha256: i.toString(16).padStart(64, "0"), storage_path: `${ENTITY_A}/${randomUUID()}.pdf`, created_at: new Date(Date.UTC(2026, 11, 3, 10, 0, 0) - i * 60_000).toISOString() }),
+    );
+
+  test("paginación en el servidor: 20 por página con el total exacto, sin recortar filas; una página que ya no existe lleva a la última", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await setup(context, { members: roleMembers("owner"), docs: MANY(45) });
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByTestId("document-summary")).toContainText("45 documents");
+    await expect(page.locator("[data-testid=document-link]:visible")).toHaveCount(20);
+    await expect(page.locator("[data-testid=document-link]:visible").first()).toHaveText("Doc 01");
+    await expect(page.getByTestId("document-page-of")).toHaveText("Page 1 of 3");
+    await expect(page.getByTestId("document-prev")).toHaveCount(0);
+    // La tabla muestra todas las filas de su página: sin altura máxima ni barra de desplazamiento vertical.
+    const clip = await page.getByRole("region", { name: /Documents of this company/ }).evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
+    expect(clip.scroll).toBeLessThanOrEqual(clip.client + 1);
+    await page.getByTestId("document-next").click();
+    await expect(page.getByTestId("document-page-of")).toHaveText("Page 2 of 3");
+    await expect(page.locator("[data-testid=document-link]:visible").first()).toHaveText("Doc 21");
+    await expect(page.locator("[data-testid=document-link]:visible")).toHaveCount(20);
+    await page.getByTestId("document-next").click();
+    await expect(page.getByTestId("document-page-of")).toHaveText("Page 3 of 3");
+    await expect(page.locator("[data-testid=document-link]:visible")).toHaveCount(5);
+    await expect(page.getByTestId("document-next")).toHaveCount(0);
+    await page.getByTestId("document-prev").click();
+    await expect(page.getByTestId("document-page-of")).toHaveText("Page 2 of 3");
+    await gotoReady(page, "/app/documentos/?page=9");
+    expect(new URL(page.url()).searchParams.get("page")).toBe("3");
+    await expect(page.locator("[data-testid=document-link]:visible")).toHaveCount(5);
+    for (const raw of ["abc", "0", "-2", "1.5", "99999"]) {
+      await gotoReady(page, `/app/documentos/?page=${raw}`);
+      await expect(page.getByTestId("document-page-of")).toHaveText("Page 1 of 3");
+    }
+  });
+
+  test("en español la paginación habla español y con 20 documentos o menos no aparece", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: MANY(21) }, "es");
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByTestId("document-page-of")).toHaveText("Página 1 de 2");
+    await expect(page.getByRole("navigation", { name: "Páginas de documentos" }).getByRole("link", { name: "Siguiente" })).toBeVisible();
+    await setup(context, { members: roleMembers("owner"), docs: MANY(20) }, "es");
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByTestId("document-paging")).toHaveCount(0);
   });
 
   test("descargar: enlace firmado como adjunto con un nombre seguro derivado del título y del tipo", async ({ page, context }) => {

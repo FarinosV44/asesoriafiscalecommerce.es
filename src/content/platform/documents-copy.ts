@@ -37,6 +37,7 @@ export type CategoryKey = DocumentCategory | "mandate" | "engagement_letter" | "
 
 export interface DocumentsCopy {
   page: { title: string; lead: string; privacy: string; retention: string; count: (n: number) => string; usage: (used: string, limit: string | null) => string; deleted: string };
+  paging: { label: string; previous: string; next: string; pageOf: (page: number, pages: number) => string };
   upload: {
     title: string;
     lead: string;
@@ -113,6 +114,7 @@ const en: DocumentsCopy = {
     usage: (used, limit) => (limit ? `${used} of ${limit} used` : `${used} used`),
     deleted: "Document deleted.",
   },
+  paging: { label: "Document pages", previous: "Previous", next: "Next", pageOf: (page, pages) => `Page ${page} of ${pages}` },
   upload: {
     title: "Upload a document",
     lead: "PDF, JPEG, PNG or WebP, up to 10 MB each. We check what the file really is, not just its extension. Documents with scripts or passwords are refused.",
@@ -227,6 +229,7 @@ const es: DocumentsCopy = {
     usage: (used, limit) => (limit ? `${used} de ${limit} usados` : `${used} usados`),
     deleted: "Documento borrado.",
   },
+  paging: { label: "Páginas de documentos", previous: "Anterior", next: "Siguiente", pageOf: (page, pages) => `Página ${page} de ${pages}` },
   upload: {
     title: "Subir un documento",
     lead: "PDF, JPEG, PNG o WebP, de hasta 10 MB cada uno. Comprobamos qué es el archivo de verdad, no solo su extensión. Los documentos con scripts o contraseña se rechazan.",

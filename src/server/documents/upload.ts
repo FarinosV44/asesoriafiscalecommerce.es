@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import type { DocErrorCode } from "@/content/platform/documents-copy";
-import { detectFileKind, inspectPdf, KIND_EXT, KIND_MIME } from "@/lib/documents/file-type";
+import { detectFileKind, KIND_EXT, KIND_MIME } from "@/lib/documents/file-type";
+import type { PdfInfo } from "@/lib/documents/pdf-scan";
 import { MAX_FILE_BYTES, MAX_REQUEST_BYTES, parseDocumentMeta, titleFromFileName } from "@/lib/documents/rules";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { UUID_RE, type EntityRole } from "@/server/app/entity-core";
-import { classifyDocumentError, docFail, DOCUMENTS_BUCKET, type DocAccess, type DocFailure } from "./core";
+import { classifyDocumentError, docFail, type DocAccess, type DocFailure, type DocumentWriter } from "./core";
+import { inspectPdf } from "./pdf-inspect";
 
 /**
  * POST /api/app/upload/documentos/?entity=<uuid>: subida de UN documento a una empresa (multipart: `file`, `title`, `category`,
@@ -12,12 +14,13 @@ import { classifyDocumentError, docFail, DOCUMENTS_BUCKET, type DocAccess, type 
  * (128 KB) y truncaría el archivo: esta ruta queda fuera del proxy (matcher de `src/proxy.ts`), así que TODA la guarda es de aquí.
  *
  * Orden: mismo origen (403, CSRF) → sesión con 2FA y condiciones, pertenencia a la empresa con rol member o superior (403) → límite
- * por titular (429) → multipart (415) → Content-Length (413) → subidas simultáneas en el proceso (503) → cuerpo leído en streaming con
- * tope (413) → archivo: vacío, tamaño, tipo REAL por sus primeros bytes y PDF por dentro (cifrado, contenido activo, flujos que no se
- * pueden revisar) → datos del formulario → almacenamiento del plan → hash → alta de la fila (`document_register`: rol, validación,
- * duplicado y topes en la base de datos) → objeto en el bucket (ruta `<entidad>/<uuid>.<ext>` construida aquí, nunca del cliente;
- * tipo guardado el verificado, no el declarado) → si el objeto falla, la fila se retira. Todo con la sesión de la persona: RLS y las
- * políticas de storage son la autorización. Ningún texto de la base de datos ni del almacenamiento sale en la respuesta.
+ * por titular (429) → multipart (415) → Content-Length (413) → subidas simultáneas de la persona (429) y del proceso (503) → cuerpo
+ * leído en streaming con tope de bytes y plazo (413 / 408) → archivo: vacío, tamaño, tipo REAL por sus primeros bytes y PDF por
+ * dentro en un hilo con plazo (cifrado, contenido activo, lo que no se puede revisar) → datos del formulario → almacenamiento del plan
+ * → hash → duplicado → el SERVIDOR escribe el objeto en el bucket (único escritor, clave de servicio; ruta `<empresa>/<uuid>.<ext>`
+ * construida aquí, nunca del cliente; tipo guardado el verificado, no el declarado) → alta de la fila con `document_register`, que
+ * comprueba en la base de datos que el objeto existe con el tamaño escrito → si el alta falla, el objeto se retira.
+ * Ningún texto de la base de datos ni del almacenamiento sale en la respuesta.
  */
 export interface UploadDeps {
   lang(): Promise<PlatformLang>;
@@ -28,6 +31,12 @@ export interface UploadDeps {
   /** Almacenamiento incluido en el plan de la empresa; `enforced` falso = sin límite de plan (los topes duros de la base de datos siguen). */
   storageLimit(access: DocAccess, entityId: string): Promise<{ enforced: boolean; limitMb: number | null }>;
   newId(): string;
+  /** Único escritor de objetos (clave de servicio); null si el servidor no la tiene: la subida no está disponible. */
+  writer: DocumentWriter | null;
+  /** Plazos de lectura del cuerpo (por defecto `READ_LIMITS`); las pruebas los acortan. */
+  readLimits?: ReadLimits;
+  /** Revisión del interior de un PDF (por defecto, el hilo con plazo); las pruebas pueden sustituirla. */
+  inspect?: (bytes: Uint8Array) => Promise<PdfInfo>;
 }
 
 const NO_STORE = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } as const;
@@ -57,23 +66,53 @@ const STATUS: Record<DocErrorCode, number> = {
   failed: 500,
 };
 
-const respond = (f: DocFailure, extra: Record<string, string> = {}) => Response.json({ ok: false, code: f.code, message: f.message, field: f.field }, { status: STATUS[f.code], headers: { ...NO_STORE, ...extra } });
+const respond = (f: DocFailure, extra: Record<string, string> = {}, status?: number) =>
+  Response.json({ ok: false, code: f.code, message: f.message, field: f.field }, { status: status ?? STATUS[f.code], headers: { ...NO_STORE, ...extra } });
 
-/** Lee el cuerpo en streaming y corta en cuanto supera `maxBytes` (no se fía de Content-Length). Null si lo supera. */
-export async function readBytesCapped(req: Request, maxBytes: number): Promise<Uint8Array | null> {
+export interface ReadLimits {
+  /** Tiempo máximo sin recibir ningún byte. */
+  idleMs: number;
+  /** Tiempo máximo total de lectura del cuerpo (equivale a un mínimo de ~170 KB/s para 10 MB). */
+  totalMs: number;
+}
+export const READ_LIMITS: ReadLimits = { idleMs: 10_000, totalMs: 60_000 };
+
+const TIMED_OUT = Symbol("timed-out");
+
+/**
+ * Lee el cuerpo en streaming y corta en cuanto supera `maxBytes` (no se fía de Content-Length) o se agota el plazo (un cliente que
+ * manda un byte de vez en cuando no retiene una ranura para siempre). Null si supera el tope; "timeout" si se agota el plazo.
+ */
+export async function readBytesCapped(req: Request, maxBytes: number, limits: ReadLimits = READ_LIMITS): Promise<Uint8Array | null | "timeout"> {
   if (!req.body) return new Uint8Array(0);
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  const startedAt = Date.now();
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
+    const left = limits.totalMs - (Date.now() - startedAt);
+    if (left <= 0) {
+      await reader.cancel().catch(() => {});
+      return "timeout";
+    }
+    const pending = reader.read();
+    pending.catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const clock = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), Math.min(limits.idleMs, left));
+    });
+    const got = await Promise.race([pending, clock]).finally(() => clearTimeout(timer));
+    if (got === TIMED_OUT) {
+      await reader.cancel().catch(() => {});
+      return "timeout";
+    }
+    if (got.done) break;
+    total += got.value.byteLength;
     if (total > maxBytes) {
       await reader.cancel().catch(() => {});
       return null;
     }
-    chunks.push(value);
+    chunks.push(got.value);
   }
   const buf = new Uint8Array(total);
   let o = 0;
@@ -84,14 +123,17 @@ export async function readBytesCapped(req: Request, maxBytes: number): Promise<U
   return buf;
 }
 
-/** Comprueba un archivo por sus bytes: vacío, tamaño, tipo real y, si es PDF, su interior. */
-export function checkFile(bytes: Uint8Array): { ok: true; kind: NonNullable<ReturnType<typeof detectFileKind>> } | { ok: false; code: DocErrorCode } {
+/** Comprueba un archivo por sus bytes: vacío, tamaño, tipo real y, si es PDF, su interior (en un hilo con plazo; falla cerrado). */
+export async function checkFile(
+  bytes: Uint8Array,
+  inspect: (b: Uint8Array) => Promise<PdfInfo> = inspectPdf,
+): Promise<{ ok: true; kind: NonNullable<ReturnType<typeof detectFileKind>> } | { ok: false; code: DocErrorCode }> {
   if (bytes.byteLength === 0) return { ok: false, code: "empty" };
   if (bytes.byteLength > MAX_FILE_BYTES) return { ok: false, code: "too_large" };
   const kind = detectFileKind(bytes);
   if (!kind) return { ok: false, code: "bad_type" };
   if (kind === "pdf") {
-    const pdf = inspectPdf(bytes);
+    const pdf = await inspect(bytes).catch((): PdfInfo => ({ encrypted: false, active: false, uninspectable: true }));
     if (pdf.encrypted) return { ok: false, code: "pdf_encrypted" };
     if (pdf.active) return { ok: false, code: "pdf_active" };
     if (pdf.uninspectable) return { ok: false, code: "pdf_uninspectable" };
@@ -99,10 +141,16 @@ export function checkFile(bytes: Uint8Array): { ok: true; kind: NonNullable<Retu
   return { ok: true, kind };
 }
 
-/** Subidas en curso en este proceso (todas las cuentas): acota la memoria ante muchas a la vez (cada una retiene hasta 10 MB). */
+/**
+ * Subidas en curso en este proceso. Cada una retiene hasta ~10 MB (más copias), así que se acota por persona (se toma ANTES de la
+ * ranura global: una sola cuenta no puede llevarse todas) y en total.
+ */
 export const MAX_UPLOADS_IN_FLIGHT = 4;
+export const MAX_UPLOADS_PER_USER = 2;
 let inFlight = 0;
+const perUser = new Map<string, number>();
 export const uploadsInFlight = () => inFlight;
+export const uploadsInFlightFor = (userId: string) => perUser.get(userId) ?? 0;
 
 export async function handleDocumentUpload(req: Request, deps: UploadDeps): Promise<Response> {
   const lang = await deps.lang();
@@ -115,20 +163,29 @@ export async function handleDocumentUpload(req: Request, deps: UploadDeps): Prom
   const contentType = req.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("multipart/form-data")) return respond(docFail(lang, "bad_type"));
   if (Number(req.headers.get("content-length") ?? 0) > MAX_REQUEST_BYTES) return respond(docFail(lang, "too_large"));
+  if (!deps.writer) return respond(docFail(lang, "unavailable"), { "Retry-After": "60" });
+  // Primero la ranura de la persona y después la global.
+  const mine = perUser.get(access.userId) ?? 0;
+  if (mine >= MAX_UPLOADS_PER_USER) return respond(docFail(lang, "too_many"), { "Retry-After": "10" });
   if (inFlight >= MAX_UPLOADS_IN_FLIGHT) return respond(docFail(lang, "unavailable"), { "Retry-After": "5" });
+  perUser.set(access.userId, mine + 1);
   inFlight += 1;
   try {
-    return await upload(req, deps, lang, access, entityId, contentType);
+    return await upload(req, deps, deps.writer, lang, access, entityId, contentType);
   } catch {
     return respond(docFail(lang, "failed"));
   } finally {
     inFlight -= 1;
+    const left = (perUser.get(access.userId) ?? 1) - 1;
+    if (left <= 0) perUser.delete(access.userId);
+    else perUser.set(access.userId, left);
   }
 }
 
-async function upload(req: Request, deps: UploadDeps, lang: PlatformLang, access: DocAccess, entityId: string, contentType: string): Promise<Response> {
-  const body = await readBytesCapped(req, MAX_REQUEST_BYTES);
+async function upload(req: Request, deps: UploadDeps, writer: DocumentWriter, lang: PlatformLang, access: DocAccess, entityId: string, contentType: string): Promise<Response> {
+  const body = await readBytesCapped(req, MAX_REQUEST_BYTES, deps.readLimits);
   if (body === null) return respond(docFail(lang, "too_large"));
+  if (body === "timeout") return respond(docFail(lang, "upload_failed"), { Connection: "close" }, 408);
   let form: FormData;
   try {
     form = await new Response(body as BodyInit, { headers: { "content-type": contentType } }).formData();
@@ -138,7 +195,7 @@ async function upload(req: Request, deps: UploadDeps, lang: PlatformLang, access
   const file = form.get("file");
   if (!file || typeof file !== "object" || !("arrayBuffer" in file)) return respond(docFail(lang, "empty", "file"));
   const bytes = new Uint8Array(await (file as File).arrayBuffer());
-  const check = checkFile(bytes);
+  const check = await checkFile(bytes, deps.inspect);
   if (!check.ok) return respond(docFail(lang, check.code, "file"));
 
   const meta = parseDocumentMeta({ title: form.get("title"), category: form.get("category"), expiresOn: form.get("expiresOn") }, titleFromFileName((file as File).name));
@@ -159,44 +216,26 @@ async function upload(req: Request, deps: UploadDeps, lang: PlatformLang, access
   }
 
   const sha256 = createHash("sha256").update(bytes).digest("hex");
+  // Duplicado (mismo contenido en la empresa): se avisa antes de subir diez megas. El índice único de la base de datos sigue siendo la garantía.
+  try {
+    const dup = await access.supabase.from("documents").select("id").eq("entity_id", entityId).eq("sha256", sha256).limit(1);
+    if (!dup.error && Array.isArray(dup.data) && dup.data.length > 0) return respond(docFail(lang, "duplicate"));
+  } catch {
+    // La comprobación previa es un favor; el alta decide.
+  }
+
   const path = `${entityId}/${deps.newId().toLowerCase()}.${KIND_EXT[check.kind]}`;
   const mime = KIND_MIME[check.kind];
+  if (!(await writer.put(path, bytes, mime))) return respond(docFail(lang, "upload_failed"));
 
-  let id: unknown;
-  try {
-    const r = await access.supabase.rpc("document_register", {
-      p_entity: entityId,
-      p_path: path,
-      p_title: meta.value.title,
-      p_category: meta.value.category,
-      p_mime: mime,
-      p_size: bytes.byteLength,
-      p_sha256: sha256,
-      p_country: null,
-      p_issued_on: null,
-      p_expires_on: meta.value.expiresOn,
-    });
-    if (r.error) return respond(docFail(lang, classifyDocumentError(r.error)));
-    id = r.data;
-  } catch {
-    return respond(docFail(lang, "failed"));
-  }
-  if (typeof id !== "string" || !UUID_RE.test(id)) return respond(docFail(lang, "failed"));
-
-  let stored = false;
-  try {
-    const up = await access.supabase.storage.from(DOCUMENTS_BUCKET).upload(path, bytes, { contentType: mime, upsert: false, cacheControl: "0" });
-    stored = !up.error;
-  } catch {
-    stored = false;
-  }
-  if (!stored) {
-    // Sin objeto no hay documento: se retira la fila (un reintento si falla; si aun así queda, se puede borrar desde la lista).
+  const registered = await writer.register({ entityId, userId: access.userId, path, title: meta.value.title, category: meta.value.category, mime, size: bytes.byteLength, sha256, expiresOn: meta.value.expiresOn });
+  if (!registered.ok || !UUID_RE.test(registered.id)) {
+    // Sin fila no hay documento: se retira el objeto (un reintento). Si aun así quedara, es un objeto huérfano sin fila (invisible);
+    // lo barre el barrido de huérfanos pendiente (docs/LAUNCH-PLAN.md).
     for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await access.supabase.rpc("document_delete", { p_document: id }).then((x) => x, () => ({ error: true }));
-      if (!r.error) break;
+      if (await writer.remove(path).catch(() => false)) break;
     }
-    return respond(docFail(lang, "upload_failed"));
+    return respond(docFail(lang, registered.ok ? "failed" : classifyDocumentError(registered.error)));
   }
-  return Response.json({ ok: true, id, title: meta.value.title }, { status: 201, headers: NO_STORE });
+  return Response.json({ ok: true, id: registered.id, title: meta.value.title }, { status: 201, headers: NO_STORE });
 }

@@ -8,10 +8,11 @@ import { roleAtLeast, UUID_RE, type EntityRole } from "@/server/app/entity-core"
  * Acciones de los documentos de la empresa (unidad D8, docs/APP-DESIGN.md §1.6), sin Next: reciben los efectos como parámetro y se
  * prueban con dobles (como `entity-core.ts`). Reglas que hacen cumplir:
  *  - cada acción recibe `entityId` explícito y comprueba la pertenencia y el rol (`access`), nunca la cookie de empresa activa;
- *  - la AUTORIZACIÓN la deciden la RLS y las políticas de storage con la sesión de la persona (nada de clave de servicio); lo de aquí
- *    es la primera capa y el mensaje claro;
+ *  - la AUTORIZACIÓN de lo que se lee y se edita la deciden la RLS y las políticas de storage con la sesión de la persona; el servidor
+ *    es el ÚNICO que escribe objetos del bucket (`DocumentWriter`, con la clave de servicio, solo tras comprobar sesión, 2FA, rol y
+ *    límites con la sesión de la persona): el cliente no tiene INSERT ni DELETE en el bucket (D1 intacto);
  *  - ningún texto de la base de datos ni del almacenamiento llega a la pantalla: cada fallo se reduce a un `DocErrorCode`;
- *  - borrar es objeto primero y fila después (la política de storage exige que la fila exista), y reintentable.
+ *  - borrar es objeto primero y fila después (`document_delete` se niega mientras el objeto exista), y reintentable.
  */
 export const DOCUMENTS_BUCKET = "entity-documents";
 /** Vida de un enlace de descarga: lo justo para que el navegador empiece a bajar el archivo. */
@@ -25,8 +26,36 @@ export interface DocAccess {
   role: EntityRole;
 }
 
+/** Datos de la fila que da de alta `document_register` (solo service_role). `size` y `sha256` salen de los bytes que el servidor escribió. */
+export interface DocumentRegistration {
+  entityId: string;
+  userId: string;
+  path: string;
+  title: string;
+  category: string;
+  mime: string;
+  size: number;
+  sha256: string;
+  expiresOn: string | null;
+}
+
+/**
+ * ÚNICO escritor de objetos del bucket (implementación: `storage-writer.ts`, con la clave de servicio). Sus operaciones no
+ * comprueban permisos: quien las llama ya ha comprobado sesión, 2FA, pertenencia y rol con la sesión de la persona.
+ */
+export interface DocumentWriter {
+  /** Escribe un objeto nuevo (sin sobrescribir). true si quedó guardado. */
+  put(path: string, bytes: Uint8Array, contentType: string): Promise<boolean>;
+  /** Quita el objeto. true solo si ya no está (se comprueba; `remove` no falla cuando no borra nada). */
+  remove(path: string): Promise<boolean>;
+  /** Alta de la fila: la base de datos exige que el objeto exista con ese tamaño. */
+  register(r: DocumentRegistration): Promise<{ ok: true; id: string } | { ok: false; error: unknown }>;
+}
+
 export interface DocActionDeps {
   lang: PlatformLang;
+  /** Escritor de objetos (clave de servicio); null si el servidor no la tiene configurada. */
+  writer: DocumentWriter | null;
   /** Sesión verificada (con 2FA y condiciones aceptadas) y pertenencia a `entityId` con al menos ese rol; null si no se cumple algo. */
   access(entityId: unknown, minRole: EntityRole): Promise<DocAccess | null>;
   /** Límite por titular: true si se permite. */
@@ -44,6 +73,7 @@ export function classifyDocumentError(error: unknown): DocErrorCode {
   if (/hard_limit:documents/.test(msg)) return "count_limit";
   if (/hard_limit:storage/.test(msg)) return "storage_limit";
   if (/document_not_found/.test(msg)) return "not_found";
+  if (/document_object_missing/.test(msg)) return "upload_failed";
   if (/document_retention_hold|document_evidence_locked|document_retention_locked/.test(msg)) return "locked";
   if (/document_forbidden/.test(msg) || e.code === "42501" || /permission denied/i.test(msg)) return "forbidden";
   return "failed";
@@ -138,19 +168,9 @@ export async function deleteDocumentCore(deps: DocActionDeps, raw: unknown): Pro
   if (!row) return docFail(lang, "not_found");
   if (!clientCanManage(row, access.role)) return docFail(lang, "locked");
 
-  const bucket = access.supabase.storage.from(DOCUMENTS_BUCKET);
-  try {
-    const removed = await bucket.remove([row.storage_path]);
-    if (removed.error) return docFail(lang, "failed");
-    // `remove` no falla si una política impide borrar: devuelve cero objetos. Si el objeto sigue ahí, no se avanza.
-    if (!Array.isArray(removed.data) || removed.data.length === 0) {
-      const still = await bucket.exists(row.storage_path);
-      // storage-js devuelve `data: false` JUNTO con el error NoSuchKey cuando el objeto ya no está: solo `false` autoriza a seguir.
-      if (still.data !== false) return docFail(lang, "failed");
-    }
-  } catch {
-    return docFail(lang, "failed");
-  }
+  // El objeto lo quita el servidor (único escritor del bucket) y solo tras las comprobaciones de arriba, hechas con la sesión.
+  if (!deps.writer) return docFail(lang, "unavailable");
+  if (!(await deps.writer.remove(row.storage_path).catch(() => false))) return docFail(lang, "failed");
   try {
     const { error } = await access.supabase.rpc("document_delete", { p_document: row.id });
     if (error) {

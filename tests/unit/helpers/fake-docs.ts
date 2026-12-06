@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DocAccess } from "@/server/documents/core";
+import type { DocAccess, DocumentWriter } from "@/server/documents/core";
 import type { EntityRole } from "@/server/app/entity-core";
 
 /**
@@ -17,16 +17,15 @@ export interface FakeDocRow {
   uploaded_by_staff: boolean;
   engagement_id: string | null;
   size_bytes?: number;
+  sha256?: string;
 }
 
 export interface FakeOptions {
   rows?: FakeDocRow[];
   objects?: string[];
   /** Errores o comportamientos forzados. */
+  /** El escritor no puede quitar el objeto. */
   removeError?: boolean;
-  /** `remove` devuelve [] sin error (lo que hace storage cuando una política lo impide). */
-  removeSilentlyDenied?: boolean;
-  existsAfter?: boolean | "error";
   signError?: boolean;
   signUrl?: string;
   uploadError?: boolean;
@@ -86,43 +85,18 @@ export function fakeDocs(opts: FakeOptions = {}) {
         if (opts.signError) return { data: null, error: { message: "signing failed secret" } };
         return { data: { signedUrl: opts.signUrl ?? `https://x.test/storage/v1/object/sign/${bucket}/${path}?token=t` }, error: null };
       },
-      remove: async (paths: string[]) => {
-        calls.push("remove");
-        if (opts.removeError) return { data: null, error: { message: "remove failed secret" } };
-        if (opts.removeSilentlyDenied) return { data: [], error: null };
-        const gone = paths.filter((p) => objects.delete(p));
-        return { data: gone.map((name) => ({ name })), error: null };
-      },
-      exists: async (path: string) => {
-        calls.push("exists");
-        if (opts.existsAfter === "error") return { data: null, error: { message: "exists failed" } };
-        // Como storage-js: un objeto que no está da `data: false` CON el error NoSuchKey.
-        const there = opts.existsAfter !== undefined ? opts.existsAfter : objects.has(path);
-        return there ? { data: true, error: null } : { data: false, error: { message: "Object not found", code: "NoSuchKey" } };
-      },
-      upload: async (path: string, body: Uint8Array, o?: { contentType?: unknown; upsert?: unknown }) => {
-        calls.push("upload");
-        if (opts.uploadError) return { data: null, error: { message: "upload failed secret" } };
-        objects.add(path);
-        state.uploaded.push({ path, contentType: o?.contentType, size: body.byteLength, upsert: o?.upsert });
-        return { data: { path }, error: null };
-      },
     }),
   };
 
   const rpc = async (name: string, args: Record<string, unknown>) => {
     calls.push(`rpc:${name}`);
-    const forced = opts.rpcError?.[name as "document_register" | "document_delete"];
+    const forced = opts.rpcError?.[name as "document_delete"];
     if (forced) return { data: null, error: forced };
-    if (name === "document_register") {
-      state.registered.push(args);
-      const id = (opts.registerReturns as string | undefined) ?? "11111111-1111-4111-8111-111111111111";
-      rows.push({ id, entity_id: String(args.p_entity), storage_path: String(args.p_path), title: String(args.p_title), mime_type: String(args.p_mime), category: String(args.p_category), evidence: false, uploaded_by_staff: false, engagement_id: null, size_bytes: Number(args.p_size) });
-      return { data: id, error: null };
-    }
     if (name === "document_delete") {
       const i = rows.findIndex((r) => r.id === args.p_document);
       if (i < 0) return { data: null, error: { message: "document_not_found", code: "P0001" } };
+      // Como la base de datos (F2): la fila no se borra mientras su objeto siga en el bucket.
+      if (objects.has(rows[i]!.storage_path)) return { data: null, error: { message: "document_object_exists", code: "P0001" } };
       rows.splice(i, 1);
       return { data: null, error: null };
     }
@@ -130,7 +104,33 @@ export function fakeDocs(opts: FakeOptions = {}) {
   };
 
   const supabase = { from: query, storage, rpc } as unknown as SupabaseClient;
-  return { supabase, ...state };
+
+  /** Escritor del servidor (clave de servicio): el único que toca el bucket y da de alta la fila. Mismas anotaciones en `calls`. */
+  const writer: DocumentWriter = {
+    put: async (path, body, contentType) => {
+      calls.push("upload");
+      if (opts.uploadError) return false;
+      objects.add(path);
+      state.uploaded.push({ path, contentType, size: body.byteLength, upsert: false });
+      return true;
+    },
+    remove: async (path) => {
+      calls.push("remove");
+      if (opts.removeError) return false;
+      objects.delete(path);
+      return true;
+    },
+    register: async (r) => {
+      calls.push("rpc:document_register");
+      const forced = opts.rpcError?.document_register;
+      if (forced) return { ok: false, error: forced };
+      state.registered.push({ p_entity: r.entityId, p_user: r.userId, p_path: r.path, p_title: r.title, p_category: r.category, p_mime: r.mime, p_size: r.size, p_sha256: r.sha256, p_country: null, p_issued_on: null, p_expires_on: r.expiresOn });
+      const id = (opts.registerReturns as string | undefined) ?? "11111111-1111-4111-8111-111111111111";
+      rows.push({ id, entity_id: r.entityId, storage_path: r.path, title: r.title, mime_type: r.mime, category: r.category, evidence: false, uploaded_by_staff: false, engagement_id: null, size_bytes: r.size, sha256: r.sha256 });
+      return { ok: true, id };
+    },
+  };
+  return { supabase, writer, ...state };
 }
 
 export const ENTITY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

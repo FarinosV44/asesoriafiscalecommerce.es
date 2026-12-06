@@ -64,6 +64,13 @@ const SERVICE_CLIENT_ALLOWED = [
   "app/api/stripe/reconcile/route.ts",
   // Dependencias de las acciones de cobro: el usuario sale siempre de la sesión (nunca del formulario) y solo escribe estado de cobro.
   "server/billing/deps.ts",
+  // Documentos (D8, auditoría F3): ÚNICO escritor de objetos del bucket entity-documents (guardar, quitar y dar de alta la fila con
+  // document_register, que solo admite service_role). No es una puerta: no lee nada del navegador. Solo lo construyen
+  // createDocumentWriter() desde dos sitios, ambos DESPUÉS de comprobar con la sesión de la persona origen, 2FA y condiciones,
+  // pertenencia, rol y límites: la ruta app/api/app/upload/documentos/route.ts (vía handleDocumentUpload) y la acción de borrado de
+  // app/(plataforma)/app/documents-actions.ts (solo con withWriter). Ruta, empresa y tipo los fija el servidor, nunca el cliente.
+  // Pruebas: tests/unit/documents-writer.test.ts, documents-upload.test.ts, documents-core.test.ts, documents-client-migration.test.ts.
+  "server/documents/storage-writer.ts",
 ];
 /**
  * Rutas de unidades que aún no están en esta rama (vistas en la rama de U7; la ruta del cron ya se integró y está revisada arriba). NO son una exención: ninguna
@@ -112,7 +119,8 @@ const USE_SERVER_REVIEWED = [
   "app/(plataforma)/app/(shell)/seguridad/actions.ts",
   "app/(plataforma)/app/actions.ts",
   // Documentos (D8): cada acción recibe entityId explícito y llama a requireEntityAccess (descarga: viewer; borrado y edición: member),
-  // límite por titular, sin administración ni cliente de servicio (RLS y políticas de storage autorizan); ver tests/unit/documents-core.test.ts.
+  // límite por titular, sin administración ni cliente de servicio propio (RLS autoriza lo que lee y edita; quitar el objeto al borrar lo
+  // hace el escritor de servidor storage-writer.ts, revisado arriba, tras esas comprobaciones); ver tests/unit/documents-core.test.ts.
   "app/(plataforma)/app/documents-actions.ts",
   // Empresas (D4): sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio; cada acción comprueba
   // pertenencia y rol de un entityId explícito (nunca la cookie) y escribe con la sesión de la persona bajo RLS, tras el limitador.

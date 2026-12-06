@@ -1,9 +1,10 @@
 -- =====================================================================
 -- Reversión de supabase/migrations/20261206080000_documents_client.sql (unidad D8)
 --
--- Quita las dos funciones y las políticas de storage que abren la subida y el borrado desde la sesión de la persona, y
--- restablece las restrictivas de D1 («sin INSERT ni DELETE de cliente» en entity-documents). No toca datos: las filas de
--- `documents` y los objetos del bucket se quedan donde están.
+-- Quita las dos funciones y el CHECK del título, y devuelve `admin_document_retention_set` a la definición de D1 (sin la
+-- comprobación de que el objeto existe). Las políticas de storage de D1 («sin INSERT ni DELETE de cliente» en entity-documents)
+-- nunca se tocaron, así que no hay nada que restablecer ahí. No toca datos: las filas de `documents` y los objetos del bucket se
+-- quedan donde están.
 -- No está en supabase/migrations a propósito: el CLI nunca la ejecuta. Se ejecuta a mano en el editor SQL del proyecto y
 -- se borra la fila de la migración de supabase_migrations.schema_migrations si se va a volver a aplicar.
 -- Probada en PGlite: tests/unit/documents-client-migration.test.ts.
@@ -11,20 +12,38 @@
 
 begin;
 
-drop policy if exists entity_documents_client_insert on storage.objects;
-drop policy if exists entity_documents_client_delete on storage.objects;
-drop policy if exists entity_documents_insert_guard on storage.objects;
-drop policy if exists entity_documents_delete_guard on storage.objects;
-drop policy if exists entity_documents_no_anon_insert on storage.objects;
-drop policy if exists entity_documents_no_anon_delete on storage.objects;
+alter table public.documents drop constraint if exists documents_title_safe;
 
--- Las de D1, tal cual estaban.
-create policy entity_documents_no_client_insert on storage.objects as restrictive for insert to anon, authenticated
-  with check (bucket_id <> 'entity-documents');
-create policy entity_documents_no_client_delete on storage.objects as restrictive for delete to anon, authenticated
-  using (bucket_id <> 'entity-documents');
-
-drop function if exists public.document_register(uuid, text, text, text, text, integer, text, text, date, date);
+drop function if exists public.document_register(uuid, uuid, text, text, text, text, integer, text, text, date, date);
 drop function if exists public.document_delete(uuid);
+
+-- La de D1, tal cual estaba.
+create or replace function public.admin_document_retention_set(
+  p_admin uuid, p_admin_email text, p_document uuid, p_evidence boolean, p_retain_until date, p_reason text
+) returns boolean
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_old public.documents%rowtype;
+begin
+  perform app_private.require_service_role();
+  perform app_private.assert_admin(p_admin);
+  if p_evidence is null or length(btrim(coalesce(p_reason, ''))) not between 5 and 500 then
+    raise exception 'document_retention_reason_required' using errcode = '22023';
+  end if;
+  select * into v_old from public.documents d where d.id = p_document for update;
+  if not found then
+    return false;
+  end if;
+  perform set_config('app_private.retention_override', 'on', true);
+  update public.documents d set evidence = p_evidence, retain_until = p_retain_until where d.id = p_document;
+  perform set_config('app_private.retention_override', 'off', true);
+  -- Solo metadatos: nunca el texto del motivo.
+  insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
+  values (p_admin, left(p_admin_email, 320), 'document.retention', '/admin/documentos/' || p_document::text || '/', p_document::text,
+          jsonb_build_object('evidence_from', v_old.evidence, 'evidence_to', p_evidence,
+                             'retain_until_earlier', v_old.retain_until is not null and (p_retain_until is null or p_retain_until < v_old.retain_until),
+                             'reason_chars', length(btrim(p_reason))));
+  return true;
+end $$;
 
 commit;

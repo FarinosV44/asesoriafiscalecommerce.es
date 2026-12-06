@@ -136,3 +136,17 @@ export function formatBytes(bytes: number, lang: "en" | "es" = "en"): string {
   if (n >= 1024) return `${nf(n / 1024, 0)} KB`;
   return `${nf(n, 0)} B`;
 }
+
+/** Documentos por página en la lista (paginación en el servidor: la tabla nunca recorta filas con una altura máxima). */
+export const DOCUMENTS_PAGE_SIZE = 20;
+
+/** Número de página pedido (`?page=`): entero de 1 a 1000; cualquier otra cosa es la primera. */
+export function parsePage(raw: unknown): number {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof v !== "string" || !/^\d{1,4}$/.test(v)) return 1;
+  const n = Number(v);
+  return n >= 1 && n <= 1000 ? n : 1;
+}
+
+/** Páginas que hay para `total` documentos (al menos una). */
+export const pageCount = (total: number, size = DOCUMENTS_PAGE_SIZE): number => Math.max(1, Math.ceil((Number.isFinite(total) && total > 0 ? total : 0) / size));

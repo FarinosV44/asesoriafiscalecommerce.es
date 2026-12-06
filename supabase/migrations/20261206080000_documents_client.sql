@@ -1,45 +1,46 @@
 -- Documentos de la empresa subidos desde el área privada (unidad D8, docs/APP-DESIGN.md §1.6).
 --
--- D1 (20261203230000_app_domain.sql) dejó la subida y el borrado de documentos solo para service_role. D8 se construye con la
--- sesión de la persona (RLS y políticas de storage son la autorización; el servidor de la aplicación no usa la clave de
--- servicio), así que esta migración abre, de forma ESTRECHA, justo lo que hace falta y nada más:
+-- Modelo (auditoría de seguridad de D8, F3): el SERVIDOR de la aplicación es el ÚNICO que escribe objetos en el bucket
+-- entity-documents (con la clave de servicio, desde src/server/documents/storage-writer.ts, y solo después de comprobar con la
+-- sesión de la persona: origen, sesión con 2FA, pertenencia, rol y límites). El cliente NO tiene INSERT ni DELETE en el bucket:
+-- las políticas restrictivas de D1 («sin INSERT ni DELETE de cliente» en storage.objects) quedan intactas. Por eso sha256,
+-- size_bytes y verified_at son hechos comprobados por el servidor y la base de datos los contrasta con el objeto escrito.
 --
---   1. public.document_register(...): alta de la fila de `documents` (la única vía de alta; la tabla sigue sin INSERT para
---      `authenticated`). Exige sesión con segundo factor, rol member o superior en la empresa, ruta <entity>/<uuid>.<ext> con
---      extensión y tipo coherentes y una categoría que no sea de las reservadas al encargo. El propietario de la fila sale de
---      auth.uid(); evidence, uploaded_by_staff, engagement_id y retain_until no son parámetros. Los topes (2.000 por empresa,
---      10 GB por cuenta, almacenamiento del plan) los sigue aplicando el disparador `documents_limits` de D1.
---   2. public.document_delete(uuid): borrado de la fila, solo de lo que el cliente puede gestionar (la misma condición que
---      `documents_update`: ni lo subido por el personal, ni lo probatorio, ni lo del encargo salvo owner y admin).
---   3. storage.objects (bucket entity-documents): INSERT solo de un objeto cuya ruta tiene ya su fila de `documents`, registrada
---      por la propia persona hace menos de 30 minutos y gestionable por ella; DELETE solo de un objeto cuya fila existe y es
---      gestionable por ella. Se sustituyen las políticas restrictivas «sin INSERT/DELETE de cliente» de D1 por otras
---      restrictivas con esa misma condición: una política permisiva genérica posterior sigue sin poder abrir el bucket. UPDATE
---      de objetos sigue cerrado (sin sobrescribir ni mover).
---
--- Orden de borrado que usa la aplicación: primero el objeto (la política exige que la fila exista), luego la fila. Si la fila
--- no se borra, el objeto ya no está y reintentar lo termina; nunca queda un objeto visible sin fila.
+--   1. public.document_register(...): alta de la fila de `documents`, SOLO para service_role (la tabla sigue sin INSERT para
+--      `authenticated`). Recibe la persona que sube (p_user) y comprueba que es miembro con rol member o superior, la ruta
+--      <entidad>/<uuid>.<ext> con extensión y tipo coherentes, una categoría que no sea de las reservadas al encargo, y que el
+--      OBJETO EXISTE en storage.objects con el tamaño declarado (el tamaño sale de lo que escribió el servidor, no de nadie más).
+--      evidence, uploaded_by_staff, engagement_id y retain_until no son parámetros. Los topes (2.000 por empresa, 10 GB por
+--      cuenta, almacenamiento del plan) los sigue aplicando el disparador `documents_limits` de D1.
+--   2. public.document_delete(uuid): borrado de la fila desde la sesión de la persona, solo de lo que el cliente puede gestionar
+--      (la misma condición que `documents_update`: ni lo subido por el personal, ni lo probatorio, ni lo del encargo salvo owner y
+--      admin) y SOLO si el objeto ya no existe en el bucket (F2): nunca queda un objeto vivo sin su fila. Orden de borrado de la
+--      aplicación: primero el objeto (el servidor), luego la fila; reintentable.
+--   3. documents.title (F7): CHECK con el mismo conjunto prohibido que `safeDisplayName` (src/lib/documents/rules.ts): control,
+--      direccionales (bidi), saltos de línea y los caracteres que cierran un atributo o una cadena. La política `documents_update`
+--      deja a un miembro cambiar el título por PostgREST, así que la regla tiene que vivir también aquí.
+--   4. public.admin_document_retention_set (F6, función de D1): no pasa a probatorio un documento cuyo objeto ya no está (un
+--      borrado a medias dejaría «prueba» sin archivo). Quien ya era probatorio conserva sus opciones (alargar o acortar el plazo,
+--      desmarcar) aunque falte el objeto.
 --
 -- Reversión: supabase/rollback/20261206080000_documents_client.down.sql. Depende de D1; no toca sus tablas.
 
 -- =====================================================================
--- 1. Alta de la fila
+-- 1. Alta de la fila (solo servidor)
 -- =====================================================================
 create or replace function public.document_register(
-  p_entity uuid, p_path text, p_title text, p_category text, p_mime text, p_size integer, p_sha256 text,
+  p_entity uuid, p_user uuid, p_path text, p_title text, p_category text, p_mime text, p_size integer, p_sha256 text,
   p_country text default null, p_issued_on date default null, p_expires_on date default null
 ) returns uuid
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
-  v_user uuid := (select auth.uid());
   v_ext text;
   v_id uuid;
 begin
-  -- SECURITY DEFINER se salta las políticas restrictivas de la tabla: el segundo factor y la sesión no anónima se exigen aquí.
-  if v_user is null or not (select app_private.mfa_ok()) or not (select app_private.not_anonymous()) then
-    raise exception 'document_forbidden' using errcode = '42501';
-  end if;
-  if p_entity is null or not (p_entity = any (array(select app_private.my_entity_ids('member')))) then
+  perform app_private.require_service_role();
+  if p_entity is null or p_user is null
+     or not exists (select 1 from public.entity_members m
+                     where m.entity_id = p_entity and m.user_id = p_user and m.role in ('owner', 'admin', 'member')) then
     raise exception 'document_forbidden' using errcode = '42501';
   end if;
   v_ext := lower(substring(coalesce(p_path, '') from '\.([a-z]+)$'));
@@ -57,11 +58,17 @@ begin
      or (p_expires_on is not null and p_issued_on is not null and p_expires_on < p_issued_on) then
     raise exception 'document_invalid' using errcode = 'P0001';
   end if;
+  -- El objeto tiene que estar ya escrito, con el tamaño declarado. (CASE: el orden de evaluación de AND no está garantizado.)
+  if not exists (select 1 from storage.objects o
+                  where o.bucket_id = 'entity-documents' and o.name = p_path
+                    and case when (o.metadata ->> 'size') ~ '^[0-9]+$' then (o.metadata ->> 'size')::bigint end = p_size) then
+    raise exception 'document_object_missing' using errcode = 'P0001';
+  end if;
   begin
     insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, country, issued_on,
                                   expires_on, uploaded_by, uploaded_by_staff, evidence, verified_at)
     values (p_entity, p_path, btrim(p_title), p_category, p_mime, p_size, p_sha256, p_country, p_issued_on, p_expires_on,
-            v_user, false, false, now())
+            p_user, false, false, now())
     returning id into v_id;
   exception when unique_violation then
     raise exception 'document_duplicate' using errcode = 'P0001';
@@ -70,19 +77,21 @@ begin
 end $$;
 
 -- =====================================================================
--- 2. Borrado de la fila
+-- 2. Borrado de la fila (sesión de la persona; solo con el objeto ya quitado)
 -- =====================================================================
 create or replace function public.document_delete(p_document uuid) returns void
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   v_user uuid := (select auth.uid());
   v_id uuid;
+  v_path text;
 begin
+  -- SECURITY DEFINER se salta las políticas restrictivas de la tabla: el segundo factor y la sesión no anónima se exigen aquí.
   if v_user is null or not (select app_private.mfa_ok()) or not (select app_private.not_anonymous()) then
     raise exception 'document_forbidden' using errcode = '42501';
   end if;
   -- La misma condición que documents_update: lo que el cliente puede gestionar. Lo probatorio y lo subido por el personal no.
-  select d.id into v_id from public.documents d
+  select d.id, d.storage_path into v_id, v_path from public.documents d
    where d.id = p_document
      and d.entity_id = any (array(select app_private.my_entity_ids('member')))
      and not d.uploaded_by_staff and not d.evidence
@@ -92,63 +101,55 @@ begin
   if v_id is null then
     raise exception 'document_not_found' using errcode = 'P0001';
   end if;
+  -- F2: la fila no se borra mientras su objeto siga en el bucket (el servidor lo quita antes).
+  if exists (select 1 from storage.objects o where o.bucket_id = 'entity-documents' and o.name = v_path) then
+    raise exception 'document_object_exists' using errcode = 'P0001';
+  end if;
   delete from public.documents where id = v_id;
 end $$;
 
-revoke all on function public.document_register(uuid, text, text, text, text, integer, text, text, date, date),
-  public.document_delete(uuid) from public, anon, authenticated;
-grant execute on function public.document_register(uuid, text, text, text, text, integer, text, text, date, date),
-  public.document_delete(uuid) to authenticated;
+revoke all on function public.document_register(uuid, uuid, text, text, text, text, integer, text, text, date, date),
+  public.document_delete(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.document_register(uuid, uuid, text, text, text, text, integer, text, text, date, date) to service_role;
+grant execute on function public.document_delete(uuid) to authenticated;
 
 -- =====================================================================
--- 3. Storage: bucket entity-documents
+-- 3. Título seguro (F7): el mismo conjunto prohibido que safeDisplayName en src/lib/documents/rules.ts
 -- =====================================================================
-drop policy entity_documents_no_client_insert on storage.objects;
-drop policy entity_documents_no_client_delete on storage.objects;
+alter table public.documents add constraint documents_title_safe
+  check (title !~ '[\u0001-\u001f\u007f-\u009f­؜᠎​-‏ -‮⁠-⁯﻿￹-￻<>"''`\\]');
 
--- Permisivas (lo que se abre). La subconsulta sobre `documents` aplica su RLS (la fila tiene que ser visible para quien sube) y
--- usa el índice único de storage_path; los conjuntos de entidades se calculan una vez por consulta (InitPlan), como en D1/N1.
-create policy entity_documents_client_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'entity-documents'
-              and exists (select 1 from public.documents d
-                           where d.storage_path = objects.name
-                             and d.uploaded_by = (select auth.uid())
-                             and d.created_at > now() - interval '30 minutes'
-                             and d.entity_id = any (array(select app_private.my_entity_ids('member')))
-                             and not d.uploaded_by_staff and not d.evidence
-                             and ((d.engagement_id is null and d.category not in ('engagement_letter', 'payment_receipt', 'mandate'))
-                                  or d.entity_id = any (array(select app_private.my_entity_ids('admin'))))));
-create policy entity_documents_client_delete on storage.objects for delete to authenticated
-  using (bucket_id = 'entity-documents'
-         and exists (select 1 from public.documents d
-                      where d.storage_path = objects.name
-                        and d.entity_id = any (array(select app_private.my_entity_ids('member')))
-                        and not d.uploaded_by_staff and not d.evidence
-                        and ((d.engagement_id is null and d.category not in ('engagement_letter', 'payment_receipt', 'mandate'))
-                             or d.entity_id = any (array(select app_private.my_entity_ids('admin'))))));
-
--- Restrictivas (el techo): en este bucket, ninguna política permisiva, ni la de arriba ni una genérica posterior, abre más que
--- esta misma condición. anon, sin más: el bucket no admite ni su INSERT ni su DELETE (como las de D1, sin subconsulta: anon
--- no tiene privilegios sobre `documents` y la consulta fallaría con «permission denied» en lugar de no dar filas).
-create policy entity_documents_no_anon_insert on storage.objects as restrictive for insert to anon
-  with check (bucket_id <> 'entity-documents');
-create policy entity_documents_no_anon_delete on storage.objects as restrictive for delete to anon
-  using (bucket_id <> 'entity-documents');
-create policy entity_documents_insert_guard on storage.objects as restrictive for insert to authenticated
-  with check (bucket_id <> 'entity-documents'
-              or exists (select 1 from public.documents d
-                          where d.storage_path = objects.name
-                            and d.uploaded_by = (select auth.uid())
-                            and d.created_at > now() - interval '30 minutes'
-                            and d.entity_id = any (array(select app_private.my_entity_ids('member')))
-                            and not d.uploaded_by_staff and not d.evidence
-                            and ((d.engagement_id is null and d.category not in ('engagement_letter', 'payment_receipt', 'mandate'))
-                                 or d.entity_id = any (array(select app_private.my_entity_ids('admin'))))));
-create policy entity_documents_delete_guard on storage.objects as restrictive for delete to authenticated
-  using (bucket_id <> 'entity-documents'
-         or exists (select 1 from public.documents d
-                     where d.storage_path = objects.name
-                       and d.entity_id = any (array(select app_private.my_entity_ids('member')))
-                       and not d.uploaded_by_staff and not d.evidence
-                       and ((d.engagement_id is null and d.category not in ('engagement_letter', 'payment_receipt', 'mandate'))
-                            or d.entity_id = any (array(select app_private.my_entity_ids('admin'))))));
+-- =====================================================================
+-- 4. Lo probatorio exige un objeto que exista (F6)
+-- =====================================================================
+create or replace function public.admin_document_retention_set(
+  p_admin uuid, p_admin_email text, p_document uuid, p_evidence boolean, p_retain_until date, p_reason text
+) returns boolean
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_old public.documents%rowtype;
+begin
+  perform app_private.require_service_role();
+  perform app_private.assert_admin(p_admin);
+  if p_evidence is null or length(btrim(coalesce(p_reason, ''))) not between 5 and 500 then
+    raise exception 'document_retention_reason_required' using errcode = '22023';
+  end if;
+  select * into v_old from public.documents d where d.id = p_document for update;
+  if not found then
+    return false;
+  end if;
+  -- Un borrado a medias (el objeto ya quitado y la fila todavía no) no se puede convertir en «prueba» sin archivo.
+  if p_evidence and not v_old.evidence and not exists (select 1 from storage.objects o where o.bucket_id = 'entity-documents' and o.name = v_old.storage_path) then
+    raise exception 'document_object_missing' using errcode = 'P0001';
+  end if;
+  perform set_config('app_private.retention_override', 'on', true);
+  update public.documents d set evidence = p_evidence, retain_until = p_retain_until where d.id = p_document;
+  perform set_config('app_private.retention_override', 'off', true);
+  -- Solo metadatos: nunca el texto del motivo.
+  insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
+  values (p_admin, left(p_admin_email, 320), 'document.retention', '/admin/documentos/' || p_document::text || '/', p_document::text,
+          jsonb_build_object('evidence_from', v_old.evidence, 'evidence_to', p_evidence,
+                             'retain_until_earlier', v_old.retain_until is not null and (p_retain_until is null or p_retain_until < v_old.retain_until),
+                             'reason_chars', length(btrim(p_reason))));
+  return true;
+end $$;

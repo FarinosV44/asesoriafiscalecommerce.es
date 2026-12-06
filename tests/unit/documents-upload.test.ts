@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EntityRole } from "@/server/app/entity-core";
-import { checkFile, handleDocumentUpload, MAX_UPLOADS_IN_FLIGHT, readBytesCapped, uploadsInFlight, type UploadDeps } from "@/server/documents/upload";
+import { checkFile, handleDocumentUpload, MAX_UPLOADS_IN_FLIGHT, MAX_UPLOADS_PER_USER, readBytesCapped, uploadsInFlight, uploadsInFlightFor, type UploadDeps } from "@/server/documents/upload";
 import { MAX_FILE_BYTES, MAX_REQUEST_BYTES } from "@/lib/documents/rules";
-import { accessFor, ENTITY, fakeDocs, OTHER_ENTITY, type FakeOptions } from "./helpers/fake-docs";
+import { accessFor, ENTITY, fakeDocs, OTHER_ENTITY, USER, type FakeOptions } from "./helpers/fake-docs";
 
 const PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3, 4]);
@@ -16,16 +16,19 @@ interface Setup {
   allow?: boolean;
   plan?: { enforced: boolean; limitMb: number | null };
   lang?: "en" | "es";
+  noWriter?: boolean;
+  userId?: string;
 }
 function setup(s: Setup = {}) {
   const f = fakeDocs(s.opts);
   const deps: UploadDeps = {
     lang: async () => s.lang ?? "en",
     sameOrigin: () => s.origin ?? true,
-    access: accessFor(f.supabase, s.role === undefined ? "member" : s.role),
+    access: accessFor(f.supabase, s.role === undefined ? "member" : s.role, s.userId),
     allow: () => s.allow ?? true,
     storageLimit: async () => s.plan ?? { enforced: false, limitMb: null },
     newId: () => NEW_ID.toUpperCase(),
+    writer: s.noWriter ? null : f.writer,
   };
   return { f, deps };
 }
@@ -44,16 +47,17 @@ async function json(res: Response) {
 afterEach(() => expect(uploadsInFlight()).toBe(0));
 
 describe("subida: camino feliz", () => {
-  it("sube un PDF: fila antes que objeto, ruta de la empresa con uuid y extensión del tipo real, MIME verificado, hash y 201 sin caché", async () => {
+  it("sube un PDF: el servidor escribe el objeto y después da de alta la fila; ruta de la empresa con uuid y extensión del tipo real, MIME verificado, hash y 201 sin caché", async () => {
     const { f, deps } = setup();
     const res = await handleDocumentUpload(post(form({ bytes: PDF }, { category: "vat_certificate", title: "Certificado de IVA", expiresOn: "2027-01-31" })), deps);
     expect(res.status).toBe(201);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await json(res)).toMatchObject({ ok: true, id: "11111111-1111-4111-8111-111111111111", title: "Certificado de IVA" });
-    expect(f.calls.filter((c) => c.startsWith("rpc") || c === "upload")).toEqual(["rpc:document_register", "upload"]);
+    expect(f.calls.filter((c) => c.startsWith("rpc") || c === "upload")).toEqual(["upload", "rpc:document_register"]);
     expect(f.registered[0]).toMatchObject({
       p_entity: ENTITY,
+      p_user: USER,
       p_path: `${ENTITY}/${NEW_ID}.pdf`,
       p_title: "Certificado de IVA",
       p_category: "vat_certificate",
@@ -112,13 +116,17 @@ describe("subida: el tipo sale de los bytes", () => {
     fd.set("file", "no soy un archivo");
     expect((await handleDocumentUpload(post(fd), c.deps)).status).toBe(422);
   });
-  it("checkFile aplica el tope de 10 MB sobre los bytes reales", () => {
+  it("checkFile aplica el tope de 10 MB sobre los bytes reales", async () => {
     const big = new Uint8Array(MAX_FILE_BYTES + 1);
     big.set(PDF);
-    expect(checkFile(big)).toEqual({ ok: false, code: "too_large" });
+    expect(await checkFile(big)).toEqual({ ok: false, code: "too_large" });
     const edge = new Uint8Array(MAX_FILE_BYTES);
     edge.set(PDF);
-    expect(checkFile(edge)).toMatchObject({ ok: true, kind: "pdf" });
+    expect(await checkFile(edge)).toMatchObject({ ok: true, kind: "pdf" });
+  });
+  it("checkFile: si la revisión del PDF revienta, el archivo se rechaza (falla cerrado)", async () => {
+    expect(await checkFile(PDF, async () => { throw new Error("hilo caído"); })).toEqual({ ok: false, code: "pdf_uninspectable" });
+    expect(await checkFile(PDF, async () => ({ encrypted: false, active: false, uninspectable: false }))).toMatchObject({ ok: true });
   });
 });
 
@@ -194,16 +202,48 @@ describe("subida: autorización y abuso", () => {
     const req = new Request("https://ecc.test/", { method: "POST", body: chunks(10), duplex: "half" } as RequestInit);
     expect(await readBytesCapped(req, 999)).toBeNull();
     const ok = new Request("https://ecc.test/", { method: "POST", body: chunks(10), duplex: "half" } as RequestInit);
-    expect((await readBytesCapped(ok, 1000))?.byteLength).toBe(1000);
+    expect((await readBytesCapped(ok, 1000) as Uint8Array).byteLength).toBe(1000);
+  });
+  it("readBytesCapped: un cliente que deja de enviar agota el plazo de inactividad y se corta (F5)", async () => {
+    let ctl!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(c) { ctl = c; c.enqueue(new Uint8Array(10)); } });
+    const req = new Request("https://ecc.test/", { method: "POST", body, duplex: "half" } as RequestInit);
+    const t0 = Date.now();
+    expect(await readBytesCapped(req, 1000, { idleMs: 40, totalMs: 5_000 })).toBe("timeout");
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    expect(() => ctl.enqueue(new Uint8Array(1))).toThrow(); // la lectura se canceló: el flujo ya no es de nadie
+  });
+  it("readBytesCapped: un goteo (un byte cada poco) agota el plazo total aunque nunca esté inactivo (F5)", async () => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const body = new ReadableStream<Uint8Array>({ start(c) { timer = setInterval(() => c.enqueue(new Uint8Array(1)), 10); }, cancel() { clearInterval(timer); } });
+    const req = new Request("https://ecc.test/", { method: "POST", body, duplex: "half" } as RequestInit);
+    const t0 = Date.now();
+    expect(await readBytesCapped(req, 1_000_000, { idleMs: 200, totalMs: 150 })).toBe("timeout");
+    expect(Date.now() - t0).toBeLessThan(1_500);
+    clearInterval(timer);
+  });
+  it("un cuerpo que se queda a medias: 408, y la ranura se libera (nada queda retenido)", async () => {
+    let ctl!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(c) { ctl = c; c.enqueue(new TextEncoder().encode("--x\r\n")); } });
+    const { f, deps } = setup();
+    deps.readLimits = { idleMs: 40, totalMs: 1_000 };
+    const res = await handleDocumentUpload(new Request(`https://ecc.test/api/app/upload/documentos/?entity=${ENTITY}`, { method: "POST", body, headers: { "content-type": "multipart/form-data; boundary=x" }, duplex: "half" } as RequestInit), deps);
+    expect(res.status).toBe(408);
+    expect((await json(res)).code).toBe("upload_failed");
+    expect(uploadsInFlight()).toBe(0);
+    expect(uploadsInFlightFor(USER)).toBe(0);
+    expect(f.calls).toEqual([]);
+    expect(() => ctl.enqueue(new Uint8Array(1))).toThrow();
   });
   it("subidas simultáneas por encima del tope del proceso: 503 con Retry-After, y el contador vuelve a cero", async () => {
     const gates: Array<() => void> = [];
-    const slow = (): { f: ReturnType<typeof fakeDocs>; deps: UploadDeps } => {
-      const s = setup();
+    // Una cuenta distinta por subida: así solo se agota el tope del proceso, no el de cada persona.
+    const slow = (i: number): { f: ReturnType<typeof fakeDocs>; deps: UploadDeps } => {
+      const s = setup({ userId: `f${i}f${i}f${i}f${i}-f${i}f${i}-4f${i}f-8f${i}f-f${i}f${i}f${i}f${i}f${i}f${i}f${i}f${i}f${i}f${i}f${i}f${i}` });
       s.deps.storageLimit = () => new Promise((r) => gates.push(() => r({ enforced: false, limitMb: null })));
       return s;
     };
-    const running = Array.from({ length: MAX_UPLOADS_IN_FLIGHT }, () => handleDocumentUpload(post(form({ bytes: PDF })), slow().deps));
+    const running = Array.from({ length: MAX_UPLOADS_IN_FLIGHT }, (_v, i) => handleDocumentUpload(post(form({ bytes: PDF })), slow(i).deps));
     await vi_waitFor(() => gates.length === MAX_UPLOADS_IN_FLIGHT);
     expect(uploadsInFlight()).toBe(MAX_UPLOADS_IN_FLIGHT);
     const extra = await handleDocumentUpload(post(form({ bytes: PDF })), setup().deps);
@@ -211,6 +251,52 @@ describe("subida: autorización y abuso", () => {
     expect(extra.headers.get("retry-after")).toBe("5");
     gates.forEach((g) => g());
     expect((await Promise.all(running)).map((r) => r.status)).toEqual(Array(MAX_UPLOADS_IN_FLIGHT).fill(201));
+  });
+  it("por persona: la tercera subida simultánea de la MISMA cuenta recibe 429 aunque queden ranuras del proceso (F5)", async () => {
+    expect(MAX_UPLOADS_PER_USER).toBeLessThan(MAX_UPLOADS_IN_FLIGHT);
+    const gates: Array<() => void> = [];
+    const mk = (userId: string) => {
+      const s = setup({ userId });
+      s.deps.storageLimit = () => new Promise((r) => gates.push(() => r({ enforced: false, limitMb: null })));
+      return s.deps;
+    };
+    const mine = Array.from({ length: MAX_UPLOADS_PER_USER }, () => handleDocumentUpload(post(form({ bytes: PDF })), mk(USER)));
+    await vi_waitFor(() => gates.length === MAX_UPLOADS_PER_USER);
+    expect(uploadsInFlightFor(USER)).toBe(MAX_UPLOADS_PER_USER);
+    const third = await handleDocumentUpload(post(form({ bytes: PDF })), mk(USER));
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBe("10");
+    expect(uploadsInFlight()).toBe(MAX_UPLOADS_PER_USER); // la rechazada no tomó ranura global
+    // Otra cuenta sí puede subir mientras tanto.
+    const other = handleDocumentUpload(post(form({ bytes: PDF })), mk("e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1"));
+    await vi_waitFor(() => gates.length === MAX_UPLOADS_PER_USER + 1);
+    gates.forEach((g) => g());
+    expect([...(await Promise.all(mine)), await other].map((r) => r.status)).toEqual(Array(MAX_UPLOADS_PER_USER + 1).fill(201));
+    expect(uploadsInFlightFor(USER)).toBe(0);
+  });
+  it("la ranura de la persona se toma antes que la global: con el proceso lleno, quien ya está en su tope recibe 429, no 503 (F5)", async () => {
+    const gates: Array<() => void> = [];
+    const others = ["e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1", "e2e2e2e2-e2e2-4e2e-8e2e-e2e2e2e2e2e2"];
+    const mk = (userId: string) => {
+      const s = setup({ userId });
+      s.deps.storageLimit = () => new Promise((r) => gates.push(() => r({ enforced: false, limitMb: null })));
+      return s.deps;
+    };
+    const running = [USER, USER, others[0]!, others[1]!].map((u) => handleDocumentUpload(post(form({ bytes: PDF })), mk(u)));
+    await vi_waitFor(() => gates.length === MAX_UPLOADS_IN_FLIGHT);
+    const mineAgain = await handleDocumentUpload(post(form({ bytes: PDF })), mk(USER));
+    expect(mineAgain.status).toBe(429);
+    const stranger = await handleDocumentUpload(post(form({ bytes: PDF })), mk("e3e3e3e3-e3e3-4e3e-8e3e-e3e3e3e3e3e3"));
+    expect(stranger.status).toBe(503);
+    gates.forEach((g) => g());
+    await Promise.all(running);
+  });
+  it("sin clave de servicio en el servidor (sin escritor): 503, sin leer el cuerpo ni tocar nada", async () => {
+    const { f, deps } = setup({ noWriter: true });
+    const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
+    expect(res.status).toBe(503);
+    expect((await json(res)).code).toBe("unavailable");
+    expect(f.calls).toEqual([]);
   });
 });
 
@@ -268,12 +354,23 @@ describe("subida: almacenamiento del plan y topes", () => {
     const body = await json(res);
     expect(body.code).toBe(code);
     expect(JSON.stringify(body)).not.toMatch(/secret|detalle interno/);
-    expect(f.uploaded).toEqual([]);
+    // El objeto se escribió antes del alta; al fallar el alta, el servidor lo retira: no queda nada.
+    expect(f.calls.filter((c) => c.startsWith("rpc") || c === "upload" || c === "remove")).toEqual(["upload", "rpc:document_register", "remove"]);
+    expect(f.objects.size).toBe(0);
+    expect(f.rows).toHaveLength(0);
+  });
+  it("el mismo contenido que ya está en la empresa: 409 antes de subir diez megas", async () => {
+    const sha256 = createHash("sha256").update(PDF).digest("hex");
+    const { f, deps } = setup({ opts: { rows: [{ id: "a", entity_id: ENTITY, storage_path: "p", title: "t", mime_type: "application/pdf", category: "other", evidence: false, uploaded_by_staff: false, engagement_id: null, size_bytes: 10, sha256 }] } });
+    const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe("duplicate");
+    expect(f.calls.includes("upload")).toBe(false);
   });
 });
 
-describe("subida: consistencia entre fila y objeto", () => {
-  it("si el objeto no se guarda, la fila se retira y la respuesta no promete nada (502, sin texto del almacenamiento)", async () => {
+describe("subida: consistencia entre objeto y fila", () => {
+  it("si el objeto no se guarda, no se registra nada y la respuesta no promete nada (502, sin texto del almacenamiento)", async () => {
     const { f, deps } = setup({ opts: { uploadError: true } });
     const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
     expect(res.status).toBe(502);
@@ -281,19 +378,22 @@ describe("subida: consistencia entre fila y objeto", () => {
     expect(body.code).toBe("upload_failed");
     expect(JSON.stringify(body)).not.toMatch(/secret/);
     expect(f.rows).toHaveLength(0);
-    expect(f.calls.filter((c) => c.startsWith("rpc") || c === "upload")).toEqual(["rpc:document_register", "upload", "rpc:document_delete"]);
+    expect(f.calls.filter((c) => c.startsWith("rpc") || c === "upload" || c === "remove")).toEqual(["upload"]);
   });
-  it("si además falla la retirada de la fila, se reintenta una vez y no se rompe", async () => {
-    const { f, deps } = setup({ opts: { uploadError: true, rpcError: { document_delete: { message: "boom secret" } } } });
+  it("si falla el alta y además falla retirar el objeto, se reintenta una vez y no se rompe (queda un objeto huérfano para el barrido)", async () => {
+    const { f, deps } = setup({ opts: { removeError: true, rpcError: { document_register: { message: "boom secret" } } } });
     const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
-    expect(res.status).toBe(502);
-    expect(f.calls.filter((c) => c === "rpc:document_delete")).toHaveLength(2);
+    expect(res.status).toBe(500);
+    expect(f.calls.filter((c) => c === "remove")).toHaveLength(2);
+    expect(f.objects.size).toBe(1);
+    expect(f.rows).toHaveLength(0);
   });
-  it("una respuesta de registro que no es un uuid se trata como fallo", async () => {
+  it("una respuesta de alta que no es un uuid se trata como fallo y se retira el objeto", async () => {
     const { f, deps } = setup({ opts: { registerReturns: "no-uuid" } });
     const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
     expect(res.status).toBe(500);
-    expect(f.uploaded).toEqual([]);
+    expect(f.calls).toContain("remove");
+    expect(f.objects.size).toBe(0);
   });
   it("mensajes en español cuando la plataforma está en español", async () => {
     const { deps } = setup({ lang: "es", role: "viewer" });

@@ -5,7 +5,7 @@ import { accessFor, DOC, docRow, ENTITY, fakeDocs, OTHER_ENTITY, type FakeOption
 
 function setup(role: EntityRole | null, opts: FakeOptions = {}, allow = true, lang: "en" | "es" = "en") {
   const f = fakeDocs({ rows: [docRow()], objects: [docRow().storage_path], ...opts });
-  const deps: DocActionDeps = { lang, access: accessFor(f.supabase, role), allow: () => allow };
+  const deps: DocActionDeps = { lang, writer: f.writer, access: accessFor(f.supabase, role), allow: () => allow };
   return { f, deps };
 }
 const ids = { entityId: ENTITY, documentId: DOC };
@@ -32,7 +32,7 @@ describe("descarga de un documento", () => {
   });
   it("el documento es de otra empresa que la indicada: no existe para esta (RLS lo oculta)", async () => {
     const f = fakeDocs({ rows: [docRow({ entity_id: OTHER_ENTITY })] });
-    const deps: DocActionDeps = { lang: "en", access: accessFor(f.supabase, "owner"), allow: () => true };
+    const deps: DocActionDeps = { lang: "en", writer: f.writer, access: accessFor(f.supabase, "owner"), allow: () => true };
     expect(await downloadDocumentCore(deps, ids)).toMatchObject({ ok: false, code: "not_found" });
     expect(f.signed).toEqual([]);
   });
@@ -94,28 +94,38 @@ describe("borrado de un documento", () => {
     expect(clientCanManage(docRow({ uploaded_by_staff: true }), "owner")).toBe(false);
     expect(clientCanManage(docRow(), "viewer")).toBe(false);
   });
-  it("si el almacenamiento no deja quitar el objeto, la fila se conserva (nada cambia)", async () => {
+  it("si el escritor no puede quitar el objeto, la fila se conserva (nada cambia)", async () => {
     const { f, deps } = setup("member", { removeError: true });
     const r = await deleteDocumentCore(deps, ids);
     expect(r).toMatchObject({ ok: false, code: "failed" });
     expect(f.rows).toHaveLength(1);
     expect(f.calls.includes("rpc:document_delete")).toBe(false);
   });
-  it("`remove` que no devuelve nada porque una política lo impide: se comprueba que el objeto siga y no se avanza", async () => {
-    const { f, deps } = setup("member", { removeSilentlyDenied: true });
-    expect(await deleteDocumentCore(deps, ids)).toMatchObject({ ok: false, code: "failed" });
-    expect(f.calls).toContain("exists");
+  it("un escritor que lanza una excepción tampoco avanza ni filtra su texto", async () => {
+    const { f, deps } = setup("member");
+    const r = await deleteDocumentCore({ ...deps, writer: { ...f.writer, remove: async () => { throw new Error("service key secret"); } } }, ids);
+    expect(r).toMatchObject({ ok: false, code: "failed" });
+    expect(JSON.stringify(r)).not.toMatch(/secret/);
     expect(f.rows).toHaveLength(1);
+  });
+  it("sin clave de servicio en el servidor (sin escritor), el borrado no está disponible y no cambia nada", async () => {
+    const { f, deps } = setup("member");
+    expect(await deleteDocumentCore({ ...deps, writer: null }, ids)).toMatchObject({ ok: false, code: "unavailable" });
+    expect(f.rows).toHaveLength(1);
+    expect(f.objects.size).toBe(1);
+  });
+  it("la base de datos se niega a borrar la fila mientras el objeto exista (F2): borrado a medias, reintentable", async () => {
+    const { f, deps } = setup("member");
+    // Un escritor que dice haber quitado el objeto sin haberlo hecho: la fila NO se borra y no queda nada inconsistente.
+    const r = await deleteDocumentCore({ ...deps, writer: { ...f.writer, remove: async () => true } }, ids);
+    expect(r).toMatchObject({ ok: false, code: "delete_partial" });
+    expect(f.rows).toHaveLength(1);
+    expect(f.objects.size).toBe(1);
   });
   it("si el objeto ya no estaba (un intento anterior lo quitó), se termina con la fila", async () => {
     const { f, deps } = setup("member", { objects: [] });
     expect(await deleteDocumentCore(deps, ids)).toEqual({ ok: true });
     expect(f.rows).toHaveLength(0);
-  });
-  it("si no se puede saber si el objeto sigue, no se avanza", async () => {
-    const { f, deps } = setup("member", { removeSilentlyDenied: true, existsAfter: "error" });
-    expect(await deleteDocumentCore(deps, ids)).toMatchObject({ ok: false, code: "failed" });
-    expect(f.rows).toHaveLength(1);
   });
   it("objeto quitado y fila que falla: aviso de borrado a medias, reintentable, sin texto de la base de datos", async () => {
     const { f, deps } = setup("member", { rpcError: { document_delete: { message: "deadlock detected secret", code: "40P01" } } });
@@ -125,7 +135,7 @@ describe("borrado de un documento", () => {
     expect(f.objects.size).toBe(0);
     // El reintento ya no encuentra el objeto y termina el trabajo.
     const retry = fakeDocs({ rows: [docRow()], objects: [] });
-    const deps2: DocActionDeps = { lang: "en", access: accessFor(retry.supabase, "member"), allow: () => true };
+    const deps2: DocActionDeps = { lang: "en", writer: retry.writer, access: accessFor(retry.supabase, "member"), allow: () => true };
     expect(await deleteDocumentCore(deps2, ids)).toEqual({ ok: true });
   });
   it("sin sesión o límite agotado", async () => {
@@ -182,7 +192,7 @@ describe("edición de un documento", () => {
   });
   it("el documento de otra empresa no existe para esta", async () => {
     const f = fakeDocs({ rows: [docRow({ entity_id: OTHER_ENTITY })] });
-    const deps: DocActionDeps = { lang: "en", access: accessFor(f.supabase, "owner"), allow: () => true };
+    const deps: DocActionDeps = { lang: "en", writer: f.writer, access: accessFor(f.supabase, "owner"), allow: () => true };
     expect(await updateDocumentCore(deps, edit)).toMatchObject({ ok: false, code: "not_found" });
     expect(f.updated).toEqual([]);
   });

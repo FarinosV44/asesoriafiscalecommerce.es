@@ -80,17 +80,13 @@ describe("estructura y privilegios", () => {
     const storage = (await db.query<{ policyname: string; permissive: string; cmd: string }>(
       `select policyname, permissive, cmd from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`,
     )).rows;
-    // D8 (20261206080000_documents_client.sql) sustituye las dos restrictivas «sin INSERT ni DELETE de cliente» por otras con la
-    // condición de lo que el cliente gestiona, y añade las permisivas correspondientes (documents-client-migration.test.ts).
+    // D8 (20261206080000_documents_client.sql) no toca el bucket: el cliente sigue sin INSERT ni DELETE (solo escribe el servidor con la
+    // clave de servicio; documents-client-migration.test.ts).
     expect(storage).toEqual([
-      { policyname: "entity_documents_client_delete", permissive: "PERMISSIVE", cmd: "DELETE" },
-      { policyname: "entity_documents_client_insert", permissive: "PERMISSIVE", cmd: "INSERT" },
-      { policyname: "entity_documents_delete_guard", permissive: "RESTRICTIVE", cmd: "DELETE" },
-      { policyname: "entity_documents_insert_guard", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_mfa_required", permissive: "RESTRICTIVE", cmd: "ALL" },
-      { policyname: "entity_documents_no_anon_delete", permissive: "RESTRICTIVE", cmd: "DELETE" },
-      { policyname: "entity_documents_no_anon_insert", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_no_anon_select", permissive: "RESTRICTIVE", cmd: "SELECT" },
+      { policyname: "entity_documents_no_client_delete", permissive: "RESTRICTIVE", cmd: "DELETE" },
+      { policyname: "entity_documents_no_client_insert", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_no_client_update", permissive: "RESTRICTIVE", cmd: "UPDATE" },
       { policyname: "entity_documents_select", permissive: "PERMISSIVE", cmd: "SELECT" },
       { policyname: "entity_documents_select_guard", permissive: "RESTRICTIVE", cmd: "SELECT" },
