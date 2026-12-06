@@ -82,6 +82,8 @@ const DENY_SCOPES = new Set([
   // Ventas (D7): subida de CSV por titular con sesión verificada (`sales-write` ya entra por `-write`). No cuenta fallos ni la
   // clave la elige un anónimo: falla cerrado.
   "sales-upload",
+  // Descargas de informes en CSV (REPORTS): por titular con sesión verificada; falla cerrado.
+  "report-export",
 ]);
 const DENY_PATTERNS = [/^auth-/, /-write$/];
 

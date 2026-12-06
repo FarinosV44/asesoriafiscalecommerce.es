@@ -57,7 +57,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | EPR | `/app/epr/` y `epr_quantities` | D4 | M. Interfaz hecha (06/12/2026, rama `epr-ui`, sin integrar): obligaciones por país y flujo, kilos por material de España, números de registro, upsell de plan; sin migraciones; categorías y frecuencias por país pendientes de verificar |
 | GPSR | `/app/productos/` y `products`; prohibido afirmar conformidad | D4 | M. Interfaz hecha (06/12/2026, rama `gpsr-ui`, sin integrar): lista, alta, edición y quitar, seis puntos por producto, upsell de plan; sin migraciones |
 | D8 | Documentos (subida, descarga, borrado), portado de AFD sin OCR | D4 | M |
-| REPORTS | `/app/informes/`, ficha imprimible, CSV con protección de fórmulas | D5, D6, D7, VATEST, EPR, GPSR | M |
+| REPORTS | `/app/informes/`, ficha imprimible, CSV con protección de fórmulas | D5, D6, D7, VATEST, EPR, GPSR | M. Hecha (06/12/2026, rama `worktree-agent-adcc8dd7f2c91c91f`, sin integrar, sin migraciones): siete informes (países, registros, plazos, umbral, IVA por país y trimestre, EPR, GPSR), ficha imprimible `/app/informes/ficha/` (una sección por hoja, sin marco) y CSV por informe en `/app/informes/csv/` (sesión, pertenencia y plan comprobados en la ruta, límite `report-export` de 20 por minuto, protección de fórmulas, BOM). Función de plan `ficha_exportable` (Control); `control.reports` en `true`. Detalle en APP-DESIGN §4.9. Pendiente: E2E sin ejecutar (lo corre quien integra), revisión jurídica de los textos |
 | U10 | Exportar y borrar la cuenta (portado de AFD); cancela suscripciones vivas | todas las migraciones | L |
 | QA | E2E con Supabase y Stripe de prueba, axe, seguridad, privacidad, textos, auditoría visual completa | todo | L |
 
