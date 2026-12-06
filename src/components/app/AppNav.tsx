@@ -21,11 +21,11 @@ function NavList({ items, pathname, lang, labelledBy }: { items: readonly AppNav
               href={n.href}
               aria-current={active ? "page" : undefined}
               data-nav={n.id}
-              className={`group focus-visible:outline-coral-600 relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${active ? "bg-coral-50 text-ink-900" : "text-ink-700 hover:bg-cream-200 hover:text-ink-900"}`}
+              className={`group focus-visible:outline-coral-600 relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 leading-snug font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${active ? "bg-coral-50 text-ink-900" : "text-ink-700 hover:bg-cream-200 hover:text-ink-900"}`}
             >
               {active && <span aria-hidden className="bg-coral-500 absolute top-2 bottom-2 -left-3 w-1 rounded-r-full" />}
               <AppIcon name={n.icon} className={`size-5 ${active ? "text-coral-600" : "text-ink-700 group-hover:text-ink-900"}`} strokeWidth={active ? 2 : 1.75} />
-              <span className="min-w-0 truncate">{n.label[lang]}</span>
+              <span className="min-w-0">{n.label[lang]}</span>
             </AppLink>
           </li>
         );
@@ -128,7 +128,7 @@ export function MobileMenu({ lang, children }: { lang: PlatformLang; children: R
     <div className="min-w-0 lg:hidden">
       <button ref={button} type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={open ? copy.closeMenu : `${copy.openMenu}: ${label}`} onClick={() => setOpenAt(open ? null : pathname)} className={toggle} data-testid="mobile-menu-button">
         <AppIcon name={open ? "close" : "menu"} className="size-5" />
-        <span className="max-w-[10rem] truncate max-sm:hidden">
+        <span className="max-w-[16rem] leading-snug max-sm:hidden sm:max-w-none">
           {open ? copy.closeMenu : label}
         </span>
       </button>

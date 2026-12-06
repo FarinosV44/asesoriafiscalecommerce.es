@@ -40,11 +40,11 @@ export function RadioGroup({ legend, options, value, onChange, hint }: { legend:
     <fieldset className="min-w-0" aria-describedby={hint ? hintId : undefined}>
       <legend className="form-label">{legend}</legend>
       {hint && (
-        <p id={hintId} className="form-hint mb-2">
+        <p id={hintId} className="form-hint mb-3">
           {hint}
         </p>
       )}
-      <div className={options.length === 3 ? "grid gap-x-6 sm:grid-cols-3" : "grid gap-x-6 sm:grid-cols-2"}>
+      <div className={options.length === 3 ? "grid gap-x-6 pt-1 sm:grid-cols-3" : "grid gap-x-6 pt-1 sm:grid-cols-2"}>
         {options.map((o) => (
           <label key={o.value} className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg py-2 text-[0.95rem]">
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="accent-ink-900 mt-0.5 size-5 shrink-0" />

@@ -36,7 +36,7 @@ export interface TextFieldProps {
   onBlur?: () => void;
   error?: string | null;
   hint?: ReactNode;
-  type?: "text" | "email" | "password" | "tel";
+  type?: "text" | "email" | "password" | "tel" | "date";
   autoComplete?: string;
   inputMode?: "text" | "email" | "numeric" | "tel";
   required?: boolean;
