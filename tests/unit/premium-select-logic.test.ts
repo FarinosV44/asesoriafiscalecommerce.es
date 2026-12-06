@@ -73,7 +73,7 @@ describe("selector premium: marcado accesible", () => {
     expect(out).toContain('data-testid="sel-live"');
   });
 
-  const src = readFileSync(path.resolve(import.meta.dirname, "../../src/components/app/ui/premium-select.tsx"), "utf8");
+  const src = readFileSync(path.resolve(import.meta.dirname, "../../src/components/app/ui/premium-select.tsx"), "utf8").split("\r\n").join("\n");
   it("el buscador es un combobox con aria-expanded, aria-autocomplete, aria-controls y nombre propio", () => {
     const input = src.slice(src.indexOf("<input\n                  ref={search}"), src.indexOf("className=\"app-menu-search"));
     for (const needle of ['role="combobox"', 'aria-expanded="true"', 'aria-autocomplete="list"', "aria-controls={listId}", "aria-label={searchPlaceholder}", "aria-labelledby="]) expect(input, needle).toContain(needle);
