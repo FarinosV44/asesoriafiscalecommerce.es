@@ -110,6 +110,16 @@ export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);
 }
 
+/** Altas, ediciones y borrados de ventas manuales y de importaciones (D7): 60 por minuto y titular. */
+export function allowSalesWrite(userId: string, now = Date.now()): boolean {
+  return allow(`sales-write:${userId}`, 60, 60_000, now);
+}
+
+/** Subidas de CSV de ventas (D7): 5 por minuto y titular (cada una retiene hasta 5 MB en memoria mientras se lee). */
+export function allowSalesUpload(userId: string, now = Date.now()): boolean {
+  return allow(`sales-upload:${userId}`, 5, 60_000, now);
+}
+
 /** Solicitudes de servicio de `/app/servicios/` (unidad D9): 6 por minuto y titular, además del tope diario de la base de datos. */
 export function allowServiceRequest(userId: string, now = Date.now()): boolean {
   return allow(`service-request:${userId}`, 6, 60_000, now);

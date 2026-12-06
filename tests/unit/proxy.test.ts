@@ -1,3 +1,5 @@
+import { existsSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { getScriptNonceFromHeader } from "next/dist/server/app-render/get-script-nonce-from-header";
@@ -111,13 +113,29 @@ describe("decideProxy: /app y Markdown", () => {
   });
 });
 
-describe("matcher: el webhook de Stripe no pasa por el proxy (tope de cuerpo de 128 KB)", () => {
+describe("matcher: el webhook de Stripe y las subidas de archivos no pasan por el proxy (tope de cuerpo de 128 KB)", () => {
   const nextConfig = { trailingSlash: true };
-  it.each(["/api/stripe/webhook/", "/api/stripe/webhook", "/_next/static/chunks/a.js", "/brand/logo.svg", "/og.png"])("%s queda fuera", (url) => {
+  it.each(["/api/stripe/webhook/", "/api/stripe/webhook", "/api/app/upload/documentos/", "/api/app/upload/ventas/", "/_next/static/chunks/a.js", "/brand/logo.svg", "/og.png"])("%s queda fuera", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url, nextConfig })).toBe(false);
   });
-  it.each(["/", "/app/", "/admin/", "/api/stripe/reconcile/", "/api/cron/housekeeping/", "/api/stripe/webhooks-test/", "/api/stripe/webhook/x/", "/api/stripe/webhookx/", "/api/leads/", "/acceso/", "/embed/x/"])("%s pasa por el proxy", (url) => {
+  it.each(["/", "/app/", "/admin/", "/api/stripe/reconcile/", "/api/cron/housekeeping/", "/api/stripe/webhooks-test/", "/api/stripe/webhook/x/", "/api/stripe/webhookx/", "/api/app/", "/api/app/uploads/", "/api/app/other/upload/", "/api/app/upload/", "/api/app/upload", "/api/app/upload/otra/", "/api/app/upload/ventas/x/", "/api/app/upload/documentos/x/", "/api/app/upload/ventasx/", "/api/app/upload/documentosx/", "/api/app/upload/ventas/../otra/", "/api/leads/", "/acceso/", "/embed/x/"])("%s pasa por el proxy", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url, nextConfig })).toBe(true);
+  });
+});
+
+describe("matcher: cada ruta de subida existe, está revisada y está fuera del proxy (D7, B3)", () => {
+  const UPLOAD_DIR = path.join(process.cwd(), "src/app/api/app/upload");
+  // Lista REVISADA de rutas de subida: añadir una carpeta nueva exige revisar su guarda entera y enumerarla aquí y en el matcher.
+  const REVIEWED = ["documentos", "ventas"];
+  const found = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? found(path.join(dir, e.name)).map((x) => path.posix.join(e.name, x)) : e.name === "route.ts" ? [""] : []));
+  const routes = existsSync(UPLOAD_DIR) ? found(UPLOAD_DIR).map((x) => x.replace(/\/$/, "")) : [];
+  it("hay al menos una ruta de subida", () => {
+    expect(routes.length).toBeGreaterThan(0);
+  });
+  it.each(routes)("%s está en la lista revisada y no pasa por el proxy", (name) => {
+    expect(REVIEWED, `${name}: ruta de subida nueva sin revisar (guarda propia, matcher y esta lista)`).toContain(name);
+    expect(unstable_doesMiddlewareMatch({ config, url: `/api/app/upload/${name}/`, nextConfig: { trailingSlash: true } })).toBe(false);
   });
 });
 

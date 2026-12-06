@@ -75,6 +75,11 @@ const SERVICE_CLIENT_ALLOWED = [
   // (empresa y nombre de quien invita saneados con cleanUserText, rol, estado), nunca identificadores ni correos. Va tras el
   // limitador por IP y global (allowInvitationLookup). Todo lo demás (invitar, aceptar, listar…) usa el cliente de la SESIÓN.
   "server/team/deps.ts",
+  // Importación de ventas (D7): ÚNICO escritor de sales_import_commit (función solo para service_role, que vuelve a comprobar dentro
+  // pertenencia, rol, plan y cupo). Solo lo construye app/api/app/upload/ventas/route.ts, DESPUÉS de handleSalesUpload comprobar origen,
+  // sesión con 2FA y condiciones, pertenencia con rol member o superior y la función csv_generico del plan; la empresa y el usuario
+  // salen de esa comprobación, nunca del cuerpo. Hace una sola llamada con agregados ya validados y no devuelve el error de la base.
+  "server/sales/commit.ts",
 ];
 /**
  * Rutas de unidades que aún no están en esta rama (vistas en la rama de U7; la ruta del cron ya se integró y está revisada arriba). NO son una exención: ninguna
@@ -134,6 +139,9 @@ const USE_SERVER_REVIEWED = [
   // limitador propio, rol owner o admin sobre un entityId explícito y derecho `epr` del plan leído en el servidor ANTES de llamar a
   // los servicios de EPR; la escritura va con la sesión de la persona bajo RLS (epr-ui-actions.test.ts, epr-ui-guards.test.ts).
   "app/(plataforma)/app/epr-actions.ts",
+  // Ventas (D7): mismo contrato que D5. Escribe oss_sales con la sesión de la persona bajo RLS y GRANT por columna (solo filas manuales,
+  // nunca import_id ni source); la importación de archivos NO pasa por aquí (va por la ruta de subida).
+  "app/(plataforma)/app/sales-actions.ts",
   // Servicios (D9): pedir un servicio y escribir en un expediente propio; origen, sesión con 2FA y condiciones, limitador antes de leer pertenencias,
   // pertenencia y rol de un entityId explícito, sesión de la persona bajo RLS (sin service_role; el aviso al equipo va por el registro de envíos).
   "app/(plataforma)/app/(shell)/servicios/actions.ts",

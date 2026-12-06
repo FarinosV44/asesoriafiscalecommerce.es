@@ -1,5 +1,6 @@
 import { homeCopy } from "@/content/platform/home-copy";
 import { formatEuros } from "@/lib/app/format";
+import { UNCOUNTED_GROUPS, type Uncounted } from "@/lib/app/sales-uncounted";
 import type { PlatformLang } from "@/lib/platform-lang";
 import type { ThresholdStatus, ThresholdState } from "@/rules/status";
 import { statusCatalog } from "@/rules/status-text";
@@ -19,8 +20,31 @@ const BAR: Record<ThresholdState, string> = { below: "bg-success-700", near: "bg
  * el mensaje del estado, los avisos y la nota de estimación. Solo muestra lo que calcula `status.ts` con las ventas introducidas;
  * ningún importe sale de otra parte.
  */
-export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdStatus; lang: PlatformLang }) {
+export function ThresholdCard({
+  threshold: th,
+  lang,
+  showSalesLink = true,
+  uncounted = null,
+}: {
+  threshold: ThresholdStatus;
+  lang: PlatformLang;
+  /** Falso en la propia pantalla de ventas (D7): enlazarse a sí misma no sirve. */
+  showSalesLink?: boolean;
+  /** Filas de archivos importados que no entraron en la cifra (otra moneda, importe ilegible…): aviso permanente (D7, M2). */
+  uncounted?: Uncounted | null;
+}) {
   const c = homeCopy(lang).threshold;
+  const uncountedNote = uncounted ? (
+    <Alert live={false} tone="warn" title={c.uncountedTitle} testId="threshold-uncounted">
+      {c.uncounted(
+        uncounted.total,
+        UNCOUNTED_GROUPS.filter((g) => uncounted.groups[g])
+          .map((g) => c.uncountedReasons[g])
+          .join("; "),
+      )}
+    </Alert>
+  ) : null;
+  const salesLink = SALES_ROUTE_READY && showSalesLink;
   const catalog = statusCatalog(lang);
   const applies = th.state !== "not_applicable";
   const pct = Math.max(0, Math.min(100, th.percent));
@@ -31,15 +55,16 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
     return (
       <Card id="umbral" title={c.title} description={c.lead} fill testId="threshold-card">
         <div className="flex flex-1 flex-col gap-4">
-          {/* M2: el aviso «sin datos» se centra en vertical en el espacio libre (igual que el estado vacío de «Próximos plazos») y la nota de
-              estimación queda anclada al pie, alineada con la de la tarjeta vecina. Orden: aviso, nota, enlace (la rama d7 añade el enlace). */}
-          <div className="flex flex-1 flex-col justify-center" data-testid="threshold-no-data-slot">
+          {/* M2 (TEAM-UI): el aviso «sin datos» se centra en vertical en el espacio libre (igual que el estado vacío de «Próximos plazos»).
+              Orden: aviso (con el de filas sin contar de D7), nota de estimación y enlace a Ventas (D7). */}
+          <div className="flex flex-1 flex-col justify-center gap-4" data-testid="threshold-no-data-slot">
             <Alert live={false} tone="info" title={c.noSalesTitle} testId="threshold-no-data">
               {c.noSales}
             </Alert>
+            {uncountedNote}
           </div>
           <EstimateNote lang={lang} versions={th.versions} kinds={["oss"]} />
-          {SALES_ROUTE_READY && (
+          {salesLink && (
             <div>
               <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
                 {c.salesCta}
@@ -54,7 +79,7 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
     <Card id="umbral" title={c.title} description={c.lead} fill testId="threshold-card">
       <div className="flex flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Pill tone={TONE[th.state]} className="whitespace-normal">
+          <Pill tone={TONE[th.state]} className="whitespace-normal" testId="threshold-state">
             {catalog.thresholdState[th.state]}
           </Pill>
         </div>
@@ -84,8 +109,9 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
             ))}
           </ul>
         )}
+        {uncountedNote}
         {th.hasOssRegistration && applies && <p className="text-ink-700 text-sm">{c.hasOss}</p>}
-        {SALES_ROUTE_READY && applies && (
+        {salesLink && applies && (
           <div>
             <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
               {c.salesCta}
