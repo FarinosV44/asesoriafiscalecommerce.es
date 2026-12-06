@@ -110,7 +110,7 @@ describe("upgrade-insecure-requests", () => {
 });
 
 describe("isStrictCspPath", () => {
-  it.each(["/app/", "/app", "/app/paises/", "/admin/", "/admin/solicitudes/", "/interno/solicitudes/", "/%69nterno/", "/acceso/", "/acceso/mfa/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/auth/confirm/", "/planes/", "/planes", "/en/plans/", "/en/plans", "/EN/Plans/", "/en/%70lans/"])(
+  it.each(["/app/", "/app", "/app/paises/", "/admin/", "/admin/solicitudes/", "/interno/solicitudes/", "/%69nterno/", "/acceso/", "/acceso/mfa/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/invitacion/", "/invitacion/continuar/", "/auth/confirm/", "/planes/", "/planes", "/en/plans/", "/en/plans", "/EN/Plans/", "/en/%70lans/"])(
     "%s es estricta",
     (p) => expect(isStrictCspPath(p)).toBe(true),
   );
@@ -135,7 +135,7 @@ describe("rutas codificadas, con mayúsculas o con barras repetidas (falla cerra
 });
 
 describe("rutas sin indexar y sin analítica", () => {
-  it.each(["/app/", "/admin/", "/acceso/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/auth/callback/", "/auth/confirm/", "/nf-404/", "/%61uth/callback/"])(
+  it.each(["/app/", "/admin/", "/acceso/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/invitacion/", "/invitacion/continuar/", "/auth/callback/", "/auth/confirm/", "/nf-404/", "/%61uth/callback/"])(
     "%s: noindex y sin analítica",
     (p) => {
       expect(isNoindexPath(p)).toBe(true);

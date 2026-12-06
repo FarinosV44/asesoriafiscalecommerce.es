@@ -51,7 +51,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | D11 | Backoffice: empresas, encargos (alta y ciclo con conflicto, KYC, hoja de encargo, mandato), capacidades, pagos; migración `backoffice` | INT | L |
 | U8b | `/admin/planes/`: `plan_config`, cortesías, `enforce_limits`, desajustes y reprocesado | INT | M. Hecho (05/12/2026, rama `u8b`, sin integrar): límites por plan, cortesías con motivo y caducidad, interruptor con confirmación, comprobación en seco y reprocesado de eventos; el listado de cancelaciones de la app queda para cuando exista `admin_list_cancellations` (PLANUI) |
 | OFFERS | O1 (migración, `src/server/offers/*`, `src/lib/security/link-token.ts`; hecha) → O2 (admin y correo; hecha el 06/12/2026 en la rama offers-o2, sin integrar) ∥ O3 (página pública, checkout y webhook; pendiente) | INT, D4, LEGAL | XL |
-| TEAM | `entity_invitations`, invitar, aceptar, roles, quitar, salir; `/invitacion/[token]/` | D4, `link-token.ts` | M–L |
+| TEAM | `entity_invitations`, invitar, aceptar, roles, quitar, salir; `/invitacion/[token]/` | D4, `link-token.ts` | M–L (backend y pantallas hechos en `team-ui`: `/app/ajustes/usuarios/` y `/invitacion/`; falta integrar, aplicar la migración y la segunda auditoría) |
 | IMPORTS | Informe de transacciones de IVA de Amazon y exportación de pedidos de Shopify por archivo (CSV), `stream-csv.ts`, `sales_aggregates` | D7 | L |
 | VATEST | `src/rules/vat-estimate.ts` con `VAT_ESTIMATE_VERSION` y pantalla | D7, IMPORTS | M |
 | EPR | `/app/epr/` y `epr_quantities` | D4 | M. Interfaz hecha (06/12/2026, rama `epr-ui`, sin integrar): obligaciones por país y flujo, kilos por material de España, números de registro, upsell de plan; sin migraciones; categorías y frecuencias por país pendientes de verificar |

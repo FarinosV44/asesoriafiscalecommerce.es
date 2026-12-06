@@ -30,18 +30,27 @@ export function hasCurrentAcceptance(profile: LegalAcceptanceProfile | null | un
 /** ¿Ruta del área privada? (`/app`, `/app/…`, con consulta o ancla; no `/application/`). */
 export const isAppPath = (path: string): boolean => /^\/app(?:[/?#]|$)/.test(path);
 
+/**
+ * Única ruta fuera de /app a la que se vuelve tras aceptar las condiciones: la página de una invitación (TEAM). EXACTA, sin consulta ni
+ * ancla y nunca el prefijo /invitacion/: la ruta con el token (/invitacion/<token>/) no puede ser un destino (el token iría en la URL).
+ */
+export const INVITATION_RETURN_PATH = "/invitacion/continuar/";
+
+/** Destinos a los que puede volver la pantalla de aceptación: el área privada o la invitación (exacta). */
+const isReturnPath = (path: string): boolean => isAppPath(path) || path === INVITATION_RETURN_PATH;
+
 /** Entrada «normal» a la app: no hace falta recordarla para volver. */
 const APP_HOME = "/app/";
 
-/** Pantalla de aceptación; conserva el destino de /app/ al que iba la persona (nada que no sea de /app). */
+/** Pantalla de aceptación; conserva el destino de /app/ al que iba la persona (nada que no sea de /app, salvo /invitacion/continuar/). */
 export function acceptTermsUrl(next?: string | null): string {
-  const dest = typeof next === "string" && isAppPath(next) ? safeNext(next, "") : "";
-  return dest && isAppPath(dest) && dest !== APP_HOME && dest !== "/app" ? `${ACCEPT_TERMS_PATH}?next=${encodeURIComponent(dest)}` : ACCEPT_TERMS_PATH;
+  const dest = typeof next === "string" && isReturnPath(next) ? safeNext(next, "") : "";
+  return dest && isReturnPath(dest) && dest !== APP_HOME && dest !== "/app" ? `${ACCEPT_TERMS_PATH}?next=${encodeURIComponent(dest)}` : ACCEPT_TERMS_PATH;
 }
 
 /** A dónde va quien acaba de aceptar: el destino de /app pedido (revalidado) o /app/. Nunca una ruta externa ni de otra área. */
 export function acceptanceDestination(raw: unknown): string {
   if (typeof raw !== "string" || raw.length > 500) return APP_HOME;
   const dest = safeNext(raw, APP_HOME);
-  return isAppPath(dest) ? dest : APP_HOME;
+  return isReturnPath(dest) ? dest : APP_HOME;
 }

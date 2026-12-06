@@ -70,6 +70,11 @@ const SERVICE_CLIENT_ALLOWED = [
   "app/api/stripe/reconcile/route.ts",
   // Dependencias de las acciones de cobro: el usuario sale siempre de la sesión (nunca del formulario) y solo escribe estado de cobro.
   "server/billing/deps.ts",
+  // Usuarios de la empresa (TEAM UI): `teamServiceDeps()` solo la usa la página previa al inicio de sesión de la invitación
+  // (/invitacion/continuar/) para `team_invitation_lookup`: función que solo ejecuta service_role, no escribe y devuelve lo mínimo
+  // (empresa y nombre de quien invita saneados con cleanUserText, rol, estado), nunca identificadores ni correos. Va tras el
+  // limitador por IP y global (allowInvitationLookup). Todo lo demás (invitar, aceptar, listar…) usa el cliente de la SESIÓN.
+  "server/team/deps.ts",
 ];
 /**
  * Rutas de unidades que aún no están en esta rama (vistas en la rama de U7; la ruta del cron ya se integró y está revisada arriba). NO son una exención: ninguna
@@ -137,6 +142,14 @@ const USE_SERVER_REVIEWED = [
   "app/(plataforma)/app/(shell)/calendario/actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
+  // Usuarios de la empresa (TEAM UI): cada acción comprueba el origen (assertSameOrigin), la sesión verificada, el limitador ANTES de leer
+  // pertenencias, la pertenencia y el rol mínimo de un entityId explícito (requireEntityAccess; nunca la cookie) y llama a las funciones
+  // team_* con el cliente de la SESIÓN (la base vuelve a decidir con el JWT); el autor sale de la sesión, nunca del formulario; sin
+  // administración ni cliente de servicio; devuelve códigos cerrados.
+  "app/(plataforma)/app/(shell)/ajustes/usuarios/actions.ts",
+  // Aceptar una invitación (TEAM UI): POST explícito con origen, sesión verificada y limitador; el token sale solo de la cookie ecc_invite
+  // (el formulario no aporta nada); team_accept con el cliente de la sesión; cierra sesión y vuelve a la invitación sin tocar datos.
+  "app/(plataforma)/(acceso)/invitacion/actions.ts",
 ];
 /** Idem (sin exención): «use server» de unidades aún no integradas en esta rama. */
 const USE_SERVER_PENDING_MERGE: string[] = [];

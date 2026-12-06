@@ -13,6 +13,7 @@
  * El personal con otro rol (professional, support) no entra en /admin: trabaja solo sobre sus expedientes asignados,
  * por RLS, desde el área privada.
  */
+import { isLocalSupabaseUrl } from "@/lib/security/local-supabase";
 export type AdminDenyReason = "no-config" | "anonymous" | "unconfirmed" | "not-staff" | "inactive" | "not-admin-role" | "not-allowlisted" | "mfa-bootstrap" | "mfa-required" | "no-service-client";
 
 /** Vigencia máxima del segundo factor para /admin. */
@@ -72,8 +73,6 @@ export function parseAdminEmails(raw: string | undefined): string[] | null {
     .filter((e) => /^[^@\s]+@[^@\s]+$/.test(e));
 }
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-
 /**
  * MFA obligatorio. Solo se relaja con ADMIN_REQUIRE_MFA=false si TODO esto es cierto: NODE_ENV es «development»,
  * SITE_ENV no es «production» y el Supabase configurado es local (localhost/127.0.0.1). Con un proyecto real no se
@@ -82,9 +81,5 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 export function mfaRequired(env: { ADMIN_REQUIRE_MFA?: string; SITE_ENV?: string; NODE_ENV?: string; NEXT_PUBLIC_SUPABASE_URL?: string }): boolean {
   if (env.ADMIN_REQUIRE_MFA?.trim().toLowerCase() !== "false") return true;
   if (env.NODE_ENV !== "development" || env.SITE_ENV === "production") return true;
-  try {
-    return !LOCAL_HOSTS.has(new URL(env.NEXT_PUBLIC_SUPABASE_URL ?? "").hostname);
-  } catch {
-    return true;
-  }
+  return !isLocalSupabaseUrl(env.NEXT_PUBLIC_SUPABASE_URL);
 }

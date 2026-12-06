@@ -31,6 +31,7 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 | `SEND_CLIENT_CONFIRMATION` | `false` hasta comprobar el primer envío | `true` |
 | `NEXT_PUBLIC_SISTER_LIVE` | `false` | `false` hasta que asesoriafiscaldigital.es responda; entonces `true` y recompilar (es de compilación). Enciende la derivación a Asesoría Fiscal Digital (D-044) |
 | `TRUSTED_PROXY_HOPS` | `1` (un dígito de 0 a 5): proxies de confianza delante de la app. Se usa la entrada de `X-Forwarded-For` que está a esa distancia desde la derecha; `0` = solo `X-Real-IP`. **Verifica la cadena de Hostinger en staging antes de producción** (ver debajo) | igual, tras verificarlo |
+| `TEAM_INVITE_TOKEN_SECRET` | secreto aleatorio de 32 caracteres o más, distinto del de producción (`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). **Obligatorio**: sin él no se crean, consultan ni aceptan invitaciones de equipo (falla cerrado y lo registra una vez en el log, sin el valor). El valor de desarrollo del repositorio solo se usa con `NODE_ENV` development/test y `SITE_ENV` distinto de `production`. Cambiarlo invalida las invitaciones pendientes | igual, otro valor; guárdalo solo en las variables de Hostinger (nunca en el repositorio) |
 | `MCP_ALLOWED_ORIGINS` | vacío (solo desarrollo: orígenes de navegador, separados por comas, que pueden llamar a `/api/mcp/` además del propio sitio) | vacío |
 | `NEXT_PUBLIC_GA_ID` | `off` | vacío: usa G-LGXYJQYT6K (D-055). `off` la desactiva |
 

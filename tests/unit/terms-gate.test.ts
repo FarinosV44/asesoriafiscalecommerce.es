@@ -96,6 +96,16 @@ describe("destinos", () => {
     }
   });
 
+  it("TEAM: la pantalla de aceptar condiciones puede volver a EXACTAMENTE /invitacion/continuar/ y a nada más de /invitacion/", () => {
+    expect(acceptTermsUrl("/invitacion/continuar/")).toBe("/aceptar-condiciones/?next=%2Finvitacion%2Fcontinuar%2F");
+    expect(acceptanceDestination("/invitacion/continuar/")).toBe("/invitacion/continuar/");
+    const token = "k".repeat(43);
+    for (const bad of [`/invitacion/${token}/`, "/invitacion/", "/invitacion", "/invitacion/continuar", "/invitacion/continuar/otra/", "/invitacion/continuar/?x=1", "/invitacion/continuar/#a", "/invitacion/continuar//", "/invitacion/Continuar/", "/invitacion/continuar/%2e%2e/"]) {
+      expect(acceptTermsUrl(bad), bad).toBe("/aceptar-condiciones/");
+      expect(acceptanceDestination(bad), bad).toBe("/app/");
+    }
+  });
+
   it("isAppPath", () => {
     for (const p of ["/app", "/app/", "/app/plan/", "/app?x=1", "/app/bienvenida/#a"]) expect(isAppPath(p), p).toBe(true);
     for (const p of ["/application/", "/appx", "/", "/acceso/", "/admin/app/", ""]) expect(isAppPath(p), p).toBe(false);

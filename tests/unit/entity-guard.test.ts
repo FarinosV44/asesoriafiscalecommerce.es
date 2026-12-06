@@ -53,6 +53,8 @@ vi.mock("@/server/app/guard", () => ({
     return appUser;
   },
   verifiedAcceptedSession: async () => (h.session ? { supabase, user: appUser.user } : null),
+  // La marca de ejecución (y que la sesión emitida está congelada) la prueba tests/unit/accepted-session-runtime.test.ts con la guarda real.
+  isAcceptedSession: () => true,
 }));
 
 const { requireEntity, requireEntityAccess, listMyEntities, loadEntityState } = await import("@/server/app/entity");

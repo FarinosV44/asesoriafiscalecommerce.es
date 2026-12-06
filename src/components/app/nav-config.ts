@@ -62,6 +62,7 @@ export const APP_NAV: readonly AppNavItem[] = [
   { id: "servicios", href: "/app/servicios/", label: { en: "Services", es: "Servicios" }, icon: "briefcase", group: "gestion" },
   { id: "plan", href: "/app/plan/", label: { en: "Plan and invoices", es: "Plan y facturas" }, icon: "card", also: ["/app/suscripcion/"], group: "cuenta", enabled: PLAN_TAB_ENABLED },
   { id: "equipo", href: "/app/equipo/", label: { en: "Companies", es: "Empresas" }, icon: "building", group: "cuenta" },
+  { id: "usuarios", href: "/app/ajustes/usuarios/", label: { en: "Users", es: "Usuarios" }, icon: "users", group: "cuenta" },
   { id: "ajustes", href: "/app/ajustes/", label: { en: "Settings", es: "Ajustes" }, icon: "sliders", group: "cuenta" },
   { id: "seguridad", href: "/app/seguridad/", label: { en: "Security", es: "Seguridad" }, icon: "shield", group: "cuenta" },
 ];

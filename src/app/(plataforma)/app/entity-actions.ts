@@ -1,23 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { site } from "@/content/site";
 import { platformLang } from "@/lib/platform-i18n";
 import { allowEntitySwitch, allowProfileUpdate } from "@/server/auth/limiters";
 import { verifiedAcceptedSession } from "@/server/app/guard";
+import { rememberActiveEntity } from "@/server/app/entity-cookie";
 import { applyAccountFill, loadProfileChecked, type AccountFillClient, type ProfileCheckedReadClient } from "@/server/app/account-fill";
 import { listMyEntities, type MembershipClient } from "@/server/app/entity";
-import { accountFillPlan, createEntityCore, ENTITY_COOKIE, isSelectRedirect, roleAtLeast, updateEntityCore, UUID_RE, type CreateEntityResult, type EntityRef, type UpdateEntityResult } from "@/server/app/entity-core";
+import { accountFillPlan, createEntityCore, isSelectRedirect, roleAtLeast, updateEntityCore, UUID_RE, type CreateEntityResult, type EntityRef, type UpdateEntityResult } from "@/server/app/entity-core";
 import { isProfileComplete, markOnboardingDone, ONBOARDING_DONE, type ProfileWriteClient } from "@/server/app/profile";
-
-const ONE_YEAR_S = 60 * 60 * 24 * 365;
-
-/** La empresa elegida es una preferencia, no una autorización: httpOnly, mismo sitio, solo bajo /app/. Se valida en cada petición. */
-async function rememberEntity(id: string): Promise<void> {
-  (await cookies()).set(ENTITY_COOKIE, id, { path: "/app", maxAge: ONE_YEAR_S, sameSite: "lax", httpOnly: true, secure: site.url.startsWith("https://") });
-}
 
 /**
  * Alta de una empresa (incorporación y «Añadir una empresa»). Una acción de servidor se puede invocar sin pasar por la página: la
@@ -49,7 +41,7 @@ export async function createEntity(input: { legalName: string; country: string; 
   );
   if (!result.ok || !s) return result;
   const { account, ...forBrowser } = result;
-  await rememberEntity(result.entityId);
+  await rememberActiveEntity(result.entityId);
   // Un error de lectura no es una cuenta vacía: sin perfil leído no se escribe nada (la guarda de la página lo resolverá).
   const read = await loadProfileChecked(s.supabase as unknown as ProfileCheckedReadClient, s.user.id);
   if (read.ok && read.profile) {
@@ -112,7 +104,7 @@ export async function selectEntity(formData: FormData): Promise<void> {
   const to = isSelectRedirect(target) ? target : "/app/";
   const entity = await memberEntity(formData.get("entityId"));
   if (!entity) redirect("/app/equipo/?switch=failed");
-  await rememberEntity(entity.id);
+  await rememberActiveEntity(entity.id);
   revalidatePath("/app", "layout");
   redirect(to);
 }
@@ -121,6 +113,6 @@ export async function selectEntity(formData: FormData): Promise<void> {
 export async function selectEntityInPlace(formData: FormData): Promise<void> {
   const entity = await memberEntity(formData.get("entityId"));
   if (!entity) return;
-  await rememberEntity(entity.id);
+  await rememberActiveEntity(entity.id);
   revalidatePath("/app", "layout");
 }
