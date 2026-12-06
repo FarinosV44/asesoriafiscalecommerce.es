@@ -341,6 +341,8 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
     });
 
     it("excepciones por usuario: alta, lectura sin nota en la auditoría y baja", async () => {
+      // La migración 20261206160000 (U8b) exige el correo confirmado: la cuenta de prueba se confirma antes.
+      await t.db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [OUTSIDER]);
       const id = await admin(`select public.admin_set_user_override($1, 'a@x.test', $2, 'empresa', '{"seats": 7}', 'cortesía de prueba', now() + interval '30 days') as r`, [ADMIN, `${OUTSIDER}@example.test`]);
       expect(id).toEqual([{ r: OUTSIDER }]);
       expect((await t.one<{ plan: string }>(`select app_private.account_plan($1) as plan`, [OUTSIDER])).plan).toBe("empresa");

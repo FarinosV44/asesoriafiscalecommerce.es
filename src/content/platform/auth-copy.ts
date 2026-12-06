@@ -19,8 +19,11 @@ export interface ValidationMessages {
   vatFormat: string;
   totpRequired: string;
   totpFormat: string;
-  consentSignup: string;
   consentContinue: string;
+  /** Condiciones de uso y encargo de tratamiento (LEGAL-2), en /aceptar-condiciones/ (el alta ya no lleva casillas: D-072). */
+  termsContinue: string;
+  /** Declaración de uso empresarial o profesional (B2B). */
+  businessContinue: string;
 }
 
 export interface ServerMessages {
@@ -69,11 +72,30 @@ export interface AuthCopy {
     resetEmailHint: string;
   };
   signin: { title: string; lead: string; footer: [string, string]; deleted: string; unavailable: string; submit: string; forgot: string; googleNote: string; googleNoteNew: string; or: string };
-  signup: { title: string; lead: string; footer: [string, string]; unavailable: string; submit: string; yourCompany: string; yourAccount: string; googleNote: string };
+  signup: {
+    title: string;
+    lead: string;
+    footer: [string, string];
+    unavailable: string;
+    submit: string;
+    yourCompany: string;
+    yourAccount: string;
+    googleNote: string;
+    /** Nota informativa del alta (D-072: sin casillas; todo se acepta en /aceptar-condiciones/ tras confirmar el correo). */
+    legalNote: (terms: string, dpa: string, privacy: string) => [string, string, string, string, string, string, string];
+  };
   google: { button: string; busy: string; failed: string; separator: string };
   urlErrors: Record<"enlace" | "google" | "google_cancelado", string>;
   verify: { title: string; sent: (email: string) => [string, string, string]; steps: string[]; openMail: string; resend: string; resendNote: string; resending: string; wait: (s: number) => string; resent: string; resendFailed: string; resendLimit: string; wrongEmail: string; spam: string };
-  consent: { label: (legal: string, privacy: string) => [string, string, string, string, string]; legal: string; privacy: string };
+  consent: {
+    label: (legal: string, privacy: string) => [string, string, string, string, string];
+    legal: string;
+    privacy: string;
+    /** Condiciones de uso y encargo de tratamiento (una sola versión, TERMS_VERSION). */
+    contract: { label: (terms: string, dpa: string) => [string, string, string, string, string]; terms: string; dpa: string };
+    /** Declaración de que se usa la plataforma en el ámbito de una actividad empresarial o profesional. */
+    business: string;
+  };
   protection: { controller: string; purpose: string; purposeText: string; basis: string; basisText: string; rights: string; rightsText: string; more: string; policy: string };
   reset: { title: string; lead: string; footer: [string, string]; submit: string; sentTitle: string; sentText: string };
   newPassword: { title: string; lead: string; submit: string; failed: string };
@@ -130,8 +152,9 @@ const en: AuthCopy = {
     vatFormat: "Check the VAT number: letters and digits only, 2 to 20 characters (spaces and dashes are fine).",
     totpRequired: "Enter the 6-digit code from your authenticator app.",
     totpFormat: "The code has 6 digits, no letters.",
-    consentSignup: "To create your account you need to accept the legal notice and the privacy notice.",
     consentContinue: "To continue you need to accept the legal notice and the privacy notice.",
+    termsContinue: "To continue you need to accept the terms of use and the data processing agreement.",
+    businessContinue: "To continue you need to confirm that you use the platform for a business or professional activity.",
   },
   server: {
     unavailable: "Sign-in is not available in this environment.",
@@ -177,7 +200,7 @@ const en: AuthCopy = {
     submit: "Sign in",
     forgot: "Forgot your password?",
     googleNote: "If you do not have an account yet, one will be created when you continue. ",
-    googleNoteNew: "Before you enter we will ask you to accept the legal and privacy notices.",
+    googleNoteNew: "Before you enter we will ask you to accept the terms of use, the data processing agreement and the privacy notice.",
     or: "or with your email",
   },
   signup: {
@@ -188,7 +211,8 @@ const en: AuthCopy = {
     submit: "Create account",
     yourCompany: "Your company",
     yourAccount: "Your account",
-    googleNote: "Before you enter we will ask you to accept the legal and privacy notices.",
+    googleNote: "Before you enter we will ask you to accept the terms of use, the data processing agreement and the privacy notice.",
+    legalNote: (terms, dpa, privacy) => ["After you confirm your email, and before you use the platform, we will ask you to accept the ", terms, ", the ", dpa, " and the ", privacy, "."],
   },
   google: { button: "Continue with Google", busy: "Opening Google…", failed: "We could not open Google. Try again or use your email.", separator: "or with your email" },
   urlErrors: {
@@ -215,6 +239,12 @@ const en: AuthCopy = {
     label: (legal, privacy) => ["I have read and accept the ", legal, " and the ", privacy, "."],
     legal: "legal notice",
     privacy: "privacy notice",
+    contract: {
+      label: (terms, dpa) => ["I have read and accept the ", terms, " and the ", dpa, "."],
+      terms: "terms of use",
+      dpa: "data processing agreement",
+    },
+    business: "I confirm that I will use the platform in the course of a business or professional activity, not as a consumer.",
   },
   protection: {
     controller: "Controller:",
@@ -254,7 +284,7 @@ const en: AuthCopy = {
   },
   accept: {
     title: "Before you continue",
-    lead: "To use your account we need you to accept the legal notice and to know how we handle your data.",
+    lead: "To use your account you need to accept our terms of use and data processing agreement, and confirm that you act as a business. We ask again whenever they change.",
     signedInAs: "You are signed in as",
     submit: "Accept and continue",
     rejected: "We could not record your acceptance. Please try again; if it keeps failing, sign out and sign in again.",
@@ -330,8 +360,9 @@ const es: AuthCopy = {
     vatFormat: "Revisa el NIF-IVA: solo letras y cifras, de 2 a 20 caracteres (los espacios y los guiones no importan).",
     totpRequired: "Escribe el código de 6 dígitos de tu aplicación.",
     totpFormat: "El código tiene 6 dígitos, sin letras.",
-    consentSignup: "Para crear la cuenta tienes que aceptar el aviso legal y la política de privacidad.",
     consentContinue: "Para continuar tienes que aceptar el aviso legal y la política de privacidad.",
+    termsContinue: "Para continuar tienes que aceptar las condiciones de uso y el encargo de tratamiento.",
+    businessContinue: "Para continuar tienes que declarar que usas la plataforma en el ámbito de una actividad empresarial o profesional.",
   },
   server: {
     unavailable: "El acceso no está disponible en este entorno.",
@@ -377,7 +408,7 @@ const es: AuthCopy = {
     submit: "Entrar",
     forgot: "¿Has olvidado tu contraseña?",
     googleNote: "Si aún no tienes cuenta, se creará al continuar. ",
-    googleNoteNew: "Antes de entrar te pediremos que aceptes el aviso legal y la política de privacidad.",
+    googleNoteNew: "Antes de entrar te pediremos que aceptes las condiciones de uso, el encargo de tratamiento y la política de privacidad.",
     or: "o con tu correo",
   },
   signup: {
@@ -388,7 +419,8 @@ const es: AuthCopy = {
     submit: "Crear cuenta",
     yourCompany: "Tu empresa",
     yourAccount: "Tu cuenta",
-    googleNote: "Antes de entrar te pediremos que aceptes el aviso legal y la política de privacidad.",
+    googleNote: "Antes de entrar te pediremos que aceptes las condiciones de uso, el encargo de tratamiento y la política de privacidad.",
+    legalNote: (terms, dpa, privacy) => ["Cuando confirmes tu correo, y antes de usar la plataforma, te pediremos que aceptes las ", terms, ", el ", dpa, " y la ", privacy, "."],
   },
   google: { button: "Continuar con Google", busy: "Abriendo Google…", failed: "No hemos podido abrir Google. Inténtalo de nuevo o usa tu correo.", separator: "o con tu correo" },
   urlErrors: {
@@ -415,6 +447,12 @@ const es: AuthCopy = {
     label: (legal, privacy) => ["He leído y acepto el ", legal, " y la ", privacy, "."],
     legal: "aviso legal",
     privacy: "política de privacidad",
+    contract: {
+      label: (terms, dpa) => ["He leído y acepto las ", terms, " y el ", dpa, "."],
+      terms: "condiciones de uso",
+      dpa: "encargo de tratamiento",
+    },
+    business: "Declaro que usaré la plataforma en el ámbito de una actividad empresarial o profesional, y no como consumidor.",
   },
   protection: {
     controller: "Responsable:",
@@ -454,7 +492,7 @@ const es: AuthCopy = {
   },
   accept: {
     title: "Antes de continuar",
-    lead: "Para usar tu cuenta necesitamos que aceptes el aviso legal y conozcas cómo tratamos tus datos.",
+    lead: "Para usar tu cuenta tienes que aceptar las condiciones de uso y el encargo de tratamiento, y declarar que actúas como empresa o profesional. Te lo volveremos a pedir cuando cambien.",
     signedInAs: "Has entrado como",
     submit: "Aceptar y continuar",
     rejected: "No hemos podido registrar tu aceptación. Inténtalo de nuevo; si sigue fallando, cierra la sesión y vuelve a entrar.",

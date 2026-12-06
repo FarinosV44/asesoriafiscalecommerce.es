@@ -29,6 +29,7 @@ const { requireAdmin } = await import("@/server/admin/guard");
 const leadActions = await import("@/app/admin/(panel)/actions");
 const caseActions = await import("@/app/admin/(panel)/expedientes/actions");
 const requestActions = await import("@/app/admin/(panel)/encargos/actions");
+const planActions = await import("@/app/admin/(panel)/planes/actions");
 const exportRoute = await import("@/app/admin/(panel)/usuarios/export/route");
 const { saveLead } = await import("@/lib/leads/store");
 
@@ -60,6 +61,15 @@ const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
   ["assignCaseAction", () => caseActions.assignCaseAction(form({ case_id: ID, assignee: MSG }))],
   ["markEmailedAction", () => caseActions.markEmailedAction(form({ case_id: ID, message_id: MSG }))],
   ["updateAdvisoryRequestAction", () => requestActions.updateAdvisoryRequestAction(form({ id: ID, status: "contactada", payment_link: "", admin_note: "" }))],
+  ["savePlanLimitsAction", () => planActions.savePlanLimitsAction(form({ plan: "control", limit_entities: "3" }))],
+  ["resetPlanLimitsAction", () => planActions.resetPlanLimitsAction(form({ plan: "control" }))],
+  ["saveOverrideAction", () => planActions.saveOverrideAction(form({ email: "ana@example.org", plan_override: "control", note: "piloto", expires: "2999-01-01" }))],
+  ["deleteOverrideAction", () => planActions.deleteOverrideAction(form({ user_id: ID }))],
+  ["enforcementAction", () => planActions.enforcementAction(form({ enabled: "off" }))],
+  ["reconcileDryRunAction", () => planActions.reconcileDryRunAction()],
+  ["retryEventsAction", () => planActions.retryEventsAction(form({ event_id: "evt_1Pabcdefghij" }))],
+  ["resolveDiscrepancyAction", () => planActions.resolveDiscrepancyAction(form({ id: ID, resolution: "ignored", reason: "motivo" }))],
+  ["discardEventAction", () => planActions.discardEventAction(form({ event_id: "evt_1Pabcdefghij", reason: "motivo" }))],
   ["GET /admin/usuarios/export/", async () => exportRoute.GET(new Request("https://ecc.test/admin/usuarios/export/", { headers: { "sec-fetch-site": "same-origin" } }))],
 ];
 

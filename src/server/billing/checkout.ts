@@ -102,10 +102,22 @@ export async function ensureCustomer(deps: CheckoutDeps, userId: string, email: 
   return customer.id;
 }
 
-const SUBMIT_TEXT: Record<CheckoutLocale, string> = {
-  es: "Al suscribirte aceptas las condiciones de contratación. Puedes cancelar cuando quieras desde tu cuenta; el plan sigue activo hasta el final del periodo pagado. El IVA se calcula con tus datos de facturación.",
-  en: "By subscribing you accept the terms of service. You can cancel at any time from your account; the plan stays active until the end of the paid period. VAT is calculated from your billing details.",
-};
+/**
+ * Enlaces a las condiciones y al encargo de tratamiento (LEGAL-2, D-072) en el idioma del Checkout. Stripe muestra Markdown en
+ * `custom_text`. Solo dependen del idioma y de `site.url`: ya van en la clave de idempotencia (idioma) y en los parámetros fijos de
+ * la petición, así que el texto no añade nada que la clave deba incluir.
+ */
+export function legalLinks(locale: CheckoutLocale): { terms: string; dpa: string } {
+  return locale === "en" ? { terms: `${site.url}/en/terms/`, dpa: `${site.url}/en/dpa/` } : { terms: `${site.url}/condiciones/`, dpa: `${site.url}/encargo-tratamiento/` };
+}
+
+/** Texto bajo el botón de pago de Control, con los enlaces a las condiciones y al encargo de tratamiento. */
+export function controlSubmitText(locale: CheckoutLocale): string {
+  const l = legalLinks(locale);
+  return locale === "en"
+    ? `By subscribing you accept the [terms of use](${l.terms}) and the [data processing agreement](${l.dpa}). You can cancel at any time from your account; the plan stays active until the end of the paid period. VAT is calculated from your billing details.`
+    : `Al suscribirte aceptas las [condiciones de uso y contratación](${l.terms}) y el [encargo de tratamiento](${l.dpa}). Puedes cancelar cuando quieras desde tu cuenta; el plan sigue activo hasta el final del periodo pagado. El IVA se calcula con tus datos de facturación.`;
+}
 
 /** Una sesión de Checkout abierta no dura 24 h: caduca entre 35 y 65 minutos después (Stripe exige 30 como mínimo AL RECIBIR la petición). */
 const WINDOW_S = 30 * 60;
@@ -205,18 +217,44 @@ export async function createControlCheckout(deps: CheckoutDeps, input: { userId:
     // ecc_price: la sesión solo se reutiliza mientras el Price vigente sea este.
     metadata: { ...meta, ecc_price: price.id },
     subscription_data: { metadata: meta },
-    custom_text: { submit: { message: SUBMIT_TEXT[input.locale] } },
-    success_url: `${site.url}/app/plan/?pago=ok`,
-    cancel_url: `${site.url}/app/plan/?pago=cancelado`,
+    custom_text: { submit: { message: controlSubmitText(input.locale) } },
+    // Vuelta a /app/suscripcion/ (PLANUI): esa página solo lee, nunca escribe; el plan lo cambia el webhook.
+    success_url: `${site.url}/app/suscripcion/?pago=ok`,
+    cancel_url: `${site.url}/app/suscripcion/?pago=cancelado`,
     expires_at: expiresAt,
   }, `ecc-ctrl-${input.userId}-${input.interval}-${input.locale}-${bucket}-${closed}`);
   return session.url;
 }
 
 /**
- * Portal del cliente de Stripe: método de pago, facturas, datos de facturación y NIF-IVA, y baja al final del periodo. Lo que
- * el portal permite se configura en Stripe (STRIPE_PORTAL_CONFIGURATION, docs/BILLING.md).
+ * Portal del cliente de Stripe: método de pago, facturas, datos de facturación y NIF-IVA. SIN baja: la baja de Control se hace en la
+ * aplicación (src/server/billing/subscription.ts) y las cuotas de ofertas solo las da de baja ECC. Lo que el portal permite se
+ * configura en Stripe (STRIPE_PORTAL_CONFIGURATION, scripts/stripe-setup.mjs, docs/BILLING.md).
  */
+/** Cuánto vale una comprobación de la configuración del portal (R4): pasado el plazo se vuelve a leer, así que un cambio en el Dashboard se nota. */
+const PORTAL_CHECK_TTL_MS = 5 * 60_000;
+/** Configuraciones del portal comprobadas en este proceso (id → caduca): no se consulta a Stripe en cada apertura, pero sí cada pocos minutos. */
+const checkedPortalConfigs = new Map<string, number>();
+/** Solo para las pruebas. */
+export const resetPortalConfigCheck = () => checkedPortalConfigs.clear();
+
+/**
+ * El portal no puede dar de baja, cambiar de plan ni pausar el cobro (F8): la baja es de la app y las cuotas de oferta solo las da de
+ * baja ECC. Si alguien activa una de esas funciones en el Dashboard, no se abre el portal (y el operador lo ve en el registro).
+ */
+async function assertPortalConfiguration(stripe: Stripe, id: string): Promise<void> {
+  const until = checkedPortalConfigs.get(id);
+  if (until !== undefined && until > Date.now()) return;
+  const cfg = await stripe.billingPortal.configurations.retrieve(id);
+  const features = (cfg.features ?? {}) as unknown as Record<string, { enabled?: boolean } | undefined>;
+  const open = ["subscription_cancel", "subscription_update", "subscription_pause"].filter((f) => features[f]?.enabled !== false);
+  if (open.length > 0) {
+    console.error(`[portal:config] OPERATOR: the portal configuration ${id} allows ${open.join(", ")}; it must not (re-run scripts/stripe-setup.mjs). The portal stays closed.`);
+    throw new BillingConfigError(`Stripe portal configuration allows: ${open.join(", ")}`);
+  }
+  checkedPortalConfigs.set(id, Date.now() + PORTAL_CHECK_TTL_MS);
+}
+
 export async function createPortal(deps: CheckoutDeps, userId: string, locale: CheckoutLocale): Promise<string> {
   const { stripe, db } = deps;
   const { data: row, error: readErr } = await db.from("subscriptions").select("stripe_customer_id").eq("user_id", userId).maybeSingle();
@@ -227,9 +265,10 @@ export async function createPortal(deps: CheckoutDeps, userId: string, locale: C
   // Sin configuración propia Stripe usaría la del Dashboard por defecto (permite pausar o cambiar de plan por su cuenta, y la
   // app no lo sincroniza): con el cobro abierto no se abre el portal sin ella.
   if (billingRequested() && !configuration) throw new BillingConfigError("STRIPE_PORTAL_CONFIGURATION is required when billing is enabled");
+  if (configuration) await assertPortalConfiguration(stripe, configuration);
   const portal = await stripe.billingPortal.sessions.create({
     customer,
-    return_url: `${site.url}/app/plan/`,
+    return_url: `${site.url}/app/suscripcion/?portal=1`,
     locale,
     ...(configuration ? { configuration } : {}),
   });

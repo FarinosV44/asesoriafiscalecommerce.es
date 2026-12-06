@@ -114,6 +114,10 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   onboarding_step: "done",
   privacy_accepted_at: "2026-12-01T10:00:00Z",
   privacy_policy_version: "2026-12-03",
+  // LEGAL-2: aceptación vigente (TERMS_VERSION de src/content/site.ts) y declaración empresarial.
+  terms_version: "2026-12-05",
+  terms_accepted_at: "2026-12-05T10:00:00Z",
+  business_declared_at: "2026-12-05T10:00:00Z",
   ...over,
 });
 
@@ -347,6 +351,50 @@ test.describe("sin sesión", () => {
   });
 });
 
+// ── LEGAL-2: sin aceptación vigente, ninguna página de /app/ se sirve ─────────────────────────────────────────────────────────────
+test.describe("sin aceptación vigente de las condiciones (LEGAL-2)", () => {
+  const PENDING: Array<[string, Record<string, unknown>]> = [
+    ["nunca aceptó", { terms_version: null, terms_accepted_at: null, business_declared_at: null }],
+    ["versión antigua", { terms_version: "2026-01-01" }],
+    ["sin declaración empresarial", { business_declared_at: null }],
+  ];
+  for (const [label, over] of PENDING) {
+    test(`${label}: cada pestaña y la incorporación van a /aceptar-condiciones/ (las pestañas vuelven a /app/; la incorporación, a sí misma)`, async ({ page, context }) => {
+      await setup(context, { profile: completeProfile(over) });
+      // El marco (layout) no conoce la ruta pedida: la guarda del marco manda a /aceptar-condiciones/ sin destino y, al aceptar, se
+      // entra por Inicio. La incorporación es una página propia y conserva su destino.
+      for (const path of ["/app/ajustes/", "/app/seguridad/"]) {
+        await gotoReady(page, path);
+        const u = new URL(page.url());
+        expect(u.pathname, path).toBe("/aceptar-condiciones/");
+        expect(u.searchParams.get("next"), path).toBeNull();
+      }
+      await gotoReady(page, "/app/bienvenida/");
+      const b = new URL(page.url());
+      expect(b.pathname).toBe("/aceptar-condiciones/");
+      expect(b.searchParams.get("next")).toBe("/app/bienvenida/");
+      await gotoReady(page, "/app/");
+      expect(new URL(page.url()).pathname).toBe("/aceptar-condiciones/");
+      expect(new URL(page.url()).search).toBe("");
+    });
+  }
+
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [320, 390, 1280]) {
+      test(`la pantalla de aceptación no desborda (${lang}, ${width} px) y ofrece Aceptar y Cerrar sesión`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await setup(context, { profile: completeProfile({ terms_version: null, terms_accepted_at: null, business_declared_at: null }) }, lang);
+        await gotoReady(page, "/app/ajustes/");
+        expect(new URL(page.url()).pathname).toBe("/aceptar-condiciones/");
+        await expect(page.getByRole("button", { name: lang === "en" ? "Accept and continue" : "Aceptar y continuar" })).toBeVisible();
+        await expect(page.getByRole("button", { name: lang === "en" ? "Sign out" : "Cerrar sesión" })).toBeVisible();
+        const o = await page.evaluate(() => ({ vw: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+        expect(o.scrollWidth, `${lang} @${width}`).toBeLessThanOrEqual(o.vw);
+      });
+    }
+  }
+});
+
 // ── Con sesión: marco, Inicio y navegación ───────────────────────────────────────────────────────────────────────────────────
 test.describe("marco del área privada", () => {
   test("Inicio en inglés: marco con menú, empresa, enlace para saltar, CSP con nonce, noindex y sin analítica ni violaciones", async ({ page, context }) => {
@@ -361,8 +409,8 @@ test.describe("marco del área privada", () => {
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Security" })).toBeVisible();
-    // La pestaña Plan (U7) no está en el menú.
-    await expect(nav.getByRole("link", { name: /plan/i })).toHaveCount(0);
+    // La pestaña Plan y facturas (PLANUI) está en el menú y lleva a /app/plan/.
+    await expect(nav.getByRole("link", { name: "Plan and invoices" })).toHaveAttribute("href", "/app/plan/");
     await expect(page.getByTestId("company-summary")).toContainText("Acme Co.");
     await expect(page.getByTestId("company-summary")).toContainText("South Korea");
     await expect(page.getByTestId("company-summary")).toContainText("KR1234567890");

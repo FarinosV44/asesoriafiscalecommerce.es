@@ -92,7 +92,7 @@ function deps(admin: AdminLinkApi, ip: string, inbox: Mail[], allow: AccessDeps[
 }
 
 describe("S1: un segundo alta sobre una cuenta sin confirmar no la toma", () => {
-  const victim = { email: "cfo@victim.example", password: "victim chosen passphrase", consent: true, companyName: "Victim GmbH", country: "DE", vatNumber: "DE123456789" };
+  const victim = { email: "cfo@victim.example", password: "victim chosen passphrase", consent: true, terms: true, business: true, companyName: "Victim GmbH", country: "DE", vatNumber: "DE123456789" };
   const attacker = { ...victim, password: "attacker passphrase 123", companyName: "Attacker Ltd", country: "MT", vatNumber: "MT99999999" };
 
   it("la contraseña y la empresa del atacante no llegan a la cuenta de la víctima; el correo lleva a elegir contraseña", async () => {
@@ -206,7 +206,7 @@ describe("S3: el tope global agotado ya no es un éxito silencioso", () => {
     for (let ip = 1; ip <= 10; ip++)
       for (let i = 0; i < 10; i++) await requestPasswordResetCore(deps(g.admin, `198.51.100.${ip}`, junk, (s, k) => allowAccess(s, k, { RATE_LIMIT_AUTH_EMAIL_PER_HOUR: "100" } as unknown as NodeJS.ProcessEnv, Date.parse("2026-12-05T10:00:00Z"))), { email: `x${ip}-${i}@junk.example` });
     const inbox: Mail[] = [];
-    const legit = { email: "new.client@company.example", password: "a long and safe passphrase", consent: true, companyName: "Real GmbH", country: "DE" };
+    const legit = { email: "new.client@company.example", password: "a long and safe passphrase", consent: true, terms: true, business: true, companyName: "Real GmbH", country: "DE" };
     const r = await signUpWithEmailCore(deps(g.admin, "192.0.2.200", inbox, (s, k) => allowAccess(s, k, { RATE_LIMIT_AUTH_EMAIL_PER_HOUR: "100" } as unknown as NodeJS.ProcessEnv, Date.parse("2026-12-05T10:00:00Z"))), legit);
     expect(r).toMatchObject({ ok: false, message: expect.stringMatching(/temporarily unavailable/i) });
     expect(inbox).toHaveLength(0);
@@ -223,7 +223,7 @@ describe("S3: el tope global agotado ya no es un éxito silencioso", () => {
     for (let i = 0; i < 25; i++) results.push(allowAccess("ip_hour", "203.0.113.9", env, t + i) ? "ok" : "no");
     expect(results.filter((r) => r === "ok")).toHaveLength(20);
     // Otra IP sigue pudiendo registrarse.
-    const r = await signUpWithEmailCore(deps(g.admin, "203.0.113.10", inbox, allow), { email: "ok@company.example", password: "a long and safe passphrase", consent: true, companyName: "Real GmbH", country: "DE" });
+    const r = await signUpWithEmailCore(deps(g.admin, "203.0.113.10", inbox, allow), { email: "ok@company.example", password: "a long and safe passphrase", consent: true, terms: true, business: true, companyName: "Real GmbH", country: "DE" });
     expect(r).toEqual({ ok: true });
     expect(inbox).toHaveLength(1);
   });

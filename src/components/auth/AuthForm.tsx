@@ -6,12 +6,11 @@ import { signUpWithEmail } from "@/app/(plataforma)/(acceso)/registro/actions";
 import { AUTH_LINK } from "@/components/auth/AuthShell";
 import { DataProtectionNotice } from "@/components/auth/DataProtectionNotice";
 import { GoogleButton, OrDivider } from "@/components/auth/GoogleButton";
-import { TermsAcceptance } from "@/components/auth/TermsAcceptance";
+import { SignupLegalNote } from "@/components/auth/ContractAcceptance";
 import { VerifyEmailScreen, type ResendResult } from "@/components/auth/VerifyEmailScreen";
 import { FormAlert, SelectField, SubmitButton, TextField } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { authCopy } from "@/content/platform/auth-copy";
-import { PRIVACY_POLICY_VERSION } from "@/content/site";
 import { countryOptions, normalizeVat, validateCompanyName, validateCountry, validateVat } from "@/lib/auth/company";
 import { translateAuthError } from "@/lib/auth/errors";
 import { authErrorMessage, callbackUrl, startGoogleSignIn } from "@/lib/auth/google";
@@ -23,7 +22,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
 import { safeNext } from "@/lib/safe-next";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 
-type Field = "email" | "password" | "consent" | "company" | "country" | "vat";
+type Field = "email" | "password" | "company" | "country" | "vat";
 type Errors = Partial<Record<Field, string | null>>;
 type FieldEl = HTMLElement | null;
 
@@ -31,6 +30,8 @@ type FieldEl = HTMLElement | null;
  * emailDelivery (solo alta): "app" = acción del servidor y nuestro correo por Resend; "supabase" (por defecto) = signUp desde el
  * navegador como siempre. Lo decide la página en el servidor (accessEmailMode). El alta pide empresa, país de establecimiento y
  * NIF-IVA (opcional) además de correo y contraseña: viajan en los metadatos del usuario y se copian al perfil al confirmar.
+ * Sin casillas de aceptación (D-072): marcar casillas aquí no cuenta como aceptación (quien rellena el alta puede no ser quien
+ * controla el buzón). Una nota informa de que las condiciones, el encargo y la política se aceptan en /aceptar-condiciones/.
  */
 export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "supabase" }: { lang: PlatformLang; mode: "signin" | "signup"; googleEnabled?: boolean; emailDelivery?: "app" | "supabase" }) {
   const copy = authCopy(lang);
@@ -42,11 +43,10 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
   const [company, setCompany] = useState("");
   const [country, setCountry] = useState("");
   const [vat, setVat] = useState("");
-  const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<{ kind: "idle" | "loading" | "error" | "sent"; message?: string }>({ kind: "idle" });
   const [google, setGoogle] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-  const refs = useRef<Record<Field, FieldEl>>({ email: null, password: null, consent: null, company: null, country: null, vat: null });
+  const refs = useRef<Record<Field, FieldEl>>({ email: null, password: null, company: null, country: null, vat: null });
   const countries = useMemo(() => countryOptions(lang), [lang]);
   // Error que escribe /auth/callback/ (?error=google, enlace, ...): solo códigos conocidos.
   const urlError = authErrorMessage(params.get("error"), copy);
@@ -55,7 +55,6 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
   const check: Record<Field, (val?: string) => string | null> = {
     email: (x = email) => validateEmail(x, v),
     password: (x = password) => (signup ? validateNewPassword(x, v) : validateCurrentPassword(x, v)),
-    consent: () => (signup && !consent ? v.consentSignup : null),
     company: (x = company) => (signup ? validateCompanyName(x, v) : null),
     country: (x = country) => (signup ? validateCountry(x, v) : null),
     vat: (x = vat) => (signup ? validateVat(x, v) : null),
@@ -66,13 +65,13 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
     set(val);
     if (errors[k]) setErrors((prev) => ({ ...prev, [k]: check[k](val) }));
   };
-  const order: Field[] = signup ? ["company", "country", "vat", "email", "password", "consent"] : ["email", "password"];
+  const order: Field[] = signup ? ["company", "country", "vat", "email", "password"] : ["email", "password"];
 
   // Destino pedido en /registro/?next=… (C1): validado aquí y otra vez en el servidor. Sin él, la bienvenida.
   const wantedNext = safeNext(params.get("next"), "");
   const signupDest = wantedNext || SIGNUP_DEFAULT_NEXT;
   const emailRedirectTo = () => callbackUrl(window.location.origin, signupDest);
-  const signupPayload = () => ({ email: email.trim(), password, consent, companyName: company.trim(), country, vatNumber: normalizeVat(vat) || null, next: wantedNext || null });
+  const signupPayload = () => ({ email: email.trim(), password, companyName: company.trim(), country, vatNumber: normalizeVat(vat) || null, next: wantedNext || null });
 
   async function withGoogle() {
     if (google.busy) return;
@@ -94,7 +93,7 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
     if (first) return refs.current[first]?.focus();
     if (signup && emailDelivery === "app") {
       setState({ kind: "loading" });
-      // En el servidor (src/server/auth/email-access.ts): mismas validaciones y consentimiento, límites y nuestro correo de
+      // En el servidor (src/server/auth/email-access.ts): mismas validaciones, límites y nuestro correo de
       // confirmación por Resend. La respuesta no revela si el correo ya tenía cuenta.
       const r = await signUpWithEmail(signupPayload()).catch(() => ({ ok: false as const, message: copy.server.failed }));
       if (!r.ok) {
@@ -119,8 +118,6 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
         options: {
           emailRedirectTo: emailRedirectTo(),
           data: {
-            privacy_accepted: true,
-            privacy_policy_version: PRIVACY_POLICY_VERSION,
             company_name: company.trim(),
             country_of_establishment: country,
             ...(normalizeVat(vat) ? { vat_number: normalizeVat(vat) } : {}),
@@ -228,16 +225,7 @@ export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "s
         />
         {signup && (
           <>
-            <TermsAcceptance
-              lang={lang}
-              checked={consent}
-              onChange={(c) => {
-                setConsent(c);
-                if (c) setErrors((prev) => ({ ...prev, consent: null }));
-              }}
-              error={errors.consent}
-              inputRef={(el) => void (refs.current.consent = el)}
-            />
+            <SignupLegalNote lang={lang} />
             <DataProtectionNotice lang={lang} />
           </>
         )}
