@@ -624,6 +624,16 @@ Pantalla `/app/epr/`, rama `epr-ui`, sin migraciones. Reutiliza el backend de §
 **Límites deliberados.** La página no presenta nada ante MITECO ni ante un sistema colectivo (SCRAP), no calcula tasas ni contribuciones y no afirma que la empresa cumpla. Otros países y flujos no tienen formulario de cantidades porque el repositorio no tiene una lista de categorías verificada. La frecuencia de declaración de cada país no se conoce: se deduce o se elige para revisar. Los textos (`src/content/platform/epr-copy.ts`, inglés y español) están pendientes de revisión jurídica.
 
 **Pruebas.** Unidad: `epr-ui-input`, `epr-ui-actions`, `epr-ui-render`, `epr-ui-guards`; E2E `tests/e2e/epr.spec.ts` con Supabase simulado (dos modos: cobro cerrado y `E2E_BILLING_OPEN=1`); capturas en `docs/screenshots/epr/`.
+### 2.15 Control GPSR: interfaz (unidad GPSR (interfaz), 06/12/2026)
+Pantalla `/app/productos/`, rama `gpsr-ui`, sin migraciones. Reutiliza el backend de §2.12 (`src/server/products/*`, `gpsrChecklist`, tabla `products`) y los derechos de §2.13 (función `productos`, plan Control).
+
+**Acceso.** `requireEntity("/app/productos/")`; después `featureAccess(await loadEntityEntitlements(...), "productos")`. Sin derecho se pinta `ProductsUpsell` (texto de `planLimitText("productos")`, `plansHref`) y se vuelve antes de leer productos. `nuevo` y `[id]` devuelven a la lista a quien no es owner o admin o no tiene el derecho. Un member o viewer lee sin ver alta, edición ni «Quitar».
+
+**Bloques.** Cifras; aviso del módulo; una tarjeta por producto (estado, SKU, tipo, países, lista de seis puntos o nota de alcance si ningún país es de la UE, avisos relacionados, notas); ayuda con tres tarjetas (qué hace la página, asesoramiento jurídico, persona responsable) y versión de la lista.
+
+**Acciones.** `saveProduct` y `removeProduct` (`src/app/(plataforma)/app/product-actions.ts`) delegan en `src/server/products/actions-core.ts` con dependencias inyectadas. Orden: origen, sesión verificada, `allowProductWrite` (60 por minuto), UUID, rol owner o admin, derecho `productos` (falla cerrado); el servidor pone empresa e id después de lo recibido. El registro de persona responsable solo viaja con «sí hay persona responsable». Errores por código con textos del catálogo.
+
+**Límites deliberados.** La página no dice nunca que un producto sea conforme, seguro ni certificado; no calcula importes ni nombra colaboradores. Textos pendientes de revisión jurídica (LEGAL-REVIEW). **Pruebas.** Unidad: `products-ui-input`, `-actions`, `-guards`, `-render`; E2E `tests/e2e/productos.spec.ts` (dos modos como EPR); capturas en `docs/screenshots/gpsr/`.
 
 ---
 

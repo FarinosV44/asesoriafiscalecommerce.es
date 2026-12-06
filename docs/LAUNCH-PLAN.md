@@ -55,7 +55,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | IMPORTS | Informe de transacciones de IVA de Amazon y exportación de pedidos de Shopify por archivo (CSV), `stream-csv.ts`, `sales_aggregates` | D7 | L |
 | VATEST | `src/rules/vat-estimate.ts` con `VAT_ESTIMATE_VERSION` y pantalla | D7, IMPORTS | M |
 | EPR | `/app/epr/` y `epr_quantities` | D4 | M. Interfaz hecha (06/12/2026, rama `epr-ui`, sin integrar): obligaciones por país y flujo, kilos por material de España, números de registro, upsell de plan; sin migraciones; categorías y frecuencias por país pendientes de verificar |
-| GPSR | `/app/productos/` y `products`; prohibido afirmar conformidad | D4 | M |
+| GPSR | `/app/productos/` y `products`; prohibido afirmar conformidad | D4 | M. Interfaz hecha (06/12/2026, rama `gpsr-ui`, sin integrar): lista, alta, edición y quitar, seis puntos por producto, upsell de plan; sin migraciones |
 | D8 | Documentos (subida, descarga, borrado), portado de AFD sin OCR | D4 | M |
 | REPORTS | `/app/informes/`, ficha imprimible, CSV con protección de fórmulas | D5, D6, D7, VATEST, EPR, GPSR | M |
 | U10 | Exportar y borrar la cuenta (portado de AFD); cancela suscripciones vivas | todas las migraciones | L |
