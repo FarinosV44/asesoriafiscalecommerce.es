@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 /**
  * Área privada /app/ (ECC-U6, D-062, D-066): marco, Inicio, Ajustes, Seguridad, incorporación y 404. Con sesión: no hay Supabase
@@ -158,12 +159,55 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
 
 const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null, registrations: [], sales: [], customDeadlines: [], regWrites: [] };
 
+// Calendario (D6): estado del simulado para registros, marcas, plazos propios, recordatorios y el enlace .ics.
+interface Cal {
+  registrations: Array<Record<string, unknown>>;
+  /** `staff`: marca puesta por el personal de ECC (la sesión la ve pero no puede borrarla). */
+  marks: Array<{ deadline_key: unknown; state: unknown; staff?: boolean }>;
+  custom: Array<{ id: string; title: unknown; due_on: unknown; country: unknown; done_at: string | null; created_by?: string | null }>;
+  prefs: Array<Record<string, unknown>>;
+  feed: { hash: string; created_at: string; rotated_at: string | null; last_used_at: string | null } | null;
+  writes: string[];
+  /** Con un número, la alta de plazos propios falla con `hard_limit:custom_deadlines` al llegar a él. */
+  customLimit: number;
+  readOnly: boolean;
+  feedFetches: number;
+}
+const todayMadrid = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/**
+ * Las pantallas de D5 (Inicio, Países) y el calendario (D6) leen las mismas tablas. Fuera del bloque del calendario manda el estado
+ * de D5 (`mock.registrations`, `mock.customDeadlines`, sin marcas); dentro (`calendarMode`, puesto por su beforeEach) manda `cal`.
+ */
+let calendarMode = false;
+const cal: Cal = { registrations: [], marks: [], custom: [], prefs: [], feed: null, writes: [], customLimit: 200, readOnly: false, feedFetches: 0 };
+function resetCal() {
+  const t = todayMadrid();
+  cal.registrations = [
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000001", country: "ES", kind: "oss_union", stream: null, status: "granted", granted_on: "2026-01-01", valid_until: null, representative: "none" },
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-000000000002", country: "ES", kind: "vat", stream: null, status: "granted", granted_on: "2026-01-01", valid_until: null, representative: "none" },
+  ];
+  cal.marks = [];
+  cal.custom = [
+    { id: "cccccccc-cccc-4ccc-8ccc-000000000101", title: "Renew power of attorney", due_on: addDays(t, 3), country: "DE", done_at: null, created_by: USER_ID },
+    { id: "cccccccc-cccc-4ccc-8ccc-000000000102", title: "Quarterly review with the adviser", due_on: addDays(t, 45), country: null, done_at: null, created_by: "dddddddd-dddd-4ddd-8ddd-000000000002" },
+    { id: "cccccccc-cccc-4ccc-8ccc-000000000103", title: "Pay local fee", due_on: addDays(t, -3), country: "FR", done_at: null },
+  ];
+  cal.prefs = [];
+  cal.feed = null;
+  cal.writes = [];
+  cal.customLimit = 200;
+  cal.readOnly = false;
+  cal.feedFetches = 0;
+}
+
 function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null; registrations?: Array<Record<string, unknown>>; sales?: Array<Record<string, unknown>>; customDeadlines?: Array<Record<string, unknown>>; svc?: Partial<SvcState> } = {}) {
   mock.user = over.user ?? baseUser();
   mock.profile = over.profile === undefined ? completeProfile() : over.profile;
   // Por defecto, quien tiene empresa en su perfil ya tiene su primera empresa (D4); sin empresa en el perfil, ninguna.
   const p = mock.profile;
   mock.members = over.members ?? (p && p.company_name ? [{ role: "owner", entity: entityOf({ legal_name: String(p.company_name), country_of_establishment: String(p.country_of_establishment ?? "KR"), vat_number: (p.vat_number as string | null) ?? null }) }] : []);
+  resetCal();
   mock.entityPatches = [];
   mock.creates = [];
   mock.entityLimit = over.entityLimit ?? null;
@@ -332,10 +376,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const lim = Number(url.searchParams.get("limit") ?? rows.length);
     return rows.slice(off, off + lim);
   };
-  if (p === "/rest/v1/deadline_marks" || p === "/rest/v1/documents") return send(res, 200, []);
+  if (p === "/rest/v1/documents" || (p === "/rest/v1/deadline_marks" && !calendarMode)) return send(res, 200, []);
   if (p === "/rest/v1/oss_sales" && req.method === "GET") return send(res, 200, pageOf(mock.sales));
-  if (p === "/rest/v1/custom_deadlines" && req.method === "GET") return send(res, 200, pageOf(mock.customDeadlines));
-  if (p === "/rest/v1/country_registrations") {
+  if (p === "/rest/v1/custom_deadlines" && req.method === "GET" && !calendarMode) return send(res, 200, pageOf(mock.customDeadlines));
+  if (p === "/rest/v1/country_registrations" && !calendarMode) {
     const eq = (k: string) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
     const roleIn = (entityId: string) => mock.members.find((x) => x.entity.id === entityId)?.role ?? null;
     // Las filas que lleva o representa ECC no se pueden modificar con la sesión del cliente (RLS): UPDATE/DELETE no tocan ninguna fila.
@@ -375,6 +419,108 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     // Con .select() (guardado de Ajustes) PostgREST devuelve la fila actualizada; sin ella, 204.
     if (/return=representation/.test(String(req.headers.prefer ?? ""))) return send(res, 200, mock.profile ? [mock.profile] : []);
     return send(res, 204);
+  }
+  // ── Calendario (D6): registros, marcas, plazos propios, recordatorios y enlace .ics ──
+  const eqOf = (c: string) => (url.searchParams.get(c) ?? "").replace(/^eq\./, "");
+  const inOf = (c: string) => (url.searchParams.get(c) ?? "").replace(/^in\.\(/, "").replace(/\)$/, "").split(",").filter(Boolean);
+  const rows = /return=representation/.test(String(req.headers.prefer ?? ""));
+  const single = /vnd\.pgrst\.object/.test(String(req.headers.accept ?? ""));
+  if (p === "/rest/v1/country_registrations" && req.method === "GET") return send(res, 200, cal.registrations);
+  if (p === "/rest/v1/deadline_marks") {
+    if (req.method === "GET") return send(res, 200, cal.marks.map(({ deadline_key, state }) => ({ deadline_key, state })));
+    if (req.method === "DELETE") {
+      const key = eqOf("deadline_key");
+      cal.writes.push(`mark-delete ${key}`);
+      // La RLS no deja borrar las marcas del personal: no coinciden filas (como en la base real).
+      const gone = cal.marks.filter((m) => m.deadline_key === key && !m.staff);
+      cal.marks = cal.marks.filter((m) => !gone.includes(m));
+      return rows ? send(res, 200, gone.map((m) => ({ deadline_key: m.deadline_key }))) : send(res, 204);
+    }
+    if (req.method === "POST") {
+      const b = await body(req);
+      cal.writes.push(`mark-insert ${String(b.deadline_key)} ${String(b.state)}`);
+      cal.marks.push({ deadline_key: b.deadline_key, state: b.state });
+      return send(res, 201);
+    }
+  }
+  if (p === "/rest/v1/custom_deadlines") {
+    if (req.method === "GET") return send(res, 200, cal.custom);
+    if (req.method === "POST") {
+      const b = await body(req);
+      if (cal.custom.length >= cal.customLimit) return send(res, 400, { code: "P0001", message: "hard_limit:custom_deadlines", details: null, hint: null });
+      const id = `cccccccc-cccc-4ccc-8ccc-${String(900000000000 + cal.custom.length + 1)}`;
+      cal.writes.push(`custom-add ${String(b.title)} ${String(b.due_on)} ${String(b.country)}`);
+      cal.custom.push({ id, title: b.title, due_on: b.due_on, country: b.country ?? null, done_at: null, created_by: USER_ID });
+      return send(res, 201, single ? { id } : [{ id }]);
+    }
+    const id = eqOf("id");
+    const row = cal.custom.find((c) => c.id === id);
+    if (req.method === "PATCH") {
+      const b = await body(req);
+      if (!row || cal.readOnly) return send(res, 200, []);
+      cal.writes.push(`custom-done ${b.done_at === null ? "null" : "set"}`);
+      row.done_at = b.done_at as string | null;
+      return rows ? send(res, 200, [{ id }]) : send(res, 204);
+    }
+    if (req.method === "DELETE") {
+      if (!row || cal.readOnly) return send(res, 200, []);
+      cal.writes.push("custom-delete");
+      cal.custom = cal.custom.filter((c) => c.id !== id);
+      return rows ? send(res, 200, [{ id }]) : send(res, 204);
+    }
+  }
+  if (p === "/rest/v1/deadline_alert_prefs") {
+    if (req.method === "GET") return send(res, 200, cal.prefs);
+    if (req.method === "PATCH") {
+      const b = await body(req);
+      const topics = inOf("topic");
+      const hit = cal.prefs.filter((x) => topics.includes(String(x.topic)));
+      for (const x of hit) Object.assign(x, b);
+      cal.writes.push(`prefs-update ${hit.length}`);
+      return send(res, 200, hit.map((x) => ({ topic: x.topic })));
+    }
+    if (req.method === "POST") {
+      const b = await body(req);
+      const list = (Array.isArray(b) ? b : [b]) as Array<Record<string, unknown>>;
+      cal.writes.push(`prefs-insert ${list.map((x) => String(x.topic)).join(",")} ${String(list[0]?.days_before)} ${String(list[0]?.lang)}`);
+      cal.prefs.push(...list);
+      return send(res, 201);
+    }
+    if (req.method === "DELETE") {
+      const topics = inOf("topic");
+      cal.writes.push(`prefs-delete ${topics.join(",")}`);
+      cal.prefs = cal.prefs.filter((x) => !topics.includes(String(x.topic)));
+      return send(res, 204);
+    }
+  }
+  if (p === "/rest/v1/calendar_feed_tokens") {
+    if (req.method === "GET") return send(res, 200, cal.feed ? [{ created_at: cal.feed.created_at, rotated_at: cal.feed.rotated_at, last_used_at: cal.feed.last_used_at }] : []);
+    if (req.method === "PATCH") {
+      const b = await body(req);
+      if (!cal.feed) return send(res, 200, []);
+      cal.writes.push("feed-rotate");
+      cal.feed = { ...cal.feed, hash: String(b.token_hash), rotated_at: new Date().toISOString(), last_used_at: null };
+      return send(res, 200, [{ entity_id: ENTITY_A }]);
+    }
+    if (req.method === "POST") {
+      const b = await body(req);
+      cal.writes.push("feed-create");
+      cal.feed = { hash: String(b.token_hash), created_at: new Date().toISOString(), rotated_at: null, last_used_at: null };
+      return send(res, 201);
+    }
+    if (req.method === "DELETE") {
+      const had = cal.feed !== null;
+      cal.writes.push("feed-revoke");
+      cal.feed = null;
+      return send(res, 200, had ? [{ entity_id: ENTITY_A }] : []);
+    }
+  }
+  if (p === "/rest/v1/rpc/calendar_feed_resolve" && req.method === "POST") {
+    const b = await body(req);
+    cal.feedFetches++;
+    const m = mock.members[0];
+    if (!cal.feed || cal.feed.hash !== b.p_hash || !m) return send(res, 200, null);
+    return send(res, 200, { entity: { id: m.entity.id, legal_name: m.entity.legal_name, country_of_establishment: m.entity.country_of_establishment, intra_eu_operations: m.entity.intra_eu_operations, intrastat_obliged: m.entity.intrastat_obliged, created_at: m.entity.created_at }, registrations: cal.registrations, marks: cal.marks, custom: cal.custom });
   }
   return send(res, 404, { msg: `sin simular: ${req.method} ${p}` });
 }
@@ -1537,6 +1683,584 @@ test.describe("empresas (D4)", () => {
     expect(menu.right).toBeLessThanOrEqual(320);
     const o = await overflowOf(page);
     expect(o.offenders).toEqual([]);
+  });
+});
+
+// ── Calendario (D6): plazos, marcas, plazos propios, recordatorios y enlace .ics ─────────────────────────────────────────────────
+test.describe("calendario (D6)", () => {
+  test.beforeEach(() => {
+    calendarMode = true;
+  });
+  test.afterEach(() => {
+    calendarMode = false;
+  });
+  const DE = () => ({ members: [{ role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co.", country_of_establishment: "DE", vat_number: "DE123456789", intra_eu_operations: true }) }] });
+  const board = (page: Page) => page.getByTestId("calendar-board");
+  const items = (page: Page) => page.getByTestId("deadline-item");
+  const status = (page: Page) => page.getByTestId("calendar-status");
+  const open = async (page: Page, context: BrowserContext, lang: "en" | "es" = "en", over: Parameters<typeof reset>[0] = {}) => {
+    await setup(context, { ...DE(), ...over }, lang);
+    await gotoReady(page, "/app/calendario/");
+  };
+  const FEED_RE = /\/api\/calendar\/[A-Za-z0-9_-]{43}\.ics\?lang=(en|es)$/;
+
+  test("la página en inglés: marco, pestaña activa, plazos de modelo y propios, estimación, CSP con nonce, noindex y sin errores", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context);
+    const csp = watchCsp(page);
+    const consoleErrors: string[] = [];
+    page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 160)));
+    const failed: string[] = [];
+    page.on("requestfailed", (r) => failed.push(`${r.method()} ${r.url()}`));
+    const res = await gotoReady(page, "/app/calendario/");
+    expect(res?.status()).toBe(200);
+    expect(res?.headers()["x-robots-tag"]).toMatch(/noindex/);
+    expect(res?.headers()["cache-control"]).toMatch(/no-store/);
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.locator("h1")).toHaveText("Calendar");
+    await expect(page.getByRole("navigation", { name: "Private area" }).getByRole("link", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.locator("main")).toContainText("They are estimates based on the data you entered, not filings.");
+    expect(await items(page).count()).toBeGreaterThan(3);
+    await expect(page.locator("[data-testid=deadline-item][data-kind=model]").first()).toBeVisible();
+    await expect(page.locator("[data-testid=deadline-item][data-kind=custom]").filter({ hasText: "Renew power of attorney" })).toHaveCount(1);
+    // Hecho / presentado no salen por defecto.
+    await expect(page.locator("[data-testid=deadline-item][data-state=filed], [data-testid=deadline-item][data-state=done]")).toHaveCount(0);
+    await expect(page.getByTestId("result-count")).toContainText("deadlines");
+    const raw = await context.request.get("/app/calendario/");
+    const policy = raw.headers()["content-security-policy"] ?? "";
+    expect(policy).toMatch(/script-src[^;]*'nonce-/);
+    for (const t of ((await raw.text()).match(/<script\b[^>]*>/gi) ?? []).filter((x) => !/ld\+json/.test(x))) expect(t).toContain("nonce=");
+    expect(csp).toEqual([]);
+    expect(consoleErrors.filter((e) => !/favicon|Failed to load resource/i.test(e))).toEqual([]);
+    expect(failed).toEqual([]);
+  });
+
+  test("la página en español usa el copy en español de España", async ({ page, context }) => {
+    await open(page, context, "es");
+    await expect(page.locator("h1")).toHaveText("Calendario");
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await expect(page.getByTestId("view-month")).toHaveText("Mes");
+    await expect(page.getByTestId("country-filter")).toContainText("Todos los países");
+    await expect(page.getByTestId("add-deadline-card")).toContainText("Añade un plazo propio");
+    await expect(page.getByTestId("reminders-card")).toContainText("Recordatorios por correo");
+    await expect(page.getByTestId("feed-card")).toContainText("Enlace del calendario (.ics)");
+    await expect(page.locator("main")).not.toContainText(/pr[oó]ximamente|coming soon/i);
+  });
+
+  test("marcar un plazo de modelo como presentado: escribe borrar y alta con la versión, desaparece de la lista y se puede deshacer", async ({ page, context }) => {
+    await open(page, context);
+    const before = await items(page).count();
+    const first = page.locator("[data-testid=deadline-item][data-kind=model]").first();
+    await first.getByTestId("act-filed").click();
+    await expect(status(page)).toContainText("Marked as filed.");
+    await expect.poll(() => items(page).count()).toBe(before - 1);
+    const [del, ins] = cal.writes.slice(-2);
+    expect(del).toMatch(/^mark-delete (303|349|oss|ioss|intrastat|390)-\d{4}/);
+    expect(ins).toMatch(/^mark-insert \S+ filed$/);
+    expect(ins!.split(" ")[1]).toBe(del!.split(" ")[1]);
+    await page.getByTestId("show-closed").check();
+    await expect.poll(() => items(page).count()).toBe(before);
+    const closed = page.locator("[data-testid=deadline-item][data-state=filed]");
+    await expect(closed).toHaveCount(1);
+    await expect(closed.getByTestId("act-filed")).toHaveCount(0);
+    await closed.getByTestId("act-undo").click();
+    await expect(status(page)).toContainText("Deadline reopened.");
+    expect(cal.writes.at(-1)).toMatch(/^mark-delete /);
+    await expect(page.locator("[data-testid=deadline-item][data-state=filed]")).toHaveCount(0);
+  });
+
+  test("«No aplica» escribe la marca not_applicable", async ({ page, context }) => {
+    await open(page, context);
+    await page.locator("[data-testid=deadline-item][data-kind=model]").first().getByTestId("act-na").click();
+    await expect(status(page)).toContainText("Marked as not applicable.");
+    expect(cal.writes.at(-1)).toMatch(/^mark-insert \S+ not_applicable$/);
+  });
+
+  test("plazo propio: errores en línea (título vacío, fecha mal), alta correcta con título recortado y aparece en la lista", async ({ page, context }) => {
+    await open(page, context);
+    const form = page.getByTestId("add-deadline-form");
+    await form.getByRole("button", { name: "Add deadline" }).click();
+    await expect(errorsOf(page).first()).toBeVisible();
+    await expect(form).toContainText("Write a short title (1 to 120 characters).");
+    await expect(form).toContainText("Choose a valid date.");
+    expect(cal.writes.filter((w) => w.startsWith("custom-add"))).toEqual([]);
+    await form.getByLabel("What is it?").fill(`  Review   VAT   registration  `);
+    await form.getByLabel("Date").fill(addDays(todayMadrid(), 20));
+    await form.getByLabel(/Country/).selectOption("FR");
+    await form.getByRole("button", { name: "Add deadline" }).click();
+    await expect(page.getByTestId("add-deadline-ok")).toHaveText("Deadline added.");
+    expect(cal.writes.at(-1)).toBe(`custom-add Review VAT registration ${addDays(todayMadrid(), 20)} FR`);
+    await expect(items(page).filter({ hasText: "Review VAT registration" })).toHaveCount(1);
+    await expect(form.getByLabel("What is it?")).toHaveValue("");
+  });
+
+  test("el tope de plazos propios y los títulos de 121 caracteres dan un mensaje claro sin escribir", async ({ page, context }) => {
+    await open(page, context);
+    const form = page.getByTestId("add-deadline-form");
+    await form.getByLabel("What is it?").fill("x".repeat(130));
+    await form.getByLabel("Date").fill(addDays(todayMadrid(), 5));
+    await form.getByRole("button", { name: "Add deadline" }).click();
+    await expect(form).toContainText("Use 120 characters or fewer.");
+    expect(cal.writes.filter((w) => w.startsWith("custom-add"))).toEqual([]);
+    cal.customLimit = cal.custom.length;
+    await form.getByLabel("What is it?").fill("One more");
+    await form.getByRole("button", { name: "Add deadline" }).click();
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toContainText("maximum number of your own deadlines");
+  });
+
+  test("plazo propio: hecho, reabrir y borrar con confirmación", async ({ page, context }) => {
+    await open(page, context);
+    const own = () => items(page).filter({ hasText: "Renew power of attorney" });
+    await own().getByTestId("act-done").click();
+    await expect(status(page)).toContainText("Marked as done.");
+    await expect(own()).toHaveCount(0); // hecho: oculto por defecto
+    await page.getByTestId("show-closed").check();
+    await expect(own().first()).toHaveAttribute("data-state", "done");
+    await own().getByTestId("act-reopen").click();
+    await expect(status(page)).toContainText("Deadline reopened.");
+    expect(cal.writes).toContain("custom-done null");
+    await own().getByTestId("act-delete").click();
+    await expect(own().getByTestId("act-delete-yes")).toBeVisible();
+    await own().getByTestId("act-delete-no").click();
+    await expect(own()).toHaveCount(1);
+    expect(cal.writes).not.toContain("custom-delete");
+    await own().getByTestId("act-delete").click();
+    await own().getByTestId("act-delete-yes").click();
+    await expect(status(page)).toContainText("Deadline deleted.");
+    await expect(own()).toHaveCount(0);
+    expect(cal.writes.at(-1)).toBe("custom-delete");
+  });
+
+  test("filtro de país: solo los plazos de ese país; «todos» los devuelve", async ({ page, context }) => {
+    await open(page, context);
+    const total = await items(page).count();
+    await page.getByTestId("country-filter").selectOption("FR");
+    await expect(items(page)).toHaveCount(1);
+    await expect(items(page).first()).toContainText("Pay local fee");
+    await page.getByTestId("country-filter").selectOption("");
+    await expect(items(page)).toHaveCount(total);
+    await page.getByTestId("country-filter").selectOption("DE");
+    expect(await items(page).count()).toBeGreaterThanOrEqual(1);
+  });
+
+  test("vista de mes: navega entre meses, un día con plazos filtra la lista y «mostrar todo el mes» la restablece", async ({ page, context }) => {
+    await open(page, context);
+    await page.getByTestId("view-month").click();
+    await expect(page.getByTestId("view-month")).toHaveAttribute("aria-pressed", "true");
+    const title = await page.getByTestId("month-title").textContent();
+    await page.getByTestId("month-next").click();
+    expect(await page.getByTestId("month-title").textContent()).not.toBe(title);
+    await page.getByTestId("month-prev").click();
+    await expect(page.getByTestId("month-title")).toHaveText(title!);
+    // El plazo propio de hoy + 3 puede caer en el mes siguiente: se busca el primer día marcado de este mes o del siguiente.
+    let days = page.getByTestId("month-day");
+    if ((await days.count()) === 0) {
+      await page.getByTestId("month-next").click();
+      days = page.getByTestId("month-day");
+    }
+    expect(await days.count()).toBeGreaterThan(0);
+    const monthCount = await items(page).count();
+    await days.first().click();
+    await expect(days.first()).toHaveAttribute("aria-pressed", "true");
+    const dayCount = await items(page).count();
+    expect(dayCount).toBeGreaterThanOrEqual(1);
+    expect(dayCount).toBeLessThanOrEqual(monthCount);
+    await page.getByRole("button", { name: "Show the whole month" }).click();
+    expect(await items(page).count()).toBe(monthCount);
+    // Teclado: el botón del día se opera con Intro.
+    await days.first().focus();
+    await page.keyboard.press("Enter");
+    await expect(days.first()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("recordatorios: elegir temas y antelación guarda con el idioma; cambiar actualiza y quitar temas borra solo los de plazos", async ({ page, context }) => {
+    await open(page, context, "es");
+    const card = page.getByTestId("reminders-card");
+    await expect(card).toContainText("ana@acme.example");
+    await card.getByLabel("Mis plazos propios").check();
+    await card.getByLabel("Declaración OSS (modelo 369)").check();
+    await page.getByTestId("reminder-days").selectOption("3");
+    await card.getByRole("button", { name: "Guardar recordatorios" }).click();
+    await expect(page.getByTestId("reminders-saved")).toBeVisible();
+    expect(cal.writes.slice(-3)).toEqual(["prefs-update 0", "prefs-insert custom,oss 3 es", "prefs-delete 303,349,ioss,intrastat,390"]);
+    await gotoReady(page, "/app/calendario/");
+    await expect(page.getByTestId("reminders-card").getByLabel("Mis plazos propios")).toBeChecked();
+    await expect(page.getByTestId("reminder-days")).toHaveValue("3");
+    await page.getByTestId("reminders-card").getByLabel("Mis plazos propios").uncheck();
+    await page.getByTestId("reminder-days").selectOption("14");
+    await page.getByTestId("reminders-card").getByRole("button", { name: "Guardar recordatorios" }).click();
+    await expect(page.getByTestId("reminders-saved")).toBeVisible();
+    expect(cal.writes.filter((w) => w.startsWith("prefs-update")).at(-1)).toBe("prefs-update 1");
+    expect(cal.writes.at(-1)).toBe("prefs-delete 303,349,ioss,intrastat,390,custom");
+    expect(cal.prefs.map((x) => `${String(x.topic)}:${String(x.days_before)}`)).toEqual(["oss:14"]);
+  });
+
+  test("enlace .ics: crear (se enseña una vez), descargar el archivo real, sustituir invalida el anterior y desactivar lo cierra", async ({ page, context }) => {
+    await open(page, context);
+    await page.getByTestId("feed-create").click();
+    const input = page.getByTestId("feed-url");
+    await expect(input).toBeVisible();
+    const url = await input.inputValue();
+    expect(url).toMatch(FEED_RE);
+    const token = /calendar\/([^.]+)\.ics/.exec(url)![1]!;
+    // En la base solo está el resumen del secreto.
+    expect(cal.feed?.hash).toBe(createHash("sha256").update(token).digest("hex"));
+    expect(JSON.stringify(cal.writes)).not.toContain(token);
+    const path = new URL(url).pathname + new URL(url).search;
+    const file = await context.request.get(path, { maxRedirects: 0 });
+    expect(file.status()).toBe(200);
+    expect(file.headers()["content-type"]).toBe("text/calendar; charset=utf-8");
+    expect(file.headers()["x-robots-tag"]).toMatch(/noindex/);
+    expect(file.headers()["cache-control"]).toMatch(/no-store/);
+    const ics = (await file.text()).split("\r\n ").join("");
+    expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
+    expect(ics).toContain("Renew power of attorney");
+    expect(ics).toContain("X-WR-CALNAME:ECC · Acme Co.");
+    expect((ics.match(/BEGIN:VEVENT/g) ?? []).length).toBeGreaterThan(3);
+    expect(ics).toMatch(/not legal or tax advice/i);
+    expect(ics).not.toContain("ana@acme.example");
+    // Otro secreto o uno mal formado: el mismo 404.
+    for (const bad of ["x".repeat(43), "corto", `${"A".repeat(42)}-`]) {
+      const r = await context.request.get(`/api/calendar/${bad}.ics`, { maxRedirects: 0 });
+      expect(r.status(), bad).toBe(404);
+      expect(await r.text()).toBe("Not found\n");
+    }
+    // Sustituir pide confirmación y el enlace viejo deja de valer.
+    await gotoReady(page, "/app/calendario/");
+    await expect(page.getByTestId("feed-active")).toContainText("You have an active link.");
+    await expect(page.getByTestId("feed-url")).toHaveCount(0);
+    await page.getByTestId("feed-rotate").click();
+    await expect(page.getByTestId("feed-confirm")).toContainText("stops working at once");
+    await page.getByTestId("feed-confirm-yes").click();
+    const url2 = await page.getByTestId("feed-url").inputValue();
+    expect(url2).toMatch(FEED_RE);
+    expect(url2).not.toBe(url);
+    expect((await context.request.get(path, { maxRedirects: 0 })).status()).toBe(404);
+    expect((await context.request.get(new URL(url2).pathname + new URL(url2).search, { maxRedirects: 0 })).status()).toBe(200);
+    // Desactivar.
+    await gotoReady(page, "/app/calendario/");
+    await page.getByTestId("feed-revoke").click();
+    await page.getByTestId("feed-confirm-yes").click();
+    await expect(page.getByTestId("feed-note")).toHaveText("Link turned off.");
+    expect(cal.feed).toBeNull();
+    expect((await context.request.get(new URL(url2).pathname + new URL(url2).search, { maxRedirects: 0 })).status()).toBe(404);
+    await expect(page.getByTestId("feed-create")).toBeVisible();
+  });
+
+  test("quien solo ve (viewer): lista y recordatorios sí; sin botones de marcar, sin alta de plazos y el servidor lo rechaza", async ({ page, context }) => {
+    await open(page, context, "en", { members: [{ role: "viewer", entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co.", country_of_establishment: "DE" }) }] });
+    expect(await items(page).count()).toBeGreaterThan(3);
+    await expect(page.getByTestId("act-filed")).toHaveCount(0);
+    await expect(page.getByTestId("act-done")).toHaveCount(0);
+    await expect(page.getByTestId("add-viewer-only")).toBeVisible();
+    await expect(page.getByTestId("add-deadline-form")).toHaveCount(0);
+    await expect(page.getByTestId("reminders-form")).toBeVisible();
+    await expect(page.getByTestId("feed-create")).toBeVisible();
+  });
+
+  test("las acciones usan el entityId de la página, no la cookie: cambiar la empresa activa en otra pestaña no desvía lo que se escribe", async ({ page, context }) => {
+    await open(page, context, "en", { members: [{ role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co.", country_of_establishment: "DE" }) }, { role: "owner", entity: entityOf({ id: ENTITY_B, legal_name: "Beta GmbH", country_of_establishment: "DE", created_at: "2026-12-02T10:00:00Z" }) }] });
+    // La página se pintó con Acme; otra pestaña deja Beta como empresa activa.
+    await context.addCookies([{ name: "ecc_entity", value: ENTITY_B, url: `${ORIGIN}/app/` }]);
+    await page.locator("[data-testid=deadline-item][data-kind=model]").first().getByTestId("act-na").click();
+    await expect(status(page)).toContainText("Marked as not applicable.");
+    expect(cal.writes.at(-1)).toMatch(/^mark-insert \S+ not_applicable$/);
+  });
+
+  test("sin sesión, la ruta del .ics sigue respondiendo solo con un secreto válido y /app/calendario/ redirige a /acceso/", async ({ request }) => {
+    const res = await request.get("/app/calendario/", { maxRedirects: 0 });
+    expect(res.status()).toBe(307);
+    expect(new URL(res.headers().location!, ORIGIN).pathname).toBe("/acceso/");
+    const feed = await request.get(`/api/calendar/${"Z".repeat(43)}.ics`, { maxRedirects: 0 });
+    expect(feed.status()).toBe(404);
+    const post = await request.post(`/api/calendar/${"Z".repeat(43)}.ics`, { maxRedirects: 0 });
+    expect(post.status()).toBe(405);
+  });
+
+  // ── Auditoría D6: filas ilegibles, quién añadió cada plazo, notas de D2, marcas del personal ──
+  test("una fila ilegible no tumba el calendario: se avisa, se puede borrar (solo quien edita) y el resto se ve", async ({ page, context }) => {
+    await setup(context, DE(), "es");
+    cal.custom.push({ id: "cccccccc-cccc-4ccc-8ccc-000000000666", title: "Mal\u202Etítulo", due_on: addDays(todayMadrid(), 5), country: null, done_at: null, created_by: USER_ID });
+    await gotoReady(page, "/app/calendario/");
+    const box = page.getByTestId("invalid-rows");
+    await expect(box).toBeVisible();
+    await expect(box).toContainText("no se muestran");
+    await expect(page.getByTestId("deadline-item").filter({ hasText: "Renew power of attorney" })).toHaveCount(1); // lo demás sigue ahí
+    await page.getByTestId("invalid-delete").click();
+    await expect(page.getByTestId("invalid-rows")).toHaveCount(0);
+    expect(cal.writes).toContain("custom-delete");
+  });
+
+  test("las notas de estimación de D2 se ven en la página y un plazo ajeno no se llama «tuyo»", async ({ page, context }) => {
+    await setup(context, DE(), "es");
+    await gotoReady(page, "/app/calendario/");
+    const notes = page.getByTestId("calendar-notes");
+    await expect(notes).toContainText("Último día orientativo");
+    await expect(notes).toContainText("festivos autonómicos");
+    await expect(notes).toContainText("Solo calculamos los plazos de los modelos españoles");
+    await expect(notes).toContainText("ni presenta una declaración");
+    const rows = page.getByTestId("deadline-item");
+    await expect(rows.filter({ hasText: "Añadido por ti" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "Añadido por un miembro" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: /tuyo/i })).toHaveCount(0);
+  });
+
+  test("deshacer una marca del personal de ECC lo dice y la marca sigue ahí", async ({ page, context }) => {
+    await setup(context, DE(), "en");
+    await gotoReady(page, "/app/calendario/");
+    await items(page).first().getByTestId("act-filed").click();
+    await expect(status(page)).toContainText("Marked as filed.");
+    cal.marks.forEach((m) => (m.staff = true)); // el personal de ECC pasa a ser quien marcó
+    await page.getByTestId("show-closed").check();
+    await page.locator("[data-testid=deadline-item][data-state=filed]").getByTestId("act-undo").click();
+    await expect(status(page)).toContainText("ECC staff marked this deadline");
+    expect(cal.marks.length).toBe(1);
+  });
+
+  // ── Maquetación: nada desborda, tarjetas de una fila de la misma altura, acciones alineadas al pie ──
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+      test(`${lang} a ${width} px: lista, mes y enlace no desbordan; las tres herramientas en una columna a todos los anchos, del mismo ancho, sin vacío dentro y con el contenido en dos columnas desde 768 px`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await setup(context, DE(), lang);
+        const LONG_TITLE = "Renovación del poder de representación fiscal ante la administración tributaria de otro país";
+        cal.custom.push({ id: "cccccccc-cccc-4ccc-8ccc-000000000777", title: LONG_TITLE, due_on: addDays(todayMadrid(), 9), country: "DE", done_at: null }, { id: "cccccccc-cccc-4ccc-8ccc-000000000778", title: "W".repeat(110), due_on: addDays(todayMadrid(), 10), country: null, done_at: null });
+        await gotoReady(page, "/app/calendario/");
+        let o = await overflowOf(page);
+        expect(o.offenders, `lista @${width}`).toEqual([]);
+        expect(o.scrollWidth, `lista @${width}`).toBeLessThanOrEqual(o.vw);
+        await page.getByTestId("view-month").click();
+        o = await overflowOf(page);
+        expect(o.offenders, `mes @${width}`).toEqual([]);
+        expect(o.scrollWidth, `mes @${width}`).toBeLessThanOrEqual(o.vw);
+        await page.getByTestId("feed-create").click();
+        await expect(page.getByTestId("feed-url")).toBeVisible();
+        o = await overflowOf(page);
+        expect(o.offenders, `enlace @${width}`).toEqual([]);
+        expect(o.scrollWidth, `enlace @${width}`).toBeLessThanOrEqual(o.vw);
+        const tool = (id: string) => page.getByTestId(id).evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          const last = [...e.querySelectorAll("button, a[href]")].filter((b) => b.getBoundingClientRect().width > 0).pop();
+          return { top: Math.round(r.top), left: Math.round(r.left), bottom: Math.round(r.bottom), right: Math.round(r.right), height: Math.round(r.height * 10) / 10, actionGap: last ? Math.round(r.bottom - last.getBoundingClientRect().bottom) : null };
+        });
+        const [add, rem, feed] = [await tool("add-deadline-card"), await tool("reminders-card"), await tool("feed-card")];
+        // Los botones de acción quedan al pie de cada tarjeta, a la misma distancia del borde.
+        expect(Math.max(add.actionGap!, rem.actionGap!, feed.actionGap!) - Math.min(add.actionGap!, rem.actionGap!, feed.actionGap!), `botones al pie @${width}`).toBeLessThanOrEqual(2);
+        // Una columna a TODOS los anchos: una debajo de otra, del mismo ancho (sin tarjetas de alturas distintas en una fila ni huecos).
+        expect(new Set([add.left, rem.left, feed.left]).size, `una columna @${width}`).toBe(1);
+        expect(new Set([add.right, rem.right, feed.right]).size, `mismo ancho @${width}`).toBe(1);
+        expect(rem.top, `recordatorios bajo el alta @${width}`).toBeGreaterThan(add.bottom - 1);
+        expect(feed.top, `enlace bajo los recordatorios @${width}`).toBeGreaterThan(rem.bottom - 1);
+        // Sin vacío dentro de ninguna: el mayor hueco entre dos bloques de su formulario no pasa de 64 px.
+        for (const id of ["add-deadline-card", "reminders-card"]) {
+          const gap = await page.getByTestId(id).evaluate((e) => {
+            const form = e.querySelector("form")!;
+            const kids = [...form.children].filter((k) => k.getBoundingClientRect().height > 0);
+            let widest = 0;
+            for (let i = 1; i < kids.length; i++) widest = Math.max(widest, kids[i]!.getBoundingClientRect().top - kids[i - 1]!.getBoundingClientRect().bottom);
+            return Math.round(widest);
+          });
+          expect(gap, `vacío dentro de ${id} @${width}`).toBeLessThanOrEqual(64);
+        }
+        // Mismo criterio de ancho del botón en las tres tarjetas: a todo el ancho de su contenido por debajo de 768 px; a su medida desde 768 px.
+        const btnW = await Promise.all(
+          ["add-deadline-card", "reminders-card", "feed-card"].map((id) =>
+            page.getByTestId(id).evaluate((e) => {
+              const card = e.getBoundingClientRect();
+              const btn = [...e.querySelectorAll("button")].filter((x) => x.getBoundingClientRect().width > 0 && !x.closest("[data-testid=feed-url-box]")).pop()!;
+              return Math.round((btn.getBoundingClientRect().width / card.width) * 100);
+            }),
+          ),
+        );
+        if (width >= 768) for (const w of btnW) expect(w, `botón a su medida @${width}`).toBeLessThan(60);
+        else for (const w of btnW) expect(w, `botón a todo el ancho @${width}`).toBeGreaterThan(80);
+        if (width >= 768) {
+          // Dentro de las tarjetas, el contenido en dos columnas: fecha y país en una fila bajo el título; temas en dos columnas; días y guardar en una fila; botones del enlace en una fila.
+          const rows = await page.getByTestId("calendar-tools").evaluate((e) => {
+            const top = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().top) : null);
+            const left = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().left) : null);
+            const bottom = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().bottom) : null);
+            const date = e.querySelector("#deadline-date");
+            const country = e.querySelector("[data-testid=add-deadline-form] select");
+            const title = e.querySelector("[data-testid=add-deadline-form] input[type=text], [data-testid=add-deadline-form] input:not([type])");
+            const checks = [...e.querySelectorAll("[data-testid=reminders-form] input[type=checkbox]")];
+            const days = e.querySelector("[data-testid=reminder-days]");
+            const save = e.querySelector("[data-testid=reminders-form] button[type=submit]");
+            const feedBtns = [...e.querySelectorAll("[data-testid=feed-card] button")].filter((x) => x.getBoundingClientRect().width > 0 && !x.closest("[data-testid=feed-url-box]"));
+            return { dateTop: top(date), countryTop: top(country), dateLeft: left(date), countryLeft: left(country), titleW: title ? Math.round(title.getBoundingClientRect().width) : null, dateW: date ? Math.round(date.getBoundingClientRect().width) : null, check0: left(checks[0] ?? null), check1: left(checks[1] ?? null), check1Top: top(checks[1] ?? null), check0Top: top(checks[0] ?? null), daysBottom: bottom(days), saveBottom: bottom(save), feedTops: feedBtns.map((x) => Math.round(x.getBoundingClientRect().top)) };
+          });
+          expect(Math.abs(rows.dateTop! - rows.countryTop!), `fecha y país en una fila @${width}`).toBeLessThanOrEqual(1);
+          expect(rows.countryLeft!, `país a la derecha de la fecha @${width}`).toBeGreaterThan(rows.dateLeft! + rows.dateW! - 1);
+          expect(rows.titleW!, `título a todo el ancho @${width}`).toBeGreaterThan(rows.dateW! * 1.8);
+          expect(Math.abs(rows.check0Top! - rows.check1Top!), `temas en dos columnas @${width}`).toBeLessThanOrEqual(1);
+          expect(rows.check1!, `segunda columna de temas @${width}`).toBeGreaterThan(rows.check0!);
+          expect(Math.abs(rows.daysBottom! - rows.saveBottom!), `días y guardar en una fila @${width}`).toBeLessThanOrEqual(1);
+          expect(new Set(rows.feedTops).size, `botones del enlace en una fila @${width}`).toBe(1);
+        }
+        // El enlace entero cabe en su campo (sin cortarse dentro de una línea) y solo hay un botón coral en las tres herramientas.
+        const urlBox = await page.getByTestId("feed-url").evaluate((e: HTMLTextAreaElement) => ({ tag: e.tagName, cut: e.scrollHeight - e.clientHeight, sideways: e.scrollWidth - e.clientWidth }));
+        expect(urlBox.tag).toBe("TEXTAREA");
+        expect(urlBox.cut, `url cortada @${width}`).toBeLessThanOrEqual(1);
+        expect(urlBox.sideways, `url con desplazamiento lateral @${width}`).toBeLessThanOrEqual(1);
+        const coral = await page.getByTestId("calendar-tools").evaluate((e) => [...e.querySelectorAll("button, a[href]")].filter((b) => b.className.includes("bg-coral-500")).map((b) => (b.textContent ?? "").trim()));
+        expect(coral, `un solo botón coral @${width}`).toEqual([lang === "en" ? "Add deadline" : "Añadir plazo"]);
+        // Ninguna acción de un plazo se parte en dos líneas: todos los botones miden lo mismo que el más bajo.
+        await page.getByTestId("view-list").click();
+        const heights = await page.getByTestId("deadline-item").evaluateAll((els) => els.flatMap((e) => [...e.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().height))));
+        expect(heights.length).toBeGreaterThan(0);
+        expect(Math.max(...heights) - Math.min(...heights), `botones de plazo con salto de línea @${width}`).toBeLessThanOrEqual(2);
+      });
+    }
+  }
+
+  test("las acciones de cada plazo van en línea tras el contenido: misma altura, borde izquierdo común y al pie de la tarjeta; la lista usa dos columnas a 1280 px", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, context);
+    const rects = await page.getByTestId("deadline-item").evaluateAll((els) =>
+      els.map((e) => {
+        const b = [...e.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
+        const item = e.getBoundingClientRect();
+        return { left: Math.round(item.left), top: Math.round(item.top), width: Math.round(item.width), height: Math.round(item.height), btnLeft: b.length ? Math.round(Math.min(...b.map((x) => x.left)) - item.left) : null, below: b.length ? Math.round(item.bottom - Math.max(...b.map((x) => x.bottom))) : null, heights: b.map((x) => Math.round(x.height)) };
+      }),
+    );
+    for (const r of rects) {
+      if (r.btnLeft === null) continue;
+      expect(Math.min(...r.heights)).toBeGreaterThanOrEqual(44);
+      expect(Math.max(...r.heights) - Math.min(...r.heights)).toBeLessThanOrEqual(1);
+    }
+    // Todos los botones empiezan en el mismo sitio dentro de su tarjeta y quedan al pie (relleno de la tarjeta).
+    // La última tarjeta de un grupo impar ocupa la fila entera pero sus acciones van debajo y a la izquierda, como las demás (auditoría visual, m1).
+    const wide = Math.max(...rects.map((r) => r.width));
+    const half = rects.filter((r) => r.width < wide * 0.75);
+    expect(half.length).toBeGreaterThan(2);
+    expect(rects.some((r) => r.width === wide)).toBe(true);
+    expect(new Set(rects.filter((r) => r.btnLeft !== null).map((r) => r.btnLeft)).size).toBe(1);
+    expect(new Set(rects.filter((r) => r.below !== null).map((r) => r.below)).size).toBe(1);
+    // Dos columnas desde xl: dos tarjetas de la misma fila comparten arriba y altura; ninguna ocupa casi todo el ancho de la lista.
+    const lefts = new Set(rects.map((r) => r.left));
+    expect(lefts.size).toBe(2);
+    const byTop = new Map<number, typeof rects>();
+    for (const r of rects) byTop.set(r.top, [...(byTop.get(r.top) ?? []), r]);
+    for (const row of byTop.values()) if (row.length === 2) expect(row[0]!.height).toBe(row[1]!.height);
+  });
+
+  test("el número del modelo no se separa de «Form»/«Modelo» y el título del mes cabe en una línea a 320 px", async ({ page, context }) => {
+    const nbsp = String.fromCharCode(0xa0);
+    for (const [lang, word] of [["en", "Form"], ["es", "Modelo"]] as const) {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await open(page, context, lang);
+      const metas = await page.locator("[data-testid=deadline-item][data-kind=model] p.text-ink-700.wrap-anywhere").allTextContents();
+      expect(metas.length).toBeGreaterThan(0);
+      for (const m of metas) {
+        expect(m).toContain(`${word}${nbsp}`);
+        expect(m).not.toContain(`${word} `); // sin espacio normal tras la palabra
+      }
+      await page.getByTestId("view-month").click();
+      for (let i = 0; i < 12; i++) {
+        const h = await page.getByTestId("month-title").evaluate((e) => ({ lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), over: e.scrollWidth - e.clientWidth }));
+        expect(h.lines, `mes en una línea @320 ${lang} ${i}`).toBe(1);
+        expect(h.over).toBeLessThanOrEqual(1);
+        await page.getByTestId("month-next").click();
+      }
+    }
+  });
+
+  for (const [lang, width] of [["en", 390], ["en", 1280], ["es", 390], ["es", 1280]] as const) {
+    test(`axe (${lang}, ${width} px): lista, mes con día elegido, errores del alta y enlace visible`, async ({ page, context }) => {
+      const { default: AxeBuilder } = await import("@axe-core/playwright");
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await setup(context, DE(), lang);
+      const check = async (label: string) => {
+        const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`), `${label} @${lang}/${width}`).toEqual([]);
+      };
+      await gotoReady(page, "/app/calendario/");
+      await check("lista");
+      await page.getByTestId("show-closed").check();
+      await check("lista con cerrados");
+      await page.getByTestId("view-month").click();
+      let days = page.getByTestId("month-day");
+      if ((await days.count()) === 0) {
+        await page.getByTestId("month-next").click();
+        days = page.getByTestId("month-day");
+      }
+      await days.first().click();
+      await check("mes");
+      await page.getByTestId("add-deadline-form").locator("button[type=submit]").click();
+      await expect(errorsOf(page).first()).toBeVisible();
+      await check("alta con errores");
+      await page.getByTestId("feed-create").click();
+      await expect(page.getByTestId("feed-url")).toBeVisible();
+      await page.getByTestId("feed-rotate").click().catch(() => {});
+      await check("enlace");
+    });
+  }
+
+  test("capturas de revisión visual del calendario (docs/screenshots/d6)", async ({ page, context }) => {
+    test.setTimeout(240_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const dir = "docs/screenshots/d6";
+    const full = (name: string) => page.screenshot({ path: `${dir}/${name}.jpg`, type: "jpeg", quality: 72, fullPage: true });
+    const shot = (loc: Locator, name: string) => loc.screenshot({ path: `${dir}/${name}.png` });
+    for (const [name, width, height] of [["320", 320, 700], ["390", 390, 844], ["768", 768, 1024], ["1024", 1024, 768], ["1280", 1280, 900], ["1920", 1920, 1080]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const lang of ["en", "es"] as const) {
+        await setup(context, DE(), lang);
+        await gotoReady(page, "/app/calendario/");
+        await full(`lista-${lang}-${name}`);
+        // Capturas del viewport tras desplazar: la cabecera fija no tapa lo que se ve (herramientas, notas, primer plazo al saltar a un ancla).
+        for (const [id, slug] of [["calendar-notes", "notas"], ["reminders-card", "recordatorios"], ["feed-card", "enlace-tarjeta"]] as const) {
+          await page.getByTestId(id).scrollIntoViewIfNeeded();
+          await page.evaluate(() => window.scrollBy(0, -16));
+          await page.screenshot({ path: `${dir}/viewport-${slug}-${lang}-${name}.png` });
+        }
+        // El salto «Ir a las herramientas»: el ancla queda por debajo de la cabecera fija (scroll-padding de la página).
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.locator('a[href="#herramientas"]').focus();
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: `${dir}/viewport-salto-herramientas-${lang}-${name}.png` });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.getByTestId("show-closed").check();
+        await page.getByTestId("view-month").click();
+        let days = page.getByTestId("month-day");
+        if ((await days.count()) === 0) {
+          await page.getByTestId("month-next").click();
+          days = page.getByTestId("month-day");
+        }
+        await days.first().click();
+        await full(`mes-dia-elegido-${lang}-${name}`);
+        await page.getByTestId("feed-create").click();
+        await expect(page.getByTestId("feed-url")).toBeVisible();
+        await full(`enlace-${lang}-${name}`);
+        // Estados concretos (recortes de la tarjeta o la fila).
+        if (width === 320 || width === 1280) {
+          await shot(page.getByTestId("feed-card"), `estado-enlace-creado-${lang}-${name}`);
+          await page.getByTestId("feed-rotate").click();
+          await shot(page.getByTestId("feed-card"), `estado-enlace-confirmar-sustituir-${lang}-${name}`);
+          await page.getByTestId("feed-confirm").getByRole("button").last().click();
+          await page.getByTestId("feed-revoke").click();
+          await shot(page.getByTestId("feed-card"), `estado-enlace-confirmar-desactivar-${lang}-${name}`);
+          await page.getByTestId("feed-confirm").getByRole("button").last().click();
+          await page.getByTestId("view-list").click();
+          const card = page.getByTestId("reminders-card");
+          await card.locator("input[type=checkbox]").nth(0).check();
+          await card.locator("input[type=checkbox]").nth(2).check();
+          await card.locator("button[type=submit]").click();
+          await expect(page.getByTestId("reminders-saved")).toBeVisible();
+          await shot(card, `estado-recordatorios-guardado-${lang}-${name}`);
+          await page.getByTestId("deadline-item").filter({ has: page.getByTestId("act-delete") }).first().getByTestId("act-delete").click();
+          await shot(page.getByTestId("deadline-item").filter({ has: page.getByTestId("act-delete-yes") }).first(), `estado-borrar-confirmar-${lang}-${name}`);
+          await page.getByTestId("act-delete-no").click();
+          await page.getByTestId("act-filed").first().click();
+          await expect(status(page)).toContainText(lang === "en" ? "filed" : "presentado");
+          await shot(page.getByTestId("deadline-item").filter({ has: page.getByTestId("act-undo") }).first(), `estado-marcado-deshacer-${lang}-${name}`);
+          await shot(page.getByTestId("calendar-board"), `estado-tablero-lista-${lang}-${name}`);
+        }
+      }
+    }
   });
 });
 

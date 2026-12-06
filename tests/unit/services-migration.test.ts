@@ -92,3 +92,29 @@ describe("reversión de la ronda de seguridad (hallazgos 1 a 3), del traspaso al
     expect(b).toEqual(a);
   }, 120_000);
 });
+
+describe("relleno de author_kind sobre filas previas", () => {
+  it("un mensaje del cliente es `client`; uno de otro autor o que salió por correo (admin_reply_case, aunque el autor sea el propio cliente) es `staff`", async () => {
+    const db = await createTestDb({ migrate: false });
+    const d9 = migrationFiles().find((f) => f.endsWith("20261207160000_services.sql"))!;
+    for (const f of migrationFiles()) if (f < d9) await db.db.exec(readSql(f));
+    const [CLI, ADM] = ["d9000000-0000-4000-8000-0000000000a1", "d9000000-0000-4000-8000-0000000000a2"];
+    await db.users(CLI, ADM);
+    await db.db.query(`insert into public.staff (user_id, role, display_name, active) values ($1, 'admin', 'Adm', true)`, [ADM]);
+    // Un administrador que además es cliente de su propio expediente: su respuesta desde el panel sale por correo (`pending`).
+    const own = (await db.one<{ id: string }>(`insert into public.cases (client_id, service_id, title) values ($1, 'general', 'Propio') returning id`, [ADM])).id;
+    const other = (await db.one<{ id: string }>(`insert into public.cases (client_id, service_id, title) values ($1, 'general', 'Otro') returning id`, [CLI])).id;
+    await db.db.query(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'cliente')`, [other, CLI]);
+    await db.db.query(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'equipo')`, [other, ADM]);
+    await db.db.query(`insert into public.case_messages (case_id, author_id, body) values ($1, $2, 'yo, como cliente')`, [own, ADM]);
+    await db.asService(`select public.admin_reply_case($1, $2, 'yo, desde el panel')`, [own, ADM]);
+    await db.db.exec(readSql(d9));
+    const rows = (await db.db.query<{ body: string; k: string }>(`select body, author_kind as k from public.case_messages order by body`)).rows;
+    expect(Object.fromEntries(rows.map((r) => [r.body, r.k]))).toEqual({
+      cliente: "client",
+      equipo: "staff",
+      "yo, como cliente": "client",
+      "yo, desde el panel": "staff",
+    });
+  }, 60_000);
+});

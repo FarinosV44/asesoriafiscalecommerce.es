@@ -14,7 +14,7 @@ import { seedUserData } from "./helpers/seed-user";
 
 /** Tablas de public con algún privilegio de escritura para authenticated (lo que la Data API deja intentar). */
 const CLIENT_WRITABLE = [
-  "case_messages", "cases", "country_registrations", "custom_deadlines", "deadline_alert_prefs", "deadline_marks", "documents",
+  "calendar_feed_tokens", "case_messages", "cases", "country_registrations", "custom_deadlines", "deadline_alert_prefs", "deadline_marks", "documents",
   "entities", "epr_quantities", "oss_sales", "products", "profiles", "sales_imports",
 ].sort();
 
@@ -60,6 +60,8 @@ const INSERTS: Record<string, string> = {
   custom_deadlines: `insert into public.custom_deadlines (entity_id, due_on, title) values ($1, '2027-01-31', 'Renovar')`,
   deadline_alert_prefs: `insert into public.deadline_alert_prefs (entity_id, user_id, topic, days_before) values ($1, $2, 'ioss', 5)`,
   epr_quantities: `insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity) values ($1, 'ES', 'packaging', 'paper', 2026, 'Q2', 'kg', 10)`,
+  // El enlace .ics (D6): SEEDED ya tiene el suyo; ON CONFLICT DO NOTHING no evita la comprobación de la política, así que sin aceptación sigue fallando.
+  calendar_feed_tokens: `insert into public.calendar_feed_tokens (entity_id, user_id, token_hash) values ($1, $2, repeat('e', 64)) on conflict (entity_id, user_id) do nothing`,
   products: `insert into public.products (entity_id, name, category) values ($1, 'Taza', 'general')`,
 };
 
@@ -191,6 +193,8 @@ describe("sin aceptación no se escribe (sonda de la auditoría: la Data API dir
       [table],
     )).c;
   }
+  /** Tablas cuya columna actualizable no se puede leer (sin SELECT sobre ella): el UPDATE usa un valor literal en vez de `c = c`. */
+  const UPDATE_SET: Record<string, string> = { calendar_feed_tokens: "token_hash = repeat('f', 64)" }; // D6: el cliente escribe el resumen pero no lo lee
   /** Filtro de las filas de SEEDED en cada tabla y su parámetro ($1). */
   const scope = (table: string): [string, string] =>
     table === "profiles"
@@ -210,7 +214,7 @@ describe("sin aceptación no se escribe (sonda de la auditoría: la Data API dir
       expect((await t.as(SEEDED, "aal1", `select 1 from public.${r.t} where ${where}`, [param])).length, `${r.t}: se lee sin aceptación`).toBeGreaterThan(0);
       if (r.upd) {
         const col = await updatableColumn(r.t);
-        const rows = await t.as(SEEDED, "aal1", `update public.${r.t} set ${col} = ${col} where ${where} returning 1`, [param]);
+        const rows = await t.as(SEEDED, "aal1", `update public.${r.t} set ${UPDATE_SET[r.t] ?? `${col} = ${col}`} where ${where} returning 1`, [param]);
         expect(rows.length, `${r.t}: update sin aceptación`).toBe(0);
       }
       if (r.del) {

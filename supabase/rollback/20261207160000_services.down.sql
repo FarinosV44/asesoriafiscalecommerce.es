@@ -3,6 +3,8 @@
 -- expedientes traspasados (opened_by <> client_id): sin author_kind los avisos pasarían por mensajes del equipo y sin opened_by se
 -- perdería quién abrió cada expediente traspasado (que NO vuelve a su autor). Antes de revertir hay que decidir qué hacer con ellos
 -- (devolver cada expediente a quien lo abrió si sigue en la empresa, o borrar los avisos) y dejarlo registrado.
+begin;
+
 do $$
 declare
   v_notices integer := 0;
@@ -134,6 +136,28 @@ alter table public.case_messages drop column if exists author_kind;
 -- 4. Catálogo, país y tope de texto.
 drop trigger if exists case_messages_client_length on public.case_messages;
 drop function if exists app_private.case_messages_client_length();
+-- Límite de mensajes: la versión de 20261207120000_app_entitlements.sql (D3).
+create or replace function app_private.case_messages_client_limit() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_hour integer;
+  v_day integer;
+begin
+  if auth.uid() is null or new.author_id is distinct from auth.uid()
+     or exists (select 1 from public.staff s where s.user_id = new.author_id) then
+    return new;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.author_id::text, 7002));
+  select count(*) filter (where created_at > clock_timestamp() - make_interval(hours => 1)), count(*)
+    into v_hour, v_day
+    from public.case_messages
+   where author_id = new.author_id
+     and created_at > clock_timestamp() - make_interval(hours => 24);
+  if v_hour >= 20 or v_day >= 100 then
+    raise exception 'message_rate_limit' using errcode = 'P0001', hint = 'Como mucho 20 mensajes por hora y 100 al día';
+  end if;
+  return new;
+end $$;
 drop function if exists app_private.case_message_author_kind(uuid, uuid);
 drop trigger if exists cases_client_catalog on public.cases;
 drop function if exists app_private.cases_client_catalog();
@@ -183,3 +207,5 @@ begin
     execute format('alter table public.email_log add constraint email_log_kind_check %s', v_def);
   end if;
 end $$;
+
+commit;

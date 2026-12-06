@@ -8,6 +8,7 @@ import { renderAccessEmail } from "@/server/email/auth-templates";
 import type { DeliverRequest } from "@/server/email/deliver";
 import { emailBaseUrl } from "@/server/email/layout";
 import { defaultLog } from "@/server/email/resend";
+import { groupIpKey } from "./ip-group";
 import { SIGNUP_META_KEYS } from "./profile-sync";
 
 /**
@@ -147,8 +148,7 @@ export function callbackLink(siteUrl: string, next: string): string {
 
 /** Clave de IP para el límite: IPv4 tal cual; IPv6 (ya en /64 por clientIp) agrupada en /48. */
 export function ipLimitKey(ip: string): string {
-  const m = /^([0-9a-f]{1,4}):([0-9a-f]{1,4}):([0-9a-f]{1,4})(?::[0-9a-f]{1,4})?::\/64$/i.exec(ip);
-  return m ? `${m[1]}:${m[2]}:${m[3]}::/48`.toLowerCase() : ip;
+  return groupIpKey(ip, 48);
 }
 
 /** Correo normalizado SOLO para la clave del límite: minúsculas, sin «+alias» y, en Gmail, sin puntos. */

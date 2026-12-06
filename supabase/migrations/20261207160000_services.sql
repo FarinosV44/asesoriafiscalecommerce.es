@@ -29,6 +29,9 @@
 --    cuenta por él para que el traspaso no gaste el cupo del owner (B2); `admin_list_cases.awaiting_reply` mira el último mensaje
 --    que no es aviso y su `author_kind` (B3). Redefine con `create or replace` `cases_client_daily_limit` (cimientos) y
 --    `admin_list_cases` (20261205120000_admin.sql), ya aplicadas.
+-- 7. Ronda final de D9 (F1): `case_messages_client_limit` (20 por hora y 100 al día, versión de D3, 20261207120000_app_entitlements.sql,
+--    aplicada) exime con el MISMO criterio que author_kind, no por figurar en `staff`. La búsqueda por id de `admin_list_cases`
+--    encuentra también por quien abrió el expediente (`opened_by`).
 -- NO aplicada en ningún proyecto. Reversión: supabase/rollback/20261207160000_services.down.sql.
 
 update public.cases
@@ -172,13 +175,14 @@ create trigger cases_client_catalog before insert on public.cases
 -- pantalla del cliente y la ficha del panel los tomarían por mensajes del equipo. No la fija quien inserta (no está en el GRANT de
 -- columnas del cliente y el disparador la sobrescribe siempre) ni cambia después (I3). Filas previas (antes de esta migración no
 -- había traspasos): el criterio que usaba la ficha del panel, autor distinto del cliente del expediente o sin autor (personal con la
--- cuenta borrada) = `staff`; el resto, `client`.
+-- cuenta borrada) = `staff`, y también lo que salió con aviso por correo al cliente (`email_status` distinto de `not_applicable`:
+-- solo lo escribe admin_reply_case, aunque el autor sea a la vez el cliente del expediente); el resto, `client`.
 alter table public.case_messages add column author_kind text not null default 'client'
   check (author_kind in ('client', 'staff', 'system'));
 update public.case_messages m
    set author_kind = 'staff'
   from public.cases c
- where c.id = m.case_id and m.author_id is distinct from c.client_id;
+ where c.id = m.case_id and (m.author_id is distinct from c.client_id or m.email_status <> 'not_applicable');
 
 -- Criterio ÚNICO de quién es equipo (B1): figurar en `staff` no basta (un antiguo empleado con la fila desactivada, o personal que
 -- además trabaja en una empresa cliente, escribe en SU expediente como cliente).
@@ -213,8 +217,8 @@ create trigger case_messages_author_kind before insert on public.case_messages
 create trigger case_messages_author_kind_fixed before update on public.case_messages
   for each row when (new.author_kind is distinct from old.author_kind) execute function app_private.case_messages_author_kind();
 
--- Tope de 4.000 caracteres de lo que escribe un cliente (src/lib/app/case-text.ts, CASE_BODY_MAX). Disparador PROPIO en lugar de
--- redefinir case_messages_client_limit (de los cimientos, y que otras unidades redefinen). Con sesión, quien escribe es cliente con
+-- Tope de 4.000 caracteres de lo que escribe un cliente (src/lib/app/case-text.ts, CASE_BODY_MAX). Disparador PROPIO, aparte del
+-- límite por hora (case_messages_client_limit, que se redefine justo debajo con el mismo criterio). Con sesión, quien escribe es cliente con
 -- el MISMO criterio que author_kind (B1): solo el personal asignado al expediente llega a 10.000 (el check); figurar en `staff` ya
 -- no exime. No toca a quien escribe con otro author_id (la RLS ya lo rechaza y aquí no se revela nada) ni al servidor sin sesión
 -- (service_role, como antes de esta ronda: admin_reply_case escribe como personal activo hasta 10.000).
@@ -232,6 +236,32 @@ begin
 end $$;
 create trigger case_messages_client_length before insert on public.case_messages
   for each row execute function app_private.case_messages_client_length();
+
+-- Límite de mensajes del cliente: la versión de 20261207120000_app_entitlements.sql (D3) con UN solo cambio, el criterio de B1
+-- (app_private.case_message_author_kind) en lugar de «figura en staff»: con sesión, solo el personal ASIGNADO al expediente (con MFA y
+-- activo) queda fuera del límite; un antiguo empleado (staff inactivo) o personal que escribe como cliente en su propio expediente cuenta
+-- como cliente. Igual que en D3: sin sesión (servidor) no cuenta, y quien escribe con otro author_id sale antes de contar o bloquear.
+create or replace function app_private.case_messages_client_limit() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_hour integer;
+  v_day integer;
+begin
+  if auth.uid() is null or new.author_id is distinct from auth.uid()
+     or app_private.case_message_author_kind(new.case_id, new.author_id) <> 'client' then
+    return new;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.author_id::text, 7002));
+  select count(*) filter (where created_at > clock_timestamp() - make_interval(hours => 1)), count(*)
+    into v_hour, v_day
+    from public.case_messages
+   where author_id = new.author_id
+     and created_at > clock_timestamp() - make_interval(hours => 24);
+  if v_hour >= 20 or v_day >= 100 then
+    raise exception 'message_rate_limit' using errcode = 'P0001', hint = 'Como mucho 20 mensajes por hora y 100 al día';
+  end if;
+  return new;
+end $$;
 
 -- Quién ABRIÓ el expediente (B2): se fija al insertar con el client_id de ese momento y no cambia (ni con el traspaso al owner ni
 -- por service_role). El límite diario de altas cuenta por él: los expedientes que recibe el owner no le gastan el cupo y quien sale
@@ -401,7 +431,8 @@ begin
          or position(v_search in lower(coalesce(u.email, ''))) > 0
          or position(v_search in lower(coalesce(p.company_name, ''))) > 0
          or c.id::text = v_search
-         or c.client_id::text = v_search)
+         or c.client_id::text = v_search
+         or c.opened_by::text = v_search)
     and (p_after_updated is null or (c.updated_at, c.id) < (p_after_updated, coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)))
   order by c.updated_at desc, c.id desc
   limit v_limit;

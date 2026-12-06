@@ -159,6 +159,7 @@ describe("POST /api/cron/housekeeping/: autenticación", () => {
     expect(body.jobs.map((j) => [j.job, j.status, j.count])).toEqual([
       ["email_log_purge", "ok", 3],
       ["advisory_requests_purge", "ok", 0],
+      ["deadline_reminders", "ok", 0], // D6: sin RESEND_API_KEY no envía nada
     ]);
     expect(calls).toEqual(["email_log_purge", "advisory_requests_purge"]);
   });
@@ -181,6 +182,7 @@ describe("POST /api/cron/housekeeping/: aislamiento y respuesta sin datos person
     expect(body.jobs.map((j) => [j.job, j.status, j.count, j.error])).toEqual([
       ["email_log_purge", "error", null, "db_error"],
       ["advisory_requests_purge", "ok", 7, undefined],
+      ["deadline_reminders", "ok", 0, undefined],
     ]);
     expect(calls).toEqual(["email_log_purge", "advisory_requests_purge"]);
     // Ni el mensaje de la base de datos ni el dato que traía llegan a la respuesta ni al registro.
@@ -199,13 +201,13 @@ describe("POST /api/cron/housekeeping/: aislamiento y respuesta sin datos person
     const res = await post(`Bearer ${SECRET}`);
     expect(res.status).toBe(500);
     const body = (await res.json()) as { jobs: { error?: string }[] };
-    expect(body.jobs.map((j) => j.error)).toEqual(["not_configured", "not_configured"]);
+    expect(body.jobs.map((j) => j.error)).toEqual(["not_configured", "not_configured", "not_configured"]);
   });
   it("un resultado que no es un entero no negativo se rechaza (bad_result)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     holder.db = fakeDb({ email_log_purge: { data: "5", error: null }, advisory_requests_purge: { data: -1, error: null } }).db;
     const body = (await (await post(`Bearer ${SECRET}`)).json()) as { jobs: { error?: string }[] };
-    expect(body.jobs.map((j) => j.error)).toEqual(["bad_result", "bad_result"]);
+    expect(body.jobs.map((j) => j.error)).toEqual(["bad_result", "bad_result", undefined]); // el tercero (D6) no envía sin Resend
   });
   it("la respuesta solo tiene claves cerradas: nada de texto libre", async () => {
     holder.db = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null } }).db;
@@ -258,13 +260,13 @@ describe("runHousekeeping (registro de trabajos)", () => {
     await expect(runHousekeeping([j("a"), j("a")], ctx(), quiet)).rejects.toThrow();
     await expect(runHousekeeping([j("Mal Nombre")], ctx(), quiet)).rejects.toThrow();
   });
-  it("el registro real: purgas de email_log y advisory_requests y el barrido de invitaciones (TEAM), con nombres únicos y todos se ejecutan", async () => {
+  it("el registro real: purgas de email_log y advisory_requests, barrido de invitaciones (TEAM) y recordatorios de plazos (D6), con nombres únicos y todos se ejecutan", async () => {
     const REAL = await realRegistry();
-    expect(REAL.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire"]);
-    const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null }, team_invitations_expire_due: { data: 3, error: null } });
+    expect(REAL.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire", "deadline_reminders"]);
+    const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null }, team_invitations_expire_due: { data: 3, error: null }, deadline_reminder_sources: { data: [], error: null } });
     const r = await runHousekeeping(REAL, { db: f.db as never, now: () => 0 }, quiet);
     expect(r.ok).toBe(true);
-    expect(f.calls).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire_due"]);
+    expect(f.calls.slice(0, 3)).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire_due"]);
   });
 });
 
@@ -514,7 +516,7 @@ describe("F1: señal de aborto", () => {
     };
     const jobs = HOUSEKEEPING_JOBS.map((j) => ({ ...j, timeoutMs: 20 }));
     const r = await runHousekeeping(jobs, { db, now: Date.now }, () => {});
-    expect(r.jobs.map((j) => [j.job, j.status, j.error ?? null])).toEqual([["email_log_purge", "error", "timeout"], ["advisory_requests_purge", "ok", null]]);
+    expect(r.jobs.map((j) => [j.job, j.status, j.error ?? null])).toEqual([["email_log_purge", "error", "timeout"], ["advisory_requests_purge", "ok", null], ["deadline_reminders", "ok", null]]);
     expect(seen[0]!.aborted).toBe(true); // la señal de la purga colgada se abortó con el tope
     expect(seen[1]!.aborted).toBe(false);
   });

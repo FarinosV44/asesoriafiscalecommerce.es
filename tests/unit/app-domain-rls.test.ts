@@ -200,9 +200,26 @@ describe("otro cliente no lee ni escribe nada de la entidad ajena", () => {
   }
 
   it("B no puede enlazar filas suyas a registros, encargos ni importaciones de EA (referencias cruzadas)", async () => {
-    await expect(t.as(B, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, '2027-01-01', 'x', $2)`, [EB, regClient])).rejects.toThrow(/cross_entity_reference/);
-    await expect(t.as(A, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, '2027-01-01', 'x', $2)`, [EA, regB])).rejects.toThrow(/cross_entity_reference/);
-    await expect(t.as(A, "aal1", `update public.documents set registration_id = $1 where id = $2`, [regB, docClient])).rejects.toThrow(/cross_entity_reference/);
+    // Desde D3 (ronda de 3caad48) registration_id es una clave foránea compuesta con entity_id: la rechaza con el mismo 23503
+    // que a un registro inexistente, antes que same_entity_refs (cross_entity_reference), que queda como red.
+    const DEADLINE_FK = /violates foreign key constraint "custom_deadlines_registration_fk"/;
+    const DOCUMENT_FK = /violates foreign key constraint "documents_registration_fk"/;
+    await expect(t.as(B, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, '2027-01-01', 'x', $2)`, [EB, regClient])).rejects.toThrow(DEADLINE_FK);
+    await expect(t.as(A, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, '2027-01-01', 'x', $2)`, [EA, regB])).rejects.toThrow(DEADLINE_FK);
+    await expect(t.as(A, "aal1", `update public.documents set registration_id = $1 where id = $2`, [regB, docClient])).rejects.toThrow(DOCUMENT_FK);
+  });
+
+  it("en documents, un registro de otra empresa da el mismo error que uno inexistente (no se averigua si existe)", async () => {
+    const ghost = "00000000-0000-4000-8000-00000000d0c5";
+    const link = (reg: string) =>
+      t.as(A, "aal1", `update public.documents set registration_id = $1 where id = $2`, [reg, docClient]).then(
+        () => "sin error",
+        (e: Error) => String(e.message).replaceAll(reg, "<reg>").replaceAll(EA, "<ea>"),
+      );
+    const other = await link(regB);
+    expect(other).toMatch(/violates foreign key constraint "documents_registration_fk"/);
+    expect(other).not.toMatch(/cross_entity_reference/);
+    expect(other).toBe(await link(ghost));
   });
 });
 

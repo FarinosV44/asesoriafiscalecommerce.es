@@ -6,7 +6,7 @@ import { logAdmin } from "@/server/admin/audit";
 import { discardEvent, reprocessEvents, resolveDiscrepancy, runDryReconcile } from "@/server/admin/billing-ops";
 import { requireAdmin } from "@/server/admin/guard";
 import { deleteOverride, resetPlanConfig, setEnforcement, setOverride, setPlanConfig } from "@/server/admin/plans";
-import { EVENT_ID, parseLimitsForm, parseOverrideForm, parseReason, PlanIdSchema } from "@/server/admin/plans-form";
+import { EVENT_ID, importsOnlyWithoutEffect, parseLimitsForm, parseOverrideForm, parseReason, PlanIdSchema } from "@/server/admin/plans-form";
 import { isUuid } from "@/server/admin/query";
 import { assertSameOrigin } from "@/server/admin/request-guard";
 import { billingEnabled } from "@/server/billing/stripe";
@@ -42,6 +42,7 @@ export async function savePlanLimitsAction(form: FormData): Promise<void> {
   const anchor = `plan-${plan}`;
   const limits = parseLimitsForm(form);
   if (!limits.ok) back("limite", anchor);
+  if (importsOnlyWithoutEffect(plan, limits.limits)) back("importaciones-sin-efecto", anchor);
   const empty = Object.keys(limits.limits).length === 0;
   const res = empty ? await resetPlanConfig(admin, plan) : await setPlanConfig(admin, plan, limits.limits);
   if (!res.ok) back("error", anchor);

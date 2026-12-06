@@ -125,11 +125,79 @@ describe("B2 y B3: traspaso al owner", () => {
   it("B2: quien abrió y salió sigue contando sus 3 altas del día en otra empresa", async () => {
     await expect(open(CM, D)).rejects.toThrow(/case_daily_limit/);
   });
+
+  it("I-f: el panel encuentra por id a quien ABRIÓ un expediente traspasado (opened_by), no solo al cliente actual", async () => {
+    const found = (await t.asService<{ id: string; client_id: string }>(`select id, client_id from public.admin_list_cases(null, $1, null, null, 200)`, [CM])).filter((r) => cases.includes(r.id));
+    expect(found.map((r) => r.id).sort()).toEqual([...cases].sort());
+    expect(found.every((r) => r.client_id === COWN)).toBe(true);
+  });
+});
+
+describe("F1: el límite de mensajes por hora (D3) sigue el mismo criterio que author_kind", () => {
+  // Personas nuevas: el límite cuenta los mensajes de la última hora de cada autor y el cupo diario de altas, por quien abre.
+  const [EX, SC, CLI, PRO2] = [21, 22, 23, 24].map(U) as [string, string, string, string];
+  let cEx: string;
+  let cSc: string;
+  let cCli: string;
+  const burst = async (u: string, id: string, n: number, aal: "aal1" | "aal2") => {
+    let ok = 0;
+    let error = "";
+    for (let i = 0; i < n; i++) {
+      try {
+        await say(u, id, `m${i}`, aal);
+        ok++;
+      } catch (e) {
+        error = (e as Error).message;
+        break;
+      }
+    }
+    return { ok, error };
+  };
+  const bulk = (u: string, id: string, n: number) =>
+    t.as(u, "aal2", `insert into public.case_messages (case_id, author_id, body) select $1, $2, repeat('x', 4000) from generate_series(1, $3) returning 1`, [id, u, n]);
+
+  beforeAll(async () => {
+    await t.users(EX, SC, CLI, PRO2);
+    await t.db.query(
+      `insert into public.staff (user_id, role, display_name, active) values ($1, 'support', 'Ex F1', false), ($2, 'support', 'Activo F1', true),
+         ($3, 'professional', 'Prof F1', true)`,
+      [EX, SC, PRO2],
+    );
+    for (const u of [EX, SC, CLI]) await member(A, u, "member");
+    cEx = await open(EX, A);
+    cSc = await open(SC, A);
+    cCli = await open(CLI, A);
+  });
+
+  it("un staff INACTIVO que escribe como cliente se corta en un INSERT masivo y en el 20.º mensaje de la hora (el de la apertura cuenta)", async () => {
+    await expect(bulk(EX, cEx, 500)).rejects.toThrow(/message_rate_limit/);
+    expect((await t.one<{ n: number }>(`select count(*)::int as n from public.case_messages where author_id = $1`, [EX])).n).toBe(1);
+    const r = await burst(EX, cEx, 25, "aal2");
+    expect(r.ok).toBe(19);
+    expect(r.error).toMatch(/message_rate_limit/);
+  });
+
+  it("un staff ACTIVO no asignado que escribe como cliente se corta igual, también en un INSERT masivo", async () => {
+    await expect(bulk(SC, cSc, 500)).rejects.toThrow(/message_rate_limit/);
+    expect((await t.one<{ n: number }>(`select count(*)::int as n from public.case_messages where author_id = $1`, [SC])).n).toBe(1);
+    const r = await burst(SC, cSc, 25, "aal2");
+    expect(r.ok).toBe(19);
+    expect(r.error).toMatch(/message_rate_limit/);
+  });
+
+  it("el profesional asignado (con MFA) y admin_reply_case no se cortan", async () => {
+    await t.db.query(`update public.cases set assigned_to = $2, status = 'in_progress' where id = $1`, [cCli, PRO2]);
+    const r = await burst(PRO2, cCli, 30, "aal2");
+    expect(r).toEqual({ ok: 30, error: "" });
+    for (let i = 0; i < 25; i++) await t.asService(`select public.admin_reply_case($1, $2, $3)`, [cCli, ADMIN, `r${i}`]);
+    expect((await t.one<{ n: number }>(`select count(*)::int as n from public.case_messages where case_id = $1 and author_kind = 'staff'`, [cCli])).n).toBe(55);
+  });
 });
 
 describe("I4: la reversión no deshace en silencio un traspaso", () => {
   it("se niega con un mensaje claro si hay avisos del sistema o expedientes traspasados", async () => {
     await expect(t.db.exec(readSql(path.join(rollbackDir, "20261207160000_services.down.sql")))).rejects.toThrow(/traspasad|aviso/i);
+    await t.db.exec("rollback");
     expect((await t.one<{ n: number }>(`select count(*)::int as n from information_schema.columns where table_name = 'cases' and column_name = 'opened_by'`)).n).toBe(1);
   });
 });
