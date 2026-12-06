@@ -443,7 +443,15 @@ describe("subida: consistencia entre objeto y fila", () => {
     expect(body.code).toBe("upload_failed");
     expect(JSON.stringify(body)).not.toMatch(/secret/);
     expect(f.rows).toHaveLength(0);
-    expect(f.calls.filter((c) => c.startsWith("rpc") || c === "upload" || c === "remove")).toEqual(["upload"]);
+    // Ronda 4: un put fallido (también por plazo) pudo dejar el objeto escrito, así que se intenta quitar; no se llega a registrar nada.
+    expect(f.calls.filter((c) => c.startsWith("rpc") || c === "upload" || c === "remove")).toEqual(["upload", "remove"]);
+  });
+  it("si el objeto no se guarda y retirarlo también falla, la respuesta sigue siendo el 502 de siempre (no se propaga el error)", async () => {
+    const { f, deps } = setup({ opts: { uploadError: true, removeError: true } });
+    const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
+    expect(res.status).toBe(502);
+    expect((await json(res)).code).toBe("upload_failed");
+    expect(f.rows).toHaveLength(0);
   });
   it("si falla el alta y además falla retirar el objeto, se reintenta una vez y no se rompe (queda un objeto huérfano para el barrido)", async () => {
     const { f, deps } = setup({ opts: { removeError: true, rpcError: { document_register: { message: "boom secret" } } } });

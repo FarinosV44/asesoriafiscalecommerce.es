@@ -1,5 +1,5 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261207170000_documents_client.sql (unidad D8)
+-- Reversión de supabase/migrations/20261207190000_documents_client.sql (unidad D8)
 --
 -- Quita las funciones (document_register, document_delete_begin, document_delete y el auxiliar), la columna de borrado en curso y
 -- el CHECK del título, devuelve `admin_document_retention_set` a la definición de D1 (sin la comprobación de objeto ni la de

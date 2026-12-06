@@ -1,5 +1,5 @@
 /**
- * Documentos de la empresa (unidad D8, supabase/migrations/20261207170000_documents_client.sql) sobre PGlite, con TODAS las migraciones
+ * Documentos de la empresa (unidad D8, supabase/migrations/20261207190000_documents_client.sql) sobre PGlite, con TODAS las migraciones
  * aplicadas en orden (esta va después de 20261206170000_terms, ya aplicada en el proyecto de ECC). Modelo tras las auditorías de seguridad
  * (F2, F3, F6, F7, H3, H4, H6): el SERVIDOR (service_role) es el único que escribe objetos y da de alta filas (`document_register`, solo
  * service_role, que comprueba que el objeto existe con el tamaño declarado y que quien sube tiene las condiciones vigentes); el cliente
@@ -22,7 +22,7 @@ const B = "b0000000-0000-4000-8000-000000000001"; // owner de EB (otro cliente)
 const MF = "d0000000-0000-4000-8000-000000000001"; // con factor verificado (owner de EF)
 const STAFF = "e0000000-0000-4000-8000-000000000001"; // admin del despacho (staff)
 
-const MIGRATION = "20261207170000_documents_client";
+const MIGRATION = "20261207190000_documents_client";
 let t: TestDb;
 let EA: string;
 let EB: string;
@@ -85,6 +85,7 @@ describe("la migración existe y deja a D1 como estaba", () => {
     expect(MIGRATION > "20261206170000_terms").toBe(true);
     expect(MIGRATION > "20261207130000").toBe(true); // después de D3 (20261207120000) y D6 (20261207130000), ya aplicadas en el proyecto
     expect(MIGRATION > "20261207160000").toBe(true); // y después de D9 (20261207160000_services), que se aplica antes en el proyecto
+    expect(MIGRATION > "20261207180000").toBe(true); // y de R1 (20261207180000_auth_rate_persist), que se integra antes que D8
   });
   it("document_register solo lo ejecuta service_role; document_delete_begin y document_delete, las personas con sesión; el auxiliar, nadie", async () => {
     const priv = (sig: string) => `has_function_privilege('anon', '${sig}', 'execute') as a, has_function_privilege('authenticated', '${sig}', 'execute') as n, has_function_privilege('public', '${sig}', 'execute') as p, has_function_privilege('service_role', '${sig}', 'execute') as s`;

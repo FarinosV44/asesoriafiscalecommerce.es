@@ -131,9 +131,12 @@ describe("H1: cada regla del arreglo por separado", () => {
     expect(scan(one("<< /Producer (hola 2 0\n%c\nobj) >>"))).toEqual(REJECTED);
     expect(scan(one("<< /Producer (la obj 2 0 version) >>"))).toEqual(CLEAN);
   });
-  it("un comentario con «N G obj» no es una cabecera: ni la reconoce el recorrido ni se traga lo que sigue", () => {
+  it("un comentario con «N G obj» no es una cabecera (no se traga lo que sigue), pero un lector sin comentarios lo leería como tal: no inspeccionable", () => {
+    // Ronda 4 (H1-ter): antes salía limpio; un lector que reconstruye la xref sin entender de comentarios ve ese «9 0 obj».
     const pdf = new Uint8Array(withXref("%PDF-1.7\n%9 0 obj << /X (\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%) >>\n%%EOF\n"));
-    expect(scan(pdf)).toEqual(CLEAN);
+    expect(scan(pdf)).toEqual(REJECTED);
+    // Un comentario corriente (sin «obj» ni «stream») sigue siendo inocuo.
+    expect(scan(new Uint8Array(withXref("%PDF-1.7\n%un comentario cualquiera\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n")))).toEqual(CLEAN);
   });
   it("/Length entero directo que no cuadra con los datos es no inspeccionable (también por defecto y por exceso)", () => {
     expect(scan(wrapObj("<< /Length 3 >>", "q Q q Q q"))).toEqual(REJECTED);

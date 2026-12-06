@@ -305,7 +305,7 @@ describe("inspectPdf: la revisión corre en un hilo con plazo y falla cerrado", 
       return { r, ms: Date.now() - t0 };
     })();
     clearInterval(iv);
-    expect(r).toEqual({ encrypted: false, active: false, uninspectable: true });
+    expect(r).toEqual({ encrypted: false, active: false, uninspectable: true, reason: "timeout" });
     expect(ms).toBeLessThan(1_500);
     expect(ticks, "el hilo principal siguió atendiendo mientras el otro trabajaba").toBeGreaterThan(0);
   });

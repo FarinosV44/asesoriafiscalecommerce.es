@@ -32,7 +32,7 @@ export const ALL_CATEGORIES = [...DOCUMENT_CATEGORIES, "mandate", "engagement_le
  * Caracteres de control, de formato (incluidos los de dirección de texto que disfrazan una extensión) y los que rompen una cabecera o
  * un HTML (comilla doble, menor y mayor que, acento grave, barra invertida). El apóstrofo U+0027 NO está: es parte de nombres reales
  * (O'Brien, l'entreprise) y el título solo se pinta con el escape de React. Es el mismo conjunto que el CHECK `documents_title_safe` de
- * supabase/migrations/20261207170000_documents_client.sql (la prueba de paridad lo comprueba carácter a carácter; el SQL no lleva NUL:
+ * supabase/migrations/20261207190000_documents_client.sql (la prueba de paridad lo comprueba carácter a carácter; el SQL no lleva NUL:
  * PostgreSQL no admite ese carácter en un texto).
  */
 export const UNSAFE_TITLE_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"`\\]/g;

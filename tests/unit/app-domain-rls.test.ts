@@ -85,7 +85,7 @@ const EA_READS: Record<string, string> = {
 };
 
 /**
- * D8 (auditoría H3, supabase/migrations/20261207170000_documents_client.sql) RETIRA la política permisiva de lectura
+ * D8 (auditoría H3, supabase/migrations/20261207190000_documents_client.sql) RETIRA la política permisiva de lectura
  * `entity_documents_select` de storage.objects: el cliente ya no lee objetos del bucket (el servidor firma las descargas con la clave de
  * servicio, después de leer la fila con la sesión). Siguen las restrictivas, y entre ellas `entity_documents_select_guard` («solo lo
  * que se ve en documents»), que es la que protege el bucket si otra migración añade algún día una política permisiva de lectura. Estas

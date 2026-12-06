@@ -21,27 +21,37 @@ export interface PdfInflater {
  * módulo), porque `pdf-inspect.ts` la serializa con `toString()` para ejecutarla en un hilo aparte con plazo. Mientras la lea
  * desde un hilo, un archivo hostil como mucho agota el plazo (y se rechaza); además lleva un combustible global que acota el trabajo.
  *
- * Qué hace (D8, auditorías de seguridad F1, F4, H1 y H1-bis):
- *  1. ANCLA EN LA XREF (H1-bis). Un lector (pdf.js, Acrobat, MuPDF) no recorre el archivo hacia delante: parte de `startxref`, lee
- *     la cadena de secciones (tablas clásicas, flujos de referencias, /Prev y /XRefStm) y llega a cada objeto por su desplazamiento.
- *     Un recorrido hacia delante puede desincronizarse (comentarios, cadenas, un `endstream` falso) y dejar sin ver un ObjStm que el
- *     lector sí lee. Por eso: `startxref` tiene que estar en el último kilobyte; cada desplazamiento de objeto en uso tiene que
- *     coincidir con una cabecera «N G obj» leída en esa posición; cada objeto comprimido apunta a un flujo de objetos que se ha
- *     leído y que lo contiene; y todos los objetos que la xref señala se leen DESDE su desplazamiento, además del recorrido hacia
- *     delante. Sin xref, rota o que no cuadra: no inspeccionable.
- *  2. Recorrido hacia delante del primer nivel: los comentarios (`%` hasta el fin de línea) NO son cabeceras ni esconden nada. Un
- *     diccionario se lee con anidamiento equilibrado; cada paso avanza. Una palabra `stream` fuera de un objeto es no inspeccionable.
+ * Qué hace (D8, auditorías de seguridad F1, F4, H1, H1-bis y H1-ter):
+ *  1. ANCLA EN LA XREF. Un lector (pdf.js, Acrobat, MuPDF) no recorre el archivo hacia delante: parte de `startxref` (o, en un
+ *     linealizado, de la xref de primera página, tras el `endobj` del diccionario /Linearized), lee la cadena de secciones (tablas
+ *     clásicas, flujos de referencias, /Prev, /XRefStm y el /Prev de ese flujo) y llega a cada objeto por su desplazamiento. Se leen
+ *     las dos raíces y TODAS las secciones, y se guardan TODAS las entradas (no solo la más reciente): cada desplazamiento en uso tiene
+ *     que coincidir con una cabecera «N G obj» leída en esa posición; cada objeto comprimido apunta a un flujo de objetos leído que lo
+ *     contiene; y todos los objetos que la xref señala se leen DESDE su desplazamiento. `startxref` tiene que estar en el último
+ *     kilobyte y seguirle un entero simple (un comentario, un signo o basura da otro punto de partida a un lector). Un flujo
+ *     /Type /XRef o una tabla que ninguna cadena alcanza, un bucle de secciones, o una xref rota, ausente o que no cuadra: no
+ *     inspeccionable.
+ *  2. Recorrido hacia delante del primer nivel: solo objetos (cada uno cerrado por `endobj`), tablas de xref, `trailer`, `startxref`
+ *     y comentarios. Cualquier otra cosa (bytes sueltos, `endobj` o `endstream` fuera de un objeto, un `stream` suelto…): no
+ *     inspeccionable. Un comentario que lleve «obj» o «stream» (también «endobj» y «endstream»), y un `obj`, `stream`, `endobj` o
+ *     `endstream` como valor de un array o diccionario, también: un lector que no entienda de comentarios o de valores lo leería como
+ *     estructura. Cada paso avanza.
  *  3. Datos de cada flujo acotados por /Length (directo o resuelto por la xref) y comprobados contra `endstream`: tras los datos solo
  *     puede haber blancos. Si no cuadra o no se puede resolver, se busca `endstream` y el archivo queda como no inspeccionable.
  *  4. Nada que un lector lea como un objeto dentro de una cadena (literal o hexadecimal) ni de los datos crudos de un flujo: ni
- *     «N G obj», ni «2 0obj», ni cabeceras separadas por blancos o comentarios (comparador escrito a mano, lineal, sin retroceso).
- *     La palabra `stream` suelta en esos datos NO es motivo de rechazo («waste stream» en el XMP de un PDF/A).
+ *     «N G obj», ni «2 0obj», ni cabeceras separadas por blancos o comentarios (comparador escrito a mano, lineal: la última aparición
+ *     de «obj» se busca con una memoria de la siguiente, sin retroceder). La palabra `stream` suelta en esos datos NO es motivo de
+ *     rechazo («waste stream» en el XMP de un PDF/A).
  *  5. Contenido activo: nombres ya decodificados (`/Java#53cript`), en el texto del archivo y en lo que sale de inflar los flujos
  *     (FlateDecode, con su predictor PNG 10-15 o TIFF 2 de 8 bits deshecho). /OpenAction es un destino (lista) o una acción
- *     (diccionario o referencia, resuelta por la xref, también dentro de un flujo de objetos): solo /GoTo es inocua.
+ *     (diccionario o referencia, resuelta por la xref en todas sus versiones, también dentro de un flujo de objetos): solo /GoTo es
+ *     inocua, y su /Next (diccionario, array o referencia) tiene que serlo también. Lo que no se puede juzgar, un bucle de /Next o
+ *     claves repetidas, es activo.
  *  6. Filtros: ninguno, de imagen (sin /N, /First ni /Extends, que son de un ObjStm) o exactamente FlateDecode, que el inflado tiene
  *     que consumir entero. Indirecto, desconocido, abreviado, repetido o en cadena: no inspeccionable.
- *  7. Topes: 300 flujos, 6 MB descomprimidos por flujo y 24 MB en total, profundidad 24, 1 M de entradas de xref.
+ *  7. Topes: 300 flujos, 6 MB descomprimidos por flujo y 24 MB en total (también el texto de los flujos de objetos sin filtro), profundidad
+ *     24, 1 M de entradas y 1 M de filas de xref, 4096 /OpenAction, y lo retenido de cada objeto (arrays y diccionarios grandes se leen
+ *     pero no se guardan). Un combustible global (cada byte recorrido, cada fila, cada flujo según su tamaño) acota todo lo demás.
  * El contenido activo, si lo hay, gana siempre sobre «no inspeccionable» en el resultado.
  */
 export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
@@ -53,6 +63,8 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
   const MAX_XREF = 1 << 20;
   const MAX_SECTIONS = 64;
   const MAX_KEPT = 4096;
+  const MAX_RETAIN = 20000; // valores que se guardan de UN objeto (el resto se lee igual, pero no se retiene)
+  const MAX_OAS = 4096; // claves /OpenAction que se juzgan
   const ACTIVE = /\/(JavaScript|JS|AA|Launch|SubmitForm|ImportData|EmbeddedFile|EmbeddedFiles|EF|FileAttachment|XFA|RichMedia|GoToR|GoToE)(?![A-Za-z0-9])/;
   const OPENACTION = /\/OpenAction(?![A-Za-z0-9])/;
 
@@ -94,6 +106,7 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
       : s.replace(/\/[^\s/[\]<>(){}%]*#[^\s/[\]<>(){}%]*/g, (name) => name.replace(/#([0-9A-Fa-f]{2})/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16))));
   const decodeName = (s: string) => (s.includes("#") ? s.replace(/#([0-9A-Fa-f]{2})/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16))) : s);
   const oas: V[] = []; // valores de toda clave /OpenAction leída
+  let collecting = true; // se deja de recoger al empezar a juzgar (juzgar relee objetos)
 
   /** Lector de un texto (el archivo o un flujo de objetos descomprimido). Sin expresiones regulares sobre texto sin acotar. */
   const mk = (s: string) => {
@@ -116,8 +129,31 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
       eolAt = j;
       return j;
     };
-    /** Salta espacios y comentarios (`%` hasta el fin de línea). */
-    const skip = (i0: number, lim: number = m): number => {
+    /**
+     * Siguiente aparición de `w` desde `x` (o -1), con memoria: si no hay ninguna entre la última consulta y su resultado, la
+     * respuesta es el mismo resultado. Así las consultas crecientes cuestan en total una pasada, no una por consulta. Lo que se
+     * recorre gasta combustible.
+     */
+    const nextOf = (w: string) => {
+      let from = Number.MAX_SAFE_INTEGER;
+      let at = -1;
+      return (x: number): number => {
+        if (x >= from && (at < 0 || x <= at)) return at;
+        const f = s.indexOf(w, x);
+        fuel -= (f < 0 ? m : f) - x + 1;
+        if (fuel < 0) bad();
+        from = x;
+        at = f;
+        return f;
+      };
+    };
+    const nextObj = nextOf("obj");
+    const nextStream = nextOf("stream");
+    /**
+     * Salta espacios y comentarios (`%` hasta el fin de línea). Con `chk`, un comentario que lleve «obj» o «stream» (también
+     * «endobj» y «endstream») deja el archivo como no inspeccionable: un lector que no entiende de comentarios lo lee como estructura.
+     */
+    const skip = (i0: number, lim: number = m, chk: boolean = true): number => {
       let i = i0;
       while (i < lim) {
         const ch = cc(i);
@@ -125,7 +161,13 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
           i += 1;
           fuel -= 1;
         } else if (ch === 37) {
-          i = Math.min(lineEnd(i), lim);
+          const e = lineEnd(i);
+          if (chk) {
+            const o = nextObj(i);
+            const t = nextStream(i);
+            if ((o >= 0 && o < e) || (t >= 0 && t < e)) suspect = true;
+          }
+          i = Math.min(e, lim);
           fuel -= 1;
         } else break;
       }
@@ -159,30 +201,38 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
      * Cabecera de objeto en `i0`: número, blancos o comentarios, número, blancos o comentarios, `obj` (también «2 0obj» y las
      * separadas por comentarios). Lineal: cada tramo de blancos se recorre un número constante de veces.
      */
-    const header = (i0: number, lim: number): Hdr | null => {
+    const header = (i0: number, lim: number, chk: boolean = true): Hdr | null => {
       let j = i0;
       while (j < lim && isDigit(cc(j))) j += 1;
       if (j === i0) return null;
-      const k = skip(j, lim);
+      const k = skip(j, lim, chk);
       if (k === j) return null;
       let q = k;
       while (q < lim && isDigit(cc(q))) q += 1;
       if (q === k) return null;
-      const r = skip(q, lim);
+      const r = skip(q, lim, chk);
       if (r + 3 <= lim && s.startsWith("obj", r) && !isAlnum(r + 3 < m ? cc(r + 3) : 32)) {
         return { num: Number(s.slice(i0, j)), gen: Number(s.slice(k, q)), start: i0, end: r + 3 };
       }
       return null;
     };
-    /** ¿Hay algo que un lector leería como cabecera de objeto entre `a` y `b`? */
+    /**
+     * ¿Hay algo que un lector leería como cabecera de objeto entre `a` y `b`? Solo se mira hasta la última aparición de «obj» en el
+     * tramo (que se localiza con `nextObj`, de memoria, sin retroceder: antes un retroceso por cadena hacía cuadrático un array de
+     * cadenas). Dentro de una cadena o de datos crudos los comentarios no se comprueban: la cabecera es lo que importa.
+     */
     const hasHeader = (a: number, b: number): boolean => {
-      const stop = s.lastIndexOf("obj", b - 3);
-      if (stop < a) return false;
+      let stop = -1;
+      for (let at = nextObj(a); at >= 0 && at + 3 <= b; at = nextObj(at + 1)) {
+        stop = at;
+        fuel -= 1;
+      }
+      if (stop < 0) return false;
       for (let i = a; i <= stop; i++) {
         fuel -= 1;
         const ch = cc(i);
         if (isDigit(ch) && (i === a || !isDigit(cc(i - 1)))) {
-          if (header(i, b)) return true;
+          if (header(i, b, false)) return true;
         }
       }
       if (fuel < 0) bad();
@@ -206,6 +256,11 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
       return digits > 0 ? (kind === 1 ? 1 : 2) : 0;
     };
 
+    // Valores que se guardan del objeto que se está leyendo: tope para que arrays anidados de miles de elementos no retengan millones.
+    let retained = 0;
+    const resetRetain = () => {
+      retained = 0;
+    };
     const value = (i0: number, depth: number): [V, number] => {
       if (depth > MAX_DEPTH) return bad();
       const i = skip(i0);
@@ -254,15 +309,17 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
           j = skip(j);
           if (j >= m) return bad();
           if (cc(j) === 93) return [{ t: "arr", a, trunc }, j + 1];
-          if (a.length >= MAX_KEPT && CLS[cc(j)] === 0) {
+          if ((a.length >= MAX_KEPT || retained >= MAX_RETAIN) && CLS[cc(j)] === 0) {
             // Elemento que ya no se guarda y es un token corriente (número, `R`, `true`…): se salta sin construir nada.
             trunc = true;
             j = regularEnd(j);
             continue;
           }
           const [v, next] = value(j, depth + 1);
-          if (a.length < MAX_KEPT) a.push(v);
-          else trunc = true;
+          if (a.length < MAX_KEPT && retained < MAX_RETAIN) {
+            a.push(v);
+            retained += 1;
+          } else trunc = true;
           j = next;
         }
       }
@@ -290,12 +347,16 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
         return [{ t: "num", v: parseFloat(s.slice(i, j)) }, j];
       }
       const tok = s.slice(i, j);
+      // Un «obj», «stream», «endobj» o «endstream» dentro del valor de un array o diccionario es lo que un lector que no los
+      // entienda como valores leería como estructura: no inspeccionable.
+      if (tok.indexOf("obj") >= 0 || tok.indexOf("stream") >= 0) suspect = true;
       return [tok === "null" ? { t: "null" } : { t: "other" }, j];
     };
 
     const dict = (i0: number, depth: number): [V, number] => {
       const d: Record<string, V> = Object.create(null);
       let dup = false;
+      let kept = 0;
       let j = i0;
       for (;;) {
         j = skip(j);
@@ -307,12 +368,20 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
         const key = decodeName(s.slice(j + 1, k));
         const [v, next] = value(k, depth);
         if (key in d) dup = true;
-        d[key] = v;
-        if (key === "OpenAction") oas.push(v);
+        else if (kept >= MAX_KEPT || retained >= MAX_RETAIN) dup = true; // demasiadas claves: no se retienen y el diccionario no es fiable
+        else {
+          kept += 1;
+          retained += 1;
+          d[key] = v;
+        }
+        if (key === "OpenAction" && collecting) {
+          if (oas.length >= MAX_OAS) bad();
+          oas.push(v);
+        }
         j = next;
       }
     };
-    return { cc, skip, regularEnd, int, header, hasHeader, value, dict };
+    return { cc, skip, regularEnd, int, header, hasHeader, value, dict, resetRetain };
   };
   const P = mk(head);
   const cc = P.cc;
@@ -427,12 +496,20 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
   };
   let total = 0;
 
-  // ── La xref: de `startxref` por la cadena de secciones (tablas, flujos de referencias, /Prev y /XRefStm) ─────────────────
-  const xref = new Map<number, Ent>();
+  // ── La xref: de `startxref` (y, si es linealizado, de la xref de primera página) por la cadena de secciones ──────────────
+  // (tablas, flujos de referencias, /Prev, /XRefStm y el /Prev de ese flujo). Se guardan TODAS las entradas de todas las secciones,
+  // no solo la más reciente: cada una se comprueba y su objeto se revisa, sea cual sea la que use un lector.
+  const xref = new Map<number, Ent[]>();
+  let entryCount = 0;
+  let rowsTotal = 0; // filas leídas de todos los flujos de referencias (también las que no se guardan)
+  const chainStarts = new Set<number>(); // posición de cada sección de la cadena (la palabra `xref` o el inicio de la cabecera del flujo)
   const setEnt = (k: number, e: Ent) => {
-    if (xref.has(k)) return;
-    if (xref.size >= MAX_XREF) bad();
-    xref.set(k, e);
+    entryCount += 1;
+    fuel -= 2;
+    if (entryCount > MAX_XREF || fuel < 0) bad();
+    const l = xref.get(k);
+    if (l) l.push(e);
+    else xref.set(k, [e]);
   };
   const be = (b: Buffer, at: number, w: number): number => {
     let v = 0;
@@ -443,46 +520,58 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     if (v === undefined) return undefined;
     return v.t === "num" && Number.isInteger(v.v) && v.v >= 0 && v.v < n ? v.v : bad();
   };
+  /** Tabla clásica desde la palabra `xref` en `p0`: devuelve la posición tras `trailer`. Con `emit`, registra las entradas. */
+  const table = (p0: number, emit: boolean): number => {
+    let p = p0 + 4;
+    for (;;) {
+      p = P.skip(p);
+      if (head.startsWith("trailer", p)) break;
+      const f = P.int(p);
+      if (!f) return bad();
+      const c = P.int(f[1]);
+      if (!c || c[0] > MAX_XREF) return bad();
+      let q = c[1];
+      for (let i = 0; i < c[0]; i++) {
+        const o = P.int(q);
+        if (!o) return bad();
+        const g = P.int(o[1]);
+        if (!g) return bad();
+        q = P.skip(g[1]);
+        const ty = cc(q);
+        if (ty !== 110 && ty !== 102) return bad();
+        if (isAlnum(q + 1 < n ? cc(q + 1) : 32)) return bad();
+        q += 1;
+        if (ty === 110) {
+          if (o[0] === 0 || o[0] >= n) return bad();
+          if (emit) setEnt(f[0] + i, { t: 1, a: o[0], b: g[0] });
+        } else if (emit) setEnt(f[0] + i, { t: 0, a: 0, b: g[0] });
+        else {
+          fuel -= 1;
+          if (fuel < 0) bad();
+        }
+      }
+      p = q;
+    }
+    return p + 7;
+  };
   const section = (at: number): { prev?: number; stm?: number } => {
     let p = P.skip(at);
     if (p >= n) return bad();
     if (head.startsWith("xref", p) && !isAlnum(cc(p + 4))) {
-      p += 4;
-      for (;;) {
-        p = P.skip(p);
-        if (head.startsWith("trailer", p)) break;
-        const f = P.int(p);
-        if (!f) return bad();
-        const c = P.int(f[1]);
-        if (!c || c[0] > MAX_XREF) return bad();
-        let q = c[1];
-        for (let i = 0; i < c[0]; i++) {
-          const o = P.int(q);
-          if (!o) return bad();
-          const g = P.int(o[1]);
-          if (!g) return bad();
-          q = P.skip(g[1]);
-          const ty = cc(q);
-          if (ty !== 110 && ty !== 102) return bad();
-          if (isAlnum(q + 1 < n ? cc(q + 1) : 32)) return bad();
-          q += 1;
-          if (ty === 110) {
-            if (o[0] === 0 || o[0] >= n) return bad();
-            setEnt(f[0] + i, { t: 1, a: o[0], b: g[0] });
-          } else setEnt(f[0] + i, { t: 0, a: 0, b: g[0] });
-        }
-        p = q;
-      }
-      p = P.skip(p + 7);
+      chainStarts.add(p);
+      p = P.skip(table(p, true));
       if (!(cc(p) === 60 && cc(p + 1) === 60)) return bad();
+      P.resetRetain();
       const [tv] = P.value(p, 0);
       if (tv.t !== "dict") return bad();
       return { prev: optInt(tv.d["Prev"]), stm: optInt(tv.d["XRefStm"]) };
     }
     const h = P.header(p, n);
     if (!h) return bad();
+    chainStarts.add(h.start);
     const k = P.skip(h.end);
     if (!(cc(k) === 60 && cc(k + 1) === 60)) return bad();
+    P.resetRetain();
     const [dv, dictEnd] = P.dict(k + 2, 1);
     if (dv.t !== "dict") return bad();
     const d = dv.d;
@@ -518,6 +607,10 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     let p2 = 0;
     for (let r = 0; r < ranges.length; r += 2) {
       for (let i = 0; i < ranges[r + 1]!; i++) {
+        // Cada fila gasta combustible y cuenta para el tope total de entradas (también las que no se guardan).
+        fuel -= 4;
+        rowsTotal += 1;
+        if (fuel < 0 || rowsTotal > MAX_XREF) bad();
         if (p2 + rowLen > rows.length) return bad();
         const t = ws[0] === 0 ? 1 : be(rows, p2, ws[0]!);
         const a = be(rows, p2 + ws[0]!, ws[1]!);
@@ -536,25 +629,49 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     const sx = head.lastIndexOf("startxref");
     // Los lectores buscan `startxref` en el último kilobyte; si no está ahí reconstruyen la xref a su manera y ven otra cosa.
     if (sx < 0 || sx < n - 1024) bad();
-    const o = P.int(sx + 9);
-    if (!o || o[0] >= n) return bad();
-    const seen = new Set<number>();
-    let at: number | undefined = o[0];
-    while (at !== undefined) {
-      if (seen.has(at) || seen.size >= MAX_SECTIONS) bad();
-      seen.add(at);
-      const r = section(at);
-      if (r.stm !== undefined) {
-        if (seen.has(r.stm)) bad();
-        seen.add(r.stm);
-        section(r.stm);
-      }
-      at = r.prev;
+    // Tras `startxref` solo blancos y un entero simple (pdf.js lee cifras y caracteres hasta el primer salto; un comentario le da NaN
+    // y otro punto de partida). Cualquier otra cosa: no inspeccionable.
+    let i = sx + 9;
+    while (i < n && isWs(cc(i))) i += 1;
+    let j = i;
+    while (j < n && isDigit(cc(j))) j += 1;
+    if (j === i || j - i > 16 || (j < n && !isWs(cc(j)))) bad();
+    const first = Number(head.slice(i, j));
+    if (first >= n) bad();
+    const roots: number[] = [first];
+    // Linealizado: un lector (pdf.js, PDFium, Poppler) no parte del último `startxref` sino de la xref de primera página, justo tras
+    // el `endobj` del diccionario /Linearized. Se lee también esa cadena; si no se puede, no inspeccionable.
+    if (/\/Linearized(?![A-Za-z0-9])/.test(decodeNames(head.slice(0, 1024)))) {
+      const e = head.indexOf("endobj");
+      if (e < 0 || e > 1024) bad();
+      roots.push(e + 6);
     }
+    // Cada sección se lee una vez; volver a una sección que está en el camino actual es un bucle (no inspeccionable), y llegar por
+    // dos caminos a una ya leída no es nada (un /Prev y un /XRefStm que coinciden, o las dos raíces de un linealizado).
+    const seen = new Set<number>();
+    const onPath = new Set<number>();
+    const visit = (at: number): void => {
+      const key = P.skip(at);
+      if (onPath.has(key)) bad();
+      if (seen.has(key)) return;
+      if (seen.size >= MAX_SECTIONS) bad();
+      seen.add(key);
+      const r = section(key);
+      onPath.add(key);
+      if (r.stm !== undefined) visit(r.stm);
+      if (r.prev !== undefined) visit(r.prev);
+      onPath.delete(key);
+    };
+    for (const root of roots) visit(root);
   };
 
   // ── Objetos ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-  const anchor = new Map<number, number>(); // número de objeto en uso -> inicio de su cabecera
+  const anchors = new Map<number, number[]>(); // número de objeto en uso -> inicios de cabecera (uno por entrada distinta de la xref)
+  const addAnchor = (k: number, at: number) => {
+    const l = anchors.get(k);
+    if (!l) anchors.set(k, [at]);
+    else if (!l.includes(at)) l.push(at);
+  };
   const anchorStarts = new Set<number>();
   const stmTargets = new Set<number>(); // inicios de cabecera de los flujos que contienen objetos comprimidos
   const done = new Set<number>();
@@ -566,8 +683,9 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     if (v === undefined) return -1;
     if (v.t === "num") return Number.isInteger(v.v) && v.v >= 0 ? v.v : -1;
     if (v.t !== "ref") return -1;
-    const at = anchor.get(v.n);
-    if (at === undefined) return -1;
+    const cands = anchors.get(v.n);
+    if (!cands || cands.length !== 1) return -1; // sin entrada, o dos versiones: no se sabe cuál usaría el lector
+    const at = cands[0]!;
     const h = P.header(at, n);
     if (!h) return -1;
     const x = P.int(h.end);
@@ -580,6 +698,8 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     const N = num(d, "N", -1);
     const first = num(d, "First", -1);
     if (N < 0 || first < 0 || first > text.length || N > MAX_XREF) bad();
+    fuel -= text.length;
+    if (fuel < 0) bad();
     const Q = mk(text);
     const nums: number[] = [];
     const offs: number[] = [];
@@ -595,7 +715,11 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     }
     if (Q.skip(p) > first) bad();
     // Las claves /OpenAction de los objetos comprimidos se leen con el mismo lector (su valor decide si es un destino o una acción).
-    if (OPENACTION.test(decodeNames(text))) for (let i = 0; i < N; i++) Q.value(first + offs[i]!, 1);
+    if (OPENACTION.test(decodeNames(text)))
+      for (let i = 0; i < N; i++) {
+        Q.resetRetain();
+        Q.value(first + offs[i]!, 1);
+      }
     stmInfo.set(key, { nums, offs, first, Q });
   };
 
@@ -603,9 +727,14 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     if (anchorStarts.has(h.start)) done.add(h.start);
     const k = P.skip(h.end);
     if (k >= n) return n;
+    P.resetRetain();
     if (!(cc(k) === 60 && cc(k + 1) === 60)) return P.value(k, 1)[1];
     const [dv, dictEnd] = P.dict(k + 2, 1);
     if (dv.t !== "dict") return bad();
+    // Un flujo /Type /XRef que no está en la cadena de xref (ni por startxref, ni por /Prev, ni por /XRefStm, ni por la primera página
+    // de un linealizado) es una xref que algún lector podría usar y que no hemos seguido.
+    const xty = dv.d["Type"];
+    if (xty !== undefined && xty.t === "name" && xty.v === "XRef" && !chainStarts.has(h.start)) suspect = true;
     const e = P.skip(dictEnd);
     if (!(head.startsWith("stream", e) && !isAlnum(e + 6 < n ? cc(e + 6) : 32))) return dictEnd;
     const start = dataStart(e);
@@ -632,6 +761,9 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
       end = f;
       after = f + 9;
     }
+    // Los datos crudos gastan combustible según su tamaño: flujos solapados no pueden multiplicar el trabajo.
+    fuel -= end - start;
+    if (fuel < 0) bad();
     // Nada que un lector pueda leer como un objeto dentro de los datos crudos (la palabra `stream` suelta ya no importa).
     if (P.hasHeader(start, end)) suspect = true;
 
@@ -639,7 +771,12 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     const asStm = (ty !== undefined && ty.t === "name" && ty.v === "ObjStm") || stmTargets.has(h.start);
     const filters = filtersOf(d, dv.dup);
     if (filters.length === 0) {
-      if (asStm) registerObjStm(h.start, d, head.slice(start, end));
+      if (asStm) {
+        // Un ObjStm sin filtro se lee tal cual: cuenta para el tope de texto leído (flujos solapados no lo multiplican).
+        total += end - start;
+        if (total > MAX_TOTAL) bad();
+        registerObjStm(h.start, d, head.slice(start, end));
+      }
       return after;
     }
     if (filters.every((x) => x === "DCTDecode" || x === "JPXDecode" || x === "CCITTFaxDecode" || x === "JBIG2Decode")) {
@@ -670,39 +807,71 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     return after;
   };
 
-  /** Resuelve una referencia por la xref (objeto suelto o comprimido). */
-  const resolveRef = (r: number): V | null => {
-    const e = xref.get(r);
-    if (!e) return null;
-    if (e.t === 1) {
-      const at = anchor.get(r);
-      const h = at === undefined ? null : P.header(at, n);
-      return h ? P.value(P.skip(h.end), 1)[0] : null;
+  /** Todas las versiones de un objeto según la xref (suelto o comprimido). Null si no hay ninguna que se pueda leer. */
+  const resolveAll = (r: number): V[] | null => {
+    const list = xref.get(r);
+    if (!list) return null;
+    const out: V[] = [];
+    for (const e of list) {
+      if (e.t === 1) {
+        const h = P.header(P.skip(e.a), n);
+        if (h) {
+          P.resetRetain();
+          out.push(P.value(P.skip(h.end), 1)[0]);
+        }
+      } else if (e.t === 2) {
+        for (const sa of anchors.get(e.a) ?? []) {
+          const st = stmInfo.get(sa);
+          if (st && st.nums[e.b] === r) {
+            st.Q.resetRetain();
+            out.push(st.Q.value(st.first + st.offs[e.b]!, 1)[0]);
+          }
+        }
+      }
     }
-    if (e.t === 2) {
-      const sa = anchor.get(e.a);
-      const st = sa === undefined ? undefined : stmInfo.get(sa);
-      if (!st || st.nums[e.b] !== r) return null;
-      return st.Q.value(st.first + st.offs[e.b]!, 1)[0];
-    }
-    return null;
+    return out.length > 0 ? out : null;
   };
-  /** /OpenAction: una lista es un destino; un diccionario o una referencia a uno es una acción (solo /GoTo es inocua). */
+  const okRefs = new Set<number>();
+  const busyRefs = new Set<number>();
+  /** Una acción: solo /GoTo es inocua, y su /Next (diccionario, array o referencia) tiene que serlo también. Lo que no se puede juzgar es activo. */
+  const judgeAction = (v: V, depth: number): void => {
+    if (depth > 12) throw FOUND;
+    if (v.t === "ref") {
+      if (okRefs.has(v.n)) return;
+      if (busyRefs.has(v.n)) throw FOUND; // una cadena de /Next que vuelve sobre sí misma
+      const all = resolveAll(v.n);
+      if (all === null) {
+        suspect = true;
+        return;
+      }
+      busyRefs.add(v.n);
+      for (const r of all) judgeAction(r, depth + 1);
+      busyRefs.delete(v.n);
+      okRefs.add(v.n);
+      return;
+    }
+    if (v.t !== "dict" || v.dup) throw FOUND;
+    const act = v.d["S"];
+    if (!act || act.t !== "name" || act.v !== "GoTo") throw FOUND;
+    const next = v.d["Next"];
+    if (next === undefined || next.t === "null") return;
+    if (next.t === "arr") {
+      if (next.trunc) throw FOUND;
+      for (const x of next.a) judgeAction(x, depth + 1);
+    } else judgeAction(next, depth + 1);
+  };
+  /** /OpenAction: una lista es un destino; un diccionario o una referencia a uno es una acción. */
   const judge = (v: V, depth: number): void => {
     if (depth > 6) {
       suspect = true;
       return;
     }
     if (v.t === "arr" || v.t === "null") return;
-    if (v.t === "dict") {
-      const s = v.d["S"];
-      if (s && s.t === "name" && s.v === "GoTo") return;
-      throw FOUND;
-    }
+    if (v.t === "dict") return judgeAction(v, 0);
     if (v.t === "ref") {
-      const r = resolveRef(v.n);
-      if (r === null) suspect = true;
-      else judge(r, depth + 1);
+      const all = resolveAll(v.n);
+      if (all === null) suspect = true;
+      else for (const r of all) judge(r, depth + 1);
       return;
     }
     suspect = true;
@@ -713,22 +882,28 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
   try {
     if (ACTIVE.test(decodeNames(head))) return { encrypted, active: true, uninspectable: false };
     readXref();
-    for (const [k, e] of xref) {
-      if (e.t !== 1) continue;
-      const at = P.skip(e.a);
-      const h = P.header(at, n);
-      if (!h || h.num !== k || h.gen !== e.b) bad();
-      anchor.set(k, at);
-      anchorStarts.add(at);
+    for (const [k, list] of xref) {
+      for (const e of list) {
+        if (e.t !== 1) continue;
+        const at = P.skip(e.a);
+        const h = P.header(at, n);
+        if (!h || h.num !== k || h.gen !== e.b) bad();
+        addAnchor(k, at);
+        anchorStarts.add(at);
+      }
     }
-    for (const e of xref.values()) {
-      if (e.t !== 2) continue;
-      const sa = anchor.get(e.a);
-      if (sa === undefined) bad();
-      stmTargets.add(sa!);
+    for (const list of xref.values()) {
+      for (const e of list) {
+        if (e.t !== 2) continue;
+        const sa = anchors.get(e.a);
+        if (!sa) bad();
+        for (const x of sa!) stmTargets.add(x);
+      }
     }
 
-    // Recorrido hacia delante del primer nivel: los comentarios no son cabeceras; cada paso avanza.
+    // Recorrido hacia delante del primer nivel: solo puede haber objetos (cada uno cerrado por `endobj`), tablas de xref (de la cadena),
+    // `trailer`, `startxref` y comentarios. Cualquier otra cosa (bytes sueltos, `endobj` o `endstream` fuera de un objeto, palabras que
+    // un lector leería de otra manera) deja el archivo como no inspeccionable. Los comentarios no son cabeceras ni esconden nada.
     let pos = 0;
     while (pos < n) {
       pos = P.skip(pos);
@@ -736,30 +911,44 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
       const ch = cc(pos);
       if (isDigit(ch)) {
         const h = P.header(pos, n);
-        pos = h ? object(h) : P.regularEnd(pos);
-      } else if ((ch === 60 && cc(pos + 1) === 60) || ch === 40) pos = P.value(pos, 0)[1];
-      else if (ch === 47) pos = P.regularEnd(pos + 1);
-      else if (isDelim(ch)) pos += 1;
-      else {
+        if (!h) bad();
+        const end = P.skip(object(h!));
+        if (!(head.startsWith("endobj", end) && !isAlnum(end + 6 < n ? cc(end + 6) : 32))) bad();
+        pos = end + 6;
+      } else if (ch >= 97 && ch <= 122) {
         const e = P.regularEnd(pos);
-        if (e === pos + 6 && head.startsWith("stream", pos)) bad(); // un flujo fuera de un objeto
-        pos = e;
-      }
+        const word = head.slice(pos, e);
+        if (word === "xref") {
+          if (!chainStarts.has(pos)) suspect = true; // una tabla que ninguna cadena de xref alcanza
+          const t = P.skip(table(pos, false));
+          if (!(cc(t) === 60 && cc(t + 1) === 60)) bad();
+          P.resetRetain();
+          pos = P.value(t, 0)[1];
+        } else if (word === "startxref") {
+          const v = P.int(e);
+          if (!v) bad();
+          pos = v![1];
+        } else bad();
+      } else bad();
     }
     // Los objetos que la xref señala y el recorrido no vio (cadenas, datos de otro flujo…) se leen desde su desplazamiento.
-    for (const at of anchorStarts) {
+    for (const at of [...anchorStarts]) {
       if (done.has(at)) continue;
       const h = P.header(at, n);
       if (!h) bad();
       object(h!);
     }
     // Todo objeto comprimido apunta a un flujo de objetos que se ha leído y que lo contiene.
-    for (const [k, e] of xref) {
-      if (e.t !== 2) continue;
-      const st = stmInfo.get(anchor.get(e.a)!);
-      if (!st || st.nums[e.b] !== k) bad();
+    for (const [k, list] of xref) {
+      for (const e of list) {
+        if (e.t !== 2) continue;
+        // Algún flujo de objetos con ese número (puede haber más de una versión) ya leído lo contiene en ese índice.
+        const holds = (anchors.get(e.a) ?? []).some((x) => stmInfo.get(x)?.nums[e.b] === k);
+        if (!holds) bad();
+      }
     }
-    for (const v of oas) judge(v, 0);
+    collecting = false;
+    for (const v of [...oas]) judge(v, 0);
     return { encrypted, active: false, uninspectable: suspect };
   } catch (e) {
     if (e === FOUND) return { encrypted, active: true, uninspectable: false };

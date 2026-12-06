@@ -260,7 +260,12 @@ async function upload(req: Request, deps: UploadDeps, writer: DocumentWriter, la
 
   const path = `${entityId}/${deps.newId().toLowerCase()}.${KIND_EXT[check.kind]}`;
   const mime = KIND_MIME[check.kind];
-  if (!(await writer.put(path, bytes, mime))) return respond(docFail(lang, "upload_failed"));
+  if (!(await writer.put(path, bytes, mime))) {
+    // Un put que falla (también por plazo) puede haber dejado el objeto escrito: se intenta quitar. La ruta es un UUID del servidor y
+    // `upsert` es false, así que no hay nada de nadie más en esa ruta; si el retiro también falla, lo barre el barrido de huérfanos.
+    await writer.remove(path).catch(() => false);
+    return respond(docFail(lang, "upload_failed"));
+  }
 
   const registered = await writer.register({ entityId, userId: access.userId, path, title: meta.value.title, category: meta.value.category, mime, size: bytes.byteLength, sha256, expiresOn: meta.value.expiresOn });
   if (!registered.ok || !UUID_RE.test(registered.id)) {

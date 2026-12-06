@@ -11,7 +11,7 @@ import { roleAtLeast, UUID_RE, type EntityRole } from "@/server/app/entity-core"
  *  - la AUTORIZACIÓN de lo que se lee y se edita la deciden la RLS de `documents` con la sesión de la persona; el servidor es el ÚNICO
  *    que toca el bucket (`DocumentWriter`, con la clave de servicio: escribe, quita y firma los enlaces de descarga, solo tras
  *    comprobar sesión, 2FA, rol y límites con la sesión de la persona): el cliente no tiene INSERT, DELETE ni SELECT en el bucket
- *    (H3; las políticas restrictivas de D1 y el DROP de la de lectura en 20261207170000_documents_client.sql);
+ *    (H3; las políticas restrictivas de D1 y el DROP de la de lectura en 20261207190000_documents_client.sql);
  *  - el escritor se construye con una FÁBRICA, después de esas comprobaciones: una petición rechazada no llega a crear el cliente de
  *    servicio;
  *  - ningún texto de la base de datos ni del almacenamiento llega a la pantalla: cada fallo se reduce a un `DocErrorCode`;

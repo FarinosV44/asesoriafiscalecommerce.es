@@ -17,14 +17,23 @@ const zlib = require("node:zlib");
 const scan = (${scanPdf.toString()});
 parentPort.postMessage(scan(workerData, zlib));`;
 
-const REJECT: PdfInfo = { encrypted: false, active: false, uninspectable: true };
+/**
+ * Resultado de `inspectPdf`: el de `scanPdf` y, cuando el hilo no llegó a dar uno, el motivo. `timeout` es el plazo agotado (el archivo
+ * hostil o muy pesado); `worker_error` es un hilo que falló, se quedó sin memoria o contestó algo ilegible. En ambos el archivo se rechaza
+ * como no inspeccionable, pero un plazo agotado en un PDF legítimo es un fallo de rendimiento que hay que ver, no uno más.
+ */
+export type PdfInspection = PdfInfo & { reason?: "timeout" | "worker_error" };
 
-export function inspectPdf(bytes: Uint8Array, timeoutMs: number = PDF_INSPECT_TIMEOUT_MS): Promise<PdfInfo> {
-  return new Promise<PdfInfo>((resolve) => {
+const REJECT: PdfInfo = { encrypted: false, active: false, uninspectable: true };
+const TIMED_OUT: PdfInspection = { ...REJECT, reason: "timeout" };
+const FAILED: PdfInspection = { ...REJECT, reason: "worker_error" };
+
+export function inspectPdf(bytes: Uint8Array, timeoutMs: number = PDF_INSPECT_TIMEOUT_MS): Promise<PdfInspection> {
+  return new Promise<PdfInspection>((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let worker: Worker | undefined;
-    const finish = (r: PdfInfo) => {
+    const finish = (r: PdfInspection) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
@@ -41,16 +50,16 @@ export function inspectPdf(bytes: Uint8Array, timeoutMs: number = PDF_INSPECT_TI
         resourceLimits: { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64, stackSizeMb: 4 },
       });
     } catch {
-      finish(REJECT);
+      finish(FAILED);
       return;
     }
-    timer = setTimeout(() => finish(REJECT), timeoutMs);
+    timer = setTimeout(() => finish(TIMED_OUT), timeoutMs);
     worker.once("message", (m: unknown) => {
       const o = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
       if (typeof o.encrypted === "boolean" && typeof o.active === "boolean" && typeof o.uninspectable === "boolean") finish({ encrypted: o.encrypted, active: o.active, uninspectable: o.uninspectable });
-      else finish(REJECT);
+      else finish(FAILED);
     });
-    worker.once("error", () => finish(REJECT));
-    worker.once("exit", () => finish(REJECT));
+    worker.once("error", () => finish(FAILED));
+    worker.once("exit", () => finish(FAILED));
   });
 }
