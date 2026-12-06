@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.9 — 2026-12-06
+- «Quiénes somos»: colegiado en el ICAV desde 2008 (D-061).
+
 ## 0.12.8 — 2026-12-05
 - Arreglado el menú móvil, que se abría vacío y bloqueaba la pantalla (D-060).
 
