@@ -70,6 +70,16 @@ const SERVICE_CLIENT_ALLOWED = [
   "app/api/stripe/reconcile/route.ts",
   // Dependencias de las acciones de cobro: el usuario sale siempre de la sesión (nunca del formulario) y solo escribe estado de cobro.
   "server/billing/deps.ts",
+  // Usuarios de la empresa (TEAM UI): `teamServiceDeps()` solo la usa la página previa al inicio de sesión de la invitación
+  // (/invitacion/continuar/) para `team_invitation_lookup`: función que solo ejecuta service_role, no escribe y devuelve lo mínimo
+  // (empresa y nombre de quien invita saneados con cleanUserText, rol, estado), nunca identificadores ni correos. Va tras el
+  // limitador por IP y global (allowInvitationLookup). Todo lo demás (invitar, aceptar, listar…) usa el cliente de la SESIÓN.
+  "server/team/deps.ts",
+  // Importación de ventas (D7): ÚNICO escritor de sales_import_commit (función solo para service_role, que vuelve a comprobar dentro
+  // pertenencia, rol, plan y cupo). Solo lo construye app/api/app/upload/ventas/route.ts, DESPUÉS de handleSalesUpload comprobar origen,
+  // sesión con 2FA y condiciones, pertenencia con rol member o superior y la función csv_generico del plan; la empresa y el usuario
+  // salen de esa comprobación, nunca del cuerpo. Hace una sola llamada con agregados ya validados y no devuelve el error de la base.
+  "server/sales/commit.ts",
 ];
 /**
  * Rutas de unidades que aún no están en esta rama (vistas en la rama de U7; la ruta del cron ya se integró y está revisada arriba). NO son una exención: ninguna
@@ -125,6 +135,13 @@ const USE_SERVER_REVIEWED = [
   // limitador propio antes de leer pertenencias; el rol (member o superior) se comprueba sobre un entityId explícito y se escribe con
   // la sesión de la persona bajo RLS, GRANT por columna y disparadores (una fila de ECC no se toca desde aquí).
   "app/(plataforma)/app/registration-actions.ts",
+  // EPR (interfaz): mismo contrato que D4 y D5. Sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio;
+  // limitador propio, rol owner o admin sobre un entityId explícito y derecho `epr` del plan leído en el servidor ANTES de llamar a
+  // los servicios de EPR; la escritura va con la sesión de la persona bajo RLS (epr-ui-actions.test.ts, epr-ui-guards.test.ts).
+  "app/(plataforma)/app/epr-actions.ts",
+  // Ventas (D7): mismo contrato que D5. Escribe oss_sales con la sesión de la persona bajo RLS y GRANT por columna (solo filas manuales,
+  // nunca import_id ni source); la importación de archivos NO pasa por aquí (va por la ruta de subida).
+  "app/(plataforma)/app/sales-actions.ts",
   // Servicios (D9): pedir un servicio y escribir en un expediente propio; origen, sesión con 2FA y condiciones, limitador antes de leer pertenencias,
   // pertenencia y rol de un entityId explícito, sesión de la persona bajo RLS (sin service_role; el aviso al equipo va por el registro de envíos).
   "app/(plataforma)/app/(shell)/servicios/actions.ts",
@@ -137,6 +154,14 @@ const USE_SERVER_REVIEWED = [
   "app/(plataforma)/app/product-actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
+  // Usuarios de la empresa (TEAM UI): cada acción comprueba el origen (assertSameOrigin), la sesión verificada, el limitador ANTES de leer
+  // pertenencias, la pertenencia y el rol mínimo de un entityId explícito (requireEntityAccess; nunca la cookie) y llama a las funciones
+  // team_* con el cliente de la SESIÓN (la base vuelve a decidir con el JWT); el autor sale de la sesión, nunca del formulario; sin
+  // administración ni cliente de servicio; devuelve códigos cerrados.
+  "app/(plataforma)/app/(shell)/ajustes/usuarios/actions.ts",
+  // Aceptar una invitación (TEAM UI): POST explícito con origen, sesión verificada y limitador; el token sale solo de la cookie ecc_invite
+  // (el formulario no aporta nada); team_accept con el cliente de la sesión; cierra sesión y vuelve a la invitación sin tocar datos.
+  "app/(plataforma)/(acceso)/invitacion/actions.ts",
 ];
 /** Idem (sin exención): «use server» de unidades aún no integradas en esta rama. */
 const USE_SERVER_PENDING_MERGE: string[] = [];

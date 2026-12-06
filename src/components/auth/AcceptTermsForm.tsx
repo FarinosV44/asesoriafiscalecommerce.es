@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { acceptTerms } from "@/app/(plataforma)/(acceso)/aceptar-condiciones/actions";
 import { signOut } from "@/app/(plataforma)/actions";
 import { BusinessDeclarationCheck, TermsOfUseCheck } from "@/components/auth/ContractAcceptance";
@@ -23,6 +23,9 @@ export function AcceptTermsForm({ lang, email, contactEmail, needsPrivacy, next 
   const copy = authCopy(lang);
   const v = copy.validation;
   const [state, action, pending] = useActionState<AcceptState, FormData>(acceptTerms, { error: null });
+  useEffect(() => {
+    if (state.hardNavigateTo) window.location.assign(state.hardNavigateTo);
+  }, [state.hardNavigateTo]);
   const [checked, setChecked] = useState<Record<Field, boolean>>({ terms: false, business: false, privacy: false });
   const [local, setLocal] = useState<Partial<Record<Field, string | null>>>({});
   const refs = useRef<Record<Field, HTMLInputElement | null>>({ terms: null, business: null, privacy: null });

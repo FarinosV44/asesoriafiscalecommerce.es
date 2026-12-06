@@ -97,13 +97,14 @@ export function createdByThisCall(user: Pick<AdminLinkUser, "created_at" | "conf
 
 /**
  * Ámbitos de límite: "ip" (clave = IP o prefijo /48, ventana corta), "ip_hour" (la misma clave, por hora y con tope de una
- * fracción del global: una sola IP no agota el presupuesto de todos), "email" (operación:correo normalizado), "email_strict"
+ * fracción del global: una sola IP no agota el presupuesto de todos), "ip_email" (IP o /48 más operación:correo, por día: lo que una
+ * sola IP puede gastar sobre la dirección de otra persona, R2), "email" (operación:correo normalizado), "email_strict"
  * (igual, más estricto, cuando no hay IP fiable), "email_day" (el tope diario por titular, ACCESS_DAILY_MAX, comprobado ANTES de
  * llamar a generateLink: esa llamada rota el token de una cuenta existente, así que una dirección con el tope agotado no puede
  * quedarse sin el enlace que ya tenía), "user_day" (presupuesto propio del enlace «enviarme un enlace» de la sesión abierta, por
  * id de titular y día: no toca los de la recuperación pública por dirección) y "global" (todos los envíos de acceso).
  */
-export type LimitScope = "ip" | "ip_hour" | "email" | "email_strict" | "email_day" | "user_day" | "global";
+export type LimitScope = "ip" | "ip_hour" | "ip_email" | "email" | "email_strict" | "email_day" | "user_day" | "global";
 
 /** Reserva de un envío: `send` lo entrega después de responder; `release` anota la reserva como fallida si el paso intermedio no salió. */
 export interface EmailReservation {
@@ -124,6 +125,12 @@ export interface AccessDeps {
   reserveEmail?(req: Omit<DeliverRequest, "render">): Promise<{ ok: true; reservation: EmailReservation } | { ok: false; reason: "limit" | "unavailable" }>;
   /** Límite: true si se permite. */
   allow(scope: LimitScope, key: string): boolean;
+  /**
+   * Límite PERSISTENTE por dirección (R1, D-077): cuántos correos de acceso de ese tipo lleva ya HOY la cuenta de esa dirección
+   * (recuento en email_log, que sobrevive a reinicios y a una avalancha de claves en memoria). `null` = no se pudo saber (se sigue:
+   * los límites en memoria y el tope global siguen vigentes). Sin esta función no hay comprobación persistente.
+   */
+  sentToday?(kind: "auth_signup" | "auth_recovery", email: string): Promise<number | null>;
   /** IP de clientIp (IPv6 ya agrupada en /64); "unknown" o "invalid" si no hay cabecera fiable. */
   ip: string;
   siteUrl: string;
@@ -181,23 +188,51 @@ function emailField(raw: unknown, deps: AccessDeps): { email: string } | Extract
   return err ? { ok: false, field: "email", message: err } : { email };
 }
 
-/** IP y correo. Sin IP fiable no se usa una clave compartida por todos (bloquearía a todos), sino un límite por correo más estricto. */
+/**
+ * Límites en memoria por IP y dirección. Sin IP fiable no se usa una clave compartida por todos (bloquearía a todos), sino un
+ * límite por correo más estricto.
+ *
+ * Orden (R1/R2, D-077): primero los ámbitos que SOLO dependen de la IP y se sale en el primero que se agota, sin crear ni gastar
+ * ninguna clave por dirección de correo (una IP agotada no puede ocupar mapa ni cupo de las direcciones de otros). Después el cupo de
+ * ESA IP sobre ESA dirección (`ip_email`) y el de la dirección en ventana corta (`email`). El diario de la dirección (`email_day`)
+ * cuenta solo si pasó todo lo demás: una IP que ya no puede enviar no lo gasta, así que ninguna IP sola puede bloquear 24 h la
+ * dirección de otra persona. (La comprobación persistente por dirección va aparte: `overPersistentLimit`.)
+ */
 function limited(deps: AccessDeps, op: "signup" | "recovery", email: string): boolean {
   const key = `${op}:${limitEmailKey(email)}`;
   if (UNTRUSTED_IPS.has(deps.ip)) {
     (deps.log ?? defaultLog)("auth_access_no_ip", { kind: op });
     // Diario por correo: el mismo tope que aplica email_log_claim al enviar (que solo conoce al titular DESPUÉS de generateLink).
-    const strict = deps.allow("email_strict", key);
-    const dayStrict = deps.allow("email_day", key);
-    return !strict || !dayStrict;
+    return !deps.allow("email_strict", key) || !deps.allow("email_day", key);
   }
-  // Todas las comprobaciones siempre (cada intento cuenta en cada una).
   const ipKey = ipLimitKey(deps.ip);
-  const ip = deps.allow("ip", ipKey);
-  const hourly = deps.allow("ip_hour", ipKey);
-  const address = deps.allow("email", key);
-  const day = deps.allow("email_day", key);
-  return !ip || !hourly || !address || !day;
+  if (!deps.allow("ip", ipKey) || !deps.allow("ip_hour", ipKey)) return true;
+  if (!deps.allow("ip_email", `${ipKey}|${key}`) || !deps.allow("email", key)) return true;
+  return !deps.allow("email_day", key);
+}
+
+/**
+ * ¿Lleva esta dirección el tope diario de correos de acceso? Se consulta ANTES de generateLink (que rota el token de una cuenta
+ * existente) y de enviar nada. Si lo lleva, no se hace nada y quien llama responde igual que si todo hubiera ido bien: la respuesta
+ * no puede distinguir una dirección con tope agotado de una sin cuenta. Si la base de datos no responde, se sigue (falla abierto: lo
+ * acotan los límites en memoria y el tope global) y se avisa.
+ */
+async function overPersistentLimit(deps: AccessDeps, kind: "auth_signup" | "auth_recovery", email: string): Promise<boolean> {
+  if (!deps.sentToday) return false;
+  const log = deps.log ?? defaultLog;
+  let n: number | null;
+  try {
+    n = await deps.sentToday(kind, email.trim().toLowerCase());
+  } catch {
+    n = null;
+  }
+  if (n === null || typeof n !== "number" || !Number.isFinite(n) || n < 0) {
+    log("auth_access_persist_unavailable", { kind });
+    return false;
+  }
+  if (n < ACCESS_DAILY_MAX) return false;
+  log("auth_access_persist_limit", { kind });
+  return true;
 }
 
 /**
@@ -255,7 +290,11 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
   const signupNext = wanted ? `${SIGNUP_NEXT}?next=${encodeURIComponent(wanted)}` : SIGNUP_NEXT;
 
   const result = await (async (): Promise<AccessResult> => {
+    // Primero el tope global: con él agotado, la respuesta es la misma tenga la dirección cuenta o no (auditoría R1, F3: al revés,
+    // una cuenta con su tope persistente lleno respondía `ok` y una dirección sin cuenta «no disponible»). Después, el tope diario
+    // persistente de la dirección: sin rotar ningún token y con la respuesta de siempre.
     if (overGlobal(deps, "auth_signup")) return UNAVAILABLE_LATER;
+    if (await overPersistentLimit(deps, "auth_signup", email)) return OK;
     const requestLink = async (
       pwd: string,
       next: string,
@@ -370,9 +409,15 @@ export async function requestPasswordResetCore(deps: AccessDeps, raw: unknown): 
   if (limited(deps, "recovery", email)) return { ok: false, message: copy.server.tooMany };
   const started = deps.now();
 
+  // Primero el tope global (misma respuesta tenga la dirección cuenta o no, F3); después el persistente de la dirección, sin rotar
+  // ningún token y con la respuesta de siempre.
   if (overGlobal(deps, "auth_recovery")) {
     await padTo(deps, started);
     return { ok: false, message: copy.server.temporarilyUnavailable };
+  }
+  if (await overPersistentLimit(deps, "auth_recovery", email)) {
+    await padTo(deps, started);
+    return { ok: true };
   }
   try {
     const r = await admin.generateLink({ type: "recovery", email, options: { redirectTo: callbackLink(deps.siteUrl, RECOVERY_NEXT) } });

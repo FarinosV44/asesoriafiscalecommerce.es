@@ -51,7 +51,9 @@ const BY_MESSAGE: [RegExp, TeamErrorCode][] = [
   [/team_self_change/, "self_change"],
   [/team_member_not_found/, "member_not_found"],
   [/team_last_admin/, "last_admin"],
-  [/privacy_not_accepted/, "privacy_not_accepted"],
+  // LEGAL-2: la base exige las condiciones vigentes (terms_not_accepted) además de la política (privacy_not_accepted): para la persona es lo
+  // mismo, y la pantalla enseña el enlace a /aceptar-condiciones/ con vuelta a la invitación.
+  [/terms_not_accepted|privacy_not_accepted/, "privacy_not_accepted"],
   [/permission denied/, "forbidden"],
 ];
 

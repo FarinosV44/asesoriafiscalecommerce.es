@@ -31,6 +31,7 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 | `SEND_CLIENT_CONFIRMATION` | `false` hasta comprobar el primer envío | `true` |
 | `NEXT_PUBLIC_SISTER_LIVE` | `false` | `false` hasta que asesoriafiscaldigital.es responda; entonces `true` y recompilar (es de compilación). Enciende la derivación a Asesoría Fiscal Digital (D-044) |
 | `TRUSTED_PROXY_HOPS` | `1` (un dígito de 0 a 5): proxies de confianza delante de la app. Se usa la entrada de `X-Forwarded-For` que está a esa distancia desde la derecha; `0` = solo `X-Real-IP`. **Verifica la cadena de Hostinger en staging antes de producción** (ver debajo) | igual, tras verificarlo |
+| `TEAM_INVITE_TOKEN_SECRET` | secreto aleatorio de 32 caracteres o más, distinto del de producción (`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). **Obligatorio**: sin él no se crean, consultan ni aceptan invitaciones de equipo (falla cerrado y lo registra una vez en el log, sin el valor). El valor de desarrollo del repositorio solo se usa con `NODE_ENV` development/test y `SITE_ENV` distinto de `production`. Cambiarlo invalida las invitaciones pendientes | igual, otro valor; guárdalo solo en las variables de Hostinger (nunca en el repositorio) |
 | `MCP_ALLOWED_ORIGINS` | vacío (solo desarrollo: orígenes de navegador, separados por comas, que pueden llamar a `/api/mcp/` además del propio sitio) | vacío |
 | `NEXT_PUBLIC_GA_ID` | `off` | vacío: usa G-LGXYJQYT6K (D-055). `off` la desactiva |
 
@@ -44,6 +45,12 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 2. Si ves en el registro `rate_limit_skipped`, la IP que llega es privada, de loopback o no válida: la cadena no es la supuesta y **no se limita por IP** (el formulario conserva honeypot y tiempo mínimo; el MCP aplica un techo compartido). Ajusta `TRUSTED_PROXY_HOPS` (p. ej. `2` con CDN y proxy) hasta que desaparezca.
 3. Un valor que no sea un dígito de 0 a 5 se ignora con un aviso al arrancar y vale `1`.
 4. **Prueba desde dos IP públicas distintas** (por ejemplo, la red de casa y los datos del móvil): agota el límite desde la primera (6 envíos seguidos del formulario) y comprueba que la segunda puede enviar. Si la segunda también recibe el error de demasiados envíos, todos comparten contador porque delante hay un proxy o CDN con IP pública: sube `TRUSTED_PROXY_HOPS` (p. ej. `2`) y repite. El aviso `rate_limit_skipped` no salta en este caso, porque la IP del proxy es pública.
+
+## Límites de intentos en el borde (R1, D-077)
+Los límites de la app están en memoria (por instancia, uno por ámbito) y el tope diario por dirección de los correos de acceso es además persistente (RPC `auth_access_sends_today`, migración `20261207180000`). Frenan el abuso desde pocas IP, pero **un atacante distribuido** (muchas IP, cada una dentro de su cupo) sigue pudiendo gastar el cupo de una dirección concreta. Recomendación de despliegue, fuera del alcance de la app:
+- **Nginx `limit_req`** (si hay Nginx delante) sobre `/registro/`, `/recuperar/` y `/acceso/`, p. ej. `limit_req_zone $binary_remote_addr zone=auth:10m rate=30r/m;` con `limit_req zone=auth burst=10 nodelay;`, y una zona aparte, más estricta, para los POST (acciones de servidor). Comprueba que la IP que ve Nginx es la del cliente (`TRUSTED_PROXY_HOPS`, apartado anterior).
+- **CAPTCHA** (Turnstile o equivalente) en registro y recuperación si se observan abusos distribuidos: la validación debe hacerse en el servidor antes de `limited()`. No se activa sin decisión del propietario (servicio externo y política de privacidad).
+- Aplicar la migración `20261207180000_auth_rate_persist.sql` ANTES de desplegar el código que la usa; sin ella la consulta persistente falla y la app sigue solo con los límites en memoria (aviso `auth_access_persist_unavailable` en el registro).
 
 ## Verificar `X-Forwarded-Host` (acciones de servidor)
 

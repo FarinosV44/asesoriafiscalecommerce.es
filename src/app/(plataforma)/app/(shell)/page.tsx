@@ -13,6 +13,7 @@ import { hasVerifiedTotp } from "@/lib/mfa-gate";
 import { platformLang } from "@/lib/platform-i18n";
 import { requireEntity } from "@/server/app/entity";
 import { loadStatusView } from "@/server/app/status-data";
+import { loadUncountedSales } from "@/server/sales/data";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: appCopy(await platformLang()).home.title };
@@ -33,7 +34,7 @@ export default async function Page() {
   const h = homeCopy(lang);
   const ctx = await requireEntity("/app/");
   const { supabase, user, entity, canManage } = ctx;
-  const { view } = await loadStatusView(ctx, lang);
+  const [{ view }, uncounted] = await Promise.all([loadStatusView(ctx, lang), loadUncountedSales(ctx)]);
   const mfaOn = hasVerifiedTotp(user.factors);
   const rows: Array<[string, string]> = [
     [c.company, entity.legalName],
@@ -93,7 +94,7 @@ export default async function Page() {
 
       <div className="grid items-stretch gap-6 lg:grid-cols-2">
         <UpcomingCard upcoming={view.upcoming} lang={lang} versions={view.versions} hasRegistrations={hasRegistrations} />
-        <ThresholdCard threshold={view.threshold} lang={lang} />
+        <ThresholdCard threshold={view.threshold} lang={lang} uncounted={uncounted} />
       </div>
 
       <HomeServiceBlocks lang={lang} supabase={supabase} userId={user.id} entityId={entity.id} canManage={canManage} profileMissing={false} />

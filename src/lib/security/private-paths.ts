@@ -10,14 +10,14 @@
 /** Rutas con la CSP estricta (nonce por petición). Toda página bajo ellas debe renderizarse en dinámico. */
 // /interno: listado de solicitudes con datos personales de los leads (D-028); se renderiza por petición.
 // /planes y /en/plans: públicas e indexables, pero con CSP estricta (form-action a Stripe) y render por petición (U7).
-export const STRICT_CSP_PREFIXES = ["/app", "/admin", "/interno", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/auth/confirm", "/planes", "/en/plans"] as const;
+export const STRICT_CSP_PREFIXES = ["/app", "/admin", "/interno", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/invitacion", "/auth/confirm", "/planes", "/en/plans"] as const;
 
 /**
  * Rutas de la plataforma que nunca se indexan ni se cachean en compartido (X-Robots-Tag noindex y Cache-Control
  * private, no-store), quedan fuera de robots.txt, sitemap y llms.txt, y nunca cargan analítica. No dependen de
  * HOLD_UNREVIEWED (D-039): eso solo afecta al contenido público.
  */
-export const PRIVATE_ROBOTS_PREFIXES = ["/app", "/admin", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/auth", "/nf-404"] as const;
+export const PRIVATE_ROBOTS_PREFIXES = ["/app", "/admin", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/invitacion", "/auth", "/nf-404"] as const;
 
 /**
  * Rutas que staging (STAGING_USER / STAGING_PASSWORD) deja pasar sin Basic Auth: las llaman Supabase (enlaces de correo,
@@ -65,6 +65,22 @@ export function isPrivateAreaPath(pathname: string): boolean {
 /** ¿Es el backoffice (/admin)? Nunca redirige al anónimo a /acceso/ (delataría la ruta): 404 fija. */
 export function isAdminAreaPath(pathname: string): boolean {
   return matchesPrefix(pathname, ["/admin"]);
+}
+
+/**
+ * ¿Es una ruta de invitación a una empresa (`/invitacion/<token>/`, `/invitacion/continuar/`)? El token va en el camino: estas rutas
+ * responden siempre con `Referrer-Policy: no-referrer` (el proxy lo pone), para que ni la URL ni el origen salgan hacia otro sitio.
+ */
+export function isInvitationPath(pathname: string): boolean {
+  return matchesPrefix(pathname, ["/invitacion"]);
+}
+
+/**
+ * ¿Es la página `/invitacion/continuar/` (exacta)? Lee la sesión si la hay, pero un anónimo es un caso normal: el proxy solo refresca las
+ * cookies de Supabase (sin redirigir) para que una sesión caducada no se vea como «sin sesión» al llegar desde el correo.
+ */
+export function isInvitationSessionPath(pathname: string): boolean {
+  return pathVariants(pathname).some((v) => v === "/invitacion/continuar" || v === "/invitacion/continuar/");
 }
 
 /** ¿Es el listado interno de solicitudes (/interno), protegido solo con Basic Auth (D-028)? */
