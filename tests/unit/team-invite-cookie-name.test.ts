@@ -73,6 +73,16 @@ describe("dropDuplicateInvitationCookies (proxy)", () => {
     expect(dropDuplicateInvitationCookies(b.req)).toBe(1);
     expect(b.deleted).toEqual([INVITATION_COOKIE_HOST]);
   });
+  it("ronda final: quita también, sin repetidas, toda clave de invitación cuyo nombre en bruto no coincide (tabulador, espacio, NBSP delante)", () => {
+    const a = fake(`${INVITATION_COOKIE}=a; ${INVITATION_COOKIE}=b;	${INVITATION_COOKIE_HOST}=X`);
+    expect(dropDuplicateInvitationCookies(a.req)).toBe(2);
+    expect(a.deleted.sort()).toEqual([INVITATION_COOKIE, `	${INVITATION_COOKIE_HOST}`].sort());
+    for (const lead of ["	", " ", "		"]) {
+      const b = fake(`${INVITATION_COOKIE_HOST}=ok;${lead}${INVITATION_COOKIE}=plantada`);
+      expect(dropDuplicateInvitationCookies(b.req), JSON.stringify(lead)).toBe(1);
+      expect(b.deleted).toEqual([`${lead}${INVITATION_COOKIE}`]);
+    }
+  });
   it("con cero o una no toca nada", () => {
     for (const h of [null, "", "a=1", `${INVITATION_COOKIE}=1`, `${INVITATION_COOKIE_HOST}=1; ${INVITATION_COOKIE}=2`]) {
       const f = fake(h);

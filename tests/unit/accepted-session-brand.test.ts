@@ -18,13 +18,16 @@ const all = walk(src).filter((f) => /\.(ts|tsx)$/.test(f));
 
 const ONLY_HERE = "src/server/app/guard.ts";
 // Cubre `as AcceptedSession`, `as unknown as AcceptedSession` y la forma antigua `<AcceptedSession>x`.
-const FORGE = /\bas\s+AcceptedSession\b|<AcceptedSession>/;
+// `<AcceptedSession>x` solo cuenta si el `<` no sigue a un identificador (`Promise<AcceptedSession>` es un genérico, no una aserción).
+const FORGE = /\bas\s+AcceptedSession\b|(?<![\w$])<AcceptedSession>/;
 
 describe("AcceptedSession solo se fabrica en guard.ts", () => {
   it("el detector reconoce las dos formas de forzar el tipo", () => {
     expect(FORGE.test("const s = x as AcceptedSession;")).toBe(true);
     expect(FORGE.test("const s = x as unknown as AcceptedSession;")).toBe(true);
+    expect(FORGE.test("const s = <AcceptedSession>x;")).toBe(true);
     expect(FORGE.test("const s: AcceptedSession | null = null;")).toBe(false);
+    expect(FORGE.test("const s: Promise<AcceptedSession> = p; type T = Array<AcceptedSession>;")).toBe(false);
   });
 
   it("ningún fichero de src/ fuera de guard.ts fuerza el tipo", () => {

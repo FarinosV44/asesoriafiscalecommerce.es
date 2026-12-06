@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { TERMS_VERSION } from "../../src/content/site";
 
 /**
  * Plan y facturas (PLANUI): /app/plan/, /app/plan/cambiar/ y /app/suscripcion/ con sesión. Como app-shell.spec.ts, no hay Supabase real:
@@ -44,7 +45,7 @@ function jwt(): string {
   return `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: USER_ID, aud: "authenticated", role: "authenticated", aal: "aal1", amr: [{ method: "password", timestamp: now - 10 }], session_id: "11111111-1111-4111-8111-111111111111", exp: now + 3600, iat: now })}.firma-de-prueba`;
 }
 const baseUser = () => ({ id: USER_ID, aud: "authenticated", role: "authenticated", email: "ana@acme.example", email_confirmed_at: "2025-01-01T00:00:00Z", phone: "", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z", last_sign_in_at: "2026-12-04T09:15:00Z", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, identities: [], is_anonymous: false, factors: [] });
-const profile = () => ({ id: USER_ID, full_name: "Ana Pérez", company_name: "Acme Co.", country_of_establishment: "KR", vat_number: "KR1234567890", onboarding_step: "done", privacy_accepted_at: "2026-12-01T10:00:00Z", privacy_policy_version: "2026-12-03", terms_version: "2026-12-05", terms_accepted_at: "2026-12-05T10:00:00Z", business_declared_at: "2026-12-05T10:00:00Z" }); // LEGAL-2: aceptación vigente (TERMS_VERSION de src/content/site.ts)
+const profile = () => ({ id: USER_ID, full_name: "Ana Pérez", company_name: "Acme Co.", country_of_establishment: "KR", vat_number: "KR1234567890", onboarding_step: "done", privacy_accepted_at: "2026-12-01T10:00:00Z", privacy_policy_version: "2026-12-03", terms_version: TERMS_VERSION, terms_accepted_at: "2026-12-05T10:00:00Z", business_declared_at: "2026-12-05T10:00:00Z" }); // LEGAL-2: aceptación vigente (TERMS_VERSION de src/content/site.ts)
 /** Fin del periodo pagado: fijo en el futuro lejano para que las fechas de las pruebas no caduquen. */
 const PERIOD_END = "2031-03-14T10:00:00Z";
 const sub = (over: Record<string, unknown> = {}) => ({ plan: "control", status: "active", billing_interval: "month", current_period_end: PERIOD_END, cancel_at_period_end: false, stripe_customer_id: "cus_test_1", stripe_subscription_id: "sub_test_1", ...over });
@@ -359,6 +360,9 @@ test.describe(OPEN ? "cobro abierto" : "cobro cerrado", () => {
     });
     await confirm.click();
     await expect(confirm).toBeDisabled();
+    // L3 (ronda final de TEAM-UI): con la baja pendiente tampoco se puede volver atrás ni cerrar el flujo.
+    await expect(page.getByTestId("cancel-flow-back")).toBeDisabled();
+    await expect(page.getByTestId("cancel-flow-keep-2")).toBeDisabled();
     // El color y el aro pasan por una transición de 200 ms: se espera a que terminen.
     await expect.poll(async () => (await colours()).ring, { message: "el aro pendiente es el del 30 % y no el del activo (60 %)" }).toMatch(/ 0\.3\) 0px 0px 0px 1px inset/);
     const pending = await colours();

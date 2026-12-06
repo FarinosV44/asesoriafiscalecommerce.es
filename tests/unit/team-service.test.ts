@@ -26,6 +26,9 @@ import {
 import { createTestDb, type TestDb } from "./helpers/pglite";
 
 let t: TestDb;
+// L2 (ronda final): el secreto de desarrollo de las huellas exige además un Supabase local; esta prueba simula el entorno de desarrollo.
+vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+
 const newId = () => randomUUID();
 const emailOf = (id: string) => `${id}@example.test`;
 

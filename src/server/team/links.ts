@@ -90,23 +90,33 @@ export function singleInvitationCookie(cookieHeader: string | null | undefined, 
 }
 
 /**
- * Para el proxy: si la cabecera Cookie ORIGINAL trae más de una cookie de invitación (de cualquiera de los dos nombres), las quita de la
- * petición antes de reenviarla. Hace falta porque el refresco de sesión escribe `request.cookies.set(...)`, que reconstruye la cabecera desde
+ * Para el proxy: si la cabecera Cookie ORIGINAL trae más de una cookie de invitación (de cualquiera de los dos nombres), o una cuyo nombre en bruto
+ * no coincide con el nombre (espacio, tabulador o NBSP delante), las quita de la petición antes de reenviarla. Hace falta porque el refresco de sesión escribe `request.cookies.set(...)`, que reconstruye la cabecera desde
  * un Map y colapsa los duplicados (gana el último): sin esto la página y la acción verían UNA cookie, la plantada, en vez de «no encontrada».
  * Devuelve cuántas variantes ha quitado.
  */
 export function dropDuplicateInvitationCookies(request: { headers: Pick<Headers, "get">; cookies: { delete(name: string): unknown; getAll(): Array<{ name: string }> } }): number {
   const header = request.headers.get("cookie");
-  let dropped = 0;
+  const dropped = new Set<string>();
+  const all = request.cookies.getAll();
   for (const name of INVITATION_COOKIE_NAMES) {
     if (countCookies(header, name) > 1) {
       // Se borran TODAS las claves cuyo nombre RECORTADO coincide (un tabulador o un NBSP delante cuenta aquí como el nombre, y el Map de
       // RequestCookies las guarda con ese carácter): borrar solo `name` dejaba la plantada, que Headers.set acababa recortando al nombre exacto.
-      for (const c of request.cookies.getAll()) if (c.name.trim() === name) request.cookies.delete(c.name);
-      dropped++;
+      for (const c of all) if (c.name.trim() === name) request.cookies.delete(c.name);
+      dropped.add(name);
     }
   }
-  return dropped;
+  // Aunque no haya repetidas: una clave de invitación cuyo nombre en bruto NO coincide con el nombre (espacio, tabulador o NBSP delante) no es
+  // nuestra cookie y el refresco de sesión la reescribiría con el nombre recortado, o sea, con el nuestro. Se quita siempre.
+  for (const c of all) {
+    const trimmed = c.name.trim();
+    if (c.name !== trimmed && (INVITATION_COOKIE_NAMES as readonly string[]).includes(trimmed)) {
+      request.cookies.delete(c.name);
+      dropped.add(trimmed);
+    }
+  }
+  return dropped.size;
 }
 
 export const invitationPath = (token: string): string => `${INVITATION_ROUTE_PREFIX}${token}/`;

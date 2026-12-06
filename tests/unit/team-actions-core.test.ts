@@ -13,6 +13,9 @@ import type { InviteResult } from "@/server/team/invite-send";
 import type { InviteInput } from "@/server/team/schema";
 import { inviteMember, type TeamDeps, type TeamRpcResult } from "@/server/team/service";
 
+// L2 (ronda final): el secreto de desarrollo de las huellas exige además un Supabase local; esta prueba simula el entorno de desarrollo.
+vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+
 const ENTITY = randomUUID();
 const USER = randomUUID();
 const OTHER = randomUUID();

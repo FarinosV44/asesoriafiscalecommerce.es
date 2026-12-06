@@ -34,14 +34,16 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
           <Alert live={false} tone="info" title={c.noSalesTitle} testId="threshold-no-data">
             {c.noSales}
           </Alert>
+          {/* M2: la nota de estimación va justo bajo el aviso (antes, con `mt-auto`, quedaba al pie con un hueco enorme en medio); solo el enlace
+              a Ventas se ancla al pie de la tarjeta, para no romper la igualdad de altura con «Próximos plazos». */}
+          <EstimateNote lang={lang} versions={th.versions} kinds={["oss"]} />
           {SALES_ROUTE_READY && (
-            <div>
+            <div className="mt-auto">
               <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
                 {c.salesCta}
               </AppLink>
             </div>
           )}
-          <EstimateNote lang={lang} versions={th.versions} kinds={["oss"]} className="mt-auto" />
         </div>
       </Card>
     );

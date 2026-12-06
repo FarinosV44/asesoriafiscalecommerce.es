@@ -75,6 +75,26 @@ describe("cookie de invitación duplicada y refresco de sesión en /invitacion/c
       }
     }
   }
+  // Ronda final: la clave con espacio inicial se quita aunque la cabecera no traiga ninguna repetida del mismo nombre recortado.
+  for (const refresh of [false, true]) {
+    it(`cabecera «ecc_invite=a; ecc_invite=b;<tab>__Host-ecc_invite=X», ${refresh ? "con" : "sin"} refresco: no llega ninguna cookie de invitación a la página`, async () => {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.co");
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
+      state.refresh = refresh;
+      const res = await proxy(req(INVITATION_COOKIE, `${INVITATION_COOKIE}=a; ${INVITATION_COOKIE}=b;	${INVITATION_COOKIE_HOST}=X`));
+      const fwd = res.headers.get("x-middleware-request-cookie") ?? "";
+      expect(fwd).not.toContain("ecc_invite");
+      for (const name of VARIANTS) expect(downstream(res, name).token).toBeNull();
+    });
+    it(`una sola clave con tabulador delante (sin repetidas), ${refresh ? "con" : "sin"} refresco: tampoco llega`, async () => {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.co");
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
+      state.refresh = refresh;
+      const res = await proxy(req(INVITATION_COOKIE_HOST, `sb-proyecto-auth-token=viejo;	${INVITATION_COOKIE_HOST}=${TOSSED}`));
+      expect(res.headers.get("x-middleware-request-cookie") ?? "").not.toContain("ecc_invite");
+      expect(downstream(res, INVITATION_COOKIE_HOST).token).toBeNull();
+    });
+  }
   it("con UNA sola cookie de invitación el proxy no la toca (con refresco)", async () => {
     state.refresh = true;
     for (const name of VARIANTS) {

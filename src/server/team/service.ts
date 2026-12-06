@@ -146,7 +146,7 @@ export interface Accepted {
 }
 
 /**
- * Acepta por token. El token se hashea aquí y solo viaja su sha256. La base exige que el correo VERIFICADO de la cuenta coincida con
+ * Acepta por token. El token se hashea aquí (HMAC-SHA256 con el secreto del servidor, `teamTokenHash`) y solo viaja esa huella. La base exige que el correo VERIFICADO de la cuenta coincida con
  * el invitado (minúsculas y recorte, igualdad exacta), que no esté caducada ni usada, y vuelve a comprobar las plazas. Un token mal
  * formado responde igual que uno desconocido, sin tocar la base de datos.
  */

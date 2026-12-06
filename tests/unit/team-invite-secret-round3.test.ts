@@ -10,7 +10,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateLinkToken } from "@/lib/security/link-token";
 
 const PUBLIC_DEV_SECRET = "ecc-desarrollo-solo-no-usar-en-produccion-team-invite-0000"; // copiado de src/server/team/token-hash.ts
-const env = (e: Record<string, string | undefined>) => e as unknown as NodeJS.ProcessEnv;
+const LOCAL_SUPABASE = "http://127.0.0.1:54321";
+// Por defecto el entorno simula un Supabase local (L2, ronda final); los casos remotos lo ponen a mano.
+const env = (e: Record<string, string | undefined>) => ({ NEXT_PUBLIC_SUPABASE_URL: LOCAL_SUPABASE, ...e }) as unknown as NodeJS.ProcessEnv;
 const hmac = (secret: string, token: string) => createHmac("sha256", secret).update(`team-invite:v1:${token}`, "utf8").digest("hex");
 
 async function hashWith(isProduction: boolean) {
@@ -34,10 +36,11 @@ describe("(a) el secreto público de desarrollo configurado fuera de desarrollo"
       expect(JSON.stringify(spy.mock.calls)).not.toContain(PUBLIC_DEV_SECRET);
     });
   }
-  it("en development/test sin SITE_ENV=production sí vale (puesto a mano)", async () => {
+  it("ronda final (L2): ni siquiera en development/test con Supabase local vale el secreto público puesto a mano (solo el implícito, sin variable)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const teamTokenHash = await hashWith(false);
     const { token } = generateLinkToken();
-    for (const NODE_ENV of ["development", "test"]) expect(teamTokenHash(token, env({ NODE_ENV, TEAM_INVITE_TOKEN_SECRET: PUBLIC_DEV_SECRET }))).toBe(hmac(PUBLIC_DEV_SECRET, token));
+    for (const NODE_ENV of ["development", "test"]) expect(() => teamTokenHash(token, env({ NODE_ENV, TEAM_INVITE_TOKEN_SECRET: PUBLIC_DEV_SECRET }))).toThrow(/team_invite_secret_missing/);
   });
 });
 

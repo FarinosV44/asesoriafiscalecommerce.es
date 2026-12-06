@@ -11,7 +11,9 @@ import { generateLinkToken } from "@/lib/security/link-token";
 import { teamTokenHash } from "@/server/team/token-hash";
 
 const PUBLIC_DEV_SECRET = "ecc-desarrollo-solo-no-usar-en-produccion-team-invite-0000"; // copiado de src/server/team/token-hash.ts
-const env = (e: Record<string, string | undefined>) => e as unknown as NodeJS.ProcessEnv;
+const LOCAL_SUPABASE = "http://127.0.0.1:54321";
+// Por defecto el entorno simula un Supabase local (L2, ronda final); los casos remotos lo ponen a mano.
+const env = (e: Record<string, string | undefined>) => ({ NEXT_PUBLIC_SUPABASE_URL: LOCAL_SUPABASE, ...e }) as unknown as NodeJS.ProcessEnv;
 const REAL = "s".repeat(40);
 
 afterEach(() => vi.restoreAllMocks());

@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { canRevoke, displayName, memberLabel } from "@/lib/app/team-ui";
 import { generateLinkToken, hashLinkToken } from "@/lib/security/link-token";
 import { allowInvitationLookup, allowInvitationLookupUser } from "@/server/auth/limiters";
@@ -46,6 +46,8 @@ describe("I-2: las acciones de TEAM pasan por la guarda de aceptación de condic
 });
 
 describe("1: enlace plantado (HMAC con secreto del servidor)", () => {
+  // L2 (ronda final): el secreto de desarrollo de las huellas exige además un Supabase local; newTeamToken() lee process.env.
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
   const secret = "s".repeat(40);
   const env = (extra: Record<string, string | undefined> = {}) => ({ TEAM_INVITE_TOKEN_SECRET: secret, NODE_ENV: "production", ...extra }) as unknown as NodeJS.ProcessEnv;
   const { token } = generateLinkToken();
@@ -62,7 +64,7 @@ describe("1: enlace plantado (HMAC con secreto del servidor)", () => {
   });
   it("en producción exige el secreto (32 caracteres o más); fuera de producción hay uno de desarrollo", () => {
     for (const bad of [undefined, "", "corto"]) expect(() => teamTokenHash(token, env({ TEAM_INVITE_TOKEN_SECRET: bad }))).toThrow(/team_invite_secret/);
-    expect(teamTokenHash(token, { NODE_ENV: "test" } as unknown as NodeJS.ProcessEnv)).toMatch(/^[0-9a-f]{64}$/);
+    expect(teamTokenHash(token, { NODE_ENV: "test", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" } as unknown as NodeJS.ProcessEnv)).toMatch(/^[0-9a-f]{64}$/);
   });
   it("solo acepta tokens con la forma de los nuestros", () => {
     expect(() => teamTokenHash("x", env())).toThrow(/link_token_malformed/);

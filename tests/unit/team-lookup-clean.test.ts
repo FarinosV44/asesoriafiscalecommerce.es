@@ -3,10 +3,13 @@
  * de usuario. `lookupInvitation` los sanea en la frontera con `cleanUserText` (el mismo de la plantilla del correo), así ninguna
  * pantalla recibe texto en bruto. Auditoría de TEAM: «aplicar cleanUserText a legal_name e inviter_name dentro de lookupInvitation».
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { generateLinkToken } from "@/lib/security/link-token";
 import { cleanUserText } from "@/server/team/invite-email";
 import { lookupInvitation, type TeamDeps } from "@/server/team/service";
+
+// L2 (ronda final): el secreto de desarrollo de las huellas exige además un Supabase local; esta prueba simula el entorno de desarrollo.
+vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
 
 const row = (over: Record<string, unknown>) => ({ legal_name: "Acme GmbH", inviter_name: "Ana Weber", role: "viewer", expires_at: "2026-12-13T10:00:00Z", status: "pending", ...over });
 const deps = (data: unknown): TeamDeps => ({ db: { rpc: async () => ({ data, error: null }) } });
