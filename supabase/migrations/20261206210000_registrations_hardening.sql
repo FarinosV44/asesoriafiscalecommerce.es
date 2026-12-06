@@ -17,7 +17,7 @@
 -- rechazarían al añadirse. Los rangos van como escapes (`\uXXXX`), no como caracteres literales, para que ningún invisible
 -- quede escrito en el fichero.
 --
--- NO aplicada en ningún proyecto. Reversión: supabase/rollback/20261206170000_registrations_hardening.down.sql.
+-- NO aplicada en ningún proyecto. Reversión: supabase/rollback/20261206210000_registrations_hardening.down.sql.
 -- =====================================================================
 
 -- L3 ------------------------------------------------------------------

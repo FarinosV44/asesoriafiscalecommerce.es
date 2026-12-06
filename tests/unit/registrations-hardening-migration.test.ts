@@ -1,5 +1,5 @@
 /**
- * Auditoría de seguridad de D5 (L3, I1, I2): `20261206170000_registrations_hardening.sql`.
+ * Auditoría de seguridad de D5 (L3, I1, I2): `20261206210000_registrations_hardening.sql`.
  *  - L3: no se borra un registro al que apunta un documento probatorio o subido por ECC (el cliente no puede editarlo y el
  *    `on delete set null` de D1 lo reescribiría); el borrado en cascada de una empresa no pasa por ese disparador.
  *  - I1: OSS/IOSS solo con un Estado miembro de la UE; `EU` no es un país.
@@ -11,7 +11,7 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
-const MIGRATION = "20261206170000_registrations_hardening";
+const MIGRATION = "20261206210000_registrations_hardening";
 const OWNER = "c8000000-0000-4000-8000-000000000001";
 const MEMBER = "c8000000-0000-4000-8000-000000000002";
 const cp = (...n: number[]) => String.fromCodePoint(...n);

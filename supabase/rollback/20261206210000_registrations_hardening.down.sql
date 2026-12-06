@@ -1,5 +1,5 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261206170000_registrations_hardening.sql (auditoría de seguridad de D5: L3, I1, I2)
+-- Reversión de supabase/migrations/20261206210000_registrations_hardening.sql (auditoría de seguridad de D5: L3, I1, I2)
 --
 -- Quita el disparador de protección de documentos probatorios y las constraints añadidas a country_registrations. No toca datos.
 -- Idempotente.
