@@ -6,7 +6,7 @@
 -- las políticas restrictivas de D1 («sin INSERT ni DELETE de cliente» en storage.objects) quedan intactas. Por eso sha256,
 -- size_bytes y verified_at son hechos comprobados por el servidor y la base de datos los contrasta con el objeto escrito.
 --
--- Número: esta migración se renumeró a 20261207150000 (después de 20261206170000_terms, ya aplicada en el proyecto de ECC): usa
+-- Número: esta migración se renumeró a 20261207170000 (después de 20261206170000_terms, ya aplicada en el proyecto de ECC): usa
 -- app_private.terms_ok() y current_terms_version() de esa migración, y no toca `documents_title_check` de text_caps (el CHECK de
 -- título seguro es otra restricción, `documents_title_safe`).
 --
@@ -21,7 +21,7 @@
 --   2. Borrado en tres pasos (H4, sin carrera entre comprobar y quitar el objeto): public.document_delete_begin(uuid) bloquea la
 --      fila, comprueba que el cliente la puede gestionar (la misma condición que `documents_update`: ni lo subido por el personal,
 --      ni lo probatorio, ni lo del encargo salvo owner y admin) y la MARCA (`documents.delete_started_at`); mientras la marca
---      sea reciente (10 minutos), admin_document_retention_set la rechaza. Después el servidor quita el objeto (único escritor del
+--      sea reciente (10 minutos), admin_document_retention_set la rechaza. Una reserva repetida NO renueva una marca vigente. Después el servidor quita el objeto (único escritor del
 --      bucket) y public.document_delete(uuid) borra la fila SOLO si el objeto ya no existe (F2): nunca queda un objeto vivo sin su
 --      fila. Si falla la retirada del objeto, no hace falta desmarcar: la marca caduca sola y el reintento vuelve a empezar por
 --      document_delete_begin; todo es reintentable.
@@ -39,7 +39,7 @@
 --      con la clave de servicio, después de leer la fila con la sesión de la persona (RLS decide si el documento existe para ella).
 --      Las políticas restrictivas del bucket quedan: nada de lo que otra migración añada de forma permisiva abre este bucket.
 --
--- Reversión: supabase/rollback/20261207150000_documents_client.down.sql. Depende de D1; no toca sus tablas.
+-- Reversión: supabase/rollback/20261207170000_documents_client.down.sql. Depende de D1; no toca sus tablas.
 
 -- =====================================================================
 -- 1. Alta de la fila (solo servidor)
@@ -105,6 +105,12 @@ end $$;
 -- =====================================================================
 -- H4: marca de borrado en curso. La pone document_delete_begin con la fila bloqueada; admin_document_retention_set la respeta.
 alter table public.documents add column delete_started_at timestamptz;
+-- D3 (20261207120000, aplicada antes) dejó a service_role con UPDATE solo en las columnas de documents que existían entonces (GRANT por
+-- columnas sin entity_id, size_bytes, sha256, storage_path ni verified_at): una columna posterior no lo tiene hasta concederlo. Se
+-- concede aquí, como el resto de columnas que el servidor puede escribir, para que el resultado sea el mismo si D3 se vuelve a aplicar
+-- después de esta (el bucle de D3 la incluiría) y para que la regla de D3 («service_role actualiza todo salvo los hechos comprobados»)
+-- siga siendo cierta. Hoy no la escribe nadie con la clave de servicio: la pone document_delete_begin (SECURITY DEFINER).
+grant update (delete_started_at) on public.documents to service_role;
 
 -- Fila que el cliente puede gestionar (la misma condición que `documents_update`), BLOQUEADA hasta el fin de la transacción. Lo
 -- probatorio y lo subido por el personal no. Auxiliar de document_delete_begin y document_delete (nadie más la ejecuta).
@@ -142,7 +148,11 @@ begin
   if v_id is null then
     raise exception 'document_not_found' using errcode = 'P0001';
   end if;
-  update public.documents set delete_started_at = now() where id = v_id;
+  -- Re-auditoría (H4, renovación indefinida): la marca solo se pone si no hay una vigente. Una llamada repetida devuelve la ruta SIN
+  -- renovarla, así quien repite document_delete_begin sin completar el borrado no puede retener admin_document_retention_set más de
+  -- 10 minutos desde la primera reserva. Si la marca ha caducado (más de 10 minutos), el reintento la renueva.
+  update public.documents set delete_started_at = now()
+   where id = v_id and (delete_started_at is null or delete_started_at <= now() - interval '10 minutes');
   return v_path;
 end $$;
 

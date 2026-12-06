@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { scanPdf, type PdfInfo } from "@/lib/documents/pdf-scan";
 import { inspectPdf } from "@/server/documents/pdf-inspect";
 import { checkFile } from "@/server/documents/upload";
+import { withXref } from "./helpers/pdf-xref";
 
 /**
  * Revisión de PDF (D8, auditoría de seguridad F1 y F4). `scanPdf` es la función pura que se ejecuta en un hilo; `inspectPdf` es el hilo
@@ -17,14 +18,21 @@ const timed = <T>(f: () => T) => {
   const r = f();
   return { r, ms: Number(process.hrtime.bigint() - t0) / 1e6 };
 };
-const pdf = (body: string) => enc(`%PDF-1.7\n${body}\n%%EOF\n`);
+/** PDF de prueba con su xref (D8, H1-bis: la revisión se ancla en la xref; sin ella el archivo no es inspeccionable). */
+const pdf = (body: string) => new Uint8Array(withXref(`%PDF-1.7\n${body}\n%%EOF\n`));
+const withX = (b: Buffer) => new Uint8Array(withXref(b));
 
 describe("scanPdf: contenido activo, cifrado y flujos que no se pueden revisar", () => {
   it("un PDF sencillo está limpio", () => {
     expect(scan(pdf("1 0 obj\n<< /Type /Catalog >>\nendobj"))).toEqual(CLEAN);
   });
-  it.each(["/JavaScript", "/JS", "/OpenAction", "/AA", "/Launch", "/SubmitForm", "/EmbeddedFile", "/XFA", "/RichMedia", "/GoToR"])("detecta %s", (key) => {
+  it.each(["/JavaScript", "/JS", "/AA", "/Launch", "/SubmitForm", "/EmbeddedFile", "/EF", "/FileAttachment", "/XFA", "/RichMedia", "/GoToR"])("detecta %s", (key) => {
     expect(scan(pdf(`1 0 obj\n<< ${key} 2 0 R >>\nendobj`)).active).toBe(true);
+  });
+  it("una anotación /FileAttachment cuyo flujo no lleva /Type /EmbeddedFile es contenido activo (adjunto)", () => {
+    const data = "MZ fake payload";
+    const annot = `1 0 obj\n<< /Type /Annot /Subtype /FileAttachment /FS << /Type /Filespec /F (a.html) /EF << /F 2 0 R >> >> >>\nendobj\n2 0 obj\n<< /Length ${data.length} >>\nstream\n${data}\nendstream\nendobj`;
+    expect(scan(pdf(annot))).toEqual({ encrypted: false, active: true, uninspectable: false });
   });
   it("detecta el nombre disfrazado con #xx (/Java#53cript)", () => {
     expect(scan(pdf("<< /Java#53cript 2 0 R >>")).active).toBe(true);
@@ -37,13 +45,13 @@ describe("scanPdf: contenido activo, cifrado y flujos que no se pueden revisar",
   });
   it("mira dentro de los flujos FlateDecode", () => {
     const inner = deflateSync(Buffer.from("<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>"));
-    const body = Buffer.concat([Buffer.from("%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode /Length 10 >>\nstream\n"), inner, Buffer.from("\nendstream\nendobj\n%%EOF\n")]);
-    expect(scan(new Uint8Array(body))).toEqual({ encrypted: false, active: true, uninspectable: false });
+    const body = Buffer.concat([Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode /Length ${inner.length} >>\nstream\n`), inner, Buffer.from("\nendstream\nendobj\n%%EOF\n")]);
+    expect(scan(withX(body))).toEqual({ encrypted: false, active: true, uninspectable: false });
   });
   it("un flujo Flate limpio no es activo", () => {
     const inner = deflateSync(Buffer.from("BT /F1 12 Tf (Hola) Tj ET"));
-    const body = Buffer.concat([Buffer.from("%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n"), inner, Buffer.from("\nendstream\nendobj\n")]);
-    expect(scan(new Uint8Array(body))).toEqual(CLEAN);
+    const body = Buffer.concat([Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode /Length ${inner.length} >>\nstream\n`), inner, Buffer.from("\nendstream\nendobj\n")]);
+    expect(scan(withX(body))).toEqual(CLEAN);
   });
   it("falla cerrado: filtro desconocido, compresión rota o flujo sin cerrar", () => {
     expect(scan(pdf("1 0 obj\n<< /Filter /LZWDecode >>\nstream\nxx\nendstream\nendobj")).uninspectable).toBe(true);
@@ -51,7 +59,7 @@ describe("scanPdf: contenido activo, cifrado y flujos que no se pueden revisar",
     expect(scan(pdf("1 0 obj\n<< >>\nstream\nsin cierre")).uninspectable).toBe(true);
   });
   it("las imágenes (DCTDecode) y los flujos sin filtro no hace falta descomprimirlos", () => {
-    expect(scan(pdf("1 0 obj\n<< /Filter /DCTDecode >>\nstream\nÿØÿ\nendstream\nendobj")).uninspectable).toBe(false);
+    expect(scan(pdf("1 0 obj\n<< /Filter /DCTDecode /Length 3 >>\nstream\nÿØÿ\nendstream\nendobj")).uninspectable).toBe(false);
     expect(scan(pdf("1 0 obj\n<< /Length 5 >>\nstream\nq Q q\nendstream\nendobj")).uninspectable).toBe(false);
   });
   it("una palabra «stream» dentro de una cadena del diccionario no es un flujo", () => {
@@ -169,7 +177,7 @@ describe("PDF con /OpenAction a /JavaScript dentro de un flujo de objetos Flate 
     const inner = deflateSync(Buffer.from("<< /Type /Catalog >>"));
     // (H1: el /Length tiene que cuadrar con los datos; antes el fixture declaraba 5 con más bytes y ya no se acepta.)
     const body = Buffer.concat([Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode /X << /Y [ << /Z (a) /W (b) >> ] >> /Length ${inner.length} >>\nstream\n`), inner, Buffer.from("\nendstream\nendobj\n")]);
-    expect(scan(new Uint8Array(body))).toEqual(CLEAN);
+    expect(scan(withX(body))).toEqual(CLEAN);
   });
   it("predictor PNG: lo que solo aparece tras deshacer el predictor también se detecta", () => {
     const r = scan(buildPdf("predictor"));
@@ -179,15 +187,25 @@ describe("PDF con /OpenAction a /JavaScript dentro de un flujo de objetos Flate 
     expect(scan(buildPdf("tiff")).active).toBe(true);
   });
   it("un flujo de referencias con predictor PNG (como el de casi todo PDF 1.5) no se rechaza", () => {
-    const rowBytes = 5;
-    const rows = Buffer.concat([Buffer.from([2, 1, 0, 0, 15, 0]), Buffer.from([2, 0, 0, 0, 32, 0])]);
-    const z = deflateSync(rows);
-    const body = Buffer.concat([Buffer.from(`%PDF-1.7\n6 0 obj\n<< /Type /XRef /W [1 2 2] /Filter /FlateDecode /DecodeParms << /Columns ${rowBytes} /Predictor 12 >> /Length ${z.length} >>\nstream\n`), z, Buffer.from("\nendstream\nendobj\n")]);
+    // PDF 1.5 en miniatura: catálogo y flujo de referencias (W [1 2 2], predictor PNG «Up», filas de 6 bytes) con su startxref.
+    const head = Buffer.from("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n", "latin1");
+    const off1 = 9;
+    const offX = head.length;
+    const raw = [[0, 0, 0, 255, 255], [1, off1 >> 8, off1 & 255, 0, 0], [1, offX >> 8, offX & 255, 0, 0]];
+    const enc = raw.map((r, i) => Buffer.from([2, ...r.map((v, x) => (v - (i ? raw[i - 1]![x]! : 0) + 256) & 255)]));
+    const z = deflateSync(Buffer.concat(enc));
+    const body = Buffer.concat([
+      head,
+      Buffer.from(`2 0 obj\n<< /Type /XRef /Size 3 /W [1 2 2] /Root 1 0 R /Filter /FlateDecode /DecodeParms << /Columns 5 /Predictor 12 >> /Length ${z.length} >>\nstream\n`, "latin1"),
+      z,
+      Buffer.from(`\nendstream\nendobj\nstartxref\n${offX}\n%%EOF\n`, "latin1"),
+    ]);
     expect(scan(new Uint8Array(body))).toEqual(CLEAN);
   });
   it("parámetros de predictor que no se entienden fallan cerrado", () => {
     const z = deflateSync(Buffer.from("hola mundo"));
-    const mk = (p: string) => new Uint8Array(Buffer.concat([Buffer.from(`%PDF-1.7\n6 0 obj\n<< /Filter /FlateDecode /DecodeParms ${p} /Length ${z.length} >>\nstream\n`), z, Buffer.from("\nendstream\nendobj\n")]));
+    const mk = (p: string) => withX(Buffer.concat([Buffer.from(`%PDF-1.7\n6 0 obj\n<< /Filter /FlateDecode /DecodeParms ${p} /Length ${z.length} >>\nstream\n`), z, Buffer.from("\nendstream\nendobj\n")]));
+    expect(scan(mk("<< /Predictor 1 >>"))).toEqual(CLEAN); // control: con la xref y el /Length bien, lo mismo sale limpio
     expect(scan(mk("<< /Predictor 99 >>")).uninspectable).toBe(true);
     expect(scan(mk("7 0 R")).uninspectable).toBe(true);
     expect(scan(mk("<< /Predictor 2 /BitsPerComponent 4 >>")).uninspectable).toBe(true);
@@ -249,7 +267,7 @@ describe("denegación de servicio: presupuesto de tiempo con las entradas de la 
   });
   it("10 MB de objetos pequeños y válidos se leen en tiempo lineal", () => {
     const one = "1 0 obj\n<< /A 1 /B (x) /C [1 2 3] >>\nendobj\n";
-    const input = enc("%PDF-1.7\n" + one.repeat(Math.floor((10 * 1024 * 1024) / one.length)));
+    const input = withX(Buffer.from("%PDF-1.7\n" + one.repeat(Math.floor((10 * 1024 * 1024) / one.length)), "latin1"));
     const { r, ms } = timed(() => scan(input));
     expect(r).toEqual(CLEAN);
     expect(ms, `tardó ${ms.toFixed(0)} ms`).toBeLessThan(5_000);

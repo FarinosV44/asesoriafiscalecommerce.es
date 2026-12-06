@@ -4,8 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * Único escritor del bucket (src/server/documents/storage-writer.ts, auditoría F3): solo hace cuatro cosas (guardar, quitar, firmar la descarga y dar de alta la fila), con la clave de servicio,
  * y traduce los comportamientos de storage-js (`remove` que no falla cuando no borra; `exists` que devuelve `data: false` CON error).
  */
-const state: { client: unknown } = { client: null };
-vi.mock("@/lib/supabase/server", () => ({ createServiceClient: () => state.client }));
+const state: { client: unknown; opts: unknown[] } = { client: null, opts: [] };
+vi.mock("@/lib/supabase/server", () => ({
+  createServiceClient: (o?: unknown) => {
+    state.opts.push(o);
+    return state.client;
+  },
+}));
 
 import { createDocumentWriter } from "@/server/documents/storage-writer";
 
@@ -35,9 +40,15 @@ const PATH = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/0f0f0f0f-0f0f-4f0f-8f0f-0f0f0
 
 beforeEach(() => {
   state.client = null;
+  state.opts = [];
 });
 
 describe("createDocumentWriter", () => {
+  it("el cliente de servicio se pide con un plazo de 30 s por petición (remove y exists no admiten señal propia)", () => {
+    fakeClient();
+    createDocumentWriter();
+    expect(state.opts).toEqual([{ fetchTimeoutMs: 30_000 }]);
+  });
   it("sin clave de servicio (sin cliente) no hay escritor", () => {
     expect(createDocumentWriter()).toBeNull();
   });

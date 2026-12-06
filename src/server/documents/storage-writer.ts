@@ -14,8 +14,11 @@ import { DOCUMENTS_BUCKET, SIGNED_URL_SECONDS, type DocumentRegistration, type D
  * Resultado: `sha256`, `size_bytes` y `verified_at` son hechos comprobados por el servidor, no afirmaciones del cliente (el cliente
  * no tiene INSERT, DELETE ni SELECT en el bucket).
  */
+/** Plazo de cada llamada a Storage y a la base: `remove` y `exists` no admiten una señal propia (re-auditoría D8). */
+export const STORAGE_TIMEOUT_MS = 30_000;
+
 export function createDocumentWriter(): DocumentWriter | null {
-  const admin = createServiceClient();
+  const admin = createServiceClient({ fetchTimeoutMs: STORAGE_TIMEOUT_MS });
   if (!admin) return null;
   const bucket = () => admin.storage.from(DOCUMENTS_BUCKET);
   return {

@@ -1,5 +1,5 @@
 /**
- * Documentos de la empresa (unidad D8, supabase/migrations/20261207150000_documents_client.sql) sobre PGlite, con TODAS las migraciones
+ * Documentos de la empresa (unidad D8, supabase/migrations/20261207170000_documents_client.sql) sobre PGlite, con TODAS las migraciones
  * aplicadas en orden (esta va después de 20261206170000_terms, ya aplicada en el proyecto de ECC). Modelo tras las auditorías de seguridad
  * (F2, F3, F6, F7, H3, H4, H6): el SERVIDOR (service_role) es el único que escribe objetos y da de alta filas (`document_register`, solo
  * service_role, que comprueba que el objeto existe con el tamaño declarado y que quien sube tiene las condiciones vigentes); el cliente
@@ -22,7 +22,7 @@ const B = "b0000000-0000-4000-8000-000000000001"; // owner de EB (otro cliente)
 const MF = "d0000000-0000-4000-8000-000000000001"; // con factor verificado (owner de EF)
 const STAFF = "e0000000-0000-4000-8000-000000000001"; // admin del despacho (staff)
 
-const MIGRATION = "20261207150000_documents_client";
+const MIGRATION = "20261207170000_documents_client";
 let t: TestDb;
 let EA: string;
 let EB: string;
@@ -78,12 +78,13 @@ describe("la migración existe y deja a D1 como estaba", () => {
     expect(names.indexOf(`${MIGRATION}.sql`)).toBeGreaterThan(names.indexOf("20261203230000_app_domain.sql"));
     expect(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`))).toMatch(/drop function/i);
   });
-  it("va después de la migración de condiciones (terms), que la usa, y es la última de las aplicadas del proyecto", () => {
+  it("va después de las aplicadas en el proyecto (terms, D3 y D6), después de D9 (services), y usa terms", () => {
     const names = migrationFiles().map((f) => path.basename(f));
     expect(names.indexOf(`${MIGRATION}.sql`)).toBeGreaterThan(names.indexOf("20261206170000_terms.sql"));
     expect(names.indexOf("20261206150000_text_caps.sql")).toBeLessThan(names.indexOf(`${MIGRATION}.sql`));
     expect(MIGRATION > "20261206170000_terms").toBe(true);
-    expect(MIGRATION < "20261207100000").toBe(true); // antes que D6 (20261207100000) y D3 (20261207120000)
+    expect(MIGRATION > "20261207130000").toBe(true); // después de D3 (20261207120000) y D6 (20261207130000), ya aplicadas en el proyecto
+    expect(MIGRATION > "20261207160000").toBe(true); // y después de D9 (20261207160000_services), que se aplica antes en el proyecto
   });
   it("document_register solo lo ejecuta service_role; document_delete_begin y document_delete, las personas con sesión; el auxiliar, nadie", async () => {
     const priv = (sig: string) => `has_function_privilege('anon', '${sig}', 'execute') as a, has_function_privilege('authenticated', '${sig}', 'execute') as n, has_function_privilege('public', '${sig}', 'execute') as p, has_function_privilege('service_role', '${sig}', 'execute') as s`;
@@ -373,11 +374,32 @@ describe("document_delete_begin: reserva del borrado (H4)", () => {
     expect(await markOf(d.id)).not.toBeNull();
     expect(await objectCount(d.path)).toBe(1);
     expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where id = $1`, [d.id])).n).toBe(1);
-    // Reservar de nuevo (reintento) es idempotente y refresca la marca.
+    // Reservar de nuevo (reintento) devuelve la misma ruta pero NO amplía el bloqueo: la marca sigue siendo la primera (H4, re-auditoría).
     await t.db.query(`update public.documents set delete_started_at = now() - interval '5 minutes' where id = $1`, [d.id]);
     const before = (await one<{ s: number }>(`select extract(epoch from delete_started_at)::float as s from public.documents where id = $1`, [d.id])).s;
     expect(await begin(A, "aal1", d.id)).toEqual([{ document_delete_begin: d.path }]);
-    expect((await one<{ s: number }>(`select extract(epoch from delete_started_at)::float as s from public.documents where id = $1`, [d.id])).s).toBeGreaterThan(before + 200);
+    expect(await begin(M, "aal1", d.id)).toEqual([{ document_delete_begin: d.path }]);
+    expect((await one<{ s: number }>(`select extract(epoch from delete_started_at)::float as s from public.documents where id = $1`, [d.id])).s).toBe(before);
+  });
+  it("dos llamadas seguidas no amplían el bloqueo de admin_document_retention_set: un borrado que no se completa no puede retenerlo para siempre", async () => {
+    const d = await register({ user: A });
+    await begin(M, "aal1", d.id);
+    // Con la marca a 9 minutos (aún vigente) se vuelve a pedir: la marca NO se renueva, así que a los 11 minutos el personal ya puede.
+    await t.db.query(`update public.documents set delete_started_at = now() - interval '9 minutes' where id = $1`, [d.id]);
+    await begin(M, "aal1", d.id);
+    await begin(A, "aal1", d.id);
+    await expect(setEvidence(d.id, true)).rejects.toThrow(/document_delete_in_progress/);
+    await t.db.query(`update public.documents set delete_started_at = delete_started_at - interval '2 minutes' where id = $1`, [d.id]);
+    expect(await setEvidence(d.id, true)).toEqual([{ ok: true }]);
+  });
+  it("una marca caducada (más de 10 minutos) sí se renueva al reservar de nuevo", async () => {
+    const d = await register({ user: A });
+    await begin(M, "aal1", d.id);
+    await t.db.query(`update public.documents set delete_started_at = now() - interval '11 minutes' where id = $1`, [d.id]);
+    const old = (await one<{ s: number }>(`select extract(epoch from delete_started_at)::float as s from public.documents where id = $1`, [d.id])).s;
+    expect(await begin(A, "aal1", d.id)).toEqual([{ document_delete_begin: d.path }]);
+    expect((await one<{ s: number }>(`select extract(epoch from delete_started_at)::float as s from public.documents where id = $1`, [d.id])).s).toBeGreaterThan(old + 600);
+    await expect(setEvidence(d.id, true)).rejects.toThrow(/document_delete_in_progress/);
   });
   it("quien no puede gestionar el documento recibe «no existe» y no deja marca; sin sesión o sin segundo factor, tampoco", async () => {
     const d = await register({ user: A });
@@ -453,6 +475,18 @@ describe("document_delete_begin: reserva del borrado (H4)", () => {
     const d = await register({ user: M });
     await expect(t.as(M, "aal1", `update public.documents set delete_started_at = null where id = $1`, [d.id])).rejects.toThrow(/permission denied/);
     await expect(t.as(M, "aal1", `update public.documents set delete_started_at = now() where id = $1`, [d.id])).rejects.toThrow(/permission denied/);
+  });
+  it("D3: su bucle de grants de service_role (20261207120000) corrió antes de que existiera la columna; D8 la concede de forma explícita y lo comprobado por el servidor sigue sin UPDATE", async () => {
+    const d = await register({ user: M });
+    const p = await one<{ s: boolean; a: boolean }>(`select has_column_privilege('service_role', 'public.documents', 'delete_started_at', 'UPDATE') as s, has_column_privilege('authenticated', 'public.documents', 'delete_started_at', 'UPDATE') as a`);
+    expect(p).toEqual({ s: true, a: false }); // el cliente nunca puede escribir la marca
+    // Con D3 ya aplicada, reservar sigue funcionando (la escribe el propietario de la función) y marca la fila.
+    expect(await begin(M, "aal1", d.id)).toEqual([{ document_delete_begin: d.path }]);
+    expect(await markOf(d.id)).not.toBeNull();
+    // Y las columnas que D3 retiró a service_role siguen sin UPDATE (D8 no las reescribe): la comprobación final de D3.
+    for (const c of ["size_bytes", "sha256", "storage_path", "verified_at", "entity_id"]) {
+      expect((await one<{ u: boolean }>(`select has_column_privilege('service_role', 'public.documents', '${c}', 'UPDATE') as u`)).u, c).toBe(false);
+    }
   });
 });
 

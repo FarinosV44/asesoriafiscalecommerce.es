@@ -1,3 +1,4 @@
+import { minimalPdf } from "../unit/helpers/pdf-xref";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
@@ -1765,7 +1766,7 @@ test.describe("documentos (D8)", () => {
     engagement_id: null,
     ...over,
   });
-  const PDF = Buffer.from("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
+  const PDF = minimalPdf(); // con xref: la revisión del PDF se ancla en ella (D8, H1-bis)
   const roleMembers = (role: string) => [{ role, entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co." }) }];
   const LONG = "Certificado de residencia fiscal expedido por la Agencia Tributaria de Corea del Sur para el ejercicio 2026 copia compulsada";
   const several = () => [
@@ -2196,6 +2197,7 @@ test.describe("documentos (D8)", () => {
       }
     });
   }
+});
 
 // ── Calendario (D6): plazos, marcas, plazos propios, recordatorios y enlace .ics ─────────────────────────────────────────────────
 test.describe("calendario (D6)", () => {

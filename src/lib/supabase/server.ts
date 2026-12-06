@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 import { supabaseConfig } from "./config";
 import { supabaseCookieOptions } from "./cookie-options";
+import { fetchWithTimeout } from "./fetch-timeout";
 
 /**
  * Cliente de sesión ligado a las cookies: toda consulta se ejecuta como el usuario (RLS).
@@ -65,10 +66,15 @@ export function memoizeGetUser<T extends { auth: { getUser: (jwt?: string) => Pr
 /**
  * Cliente con service role SOLO para procesos de servidor tras comprobar permisos (webhooks de Stripe, tareas
  * programadas, backoffice tras requireAdmin). Nunca importarlo desde código de cliente.
+ *
+ * `fetchTimeoutMs`: plazo de cada petición HTTP del cliente (por defecto, sin plazo propio). Lo usa el escritor de documentos.
  */
-export function createServiceClient() {
+export function createServiceClient(opts: { fetchTimeoutMs?: number } = {}) {
   const config = supabaseConfig();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!config || !key) return null;
-  return createClient(config.url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(config.url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    ...(opts.fetchTimeoutMs ? { global: { fetch: fetchWithTimeout(opts.fetchTimeoutMs) } } : {}),
+  });
 }

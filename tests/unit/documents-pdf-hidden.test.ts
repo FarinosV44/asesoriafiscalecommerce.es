@@ -2,6 +2,7 @@ import * as zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { scanPdf, type PdfInfo } from "@/lib/documents/pdf-scan";
 import { inspectPdf } from "@/server/documents/pdf-inspect";
+import { withXref } from "./helpers/pdf-xref";
 
 /**
  * Auditoría de seguridad de D8, H1: objetos escondidos DENTRO de los datos de otro flujo.
@@ -86,30 +87,53 @@ describe("H1: objetos escondidos dentro de los datos de un flujo", () => {
       const pdf = build(wrap);
       expect(catalogViaXref(pdf)).toMatch(/\/OpenAction << \/S \/JavaScript/);
       expect(pdf.toString("latin1")).not.toMatch(/JavaScript|OpenAction/); // nada visible sin inflar
-      expect(scan(new Uint8Array(pdf))).toEqual(REJECTED);
-      expect(await inspectPdf(new Uint8Array(pdf))).toEqual(REJECTED); // y por el hilo con plazo
+      // Con la xref como ancla, el ObjStm escondido se lee desde su desplazamiento y se ve el /JavaScript: activo (o, como mínimo, no limpio).
+      for (const r of [scan(new Uint8Array(pdf)), await inspectPdf(new Uint8Array(pdf))]) expect(r.active || r.uninspectable, JSON.stringify(r)).toBe(true);
     });
   }
 
   it("control: el mismo ObjStm fuera de otro flujo se detecta", () => {
     const d = zlib.deflateSync(lat("3 0 << /Type /Catalog /OpenAction << /S /JavaScript /JS (x) >> >>"));
-    const pdf = Buffer.concat([lat(`%PDF-1.7\n2 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${d.length} >>\nstream\n`), d, lat("\nendstream\nendobj\n%%EOF\n")]);
+    const pdf = withXref(Buffer.concat([lat(`%PDF-1.7\n2 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${d.length} >>\nstream\n`), d, lat("\nendstream\nendobj\n%%EOF\n")]));
     expect(scan(new Uint8Array(pdf)).active).toBe(true);
   });
 });
 
 describe("H1: cada regla del arreglo por separado", () => {
-  const wrapObj = (dict: string, data: Buffer | string, eol = "\n") =>
-    new Uint8Array(Buffer.concat([lat("%PDF-1.7\n1 0 obj\n"), lat(dict), lat("\nstream\n"), Buffer.isBuffer(data) ? data : lat(data), lat(`${eol}endstream\nendobj\n%%EOF\n`)]));
+  // Con xref (la revisión se ancla en ella) y, si el diccionario no trae /Length, con el correcto: lo que se prueba es cada regla.
+  const wrapObj = (dict: string, data: Buffer | string, eol = "\n") => {
+    const bytes = Buffer.isBuffer(data) ? data : lat(data);
+    const d = /\/Length/.test(dict) ? dict : dict.replace("<<", `<< /Length ${bytes.length}`);
+    return new Uint8Array(withXref(Buffer.concat([lat("%PDF-1.7\n1 0 obj\n"), lat(d), lat("\nstream\n"), bytes, lat(`${eol}endstream\nendobj\n%%EOF\n`)])));
+  };
 
   it("una cabecera «N G obj» dentro de los datos del flujo (sin la palabra stream) es no inspeccionable", () => {
     expect(scan(wrapObj("<< >>", "q Q\n7 0 obj\n<< /Type /Page >>\nendobj\nQ"))).toEqual(REJECTED);
     expect(scan(wrapObj("<< /Filter /DCTDecode >>", Buffer.concat([Buffer.from([0xff, 0xd8]), lat(" 7  0\r\nobj ")])))).toEqual(REJECTED);
   });
-  it("la palabra «stream» dentro de los datos del flujo (sin cabecera) es no inspeccionable", () => {
-    expect(scan(wrapObj("<< >>", "q Q % stream\nQ"))).toEqual(REJECTED);
-    // pero «upstream» o «streams» (alfanuméricos pegados) no lo son
-    expect(scan(wrapObj("<< >>", "BT (upstream and streams) Tj ET"))).toEqual(CLEAN);
+  it("la palabra «stream» suelta en los datos del flujo ya NO es motivo de rechazo (falso positivo de la re-auditoría: «waste stream» en el XMP)", () => {
+    expect(scan(wrapObj("<< >>", "q Q % stream\nQ"))).toEqual(CLEAN);
+    expect(scan(wrapObj("<< >>", "BT (the waste stream, upstream and streams) Tj ET"))).toEqual(CLEAN);
+    expect(scan(wrapObj("<< /Type /Metadata /Subtype /XML >>", "<dc:title>waste stream report</dc:title>"))).toEqual(CLEAN);
+  });
+  it("cabeceras que un lector leería aunque no se vean como «N G obj»: «2 0obj», con comentario en medio o separadas por saltos", () => {
+    for (const hidden of ["q 2 0obj << >> Q", "q 2 %c\n0 obj Q", "q 2%c\n0%c\nobj Q", "q 2\r\n0\r\nobj Q", "q 0002 00 obj Q"]) {
+      expect(scan(wrapObj("<< >>", hidden)), JSON.stringify(hidden)).toEqual(REJECTED);
+    }
+    // y lo parecido que no lo es
+    for (const fine of ["q 2 0 object Q", "q 2 0 objx Q", "q obj Q", "q 20 obj Q", "q 2 0 ob j Q"]) {
+      expect(scan(wrapObj("<< >>", fine)), JSON.stringify(fine)).toEqual(CLEAN);
+    }
+  });
+  it("una cadena literal o hexadecimal de un diccionario con algo que parece una cabecera es no inspeccionable", () => {
+    const one = (body: string) => new Uint8Array(withXref(`%PDF-1.7\n1 0 obj\n${body}\nendobj\n%%EOF\n`));
+    expect(scan(one("<< /Producer (hola 2 0 obj << /X 1 >> endobj) >>"))).toEqual(REJECTED);
+    expect(scan(one("<< /Producer (hola 2 0\n%c\nobj) >>"))).toEqual(REJECTED);
+    expect(scan(one("<< /Producer (la obj 2 0 version) >>"))).toEqual(CLEAN);
+  });
+  it("un comentario con «N G obj» no es una cabecera: ni la reconoce el recorrido ni se traga lo que sigue", () => {
+    const pdf = new Uint8Array(withXref("%PDF-1.7\n%9 0 obj << /X (\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%) >>\n%%EOF\n"));
+    expect(scan(pdf)).toEqual(CLEAN);
   });
   it("/Length entero directo que no cuadra con los datos es no inspeccionable (también por defecto y por exceso)", () => {
     expect(scan(wrapObj("<< /Length 3 >>", "q Q q Q q"))).toEqual(REJECTED);
@@ -120,8 +144,19 @@ describe("H1: cada regla del arreglo por separado", () => {
     expect(scan(wrapObj("<< /Length 9 >>", "q Q q Q q", "\r"))).toEqual(CLEAN);
     expect(scan(wrapObj("<< /Length 9 >>", "q Q q Q q", "\r\n"))).toEqual(CLEAN);
     expect(scan(wrapObj("<< /Length 9 >>", "q Q q Q q", ""))).toEqual(CLEAN);
-    expect(scan(wrapObj("<< /Length 5 0 R >>", "q Q q Q q"))).toEqual(CLEAN);
     expect(scan(wrapObj("<< >>", "q Q q Q q"))).toEqual(CLEAN);
+  });
+  it("/Length indirecto: se resuelve por la xref; si cuadra, limpio; si no cuadra o no se puede resolver, no inspeccionable", () => {
+    const withLen = (lenObj: string, ref = "5 0 R") =>
+      new Uint8Array(withXref(`%PDF-1.7\n1 0 obj\n<< /Length ${ref} >>\nstream\nq Q q Q q\nendstream\nendobj\n${lenObj}%%EOF\n`));
+    expect(scan(withLen("5 0 obj\n9\nendobj\n"))).toEqual(CLEAN);
+    expect(scan(withLen("5 0 obj\n4\nendobj\n"))).toEqual(REJECTED); // «q Q » y lo que sigue no son blancos
+    expect(scan(withLen("5 0 obj\n99\nendobj\n"))).toEqual(REJECTED);
+    expect(scan(withLen("", "7 0 R"))).toEqual(REJECTED); // sin objeto: no se puede resolver
+  });
+  it("/Length menor que los datos pero con solo blancos hasta endstream: se acepta (tolerancia de la re-auditoría)", () => {
+    expect(scan(wrapObj("<< /Length 9 >>", "q Q q Q q", " \r\n\t "))).toEqual(CLEAN);
+    expect(scan(wrapObj("<< /Length 9 >>", "q Q q Q q\n\n"))).toEqual(CLEAN);
   });
   it("Flate: el inflado tiene que consumir todo el tramo (basura tras el final del deflate = no inspeccionable)", () => {
     const ok = zlib.deflateSync(lat("BT (hola) Tj ET"));
@@ -167,7 +202,9 @@ describe("H1: un PDF legítimo (imágenes, flujos comprimidos, ObjStm, xref stre
       parts.push(x);
       len += x.length;
     };
+    const offs = new Map<number, number>();
     const obj = (n: number, dict: string, data: Buffer) => {
+      offs.set(n, len);
       push(`${n} 0 obj${eol}<< ${dict} /Length ${data.length} >>${eol}stream${eol}`);
       push(data);
       push(`${eol}endstream${eol}endobj${eol}`);
@@ -188,10 +225,15 @@ describe("H1: un PDF legítimo (imágenes, flujos comprimidos, ObjStm, xref stre
     const first = "7 0 8 30 ";
     const body = `${first}<< /Type /Catalog /Pages 8 0 R >>   << /Type /Pages /Kids [] /Count 0 >>`;
     obj(9, `/Type /ObjStm /N 2 /First ${first.length} /Filter /FlateDecode`, zlib.deflateSync(lat(body)));
-    const xr = zlib.deflateSync(Buffer.alloc(10 * 5));
+    // Flujo de referencias de verdad: 11 filas de 5 bytes (tipo, desplazamiento de 3 bytes, generación o índice) con el predictor PNG «None».
+    const entry = (t: number, a: number, b: number) => Buffer.from([0, t, (a >> 16) & 255, (a >> 8) & 255, a & 255, b]);
+    const offX = len;
+    const rowsX = [entry(0, 0, 255)];
+    for (let k = 1; k <= 10; k++) rowsX.push(k === 7 || k === 8 ? entry(2, 9, k - 7) : entry(1, k === 10 ? offX : offs.get(k)!, 0));
+    const xr = zlib.deflateSync(Buffer.concat(rowsX));
     push(`10 0 obj${eol}<< /Type /XRef /Size 11 /W [1 3 1] /Root 7 0 R /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 5 >> /Length ${xr.length} >>${eol}stream${eol}`);
     push(xr);
-    push(`${eol}endstream${eol}endobj${eol}startxref${eol}${len}${eol}%%EOF${eol}`);
+    push(`${eol}endstream${eol}endobj${eol}startxref${eol}${offX}${eol}%%EOF${eol}`);
     return Buffer.concat(parts);
   }
   it.each(["\n", "\r\n"] as const)("EOL %j", (eol) => {

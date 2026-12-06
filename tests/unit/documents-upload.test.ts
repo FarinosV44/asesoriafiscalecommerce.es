@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { EntityRole } from "@/server/app/entity-core";
 import { checkFile, handleDocumentUpload, MAX_UPLOADS_IN_FLIGHT, MAX_UPLOADS_PER_IP, MAX_UPLOADS_PER_USER, readBytesCapped, uploadsInFlight, uploadsInFlightFor, uploadsInFlightForIp, type UploadDeps } from "@/server/documents/upload";
 import { MAX_FILE_BYTES, MAX_REQUEST_BYTES } from "@/lib/documents/rules";
+import { minimalPdf, withXref } from "./helpers/pdf-xref";
 import { accessFor, ENTITY, fakeDocs, OTHER_ENTITY, USER, type FakeOptions } from "./helpers/fake-docs";
 
-const PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
+const PDF = new Uint8Array(minimalPdf());
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3, 4]);
 const NEW_ID = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
 
@@ -122,8 +123,17 @@ describe("subida: el tipo sale de los bytes", () => {
     const big = new Uint8Array(MAX_FILE_BYTES + 1);
     big.set(PDF);
     expect(await checkFile(big)).toEqual({ ok: false, code: "too_large" });
-    const edge = new Uint8Array(MAX_FILE_BYTES);
-    edge.set(PDF);
+    // Un PDF válido (con su xref en el último kilobyte) de exactamente 10 MB: el relleno va en un comentario delante de los objetos.
+    const padded = (pad: number) => withXref(`%PDF-1.7
+%${"x".repeat(pad)}
+1 0 obj
+<< /Type /Catalog >>
+endobj
+`);
+    let pad = MAX_FILE_BYTES - padded(0).length;
+    pad += MAX_FILE_BYTES - padded(pad).length;
+    const edge = new Uint8Array(padded(pad));
+    expect(edge.byteLength).toBe(MAX_FILE_BYTES);
     expect(await checkFile(edge)).toMatchObject({ ok: true, kind: "pdf" });
   });
   it("checkFile: si la revisión del PDF revienta, el archivo se rechaza (falla cerrado)", async () => {
