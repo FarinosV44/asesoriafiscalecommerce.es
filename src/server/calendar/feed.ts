@@ -20,7 +20,7 @@ export interface FeedDeps {
   baseUrl: string;
   /** Descarga válida: ¿cabe en el cupo de este secreto? */
   allowFetch(tokenHash: string): boolean;
-  /** ¿Se agotó ya el cupo de intentos fallidos de esta IP? (null: IP no identificable, sin límite por IP). */
+  /** ¿Se agotó ya el cupo de intentos fallidos de esta IP? (null: IP no identificable: un cupo global más estricto). */
   missesExhausted(ip: string | null): boolean;
   /** Anota un intento fallido de esta IP. */
   recordMiss(ip: string | null): void;
@@ -28,7 +28,7 @@ export interface FeedDeps {
 }
 
 const BASE_HEADERS = {
-  "Cache-Control": "private, no-cache",
+  "Cache-Control": "private, no-store",
   "X-Robots-Tag": "noindex, nofollow",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
@@ -48,14 +48,16 @@ export function feedLang(url: string): "en" | "es" {
 
 export async function respondFeed(req: Request, segment: string, ip: string | null, deps: FeedDeps): Promise<Response> {
   const token = parseFeedPathToken(segment);
+  // Mal formado: no llega a la base de datos; solo cuenta contra el cupo de fallos de la IP.
   if (!token) {
     if (deps.missesExhausted(ip)) return limited();
     deps.recordMiss(ip);
     return notFound();
   }
-  if (deps.missesExhausted(ip)) return limited();
+  // Bien formado: se busca SIEMPRE antes de limitar. Un secreto válido se sirve aunque la IP (o el cupo global sin IP) haya agotado
+  // sus fallos (Google Calendar y las redes compartidas descargan desde la misma dirección); los fallos son lo único que cuenta contra
+  // la IP y las descargas válidas, lo único que cuenta contra el cupo del secreto.
   const hash = hashFeedToken(token);
-  if (!deps.allowFetch(hash)) return limited();
   let raw: unknown;
   try {
     raw = await deps.resolve(hash);
@@ -64,9 +66,11 @@ export async function respondFeed(req: Request, segment: string, ip: string | nu
     return new Response("Service unavailable\n", { status: 503, headers: { ...BASE_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "300" } });
   }
   if (raw === null || raw === undefined) {
+    if (deps.missesExhausted(ip)) return limited();
     deps.recordMiss(ip);
     return notFound();
   }
+  if (!deps.allowFetch(hash)) return limited();
   // La base de datos no es un límite de confianza: una forma inesperada no se publica.
   const bundle = parseBundle(raw);
   if (!bundle) {

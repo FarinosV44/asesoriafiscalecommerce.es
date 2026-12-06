@@ -6,7 +6,7 @@ import { isPlatformLang, type PlatformLang } from "@/lib/platform-lang";
 import { failure, type DomainLog, type DomainResult } from "../db-errors";
 import { REMINDER_DAYS } from "@/content/platform/calendar-copy";
 import { hashFeedToken } from "./feed-token";
-import { ALERT_TOPICS, buildItems, parseBundle, type AlertTopic } from "./items";
+import { ALERT_TOPICS, buildItems, DATE_RANGE, parseBundle, TITLE_FORBIDDEN, type AlertTopic } from "./items";
 
 /**
  * Operaciones del calendario del área privada (unidad D6), sin Next ni Supabase: todo lo externo entra por `CalendarDeps`.
@@ -24,7 +24,8 @@ import { ALERT_TOPICS, buildItems, parseBundle, type AlertTopic } from "./items"
 export interface CalendarRepo {
   /** Paquete de datos de la empresa (entidad, registros, marcas y plazos propios) leído con la sesión; se valida con `parseBundle`. */
   loadBundle(entityId: string): Promise<unknown>;
-  deleteMark(entityId: string, key: string): Promise<void>;
+  /** `true` si se borró una fila (las marcas del personal de ECC no se pueden borrar con la sesión de la persona). */
+  deleteMark(entityId: string, key: string): Promise<boolean>;
   insertMark(entityId: string, key: string, state: "filed" | "not_applicable", calendarVersion: string): Promise<void>;
   insertCustom(entityId: string, row: { title: string; due_on: string; country: string | null }): Promise<{ id: string }>;
   /** `false` si no hay fila visible con ese id en esa empresa. */
@@ -62,7 +63,11 @@ export async function setDeadlineMark(deps: CalendarDeps, input: { entityId: str
     if (!bundle) return { ok: false, error: "not_found" };
     // Solo un plazo que el calendario calcula para esta empresa (con sus registros de hoy), no cualquier clave con el formato.
     if (!buildItems(bundle, deps.today(), "en").some((i) => i.kind === "model" && i.key === input.key)) return invalid("key");
-    await deps.repo.deleteMark(input.entityId, input.key);
+    const existed = bundle.marks.some((m) => m.deadline_key === input.key);
+    const removed = await deps.repo.deleteMark(input.entityId, input.key);
+    // Una marca puesta por el personal de ECC no se puede borrar con la sesión (la RLS no la deja ver para borrar): se dice, no se
+    // finge que se ha reabierto ni se intenta escribir encima.
+    if (existed && !removed) return { ok: false, error: "forbidden", detail: "staff_mark" };
     if (input.state !== "open") await deps.repo.insertMark(input.entityId, input.key, input.state, CALENDAR_VERSION);
     return { ok: true, data: { state: input.state } };
   } catch (e) {
@@ -72,15 +77,19 @@ export async function setDeadlineMark(deps: CalendarDeps, input: { entityId: str
 
 /* ---------- Plazos propios ---------- */
 
-// Controles C0 (salvo los espacios en blanco, que se juntan después), DEL e invisibles de formato (ancho cero, marcas de dirección).
-// eslint-disable-next-line no-control-regex
-const STRIP = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 const TITLE_MAX = 120;
+// Para plazos nuevos, desde 2020 (la base de datos y el lector admiten desde 2000, por si hubiera filas antiguas).
 const DATE_MIN = "2020-01-01";
-const DATE_MAX = "2100-12-31";
+const DATE_MAX = DATE_RANGE.max;
 
 /** Título en una línea: sin controles ni invisibles, con los espacios en blanco juntados y sin espacios en los extremos (como exige la base). */
-export const normalizeTitle = (raw: string): string => raw.replace(STRIP, "").replace(/[\s\u0085]+/g, " ").trim();
+export const normalizeTitle = (raw: string): string =>
+  raw
+    .replace(/[\s\u0085\u2028\u2029]+/g, " ") // tabuladores, saltos y espacios raros: un espacio
+    .replace(new RegExp(String.fromCharCode(0), "g"), "") // NUL: PostgreSQL no lo admite en texto
+    .replace(new RegExp(TITLE_FORBIDDEN.source, "gu"), "") // controles, invisibles y marcas de dirección
+    .replace(/\s+/g, " ")
+    .trim();
 
 const isRealDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s && s >= DATE_MIN && s <= DATE_MAX;
 

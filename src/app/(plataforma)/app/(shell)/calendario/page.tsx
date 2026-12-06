@@ -3,9 +3,11 @@ import { AddDeadlineForm } from "@/components/app/calendar/AddDeadlineForm";
 import { CalendarBoard } from "@/components/app/calendar/CalendarBoard";
 import { FeedCard } from "@/components/app/calendar/FeedCard";
 import { ReminderSettings } from "@/components/app/calendar/ReminderSettings";
-import { PageHeader } from "@/components/app/ui";
+import { InvalidRows } from "@/components/app/calendar/InvalidRows";
+import { Card, PageHeader } from "@/components/app/ui";
 import { calendarCopy } from "@/content/platform/calendar-copy";
 import { platformLang } from "@/lib/platform-i18n";
+import { statusCatalog } from "@/rules/status-text";
 import { todayInMadrid } from "@/rules/today";
 import { requireEntity } from "@/server/app/entity";
 import { featureAccess, loadEntityEntitlements } from "@/server/billing/entitlements";
@@ -35,17 +37,36 @@ export default async function Page() {
   if (!bundle) throw new Error("calendar_unavailable");
   const items = buildItems(bundle, today, lang);
   const planAllowed = featureAccess(ent, "avisos_correo").allowed;
+  const rejected = bundle.rejected;
+  const hasRejected = rejected.custom.length + rejected.customOther + rejected.registrations > 0;
+  // Notas obligatorias de D2 (§4.7): último día indicativo, festivos regionales, esquemas no cubiertos, solo modelos españoles y que nada se presenta.
+  const notes = statusCatalog(lang).notes;
   return (
     <div className="space-y-6">
       <PageHeader title={c.page.title} description={c.page.lead(entity.legalName)} eyebrow={entity.legalName} />
       <a href="#herramientas" className="bg-ink-900 text-cream-50 sr-only rounded-md px-4 py-2 focus:not-sr-only focus:inline-block">
         {c.page.skipToTools}
       </a>
-      <CalendarBoard lang={lang} entityId={entity.id} today={today} items={items} canEdit={canEdit} />
-      <div id="herramientas" className="grid gap-6 md:grid-cols-2 xl:grid-cols-3" data-testid="calendar-tools">
-        <AddDeadlineForm lang={lang} entityId={entity.id} canEdit={canEdit} />
-        <ReminderSettings lang={lang} entityId={entity.id} email={user.email ?? ""} initial={{ topics: prefs.topics, days: prefs.days }} planAllowed={planAllowed} />
-        <FeedCard lang={lang} entityId={entity.id} status={feed} />
+      {hasRejected && <InvalidRows lang={lang} entityId={entity.id} canEdit={canEdit} rejected={rejected} />}
+      <CalendarBoard lang={lang} entityId={entity.id} userId={user.id} today={today} items={items} canEdit={canEdit} />
+      <Card surface="muted" testId="calendar-notes" title={c.page.notesTitle} headingLevel={2}>
+        <ul className="text-ink-700 list-disc space-y-2 pl-5 text-sm">
+          <li>{notes.calendar}</li>
+          <li>{notes.calendarScope}</li>
+          <li>{notes.noFiling}</li>
+        </ul>
+      </Card>
+      {/* Una columna en móvil; desde md, dos: a la izquierda alta y enlace, a la derecha los recordatorios (la tarjeta alta) a la altura de las dos. */}
+      <div id="herramientas" className="grid gap-6 md:grid-cols-2" data-testid="calendar-tools">
+        <div className="grid min-w-0 md:col-start-1 md:row-start-1">
+          <AddDeadlineForm lang={lang} entityId={entity.id} canEdit={canEdit} />
+        </div>
+        <div className="grid min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">
+          <ReminderSettings lang={lang} entityId={entity.id} email={user.email ?? ""} initial={{ topics: prefs.topics, days: prefs.days }} planAllowed={planAllowed} />
+        </div>
+        <div className="grid min-w-0 md:col-start-1 md:row-start-2">
+          <FeedCard lang={lang} entityId={entity.id} status={feed} />
+        </div>
       </div>
     </div>
   );

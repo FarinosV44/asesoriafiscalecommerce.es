@@ -67,11 +67,18 @@ export function allowCalendarAction(userId: string, now = Date.now()): boolean {
 
 /**
  * Crear, sustituir o desactivar el enlace .ics: 10 por hora y titular (cada rotación invalida el enlace en uso).
- * `RATE_LIMIT_CALENDAR_FEED_PER_HOUR` lo sube solo para las pruebas de navegador (un entero positivo; otro valor vuelve a 10).
+ * `RATE_LIMIT_CALENDAR_FEED_PER_HOUR` lo sube SOLO para las pruebas de navegador: se ignora en producción (`SITE_ENV=production`) a
+ * menos que `E2E_ALLOW_RATE_LIMIT_OVERRIDE=true`, y como mucho llega a 1000 (un entero positivo; otro valor vuelve a 10).
  */
-export function allowCalendarFeedChange(userId: string, now = Date.now(), env: NodeJS.ProcessEnv = process.env): boolean {
+export function calendarFeedChangeMax(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.RATE_LIMIT_CALENDAR_FEED_PER_HOUR);
-  return allow(`calendar-feed-change:${userId}`, Number.isInteger(n) && n > 0 ? n : 10, 60 * 60_000, now);
+  if (!Number.isInteger(n) || n <= 0) return 10;
+  if (env.SITE_ENV === "production" && env.E2E_ALLOW_RATE_LIMIT_OVERRIDE !== "true") return 10;
+  return Math.min(n, 1000);
+}
+
+export function allowCalendarFeedChange(userId: string, now = Date.now(), env: NodeJS.ProcessEnv = process.env): boolean {
+  return allow(`calendar-feed-change:${userId}`, calendarFeedChangeMax(env), 60 * 60_000, now);
 }
 
 /**
@@ -82,14 +89,22 @@ export function allowCalendarFeedFetch(tokenHash: string, now = Date.now()): boo
   return allow(`calendar-feed:${tokenHash}`, 120, 60 * 60_000, now);
 }
 
-/** Intentos con un secreto desconocido, por IP (IPv6 por /48): 30 por hora. Frena el sondeo del espacio de secretos. */
-export function allowCalendarFeedMiss(ipKey: string, now = Date.now()): boolean {
-  return allow(`calendar-feed-miss:${ipKey}`, CALENDAR_FEED_MISS_MAX, 60 * 60_000, now);
+/**
+ * Intentos con un secreto desconocido o mal formado, por IP (IPv6 agrupado por /64, como en `src/lib/client-ip.ts`): 30 por hora.
+ * Frena el sondeo del espacio de secretos. Sin IP identificable (`null`) todos los fallos comparten UN cupo global, más estricto
+ * (20 por hora): no hay un límite por IP que aplicar, pero tampoco se deja el sondeo libre. Un secreto VÁLIDO se sirve siempre (el
+ * cupo de fallos solo decide entre 404 y 429 para los que fallan).
+ */
+export function allowCalendarFeedMiss(ipKey: string | null, now = Date.now()): boolean {
+  return allow(missKey(ipKey), missMax(ipKey), 60 * 60_000, now);
 }
 
 const CALENDAR_FEED_MISS_MAX = 30;
+const CALENDAR_FEED_MISS_MAX_NO_IP = 20;
+const missKey = (ipKey: string | null) => (ipKey ? `calendar-feed-miss:${ipKey}` : "calendar-feed-miss-global:no-ip");
+const missMax = (ipKey: string | null) => (ipKey ? CALENDAR_FEED_MISS_MAX : CALENDAR_FEED_MISS_MAX_NO_IP);
 
-/** ¿Agotó esta IP sus intentos fallidos? (solo consulta: no cuenta como uso). */
-export function calendarFeedMissesExhausted(ipKey: string, now = Date.now()): boolean {
-  return exhausted(`calendar-feed-miss:${ipKey}`, CALENDAR_FEED_MISS_MAX, now);
+/** ¿Agotó esta IP (o el cupo global sin IP) sus intentos fallidos? (solo consulta: no cuenta como uso). */
+export function calendarFeedMissesExhausted(ipKey: string | null, now = Date.now()): boolean {
+  return exhausted(missKey(ipKey), missMax(ipKey), now);
 }

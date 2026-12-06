@@ -13,12 +13,15 @@ import { cap, daysInMonth, firstWeekdayOffset, formatDay, formatMonth, pad2, rel
 
 type View = "list" | "month";
 
+/** Marca de «hoy» en el mes: anillo interior de tinta, igual con o sin plazos (el día elegido va relleno de tinta). */
+const TODAY_RING = "ring-ink-900 ring-2 ring-inset";
+
 const OPEN: readonly ItemState[] = ["open", "due_soon", "overdue"];
 const isOpenState = (s: ItemState) => OPEN.includes(s);
 const TONE: Record<ItemState, PillTone> = { open: "neutral", due_soon: "warn", overdue: "stop", filed: "ok", not_applicable: "neutral", done: "ok" };
 
 /** Acciones por plazo (mismo ancho, misma altura, alineadas): botones de 44 px que ocupan la fila en móvil. */
-const ACT = "w-full sm:w-auto";
+const ACT = "w-full sm:whitespace-nowrap";
 
 interface Status {
   ok: boolean;
@@ -32,7 +35,7 @@ interface Status {
  * vuelve a comprobar sesión, pertenencia y rol, así que ocultar los botones a quien no puede editar es solo comodidad.
  * Tras guardar se refresca la página (los datos vuelven del servidor, nada se da por bueno en el navegador).
  */
-export function CalendarBoard({ lang, entityId, today, items, canEdit }: { lang: PlatformLang; entityId: string; today: string; items: CalendarItem[]; canEdit: boolean }) {
+export function CalendarBoard({ lang, entityId, userId, today, items, canEdit }: { lang: PlatformLang; entityId: string; userId: string; today: string; items: CalendarItem[]; canEdit: boolean }) {
   const c = calendarCopy(lang);
   const router = useRouter();
   const uid = useId();
@@ -84,7 +87,7 @@ export function CalendarBoard({ lang, entityId, today, items, canEdit }: { lang:
   const rows = (list: CalendarItem[]) => (
     <ul className="space-y-3" data-testid="deadline-list">
       {list.map((i) => (
-        <ItemRow key={i.id} item={i} lang={lang} c={c} canEdit={canEdit} busy={busy === i.id} anyBusy={busy !== null} confirming={confirm === i.id} onConfirm={(on) => setConfirm(on ? i.id : null)} act={act} />
+        <ItemRow key={i.id} item={i} lang={lang} c={c} userId={userId} canEdit={canEdit} busy={busy === i.id} anyBusy={busy !== null} confirming={confirm === i.id} onConfirm={(on) => setConfirm(on ? i.id : null)} act={act} />
       ))}
     </ul>
   );
@@ -112,7 +115,7 @@ export function CalendarBoard({ lang, entityId, today, items, canEdit }: { lang:
   );
 
   return (
-    <Card id="calendario" title={c.page.title} testId="calendar-board" headingLevel={2} actions={<p className="text-ink-700 text-sm" data-testid="result-count">{c.toolbar.resultsLabel(visible.length)}</p>}>
+    <Card id="calendario" testId="calendar-board">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between" data-testid="calendar-toolbar">
         <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
           <div role="group" aria-label={c.toolbar.viewLabel} className="flex gap-2">
@@ -139,7 +142,12 @@ export function CalendarBoard({ lang, entityId, today, items, canEdit }: { lang:
         </label>
       </div>
 
-      <div role="status" aria-live="polite" className="mt-4 min-h-0" data-testid="calendar-status">
+      <p className="text-ink-700 mt-4 text-sm" data-testid="result-count">
+        {view === "month" ? c.month.countIn(monthItems.length, monthLabel) : c.toolbar.resultsLabel(visible.length)}
+      </p>
+
+      {/* 9: sin mensaje no ocupa espacio. */}
+      <div role="status" aria-live="polite" className="has-[p]:mt-4" data-testid="calendar-status">
         {status && (
           <p className={status.ok ? "text-success-700 font-semibold" : "text-danger-700 font-semibold"} data-ok={status.ok ? "true" : "false"}>
             {status.text}
@@ -157,9 +165,9 @@ export function CalendarBoard({ lang, entityId, today, items, canEdit }: { lang:
             <div className="space-y-8">
               {groups.map((g) => (
                 <section key={g.key} aria-labelledby={`${uid}-${g.key}`}>
-                  <h3 id={`${uid}-${g.key}`} className="mb-3 text-lg font-semibold">
+                  <h2 id={`${uid}-${g.key}`} className="mb-3 text-lg font-semibold">
                     {cap(formatMonth(g.y, g.m, lang))}
-                  </h3>
+                  </h2>
                   {rows(g.list)}
                 </section>
               ))}
@@ -171,20 +179,21 @@ export function CalendarBoard({ lang, entityId, today, items, canEdit }: { lang:
               <button type="button" onClick={() => goMonth(-1)} disabled={cursorIndex <= minMonth} aria-label={c.month.prev} className={buttonClasses({ variant: "ghost", className: "size-11 shrink-0 !px-0" })} data-testid="month-prev">
                 <AppIcon name="arrowLeft" className="size-5" />
               </button>
-              <h3 className="text-center text-lg font-semibold" data-testid="month-title">
+              <h2 className="text-center text-lg font-semibold" data-testid="month-title">
                 {cap(monthLabel)}
-              </h3>
+              </h2>
               <button type="button" onClick={() => goMonth(1)} disabled={cursorIndex >= maxMonth} aria-label={c.month.next} className={buttonClasses({ variant: "ghost", className: "size-11 shrink-0 !px-0" })} data-testid="month-next">
                 <AppIcon name="arrowRight" className="size-5" />
               </button>
             </div>
             <MonthGrid y={cursor.y} m={cursor.m} items={monthItems} today={today} selected={day} onSelect={(d) => setDay(d === day ? null : d)} c={c} label={c.month.gridLabel(monthLabel)} />
+            <MonthLegend c={c} />
             <p className="text-ink-700 text-sm">{c.month.rangeNote}</p>
             <section aria-labelledby={`${uid}-month-list`}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h4 id={`${uid}-month-list`} className="text-base font-semibold">
+                <h3 id={`${uid}-month-list`} className="text-base font-semibold">
                   {day ? formatDay(day, lang) : c.month.listFor(monthLabel)}
-                </h4>
+                </h3>
                 {day && (
                   <button type="button" className="text-coral-700 min-h-11 text-[0.95rem] font-semibold underline underline-offset-4" onClick={() => setDay(null)}>
                     {c.month.clearDay}
@@ -213,7 +222,7 @@ function MonthGrid({ y, m, items, today, selected, onSelect, c, label }: { y: nu
   while (cells.length % 7 !== 0) cells.push(null);
   const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
   return (
-    <table className="w-full table-fixed border-separate border-spacing-1" aria-label={label} data-testid="month-grid">
+    <table className="w-full table-fixed border-separate border-spacing-px sm:border-spacing-1" aria-label={label} data-testid="month-grid">
       <thead>
         <tr>
           {c.month.weekdays.map((d) => (
@@ -235,7 +244,7 @@ function MonthGrid({ y, m, items, today, selected, onSelect, c, label }: { y: nu
               if (!info) {
                 return (
                   <td key={k} className="p-0">
-                    <span className={`${base} text-ink-700 ${isToday ? "ring-ink-900 ring-2 ring-inset font-semibold" : ""}`} aria-current={isToday ? "date" : undefined}>
+                    <span className={`${base} text-ink-700 ${isToday ? TODAY_RING + " font-semibold" : ""}`} aria-current={isToday ? "date" : undefined}>
                       {d}
                     </span>
                   </td>
@@ -244,9 +253,9 @@ function MonthGrid({ y, m, items, today, selected, onSelect, c, label }: { y: nu
               const tone = info.worst === "overdue" ? "bg-danger-50 border-danger-700/40" : info.worst === "due_soon" ? "bg-warning-50 border-warning-700/40" : "bg-cream-200 border-sand-500";
               return (
                 <td key={k} className="p-0">
-                  <button type="button" aria-pressed={selected === iso} aria-label={c.month.dayLabel(d, info.n)} aria-current={isToday ? "date" : undefined} onClick={() => onSelect(iso)} data-testid="month-day" className={`${base} border font-semibold ${tone} ${selected === iso ? "ring-ink-900 ring-2" : ""} ${isToday ? "underline decoration-2 underline-offset-4" : ""}`}>
+                  <button type="button" aria-pressed={selected === iso} aria-label={`${c.month.dayLabel(d, info.n)} · ${c.state[info.worst]}`} aria-current={isToday ? "date" : undefined} onClick={() => onSelect(iso)} data-testid="month-day" className={`${base} border font-semibold ${selected === iso ? "border-ink-900 bg-ink-900 text-cream-50" : tone} ${isToday ? TODAY_RING : ""}`}>
                     {d}
-                    <span aria-hidden className="bg-ink-900 text-cream-50 absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full px-1 text-[0.65rem] leading-4">
+                    <span aria-hidden className={`absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full px-1 text-[0.65rem] leading-4 ${selected === iso ? "bg-cream-50 text-ink-900 ring-ink-900 ring-1" : "bg-ink-900 text-cream-50"}`}>
                       {info.n}
                     </span>
                   </button>
@@ -260,6 +269,28 @@ function MonthGrid({ y, m, items, today, selected, onSelect, c, label }: { y: nu
   );
 }
 
+/** Leyenda del mes: el color de un día nunca es la única señal (cada estado lleva su glifo y su texto, igual que en la lista). */
+function MonthLegend({ c }: { c: CalendarCopy }) {
+  return (
+    <div className="text-ink-700 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-testid="month-legend">
+      <span className="font-semibold">{c.month.legend}</span>
+      <ul className="flex flex-wrap items-center gap-2">
+        {(["overdue", "due_soon", "open"] as const).map((st) => (
+          <li key={st}>
+            <Pill tone={TONE[st]}>{c.state[st]}</Pill>
+          </li>
+        ))}
+        <li>
+          <span className="border-sand-300 bg-cream-50 inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap">
+            <span aria-hidden className={`${TODAY_RING} inline-block size-3 rounded`} />
+            {c.month.legendToday}
+          </span>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
 interface Acts {
   filed: (i: CalendarItem) => void;
   notApplicable: (i: CalendarItem) => void;
@@ -269,13 +300,16 @@ interface Acts {
   remove: (i: CalendarItem) => void;
 }
 
-function ItemRow({ item, lang, c, canEdit, busy, anyBusy, confirming, onConfirm, act }: { item: CalendarItem; lang: PlatformLang; c: CalendarCopy; canEdit: boolean; busy: boolean; anyBusy: boolean; confirming: boolean; onConfirm: (on: boolean) => void; act: Acts }) {
+function ItemRow({ item, lang, c, userId, canEdit, busy, anyBusy, confirming, onConfirm, act }: { item: CalendarItem; lang: PlatformLang; c: CalendarCopy; userId: string; canEdit: boolean; busy: boolean; anyBusy: boolean; confirming: boolean; onConfirm: (on: boolean) => void; act: Acts }) {
   const open = isOpenState(item.state);
   const keepRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (confirming) keepRef.current?.focus();
   }, [confirming]);
-  const meta = item.kind === "model" && item.model && item.period ? c.item.modelLine(item.model, item.period) : c.item.own;
+  // Un plazo propio es de la empresa: dice quién lo añadió (tú, otra persona o, si no se sabe, «un miembro»), no «tuyo» a secas.
+  const by = item.addedBy;
+  const own = !by || by.userId === null ? c.item.own : by.userId === userId ? c.item.ownByYou : by.name ? c.item.ownBy(by.name) : c.item.ownByMember;
+  const meta = item.kind === "model" && item.model && item.period ? c.item.modelLine(item.model, item.period) : own;
   const btn = (label: string, onClick: () => void, variant: "ghost" | "secondary" = "ghost", testId?: string, aria?: string) => (
     <button type="button" className={buttonClasses({ variant, className: ACT })} onClick={onClick} disabled={anyBusy} aria-label={aria} data-testid={testId}>
       {busy ? c.actions.busy : label}
@@ -330,7 +364,7 @@ function ItemRow({ item, lang, c, canEdit, busy, anyBusy, confirming, onConfirm,
             {open && <span className="text-ink-700 text-sm">{relativeLabel(item.daysLeft, c.rel)}</span>}
           </p>
         </div>
-        {actions && <div className="flex flex-col gap-2 sm:w-52 sm:shrink-0">{actions}</div>}
+        {actions && <div className="flex flex-col gap-2 sm:w-60 sm:shrink-0">{actions}</div>}
       </div>
     </li>
   );

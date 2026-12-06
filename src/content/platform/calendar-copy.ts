@@ -11,14 +11,15 @@ import type { PlatformLang } from "@/lib/platform-lang";
 export type ReminderTopicLabels = { "303": string; "349": string; oss: string; ioss: string; intrastat: string; "390": string; custom: string };
 
 export interface CalendarCopy {
-  page: { title: string; lead: (company: string) => string; skipToTools: string };
+  page: { title: string; lead: (company: string) => string; skipToTools: string; notesTitle: string };
+  invalid: { title: string; custom: (n: number) => string; due: (date: string) => string; remove: string; removeLabel: (label: string) => string; unnamed: (n: number) => string; registrations: (n: number) => string; viewerOnly: string };
   toolbar: { viewLabel: string; list: string; month: string; countryLabel: string; allCountries: string; showClosed: string; resultsLabel: (n: number) => string };
   state: { open: string; due_soon: string; overdue: string; filed: string; not_applicable: string; done: string };
   rel: { today: string; tomorrow: string; inDays: (n: number) => string; overdueDays: (n: number) => string };
-  item: { own: string; noCountry: string; modelLine: (model: string, period: string) => string; form: string };
+  item: { own: string; ownByYou: string; ownByMember: string; ownBy: (name: string) => string; noCountry: string; modelLine: (model: string, period: string) => string; form: string };
   actions: { markFiled: string; markNotApplicable: string; markDone: string; undo: string; reopen: string; delete: string; busy: string; markedFiled: string; markedNotApplicable: string; markedDone: string; markedOpen: string; deleted: string; failed: string; deleteConfirm: string; deleteCancel: string; deleteLabel: (title: string) => string };
   empty: { title: string; text: string; filtered: string; viewerAdd: string };
-  month: { prev: string; next: string; weekdays: readonly string[]; gridLabel: (monthName: string) => string; dayLabel: (day: number, n: number) => string; clearDay: string; listFor: (monthName: string) => string; none: string; rangeNote: string };
+  month: { prev: string; next: string; weekdays: readonly string[]; gridLabel: (monthName: string) => string; dayLabel: (day: number, n: number) => string; clearDay: string; listFor: (monthName: string) => string; countIn: (n: number, monthName: string) => string; legend: string; legendToday: string; none: string; rangeNote: string };
   add: {
     title: string;
     lead: string;
@@ -78,7 +79,7 @@ export interface CalendarCopy {
     privacy: string;
     openFeed: string;
   };
-  server: { forbidden: string; invalid: string; unavailable: string; limited: string; notFound: string; plan: string };
+  server: { staffMark: string; forbidden: string; invalid: string; unavailable: string; limited: string; notFound: string; plan: string };
   ics: { calendarName: (company: string) => string; form: string; estimate: string; own: string; link: string };
   email: {
     subject: (n: number, company: string) => string;
@@ -98,13 +99,24 @@ export interface CalendarCopy {
 const en: CalendarCopy = {
   page: {
     title: "Calendar",
-    lead: (c) => `Deadlines for the Spanish tax forms that apply to ${c}, plus your own. They are estimates based on the data you entered, not filings.`,
+    notesTitle: "How these dates are calculated",
+    lead: (c) => `Deadlines for the Spanish tax forms that apply to ${c}, plus the custom ones added for this company. They are estimates based on the data you entered, not filings.`,
     skipToTools: "Go to reminders and calendar feed",
+  },
+  invalid: {
+    title: "Some deadlines are not shown",
+    custom: (n) => `${n === 1 ? "1 custom deadline has" : `${n} custom deadlines have`} data we cannot read, so ${n === 1 ? "it is" : "they are"} hidden. Delete ${n === 1 ? "it" : "them"} and add ${n === 1 ? "it" : "them"} again if you still need ${n === 1 ? "it" : "them"}.`,
+    due: (d) => `Due ${d}`,
+    remove: "Delete",
+    removeLabel: (l) => `Delete the hidden deadline ${l}`,
+    unnamed: (n) => `${n === 1 ? "1 more custom deadline" : `${n} more custom deadlines`} could not be identified. Contact us if this keeps showing.`,
+    registrations: (n) => `${n === 1 ? "1 registration has" : `${n} registrations have`} data we cannot read (for example a date outside 2000 to 2100), so the deadlines ${n === 1 ? "it" : "they"} imply may be missing. Review ${n === 1 ? "it" : "them"} in Countries.`,
+    viewerOnly: "Ask an editor of this company to delete them.",
   },
   toolbar: { viewLabel: "View", list: "List", month: "Month", countryLabel: "Country", allCountries: "All countries", showClosed: "Show filed, not applicable and done", resultsLabel: (n) => (n === 1 ? "1 deadline" : `${n} deadlines`) },
   state: { open: "Upcoming", due_soon: "Due soon", overdue: "Not confirmed", filed: "Filed", not_applicable: "Not applicable", done: "Done" },
   rel: { today: "Today", tomorrow: "Tomorrow", inDays: (n) => `In ${n} days`, overdueDays: (n) => (n === 1 ? "1 day ago" : `${n} days ago`) },
-  item: { own: "Your own", noCountry: "No country", modelLine: (model, period) => `${/^\d/.test(model) ? "Form " : ""}${model} · ${period}`, form: "Form" },
+  item: { own: "Custom deadline", ownByYou: "Added by you", ownByMember: "Added by a member", ownBy: (name) => `Added by ${name}`, noCountry: "No country", modelLine: (model, period) => `${/^\d/.test(model) ? "Form " : ""}${model} · ${period}`, form: "Form" },
   actions: {
     markFiled: "Mark as filed",
     markNotApplicable: "Not applicable",
@@ -137,6 +149,9 @@ const en: CalendarCopy = {
     dayLabel: (d, n) => `${d}: ${n === 1 ? "1 deadline" : `${n} deadlines`}`,
     clearDay: "Show the whole month",
     listFor: (m) => `Deadlines in ${m}`,
+    countIn: (n, m) => `${n === 1 ? "1 deadline" : `${n} deadlines`} in ${m}`,
+    legend: "Key",
+    legendToday: "Today",
     none: "No deadlines this month.",
     rangeNote: "Showing the previous, current and next year.",
   },
@@ -200,6 +215,7 @@ const en: CalendarCopy = {
     openFeed: "Link to your feed",
   },
   server: {
+    staffMark: "ECC staff marked this deadline, so only they can change it. Contact us if it is wrong.",
     forbidden: "You do not have permission to do that for this company.",
     invalid: "Check the details and try again.",
     unavailable: "This is not available right now. Try again in a moment.",
@@ -211,7 +227,7 @@ const en: CalendarCopy = {
     calendarName: (c) => `ECC · ${c}`,
     form: "Form ",
     estimate: "Estimate based on the data you entered in ECC; it is not legal or tax advice.",
-    own: "A deadline you added yourself in ECC. ECC did not calculate it.",
+    own: "A custom deadline added in ECC. ECC did not calculate it.",
     link: "Open it in ECC",
   },
   email: {
@@ -232,15 +248,26 @@ const en: CalendarCopy = {
 const es: CalendarCopy = {
   page: {
     title: "Calendario",
-    lead: (c) => `Plazos de los modelos tributarios españoles que corresponden a ${c}, más los tuyos. Son estimaciones según los datos que has introducido, no presentaciones.`,
+    notesTitle: "Cómo se calculan estas fechas",
+    lead: (c) => `Plazos de los modelos tributarios españoles que corresponden a ${c}, más los plazos propios añadidos para esta empresa. Son estimaciones según los datos que has introducido, no presentaciones.`,
     skipToTools: "Ir a recordatorios y enlace del calendario",
+  },
+  invalid: {
+    title: "Algunos plazos no se muestran",
+    custom: (n) => `${n === 1 ? "1 plazo propio tiene" : `${n} plazos propios tienen`} datos que no podemos leer, así que ${n === 1 ? "queda oculto" : "quedan ocultos"}. Bórra${n === 1 ? "lo" : "los"} y vuelve a añadir${n === 1 ? "lo" : "los"} si aún ${n === 1 ? "lo necesitas" : "los necesitas"}.`,
+    due: (d) => `Vence ${d}`,
+    remove: "Borrar",
+    removeLabel: (l) => `Borrar el plazo oculto ${l}`,
+    unnamed: (n) => `${n === 1 ? "1 plazo propio más" : `${n} plazos propios más`} no se ha podido identificar. Escríbenos si sigue saliendo.`,
+    registrations: (n) => `${n === 1 ? "1 registro tiene" : `${n} registros tienen`} datos que no podemos leer (por ejemplo una fecha fuera de 2000 a 2100), así que pueden faltar los plazos que implican. Revisa${n === 1 ? "lo" : "los"} en Países.`,
+    viewerOnly: "Pide a quien pueda editar esta empresa que los borre.",
   },
   toolbar: { viewLabel: "Vista", list: "Lista", month: "Mes", countryLabel: "País", allCountries: "Todos los países", showClosed: "Mostrar presentados, no aplicables y hechos", resultsLabel: (n) => (n === 1 ? "1 plazo" : `${n} plazos`) },
   state: { open: "Próximo", due_soon: "Vence pronto", overdue: "Sin confirmar", filed: "Presentado", not_applicable: "No aplica", done: "Hecho" },
   rel: { today: "Hoy", tomorrow: "Mañana", inDays: (n) => `En ${n} días`, overdueDays: (n) => (n === 1 ? "Hace 1 día" : `Hace ${n} días`) },
-  item: { own: "Propio", noCountry: "Sin país", modelLine: (model, period) => `${/^\d/.test(model) ? "Modelo " : ""}${model} · ${period}`, form: "Modelo" },
+  item: { own: "Plazo propio", ownByYou: "Añadido por ti", ownByMember: "Añadido por un miembro", ownBy: (name) => `Añadido por ${name}`, noCountry: "Sin país", modelLine: (model, period) => `${/^\d/.test(model) ? "Modelo " : ""}${model} · ${period}`, form: "Modelo" },
   actions: {
-    markFiled: "Marcar como presentado",
+    markFiled: "Marcar presentado",
     markNotApplicable: "No aplica",
     markDone: "Marcar como hecho",
     undo: "Deshacer",
@@ -271,6 +298,9 @@ const es: CalendarCopy = {
     dayLabel: (d, n) => `${d}: ${n === 1 ? "1 plazo" : `${n} plazos`}`,
     clearDay: "Ver todo el mes",
     listFor: (m) => `Plazos de ${m}`,
+    countIn: (n, m) => `${n === 1 ? "1 plazo" : `${n} plazos`} en ${m}`,
+    legend: "Leyenda",
+    legendToday: "Hoy",
     none: "No hay plazos este mes.",
     rangeNote: "Se muestran el año anterior, el actual y el siguiente.",
   },
@@ -334,6 +364,7 @@ const es: CalendarCopy = {
     openFeed: "Enlace a tu calendario",
   },
   server: {
+    staffMark: "El personal de ECC marcó este plazo, así que solo puede cambiarlo él. Escríbenos si es un error.",
     forbidden: "No tienes permiso para hacerlo en esta empresa.",
     invalid: "Revisa los datos e inténtalo de nuevo.",
     unavailable: "Ahora mismo no está disponible. Inténtalo de nuevo en un momento.",
@@ -345,7 +376,7 @@ const es: CalendarCopy = {
     calendarName: (c) => `ECC · ${c}`,
     form: "Modelo ",
     estimate: "Estimación según los datos que has introducido en ECC; no es asesoramiento jurídico ni fiscal.",
-    own: "Plazo propio que has añadido tú en ECC. ECC no lo ha calculado.",
+    own: "Plazo propio añadido en ECC. ECC no lo ha calculado.",
     link: "Ábrelo en ECC",
   },
   email: {

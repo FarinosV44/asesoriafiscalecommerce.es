@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DbError } from "@/server/db-errors";
 import { CALENDAR_VERSION } from "@/rules/calendar";
-import { addCustomDeadline, deleteCustomDeadline, revokeFeed, rotateFeed, saveReminderPrefs, setCustomDone, setDeadlineMark, type CalendarDeps, type CalendarRepo } from "@/server/calendar/service";
+import { addCustomDeadline, deleteCustomDeadline, normalizeTitle, revokeFeed, rotateFeed, saveReminderPrefs, setCustomDone, setDeadlineMark, type CalendarDeps, type CalendarRepo } from "@/server/calendar/service";
 import { hashFeedToken } from "@/server/calendar/feed-token";
 
 const E = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
@@ -27,7 +27,7 @@ function fake(over: Partial<CalendarRepo> = {}) {
   };
   const repo: CalendarRepo = {
     loadBundle: rec("loadBundle", bundle()),
-    deleteMark: rec("deleteMark", undefined),
+    deleteMark: rec("deleteMark", true),
     insertMark: rec("insertMark", undefined),
     insertCustom: rec("insertCustom", { id: CID }),
     setCustomDone: rec("setCustomDone", true),
@@ -86,6 +86,34 @@ describe("setDeadlineMark", () => {
   it("el tope duro de marcas (P0001 hard_limit) es «limit»", async () => {
     const f = fake({ insertMark: async () => { throw new DbError("P0001", "hard_limit:deadline_marks"); } });
     expect(await setDeadlineMark(f.deps, { entityId: E, key: "oss-2026-4", state: "filed" })).toMatchObject({ ok: false, error: "limit" });
+  });
+});
+
+describe("marcas puestas por el personal de ECC", () => {
+  const staffBundle = () => bundle({ marks: [{ deadline_key: "oss-2026-4", state: "filed" }] });
+  it("deshacer una marca que la sesión no puede borrar dice la verdad (forbidden/staff_mark) y no finge que está abierta ni escribe encima", async () => {
+    const f = fake({ loadBundle: async () => staffBundle(), deleteMark: async () => false });
+    const r = await setDeadlineMark(f.deps, { entityId: E, key: "oss-2026-4", state: "open" });
+    expect(r).toMatchObject({ ok: false, error: "forbidden", detail: "staff_mark" });
+  });
+  it("cambiar esa marca tampoco escribe una nueva encima", async () => {
+    const calls: string[] = [];
+    const f = fake({ loadBundle: async () => staffBundle(), deleteMark: async () => false, insertMark: async () => void calls.push("insert") });
+    expect(await setDeadlineMark(f.deps, { entityId: E, key: "oss-2026-4", state: "not_applicable" })).toMatchObject({ ok: false, error: "forbidden", detail: "staff_mark" });
+    expect(calls).toEqual([]);
+  });
+  it("una marca propia sí se deshace; sin marca previa, deshacer no es un error", async () => {
+    expect(await setDeadlineMark(fake({ loadBundle: async () => staffBundle() }).deps, { entityId: E, key: "oss-2026-4", state: "open" })).toEqual({ ok: true, data: { state: "open" } });
+    expect(await setDeadlineMark(fake({ deleteMark: async () => false }).deps, { entityId: E, key: "oss-2026-4", state: "open" })).toEqual({ ok: true, data: { state: "open" } });
+  });
+});
+
+describe("normalizeTitle", () => {
+  it("quita controles, invisibles y marcas de dirección y junta espacios (igual que lo que la base admite)", () => {
+    expect(normalizeTitle("  Pagar\u202E  la\u200B tasa\t\n ")).toBe("Pagar la tasa");
+    expect(normalizeTitle("a\u2028b\u2067c\uFEFFd")).toBe("a bc d");
+    expect(normalizeTitle("\u00a0\u3000x\u3000")).toBe("x");
+    expect(normalizeTitle("می\u200cخواهم")).toBe("می\u200cخواهم"); // ZWNJ se conserva
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildItems, parseBundle, topicOfKey, ALERT_TOPICS, itemsInWindow, isOpen, type CalendarBundle } from "@/server/calendar/items";
+import { buildItems, parseBundle, topicOfKey, ALERT_TOPICS, itemsInWindow, isOpen, TITLE_FORBIDDEN, type CalendarBundle } from "@/server/calendar/items";
 
 const E = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
 const R = "bbbbbbbb-bbbb-4bbb-8bbb-000000000001";
@@ -12,6 +12,7 @@ const bundle = (over: Partial<CalendarBundle> = {}): CalendarBundle => ({
   ],
   marks: [],
   custom: [],
+  rejected: { custom: [], customOther: 0, registrations: 0 },
   ...over,
 });
 
@@ -19,8 +20,8 @@ describe("parseBundle (la base de datos no es una frontera de confianza)", () =>
   it("acepta un paquete válido", () => {
     expect(parseBundle(bundle())).toEqual(bundle());
   });
-  it("rechaza lo que no es un objeto, sin entidad, con país o fecha mal formados o filas de otra forma", () => {
-    for (const bad of [null, undefined, "x", 3, [], {}, { ...bundle(), entity: null }, { ...bundle(), entity: { ...bundle().entity, country_of_establishment: "Alemania" } }, { ...bundle(), marks: "no" }, { ...bundle(), custom: [{ id: "no-uuid", title: "x", due_on: "2027-01-01", country: null, done_at: null }] }, { ...bundle(), custom: [{ id: E, title: "x", due_on: "01/01/2027", country: null, done_at: null }] }]) {
+  it("anula el paquete solo si no es un objeto, no hay entidad válida o las listas no son listas", () => {
+    for (const bad of [null, undefined, "x", 3, [], {}, { ...bundle(), entity: null }, { ...bundle(), entity: { ...bundle().entity, country_of_establishment: "Alemania" } }, { ...bundle(), marks: "no" }, { ...bundle(), custom: "no" }, { ...bundle(), registrations: {} }]) {
       expect(parseBundle(bad), JSON.stringify(bad)?.slice(0, 80)).toBeNull();
     }
   });
@@ -28,12 +29,71 @@ describe("parseBundle (la base de datos no es una frontera de confianza)", () =>
     const p = parseBundle({ ...bundle(), marks: [{ deadline_key: "oss-2026-1", state: "filed" }, { deadline_key: "otra-cosa", state: "filed" }, { deadline_key: "oss-2026-2", state: "raro" }] });
     expect(p?.marks).toEqual([{ deadline_key: "oss-2026-1", state: "filed" }]);
   });
-  it("un título de plazo propio con espacios en los extremos o de más de 120 caracteres no pasa", () => {
-    const row = (title: string) => ({ ...bundle(), custom: [{ id: E, title, due_on: "2027-01-01", country: null, done_at: null }] });
-    expect(parseBundle(row("Renovar poder"))).not.toBeNull();
-    expect(parseBundle(row(" Renovar"))).toBeNull();
-    expect(parseBundle(row("x".repeat(121)))).toBeNull();
-    expect(parseBundle(row(""))).toBeNull();
+  const own = (title: string, due = "2027-01-01", id = E) => ({ id, title, due_on: due, country: null, done_at: null });
+  const withCustom = (...rows: unknown[]) => ({ ...bundle(), custom: rows });
+  it("un plazo propio válido pasa; uno de más de 120 caracteres o vacío se omite sin tirar la empresa", () => {
+    expect(parseBundle(withCustom(own("Renovar poder")))!.custom).toHaveLength(1);
+    for (const t of ["x".repeat(121), ""]) {
+      const p = parseBundle(withCustom(own(t), own("Bueno", "2027-01-02", R)))!;
+      expect(p.custom.map((c) => c.title)).toEqual(["Bueno"]);
+      expect(p.rejected.custom).toHaveLength(1);
+    }
+  });
+  // Los mismos casos que el CHECK de la base de datos (tests/unit/calendar-migration.test.ts) y que la acción: nada que la base acepte hace fallar al calendario.
+  const BAD_TITLES: Array<[string, string]> = [
+    ["NBSP al principio", "\u00a0Pagar la tasa"],
+    ["tabulador al final", "Pagar la tasa\t"],
+    ["salto de línea al final", "Pagar la tasa\n"],
+    ["U+3000 al final", "Pagar la tasa\u3000"],
+    ["U+FEFF al principio", "\ufeffPagar"],
+    ["control en medio", "Pagar\u0007 la tasa"],
+    ["separador de línea U+2028", "Pagar\u2028la tasa"],
+    ["marca de dirección RLO U+202E", "Pagar \u202etasa"],
+    ["aislante bidi U+2067", "Pagar \u2067tasa"],
+    ["ancho cero U+200B", "Pagar\u200bla tasa"],
+    ["selector de variación U+FE0F", "Pagar\ufe0f"],
+    ["etiqueta U+E0041", "Pagar \u{E0041}"],
+  ];
+  for (const [name, title] of BAD_TITLES) {
+    it(`título rechazado y con una fila vecina buena la empresa sigue entera: ${name}`, () => {
+      const p = parseBundle(withCustom(own(title), own("Bueno", "2027-01-02", R)))!;
+      expect(p).not.toBeNull();
+      expect(p.custom.map((c) => c.title)).toEqual(["Bueno"]);
+      expect(p.rejected.custom).toHaveLength(1);
+      expect(p.rejected.custom[0]!.id).toBe(E);
+      expect(p.rejected.custom[0]!.label).not.toMatch(TITLE_FORBIDDEN); // la etiqueta que se enseña no lleva el carácter
+    });
+  }
+  it("ZWNJ y ZWJ (necesarios en persa y escrituras índicas) y los espacios internos sí se admiten", () => {
+    expect(parseBundle(withCustom(own("می\u200cخواهم")))!.custom).toHaveLength(1);
+    expect(parseBundle(withCustom(own("Pagar  la \u00a0 tasa")))!.custom).toHaveLength(1);
+  });
+  it("fechas fuera de 2000-01-01..2100-12-31, imposibles o no ISO se omiten; los extremos entran", () => {
+    for (const due of ["10000-01-01", "1999-12-31", "2101-01-01", "2027-02-30", "0044-03-15", "27-01-01", "2027-1-1", ""]) {
+      const p = parseBundle(withCustom(own("x", due)))!;
+      expect(p.custom, due).toHaveLength(0);
+      expect(p.rejected.custom, due).toHaveLength(1);
+    }
+    for (const due of ["2000-01-01", "2100-12-31"]) expect(parseBundle(withCustom(own("x", due)))!.custom, due).toHaveLength(1);
+  });
+  it("una fila sin id usable cuenta aparte (no se puede borrar desde la pantalla)", () => {
+    const p = parseBundle(withCustom({ id: "no-uuid", title: "x", due_on: "2027-01-01", country: null, done_at: null }, null, 5))!;
+    expect(p.rejected).toEqual({ custom: [], customOther: 3, registrations: 0 });
+  });
+  it("registros: una fila con fecha fuera de rango o forma rara se omite y se cuenta; las demás siguen", () => {
+    const good = bundle().registrations;
+    const bad = { ...good[0]!, id: "bbbbbbbb-bbbb-4bbb-8bbb-0000000000ff", valid_until: "10000-01-01" };
+    const p = parseBundle({ ...bundle(), registrations: [...good, bad, { nope: 1 }] })!;
+    expect(p.registrations).toHaveLength(2);
+    expect(p.rejected.registrations).toBe(2);
+    expect(buildItems(p, "2027-01-20", "en").length).toBeGreaterThan(0); // el calendario se calcula con lo válido
+  });
+  it("el autor y quién lo añadió viajan con el plazo propio", () => {
+    const U = "dddddddd-dddd-4ddd-8ddd-000000000001";
+    const p = parseBundle(withCustom({ ...own("Con autor"), created_by: U, author: "Ana" }, own("Sin autor", "2027-01-03", R)))!;
+    const items = buildItems(p, "2027-01-20", "en").filter((i) => i.kind === "custom");
+    expect(items.find((i) => i.title === "Con autor")!.addedBy).toEqual({ userId: U, name: "Ana" });
+    expect(items.find((i) => i.title === "Sin autor")!.addedBy).toEqual({ userId: null, name: null });
   });
 });
 

@@ -30,6 +30,8 @@ beforeAll(async () => {
   t = await createTestDb();
   await t.users(OWNER, MEM, VIEW, OTHER, MFA, UNCONFIRMED);
   await t.db.query(`update auth.users set email_confirmed_at = now() where id <> $1`, [UNCONFIRMED]);
+  // Confirmar el correo reinicia la aceptación de condiciones (LEGAL-2): se vuelve a aceptar lo vigente, que no es lo que se prueba aquí.
+  await t.acceptCurrent(OWNER, MEM, VIEW, OTHER, MFA);
   await t.db.query(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified')`, [MFA]);
   const mk = async (owner: string, name: string, country = "DE") => {
     const id = (await t.one<{ id: string }>(`insert into public.entities (billing_owner_id, legal_name, country_of_establishment, intra_eu_operations) values ($1, $2, $3, true) returning id`, [owner, name, country])).id;
@@ -289,15 +291,76 @@ describe("deadline_reminder_sources (tarea de recordatorios, service_role)", () 
   });
 });
 
+describe("lo que se guarda lo lee el calendario (CHECK iguales que el lector)", () => {
+  const insertTitle = (title: string, due = "2027-01-24") => t.as(MEM, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title) values ($1, $2, $3) returning id`, [EA, due, title]);
+  const BAD: Array<[string, string]> = [
+    ["NBSP al principio", "\u00a0Pagar la tasa"],
+    ["tabulador al final", "Pagar la tasa\t"],
+    ["salto de línea al final", "Pagar la tasa\n"],
+    ["U+3000 al final", "Pagar la tasa\u3000"],
+    ["U+FEFF al principio", "\ufeffPagar"],
+    ["control en medio", "Pagar\u0007 la tasa"],
+    ["U+2028 en medio", "Pagar\u2028la tasa"],
+    ["RLO U+202E", "Pagar \u202etasa"],
+    ["aislante bidi U+2067", "Pagar \u2067tasa"],
+    ["ancho cero U+200B", "Pagar\u200bla tasa"],
+    ["selector de variación U+FE0F", "Pagar\ufe0f"],
+    ["etiqueta U+E0041", "Pagar \u{E0041}"],
+  ];
+  for (const [name, title] of BAD) {
+    it(`rechaza el título: ${name}`, async () => {
+      await expect(insertTitle(title)).rejects.toThrow(/custom_deadlines_title_plain|check constraint/);
+    });
+  }
+  it("admite títulos normales: con acentos, ZWNJ/ZWJ y espacios dobles dentro; y el UPDATE también se vigila", async () => {
+    for (const ok of ["Renovar poder", "می\u200cخواهم", "Pagar  la tasa", "Año fiscal 2027"]) await insertTitle(ok);
+    await expect(t.as(MEM, "aal1", `update public.custom_deadlines set title = $2 where entity_id = $1 and title = 'Renovar poder'`, [EA, "x\t"])).rejects.toThrow(/check constraint/);
+  });
+  it("due_on: 2000-01-01 y 2100-12-31 entran; 1999-12-31 y 2101-01-01 no (el año 10000 ni siquiera cabe en date de PostgreSQL)", async () => {
+    await insertTitle("Extremo bajo", "2000-01-01");
+    await insertTitle("Extremo alto", "2100-12-31");
+    for (const due of ["1999-12-31", "2101-01-01"]) await expect(insertTitle("Fuera", due)).rejects.toThrow(/custom_deadlines_due_range|check constraint/);
+  });
+  it("fechas de registros: dentro de 2000..2100 o nulas; fuera, rechazadas (alta y cambio)", async () => {
+    const ins = (extra: string) => t.as(MEM, "aal1", `insert into public.country_registrations (entity_id, country, kind, status${extra ? ", valid_until" : ""}) values ($1, 'IT', 'vat', 'granted'${extra ? `, '${extra}'` : ""}) returning id`, [EA]);
+    const row = (await ins("2030-06-30"))[0] as { id: string };
+    await expect(t.as(MEM, "aal1", `update public.country_registrations set valid_until = '2101-01-01' where id = $1`, [row.id])).rejects.toThrow(/reg_date_range|check constraint/);
+    await expect(t.as(MEM, "aal1", `update public.country_registrations set granted_on = '1999-12-31' where id = $1`, [row.id])).rejects.toThrow(/reg_date_range|check constraint/);
+    await t.db.query(`delete from public.country_registrations where id = $1`, [row.id]);
+  });
+  it("calendar_bundle lleva created_by y el nombre de quien añadió cada plazo propio", async () => {
+    await t.db.query(`update public.profiles set full_name = 'Marta Pérez' where id = $1`, [MEM]);
+    const id = ((await t.as(MEM, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title) values ($1, '2027-02-02', 'Con autor') returning id`, [EA]))[0] as { id: string }).id;
+    await t.db.query(`insert into public.calendar_feed_tokens (entity_id, user_id, token_hash) values ($1, $2, $3) on conflict do nothing`, [EA, MEM, H_VIEW]);
+    const r = await t.asService<{ r: { custom: Array<{ id: string; created_by: string | null; author: string | null }> } }>(`select public.calendar_feed_resolve($1) as r`, [H_VIEW]);
+    const mine = r[0]!.r.custom.find((c) => c.id === id)!;
+    expect(mine.created_by).toBe(MEM);
+    expect(mine.author).toBe("Marta Pérez");
+    await t.db.query(`delete from public.calendar_feed_tokens where user_id = $1 and token_hash = $2`, [MEM, H_VIEW]);
+  });
+  it("deadline_reminder_sources devuelve por destinatario las claves ya reservadas (no las fallidas ni las de otra empresa)", async () => {
+    await t.db.query(`insert into public.deadline_alert_prefs (entity_id, user_id, topic, days_before) values ($1, $2, 'custom', 7) on conflict do nothing`, [EA, OWNER]);
+    await t.asService(`select * from public.email_log_claim($1, 'deadline_reminder', $2)`, [OWNER, `dl:${EA}:custom-aaa:2027-01-30`]);
+    await t.asService(`select * from public.email_log_claim($1, 'deadline_reminder', $2)`, [OWNER, `dl:${EB}:custom-bbb:2027-01-30`]);
+    const failed = (await t.asService<{ id: string }>(`select id from public.email_log_claim($1, 'deadline_reminder', $2)`, [OWNER, `dl:${EA}:custom-ccc:2027-01-30`]))[0]!;
+    await t.db.query(`update public.email_log set status = 'failed' where dedupe_key = $1`, [`dl:${EA}:custom-ccc:2027-01-30`]);
+    void failed;
+    const r = await t.asService<{ r: Array<{ entity: { id: string }; recipients: Array<{ user_id: string; claimed: string[] }> }> }>(`select public.deadline_reminder_sources(null, 100) as r`);
+    const src = r[0]!.r.find((x) => x.entity.id === EA)!;
+    const me = src.recipients.find((x) => x.user_id === OWNER)!;
+    expect(me.claimed).toEqual([`dl:${EA}:custom-aaa:2027-01-30`]);
+  });
+});
+
 describe("reversión", () => {
-  it("revertir deja email_log como antes (sin los registros de deadline_reminder), sin tabla ni funciones, y se puede volver a aplicar", async () => {
+  it("revertir no toca email_log (deadline_reminder es de D1), quita la tabla, las funciones y el idioma, y se puede volver a aplicar", async () => {
     const x = await createTestDb();
     await x.users(OWNER);
     await x.asService(`select * from public.email_log_claim($1, 'deadline_reminder', 'k1')`, [OWNER]);
     await x.asService(`select * from public.email_log_claim($1, 'welcome', 'k2')`, [OWNER]);
     await x.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
-    expect((await x.one<{ n: number }>(`select count(*)::int as n from public.email_log`)).n).toBe(1);
-    await expect(x.asService(`select * from public.email_log_claim($1, 'deadline_reminder', 'k3')`, [OWNER])).rejects.toThrow();
+    expect((await x.one<{ n: number }>(`select count(*)::int as n from public.email_log`)).n).toBe(2);
+    expect((await x.asService<{ outcome: string }>(`select outcome from public.email_log_claim($1, 'deadline_reminder', 'k3')`, [OWNER]))[0].outcome).toBe('claimed');
     expect((await x.one<{ n: number }>(`select count(*)::int as n from pg_class where relname = 'calendar_feed_tokens'`)).n).toBe(0);
     expect((await x.one<{ n: number }>(`select count(*)::int as n from pg_proc where proname in ('calendar_feed_resolve', 'deadline_reminder_sources', 'calendar_bundle')`)).n).toBe(0);
     expect((await x.one<{ n: number }>(`select count(*)::int as n from information_schema.columns where table_name = 'deadline_alert_prefs' and column_name = 'lang'`)).n).toBe(0);

@@ -52,8 +52,19 @@ describe("versión vigente", () => {
     expect(src).not.toMatch(/\d{4}-\d{2}-\d{2}/); // ninguna fecha escrita a mano en esas funciones
   });
 
-  it("es la última migración: la política terms_required recorre las tablas que crean todas las anteriores", () => {
-    expect(path.basename(migrationFiles().at(-1)!)).toBe(`${MIGRATION}.sql`);
+  it("la política terms_required recorre las tablas de todas las migraciones anteriores; las posteriores traen las suyas", () => {
+    const files = migrationFiles();
+    const at = files.findIndex((f) => path.basename(f) === `${MIGRATION}.sql`);
+    expect(at).toBeGreaterThanOrEqual(0);
+    // Una migración posterior (D6: calendar_feed_tokens) que crea una tabla en la que escribe el cliente debe llevar sus propias
+    // políticas terms_required_* (tests/unit/terms-rls.test.ts deriva del catálogo que no falte ninguna).
+    for (const f of files.slice(at + 1)) {
+      const sql = readSql(f);
+      for (const m of sql.matchAll(/create table (?:if not exists )?public\.(\w+)/g)) {
+        if (!/grant\s+(?:select,\s*)?(?:insert|update|delete)/i.test(sql.slice(sql.indexOf(m[0])))) continue; // sin escritura del cliente
+        expect(sql, `${path.basename(f)} crea ${m[1]} sin terms_required_*`).toMatch(new RegExp(`terms_required_insert[^;]*${m[1]}|${m[1]}[^;]*terms_required_insert`));
+      }
+    }
   });
 });
 
@@ -338,11 +349,14 @@ describe("migración y reversión", () => {
   });
 
   it("revertir deja exactamente el esquema sin esta migración (el alta sigue funcionando) y volver a aplicar lo restituye", async () => {
+    // Solo hasta esta migración: las posteriores (D6) dependen de app_private.terms_ok() y se revierten antes que ella.
+    const upTo = migrationFiles().filter((x) => path.basename(x) <= `${MIGRATION}.sql`);
     const base = await createTestDb({ migrate: false });
-    for (const f of migrationFiles().filter((x) => path.basename(x) !== `${MIGRATION}.sql`)) await base.db.exec(readSql(f));
+    for (const f of upTo.filter((x) => path.basename(x) !== `${MIGRATION}.sql`)) await base.db.exec(readSql(f));
     const expected = await snapshot(base.db);
 
-    const r = await createTestDb();
+    const r = await createTestDb({ migrate: false });
+    for (const f of upTo) await r.db.exec(readSql(f));
     await r.users("bbbbbbbb-0000-4000-8000-000000000081");
     const applied = await snapshot(r.db);
     await r.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));

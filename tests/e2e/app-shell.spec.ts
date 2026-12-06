@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 /**
  * Área privada /app/ (ECC-U6, D-062, D-066): marco, Inicio, Ajustes, Seguridad, incorporación y 404. Con sesión: no hay Supabase
@@ -120,8 +120,9 @@ const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", 
 // Calendario (D6): estado del simulado para registros, marcas, plazos propios, recordatorios y el enlace .ics.
 interface Cal {
   registrations: Array<Record<string, unknown>>;
-  marks: Array<{ deadline_key: unknown; state: unknown }>;
-  custom: Array<{ id: string; title: unknown; due_on: unknown; country: unknown; done_at: string | null }>;
+  /** `staff`: marca puesta por el personal de ECC (la sesión la ve pero no puede borrarla). */
+  marks: Array<{ deadline_key: unknown; state: unknown; staff?: boolean }>;
+  custom: Array<{ id: string; title: unknown; due_on: unknown; country: unknown; done_at: string | null; created_by?: string | null }>;
   prefs: Array<Record<string, unknown>>;
   feed: { hash: string; created_at: string; rotated_at: string | null; last_used_at: string | null } | null;
   writes: string[];
@@ -141,8 +142,8 @@ function resetCal() {
   ];
   cal.marks = [];
   cal.custom = [
-    { id: "cccccccc-cccc-4ccc-8ccc-000000000101", title: "Renew power of attorney", due_on: addDays(t, 3), country: "DE", done_at: null },
-    { id: "cccccccc-cccc-4ccc-8ccc-000000000102", title: "Quarterly review with the adviser", due_on: addDays(t, 45), country: null, done_at: null },
+    { id: "cccccccc-cccc-4ccc-8ccc-000000000101", title: "Renew power of attorney", due_on: addDays(t, 3), country: "DE", done_at: null, created_by: USER_ID },
+    { id: "cccccccc-cccc-4ccc-8ccc-000000000102", title: "Quarterly review with the adviser", due_on: addDays(t, 45), country: null, done_at: null, created_by: "dddddddd-dddd-4ddd-8ddd-000000000002" },
     { id: "cccccccc-cccc-4ccc-8ccc-000000000103", title: "Pay local fee", due_on: addDays(t, -3), country: "FR", done_at: null },
   ];
   cal.prefs = [];
@@ -282,12 +283,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const single = /vnd\.pgrst\.object/.test(String(req.headers.accept ?? ""));
   if (p === "/rest/v1/country_registrations" && req.method === "GET") return send(res, 200, cal.registrations);
   if (p === "/rest/v1/deadline_marks") {
-    if (req.method === "GET") return send(res, 200, cal.marks);
+    if (req.method === "GET") return send(res, 200, cal.marks.map(({ deadline_key, state }) => ({ deadline_key, state })));
     if (req.method === "DELETE") {
       const key = eqOf("deadline_key");
       cal.writes.push(`mark-delete ${key}`);
-      cal.marks = cal.marks.filter((m) => m.deadline_key !== key);
-      return send(res, 204);
+      // La RLS no deja borrar las marcas del personal: no coinciden filas (como en la base real).
+      const gone = cal.marks.filter((m) => m.deadline_key === key && !m.staff);
+      cal.marks = cal.marks.filter((m) => !gone.includes(m));
+      return rows ? send(res, 200, gone.map((m) => ({ deadline_key: m.deadline_key }))) : send(res, 204);
     }
     if (req.method === "POST") {
       const b = await body(req);
@@ -303,7 +306,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       if (cal.custom.length >= cal.customLimit) return send(res, 400, { code: "P0001", message: "hard_limit:custom_deadlines", details: null, hint: null });
       const id = `cccccccc-cccc-4ccc-8ccc-${String(900000000000 + cal.custom.length + 1)}`;
       cal.writes.push(`custom-add ${String(b.title)} ${String(b.due_on)} ${String(b.country)}`);
-      cal.custom.push({ id, title: b.title, due_on: b.due_on, country: b.country ?? null, done_at: null });
+      cal.custom.push({ id, title: b.title, due_on: b.due_on, country: b.country ?? null, done_at: null, created_by: USER_ID });
       return send(res, 201, single ? { id } : [{ id }]);
     }
     const id = eqOf("id");
@@ -1759,7 +1762,7 @@ test.describe("calendario (D6)", () => {
     expect(file.status()).toBe(200);
     expect(file.headers()["content-type"]).toBe("text/calendar; charset=utf-8");
     expect(file.headers()["x-robots-tag"]).toMatch(/noindex/);
-    expect(file.headers()["cache-control"]).toMatch(/no-cache/);
+    expect(file.headers()["cache-control"]).toMatch(/no-store/);
     const ics = (await file.text()).split("\r\n ").join("");
     expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
     expect(ics).toContain("Renew power of attorney");
@@ -1825,10 +1828,50 @@ test.describe("calendario (D6)", () => {
     expect(post.status()).toBe(405);
   });
 
+  // ── Auditoría D6: filas ilegibles, quién añadió cada plazo, notas de D2, marcas del personal ──
+  test("una fila ilegible no tumba el calendario: se avisa, se puede borrar (solo quien edita) y el resto se ve", async ({ page, context }) => {
+    await setup(context, DE(), "es");
+    cal.custom.push({ id: "cccccccc-cccc-4ccc-8ccc-000000000666", title: "Mal\u202Etítulo", due_on: addDays(todayMadrid(), 5), country: null, done_at: null, created_by: USER_ID });
+    await gotoReady(page, "/app/calendario/");
+    const box = page.getByTestId("invalid-rows");
+    await expect(box).toBeVisible();
+    await expect(box).toContainText("no se muestran");
+    await expect(page.getByTestId("deadline-item").filter({ hasText: "Renew power of attorney" })).toHaveCount(1); // lo demás sigue ahí
+    await page.getByTestId("invalid-delete").click();
+    await expect(page.getByTestId("invalid-rows")).toHaveCount(0);
+    expect(cal.writes).toContain("custom-delete");
+  });
+
+  test("las notas de estimación de D2 se ven en la página y un plazo ajeno no se llama «tuyo»", async ({ page, context }) => {
+    await setup(context, DE(), "es");
+    await gotoReady(page, "/app/calendario/");
+    const notes = page.getByTestId("calendar-notes");
+    await expect(notes).toContainText("Último día orientativo");
+    await expect(notes).toContainText("festivos autonómicos");
+    await expect(notes).toContainText("Solo calculamos los plazos de los modelos españoles");
+    await expect(notes).toContainText("ni presenta una declaración");
+    const rows = page.getByTestId("deadline-item");
+    await expect(rows.filter({ hasText: "Añadido por ti" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "Añadido por un miembro" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: /tuyo/i })).toHaveCount(0);
+  });
+
+  test("deshacer una marca del personal de ECC lo dice y la marca sigue ahí", async ({ page, context }) => {
+    await setup(context, DE(), "en");
+    await gotoReady(page, "/app/calendario/");
+    await items(page).first().getByTestId("act-filed").click();
+    await expect(status(page)).toContainText("Marked as filed.");
+    cal.marks.forEach((m) => (m.staff = true)); // el personal de ECC pasa a ser quien marcó
+    await page.getByTestId("show-closed").check();
+    await page.locator("[data-testid=deadline-item][data-state=filed]").getByTestId("act-undo").click();
+    await expect(status(page)).toContainText("ECC staff marked this deadline");
+    expect(cal.marks.length).toBe(1);
+  });
+
   // ── Maquetación: nada desborda, tarjetas de una fila de la misma altura, acciones alineadas al pie ──
   for (const lang of ["en", "es"] as const) {
     for (const width of [320, 375, 768, 1024, 1280, 1920]) {
-      test(`${lang} a ${width} px: lista, mes y enlace no desbordan; las tres tarjetas de herramientas miden lo mismo y sus botones quedan al pie`, async ({ page, context }) => {
+      test(`${lang} a ${width} px: lista, mes y enlace no desbordan; las herramientas forman dos columnas desde 768 px, sus botones quedan al pie y el enlace no se corta`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 900 });
         await setup(context, DE(), lang);
         const LONG_TITLE = "Renovación del poder de representación fiscal ante la administración tributaria de otro país";
@@ -1846,22 +1889,39 @@ test.describe("calendario (D6)", () => {
         o = await overflowOf(page);
         expect(o.offenders, `enlace @${width}`).toEqual([]);
         expect(o.scrollWidth, `enlace @${width}`).toBeLessThanOrEqual(o.vw);
-        const cards = await page.getByTestId("calendar-tools").locator("> section").evaluateAll((els) =>
-          els.map((e) => {
-            const r = e.getBoundingClientRect();
-            const last = [...e.querySelectorAll("button, a[href]")].filter((b) => b.getBoundingClientRect().width > 0).pop();
-            return { top: Math.round(r.top), height: Math.round(r.height * 10) / 10, bottom: Math.round(r.bottom), actionBottom: last ? Math.round(last.getBoundingClientRect().bottom) : null };
-          }),
-        );
-        expect(cards).toHaveLength(3);
-        const rows = new Map<number, typeof cards>();
-        for (const c of cards) rows.set(c.top, [...(rows.get(c.top) ?? []), c]);
-        for (const row of rows.values()) {
-          if (row.length < 2) continue;
-          expect(Math.max(...row.map((c) => c.height)) - Math.min(...row.map((c) => c.height)), `alturas @${width}`).toBeLessThanOrEqual(1);
-          const gaps = row.map((c) => c.bottom - (c.actionBottom ?? c.bottom));
-          expect(Math.max(...gaps) - Math.min(...gaps), `botones al pie @${width}`).toBeLessThanOrEqual(2);
+        const tool = (id: string) => page.getByTestId(id).evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          const last = [...e.querySelectorAll("button, a[href]")].filter((b) => b.getBoundingClientRect().width > 0).pop();
+          return { top: Math.round(r.top), left: Math.round(r.left), bottom: Math.round(r.bottom), right: Math.round(r.right), height: Math.round(r.height * 10) / 10, actionGap: last ? Math.round(r.bottom - last.getBoundingClientRect().bottom) : null };
+        });
+        const [add, rem, feed] = [await tool("add-deadline-card"), await tool("reminders-card"), await tool("feed-card")];
+        // Los botones de acción quedan al pie de cada tarjeta, a la misma distancia del borde.
+        expect(Math.max(add.actionGap!, rem.actionGap!, feed.actionGap!) - Math.min(add.actionGap!, rem.actionGap!, feed.actionGap!), `botones al pie @${width}`).toBeLessThanOrEqual(2);
+        if (width >= 768) {
+          // Dos columnas: alta y enlace a la izquierda, recordatorios a la derecha ocupando las dos filas (sin tarjeta suelta ni huecos).
+          expect(add.left, `columna @${width}`).toBe(feed.left);
+          expect(rem.left, `columna @${width}`).toBeGreaterThan(add.right);
+          expect(Math.abs(add.top - rem.top), `arriba @${width}`).toBeLessThanOrEqual(1);
+          expect(Math.abs(feed.bottom - rem.bottom), `abajo @${width}`).toBeLessThanOrEqual(1);
+          expect(feed.top, `fila @${width}`).toBeGreaterThan(add.bottom);
+        } else {
+          // Una columna: una debajo de otra, todas del ancho completo.
+          expect(new Set([add.left, rem.left, feed.left]).size, `una columna @${width}`).toBe(1);
+          expect(rem.top).toBeGreaterThan(add.bottom - 1);
+          expect(feed.top).toBeGreaterThan(rem.bottom - 1);
         }
+        // El enlace entero cabe en su campo (sin cortarse dentro de una línea) y solo hay un botón coral en las tres herramientas.
+        const urlBox = await page.getByTestId("feed-url").evaluate((e: HTMLTextAreaElement) => ({ tag: e.tagName, cut: e.scrollHeight - e.clientHeight, sideways: e.scrollWidth - e.clientWidth }));
+        expect(urlBox.tag).toBe("TEXTAREA");
+        expect(urlBox.cut, `url cortada @${width}`).toBeLessThanOrEqual(1);
+        expect(urlBox.sideways, `url con desplazamiento lateral @${width}`).toBeLessThanOrEqual(1);
+        const coral = await page.getByTestId("calendar-tools").evaluate((e) => [...e.querySelectorAll("button, a[href]")].filter((b) => b.className.includes("bg-coral-500")).map((b) => (b.textContent ?? "").trim()));
+        expect(coral, `un solo botón coral @${width}`).toEqual([lang === "en" ? "Add deadline" : "Añadir plazo"]);
+        // Ninguna acción de un plazo se parte en dos líneas: todos los botones miden lo mismo que el más bajo.
+        await page.getByTestId("view-list").click();
+        const heights = await page.getByTestId("deadline-item").evaluateAll((els) => els.flatMap((e) => [...e.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().height))));
+        expect(heights.length).toBeGreaterThan(0);
+        expect(Math.max(...heights) - Math.min(...heights), `botones de plazo con salto de línea @${width}`).toBeLessThanOrEqual(2);
       });
     }
   }
@@ -1916,20 +1976,54 @@ test.describe("calendario (D6)", () => {
     });
   }
 
-  test("capturas de revisión visual del calendario", async ({ page, context }) => {
+  test("capturas de revisión visual del calendario (docs/screenshots/d6)", async ({ page, context }) => {
+    test.setTimeout(240_000);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    for (const [name, width, height] of [["mobile", 390, 844], ["tablet", 768, 1024], ["desktop", 1280, 900]] as const) {
+    const dir = "docs/screenshots/d6";
+    const full = (name: string) => page.screenshot({ path: `${dir}/${name}.jpg`, type: "jpeg", quality: 72, fullPage: true });
+    const shot = (loc: Locator, name: string) => loc.screenshot({ path: `${dir}/${name}.png` });
+    for (const [name, width, height] of [["320", 320, 700], ["390", 390, 844], ["768", 768, 1024], ["1280", 1280, 900]] as const) {
       await page.setViewportSize({ width, height });
       for (const lang of ["en", "es"] as const) {
         await setup(context, DE(), lang);
         await gotoReady(page, "/app/calendario/");
-        await page.screenshot({ path: `test-results/d6-screens/calendario-lista-${lang}-${name}.png`, fullPage: true });
+        await full(`lista-${lang}-${name}`);
         await page.getByTestId("show-closed").check();
         await page.getByTestId("view-month").click();
-        await page.screenshot({ path: `test-results/d6-screens/calendario-mes-${lang}-${name}.png`, fullPage: true });
+        let days = page.getByTestId("month-day");
+        if ((await days.count()) === 0) {
+          await page.getByTestId("month-next").click();
+          days = page.getByTestId("month-day");
+        }
+        await days.first().click();
+        await full(`mes-dia-elegido-${lang}-${name}`);
         await page.getByTestId("feed-create").click();
         await expect(page.getByTestId("feed-url")).toBeVisible();
-        await page.screenshot({ path: `test-results/d6-screens/calendario-enlace-${lang}-${name}.png`, fullPage: true });
+        await full(`enlace-${lang}-${name}`);
+        // Estados concretos (recortes de la tarjeta o la fila).
+        if (width === 320 || width === 1280) {
+          await shot(page.getByTestId("feed-card"), `estado-enlace-creado-${lang}-${name}`);
+          await page.getByTestId("feed-rotate").click();
+          await shot(page.getByTestId("feed-card"), `estado-enlace-confirmar-sustituir-${lang}-${name}`);
+          await page.getByTestId("feed-confirm").getByRole("button").last().click();
+          await page.getByTestId("feed-revoke").click();
+          await shot(page.getByTestId("feed-card"), `estado-enlace-confirmar-desactivar-${lang}-${name}`);
+          await page.getByTestId("feed-confirm").getByRole("button").last().click();
+          await page.getByTestId("view-list").click();
+          const card = page.getByTestId("reminders-card");
+          await card.locator("input[type=checkbox]").nth(0).check();
+          await card.locator("input[type=checkbox]").nth(2).check();
+          await card.locator("button[type=submit]").click();
+          await expect(page.getByTestId("reminders-saved")).toBeVisible();
+          await shot(card, `estado-recordatorios-guardado-${lang}-${name}`);
+          await page.getByTestId("deadline-item").filter({ has: page.getByTestId("act-delete") }).first().getByTestId("act-delete").click();
+          await shot(page.getByTestId("deadline-item").filter({ has: page.getByTestId("act-delete-yes") }).first(), `estado-borrar-confirmar-${lang}-${name}`);
+          await page.getByTestId("act-delete-no").click();
+          await page.getByTestId("act-filed").first().click();
+          await expect(status(page)).toContainText(lang === "en" ? "filed" : "presentado");
+          await shot(page.getByTestId("deadline-item").filter({ has: page.getByTestId("act-undo") }).first(), `estado-marcado-deshacer-${lang}-${name}`);
+          await shot(page.getByTestId("calendar-board"), `estado-tablero-lista-${lang}-${name}`);
+        }
       }
     }
   });

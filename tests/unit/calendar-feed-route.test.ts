@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { feedLang, respondFeed, type FeedDeps } from "@/server/calendar/feed";
 import { generateFeedToken, hashFeedToken } from "@/server/calendar/feed-token";
-import { allowCalendarFeedChange, allowCalendarFeedFetch, allowCalendarFeedMiss, calendarFeedMissesExhausted } from "@/server/auth/limiters";
+import { allowCalendarFeedChange, allowCalendarFeedFetch, allowCalendarFeedMiss, calendarFeedChangeMax, calendarFeedMissesExhausted } from "@/server/auth/limiters";
 
 const E = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
 const TOKEN = generateFeedToken();
@@ -35,7 +35,7 @@ describe("enlace .ics: respuesta", () => {
     const r = await respondFeed(req(), `${TOKEN}.ics`, "1.2.3.4", d);
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toBe("text/calendar; charset=utf-8");
-    expect(r.headers.get("cache-control")).toBe("private, no-cache");
+    expect(r.headers.get("cache-control")).toBe("private, no-store");
     expect(r.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(r.headers.get("referrer-policy")).toBe("no-referrer");
     expect(r.headers.get("content-disposition")).toContain("inline");
@@ -79,15 +79,40 @@ describe("enlace .ics: respuesta", () => {
     expect(d.resolve).toHaveBeenCalledTimes(1); // el mal formado ni siquiera llega a la base
   });
 
-  it("una IP con los intentos fallidos agotados recibe 429 sin consultar la base; un secreto agotado también", async () => {
+  it("una IP con los fallos agotados sigue recibiendo un secreto VÁLIDO; un secreto desconocido o mal formado recibe 429", async () => {
     const a = deps({ missesExhausted: () => true });
-    const r1 = await respondFeed(req(), `${TOKEN}.ics`, "9.9.9.9", a.d);
-    expect(r1.status).toBe(429);
-    expect(r1.headers.get("retry-after")).toBe("3600");
-    expect(a.d.resolve).not.toHaveBeenCalled();
+    const ok = await respondFeed(req(), `${TOKEN}.ics`, "9.9.9.9", a.d);
+    expect(ok.status).toBe(200); // Google Calendar y las redes compartidas no se quedan sin su calendario por los fallos de otros
+    expect(a.misses).toEqual([]); // un acierto no cuenta como fallo
+    const unknown = await respondFeed(req(), `${generateFeedToken()}.ics`, "9.9.9.9", a.d);
+    expect(unknown.status).toBe(429);
+    expect(unknown.headers.get("retry-after")).toBe("3600");
+    expect((await respondFeed(req(), "no-es-un-secreto.ics", "9.9.9.9", a.d)).status).toBe(429); // mal formado: ni llega a la base
+    expect(a.d.resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it("el cupo del secreto solo se gasta en aciertos: los fallos no lo tocan y, agotado, un secreto válido recibe 429", async () => {
+    const fetches: string[] = [];
+    const a = deps({ allowFetch: (h) => (fetches.push(h), true) });
+    await respondFeed(req(), `${generateFeedToken()}.ics`, "1.1.1.1", a.d);
+    await respondFeed(req(), "x.ics", "1.1.1.1", a.d);
+    expect(fetches).toEqual([]);
+    await respondFeed(req(), `${TOKEN}.ics`, "1.1.1.1", a.d);
+    expect(fetches).toEqual([hashFeedToken(TOKEN)]);
     const b = deps({ allowFetch: () => false });
-    expect((await respondFeed(req(), `${TOKEN}.ics`, null, b.d)).status).toBe(429);
-    expect(b.d.resolve).not.toHaveBeenCalled();
+    const r = await respondFeed(req(), `${TOKEN}.ics`, null, b.d);
+    expect(r.status).toBe(429);
+    expect(await r.text()).not.toContain("BEGIN:VCALENDAR");
+  });
+
+  it("sin IP identificable los fallos usan el cupo global (más estricto) y un acierto sigue sirviéndose", async () => {
+    const a = deps({ missesExhausted: (ip) => ip === null });
+    expect((await respondFeed(req(), `${TOKEN}.ics`, null, a.d)).status).toBe(200);
+    expect((await respondFeed(req(), `${generateFeedToken()}.ics`, null, a.d)).status).toBe(429);
+    expect(a.misses).toEqual([]);
+    const b = deps();
+    await respondFeed(req(), `${generateFeedToken()}.ics`, null, b.d);
+    expect(b.misses).toEqual([null]);
   });
 
   it("si la base de datos falla o devuelve algo con otra forma, 503 sin detalle y sin publicar nada", async () => {
@@ -122,6 +147,24 @@ describe("enlace .ics: límites en memoria", () => {
     for (let i = 0; i < 25; i++) expect(allowCalendarFeedChange(big, now, { RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "25" } as unknown as NodeJS.ProcessEnv)).toBe(true);
     expect(allowCalendarFeedChange(big, now, { RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "25" } as unknown as NodeJS.ProcessEnv)).toBe(false);
     expect(allowCalendarFeedChange(`u-${Math.random()}`, now, { RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "0" } as unknown as NodeJS.ProcessEnv)).toBe(true);
+  });
+
+  it("la variable de pruebas se ignora en producción salvo bandera explícita y nunca pasa de 1000", () => {
+    const env = (o: Record<string, string>) => o as unknown as NodeJS.ProcessEnv;
+    expect(calendarFeedChangeMax(env({}))).toBe(10);
+    expect(calendarFeedChangeMax(env({ RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "500" }))).toBe(500);
+    expect(calendarFeedChangeMax(env({ RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "999999" }))).toBe(1000);
+    expect(calendarFeedChangeMax(env({ RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "500", SITE_ENV: "production" }))).toBe(10);
+    expect(calendarFeedChangeMax(env({ RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "500", SITE_ENV: "production", E2E_ALLOW_RATE_LIMIT_OVERRIDE: "true" }))).toBe(500);
+    expect(calendarFeedChangeMax(env({ RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "-3" }))).toBe(10);
+  });
+
+  it("sin IP los fallos comparten un cupo global de 20 por hora, aparte de los cupos por IP", () => {
+    const now = Date.now() + 10 * 3_600_000; // ventana propia de esta prueba
+    expect(calendarFeedMissesExhausted(null, now)).toBe(false);
+    for (let i = 0; i < 20; i++) allowCalendarFeedMiss(null, now);
+    expect(calendarFeedMissesExhausted(null, now)).toBe(true);
+    expect(calendarFeedMissesExhausted("203.0.113.250", now)).toBe(false);
   });
 
   it("las descargas se cuentan por resumen y los fallos por IP (30 por hora)", () => {

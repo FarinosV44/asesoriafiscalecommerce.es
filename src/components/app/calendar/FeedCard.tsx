@@ -36,7 +36,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   async function create() {
     setBusy(true);
@@ -84,7 +84,8 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
             <label htmlFor={`${uid}-url`} className="form-label">
               {c.urlLabel}
             </label>
-            <input id={`${uid}-url`} ref={inputRef} readOnly className="form-input font-mono text-sm" value={url} onFocus={(e) => e.currentTarget.select()} data-testid="feed-url" />
+            {/* Un campo de varias líneas: la dirección (unos 90 caracteres) se parte en vez de cortarse dentro de una sola línea. */}
+            <textarea id={`${uid}-url`} ref={inputRef} readOnly rows={3} spellCheck={false} className="form-input min-h-24 resize-none font-mono text-sm break-all [field-sizing:content]" value={url} onFocus={(e) => e.currentTarget.select()} data-testid="feed-url" />
             <p className="form-hint">{c.onceNote}</p>
             <p className="form-hint">{c.howTo}</p>
             <div className="mt-3">
@@ -113,7 +114,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
             <p id={`${uid}-ask`} className="font-semibold">
               {ask === "rotate" ? c.rotateWarn : c.revokeWarn}
             </p>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <div className="mt-3 flex flex-col gap-2">
               <button type="button" className={buttonClasses({ variant: "secondary", className: BTN })} disabled={busy} onClick={ask === "rotate" ? create : revoke} data-testid="feed-confirm-yes">
                 {busy ? calendarCopy(lang).actions.busy : ask === "rotate" ? c.confirmRotate : c.confirmRevoke}
               </button>
@@ -135,7 +136,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
                 </button>
               </>
             ) : (
-              <button type="button" className={buttonClasses({ size: "lg", className: BTN })} onClick={create} disabled={busy} data-testid="feed-create">
+              <button type="button" className={buttonClasses({ variant: "secondary", size: "lg", className: BTN })} onClick={create} disabled={busy} data-testid="feed-create">
                 {busy ? c.creating : c.create}
               </button>
             )}

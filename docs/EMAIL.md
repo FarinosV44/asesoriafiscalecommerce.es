@@ -49,6 +49,7 @@ Criterios:
 ### Recordatorios de plazos (plataforma, D6)
 - Tipo `deadline_reminder` (`email_log`), plantilla `renderDeadlineReminderEmail` en `src/server/email/templates.ts`, en inglés y español según la preferencia guardada con el aviso (`deadline_alert_prefs.lang`).
 - Los envía el trabajo diario `deadline_reminders` (`src/server/cron/jobs/deadline-reminders.ts`, ver docs/OPERATIONS.md) solo a miembros que activaron un tema y con el derecho `avisos_correo`. Un correo por persona y empresa con los plazos que tocan; cada plazo se reserva con `email_log_claim` (clave `dl:<empresa>:<plazo>:<fecha>`), así que repetir la llamada no duplica. El registro guarda contadores, nunca direcciones.
+- Un plazo propio sale rotulado con quién lo añadió («Añadido por ti», «Añadido por Marta», «Añadido por un miembro»). Título, nombre de quien lo añadió, nombre del destinatario y razón social (también en el asunto) pasan por `cleanUserText` (de TEAM): sin direcciones de texto, controles ni invisibles, sin «://» ni dominios que un cliente de correo enlace.
 - Cada correo recuerda que es una estimación a partir de los datos introducidos, no un aviso de ninguna Administración.
 
 ## Código

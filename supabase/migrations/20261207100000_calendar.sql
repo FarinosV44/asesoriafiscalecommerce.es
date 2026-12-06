@@ -2,8 +2,9 @@
 -- European Commerce Compliance · calendario del área privada (unidad D6, docs/APP-DESIGN.md §1.2, §4.5, §2.11)
 --
 -- Lo que añade al dominio de D1 (que ya trae deadline_marks, custom_deadlines y deadline_alert_prefs):
---  1. `email_log.kind` admite 'deadline_reminder' (recordatorios de plazos por correo; mismo registro de envíos, misma
---     clave de idempotencia única por titular).
+--  1. (Sin cambios) `email_log.kind` ya admite 'deadline_reminder' desde D1 y TEAM lo conserva: los recordatorios usan el
+--     mismo registro de envíos y su clave de idempotencia única por titular. Esta migración NO toca esa restricción (otra
+--     unidad la amplía, p. ej. entity_invite, y redefinirla aquí la pisaría).
 --  2. `deadline_alert_prefs.lang`: idioma del recordatorio ('en' | 'es'). No hay otro sitio donde guardar el idioma de una
 --     persona para un correo que sale de una tarea programada (sin cookie ni petición).
 --  3. `calendar_feed_tokens`: enlace .ics personal (una fila por miembro y empresa). SOLO se guarda el resumen SHA-256 del
@@ -14,17 +15,22 @@
 --       deadline_reminder_sources(after, limit) la tarea programada: empresas con avisos activos, plan que los incluye
 --                                               (Control) y destinatarios (miembros con preferencias).
 --     Ninguna se concede a anon ni a authenticated. Devuelven solo las columnas que usan los módulos puros del calendario.
+--  5. Datos que el calendario puede leer siempre: CHECK en `custom_deadlines` (título de una línea, sin controles, invisibles ni
+--     marcas de dirección, sin espacios en los extremos, y `due_on` entre 2000-01-01 y 2100-12-31) y en las fechas de
+--     `country_registrations`. Son los mismos criterios que el lector de src/server/calendar/items.ts: lo que la base acepta, el
+--     calendario lo lee. (Antes un miembro podía escribir por la Data API una fila que el lector rechazaba y dejar sin calendario,
+--     sin .ics y sin recordatorios a toda la empresa; el lector ahora también omite fila a fila y avisa.)
+--     Datos previos: ninguna base tiene filas de D1 todavía (migración sin aplicar en ningún proyecto): se añaden VALIDADAS, así
+--     que si hubiera filas que no cumplen la migración falla en voz alta en lugar de dejar la restricción a medias.
+--     Registros: D5 (registrations_hardening) no añade rangos de fechas; si lo hiciera después, esta restricción es compatible.
+--  6. `calendar_bundle` añade a cada plazo propio quién lo creó (`created_by` y `author`, el nombre) para decir «añadido por…» en
+--     la pantalla y los correos; `deadline_reminder_sources` añade por destinatario las claves de aviso YA reservadas en
+--     email_log (`claimed`, últimos 90 días) para que la tarea no gaste una llamada por cada plazo ya avisado.
 --
 -- Mismos principios que D1: RLS, política RESTRICTIVA mfa_required, GRANT por columna, sin is_admin(). NO aplicada en
--- ningún proyecto. Depende de 20261203220000_foundations.sql, 20261203230000_app_domain.sql y 20261204100000_billing.sql.
+-- ningún proyecto. Depende de 20261203220000_foundations.sql, 20261203230000_app_domain.sql, 20261204100000_billing.sql y 20261206170000_terms.sql.
 -- Reversión (solo sin datos reales): supabase/rollback/20261207100000_calendar.down.sql
 -- =====================================================================
-
--- 1. Tipo de correo
-alter table public.email_log drop constraint email_log_kind_check;
-alter table public.email_log add constraint email_log_kind_check check (kind in (
-  'welcome', 'login_alert', 'password_changed', 'mfa_enabled', 'mfa_disabled', 'auth_signup', 'auth_recovery', 'deadline_reminder'
-));
 
 -- 2. Idioma del recordatorio
 alter table public.deadline_alert_prefs add column lang text not null default 'en' check (lang in ('en', 'es'));
@@ -71,6 +77,31 @@ grant update (token_hash) on public.calendar_feed_tokens to authenticated;
 grant delete on public.calendar_feed_tokens to authenticated;
 -- Sin privilegios de tabla para service_role: sus dos funciones son SECURITY DEFINER.
 
+-- Aceptación vigente de las condiciones también en la base de datos (LEGAL-2, 20261206170000_terms.sql): la tabla nueva en la que el
+-- cliente escribe lleva las tres políticas RESTRICTIVAS, como las demás (tests/unit/terms-rls.test.ts lo exige leyendo el catálogo).
+-- Sin esta migración después de terms no habría quien las crease: el bucle de terms solo recorre las tablas que ya existían.
+create policy terms_required_insert on public.calendar_feed_tokens as restrictive for insert to authenticated
+  with check ((select app_private.terms_ok()));
+create policy terms_required_update on public.calendar_feed_tokens as restrictive for update to authenticated
+  using ((select app_private.terms_ok())) with check ((select app_private.terms_ok()));
+create policy terms_required_delete on public.calendar_feed_tokens as restrictive for delete to authenticated
+  using ((select app_private.terms_ok()));
+
+-- 3 bis. Lo que se guarda lo lee el calendario (ver cabecera, punto 5).
+-- Título: de 1 a 120 caracteres, de una línea (sin controles C0, DEL, U+0085, separadores de línea o párrafo, invisibles ni marcas de
+-- dirección; ZWNJ y ZWJ se admiten) y sin espacios en blanco al principio ni al final (los que recorta JavaScript, no solo el espacio).
+-- Los rangos van como escapes (\uXXXX), no como caracteres literales.
+alter table public.custom_deadlines add constraint custom_deadlines_title_plain check (
+  title !~ '[\x01-\x1F\x7F\u0085\u2028\u2029\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]'
+  and title !~ '^[\x09-\x0D \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|[\x09-\x0D \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]$'
+);
+alter table public.custom_deadlines add constraint custom_deadlines_due_range check (due_on between date '2000-01-01' and date '2100-12-31');
+alter table public.country_registrations add constraint reg_date_range check (
+  (requested_on is null or requested_on between date '2000-01-01' and date '2100-12-31')
+  and (granted_on is null or granted_on between date '2000-01-01' and date '2100-12-31')
+  and (valid_until is null or valid_until between date '2000-01-01' and date '2100-12-31')
+);
+
 -- 4. Datos de una empresa para el calendario (solo las columnas que usan calendarInputFor, personalCalendar y los correos).
 -- Sin comprobación de acceso: no se concede a nadie; la llaman las dos funciones de service_role de más abajo.
 create or replace function app_private.calendar_bundle(p_entity uuid) returns jsonb
@@ -86,8 +117,10 @@ language sql stable security definer set search_path = public, pg_temp as $$
                                  from public.country_registrations r where r.entity_id = p_entity), '[]'::jsonb),
     'marks', coalesce((select jsonb_agg(jsonb_build_object('deadline_key', m.deadline_key, 'state', m.state))
                          from public.deadline_marks m where m.entity_id = p_entity), '[]'::jsonb),
-    'custom', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'due_on', c.due_on, 'country', c.country, 'done_at', c.done_at))
-                          from public.custom_deadlines c where c.entity_id = p_entity), '[]'::jsonb)
+    'custom', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'due_on', c.due_on, 'country', c.country, 'done_at', c.done_at,
+                                                         'created_by', c.created_by, 'author', pa.full_name))
+                          from public.custom_deadlines c left join public.profiles pa on pa.id = c.created_by
+                         where c.entity_id = p_entity), '[]'::jsonb)
   )
 $$;
 
@@ -125,7 +158,12 @@ begin
       from (
         select e.id as entity_id,
                app_private.calendar_bundle(e.id) || jsonb_build_object('recipients', (
-                 select coalesce(jsonb_agg(jsonb_build_object('user_id', r.user_id, 'email', r.email, 'name', r.full_name, 'lang', r.lang, 'prefs', r.prefs)
+                 select coalesce(jsonb_agg(jsonb_build_object('user_id', r.user_id, 'email', r.email, 'name', r.full_name, 'lang', r.lang, 'prefs', r.prefs,
+                                                    'claimed', coalesce((select jsonb_agg(l.dedupe_key) from (
+                                                       select x.dedupe_key from public.email_log x
+                                                        where x.user_id = r.user_id and x.kind = 'deadline_reminder' and x.status <> 'failed'
+                                                          and x.created_at > now() - interval '90 days' and x.dedupe_key like 'dl:' || e.id::text || ':%'
+                                                        order by x.created_at desc limit 500) l), '[]'::jsonb))
                                            order by r.user_id), '[]'::jsonb)
                    from (
                      select p.user_id, u.email, pr.full_name, max(p.lang) as lang,

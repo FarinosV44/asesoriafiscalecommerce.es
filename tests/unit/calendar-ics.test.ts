@@ -5,6 +5,7 @@ import type { CalendarItem } from "@/server/calendar/items";
 
 const ENTITY = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
 const item = (over: Partial<CalendarItem> = {}): CalendarItem => ({
+  addedBy: null,
   id: "oss-2026-4",
   kind: "model",
   key: "oss-2026-4",

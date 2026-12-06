@@ -8,6 +8,7 @@ import { todayInMadrid } from "@/rules/today";
 import { allowCalendarAction, allowCalendarFeedChange } from "@/server/auth/limiters";
 import { featureAccess, loadEntityEntitlements } from "@/server/billing/entitlements";
 import { feedUrl, generateFeedToken } from "@/server/calendar/feed-token";
+import { verifiedAcceptedSession } from "@/server/app/guard";
 import { requireCalendarAccess } from "@/server/calendar/guard";
 import { addCustomDeadline, deleteCustomDeadline, revokeFeed, rotateFeed, saveReminderPrefs, setCustomDone, setDeadlineMark, type CalendarDeps } from "@/server/calendar/service";
 import { supabaseCalendarRepo } from "@/server/calendar/supabase-repo";
@@ -33,7 +34,7 @@ async function run<T extends object, D>(
 ): Promise<CalendarActionResult<T>> {
   const lang = await platformLang();
   const t = calendarCopy(lang).server;
-  const a = await requireCalendarAccess(entityId, minRole, allow);
+  const a = await requireCalendarAccess(await verifiedAcceptedSession(), entityId, minRole, allow);
   // «Sin sesión», «límite», «no existe» y «no es tuya» se responden igual.
   if (!a) return { ok: false, error: "forbidden", message: t.forbidden };
   const deps: CalendarDeps = {
@@ -49,7 +50,7 @@ async function run<T extends object, D>(
     revalidatePath("/app/calendario/");
     return { ok: true, ...shape(r.data) };
   }
-  const message = r.detail === "plan" ? t.plan : r.error === "limit" ? (r.detail === "custom_deadlines" ? calendarCopy(lang).add.errors.limit : t.limited) : r.error === "invalid" ? t.invalid : r.error === "forbidden" ? t.forbidden : r.error === "not_found" ? t.notFound : t.unavailable;
+  const message = r.detail === "staff_mark" ? t.staffMark : r.detail === "plan" ? t.plan : r.error === "limit" ? (r.detail === "custom_deadlines" ? calendarCopy(lang).add.errors.limit : t.limited) : r.error === "invalid" ? t.invalid : r.error === "forbidden" ? t.forbidden : r.error === "not_found" ? t.notFound : t.unavailable;
   return { ok: false, error: r.error, message, ...(r.fields ? { fields: r.fields } : {}), ...(r.detail ? { detail: r.detail } : {}) };
 }
 

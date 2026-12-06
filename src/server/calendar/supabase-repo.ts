@@ -45,12 +45,13 @@ export function supabaseCalendarRepo(sessionClient: SupabaseClient | SupabaseLik
         db.from("entities").select("id,legal_name,country_of_establishment,intra_eu_operations,intrastat_obliged,created_at").eq("id", entityId).maybeSingle(),
         db.from("country_registrations").select("id,country,kind,stream,status,granted_on,valid_until,representative").eq("entity_id", entityId).range(0, ROWS - 1),
         db.from("deadline_marks").select("deadline_key,state").eq("entity_id", entityId).range(0, ROWS - 1),
-        db.from("custom_deadlines").select("id,title,due_on,country,done_at").eq("entity_id", entityId).range(0, ROWS - 1),
+        db.from("custom_deadlines").select("id,title,due_on,country,done_at,created_by").eq("entity_id", entityId).range(0, ROWS - 1),
       ]);
       return { entity: check(entity), registrations: check(registrations), marks: check(marks), custom: check(custom) };
     },
     async deleteMark(entityId, key) {
-      check(await db.from("deadline_marks").delete().eq("entity_id", entityId).eq("deadline_key", key));
+      const rows = check(await db.from("deadline_marks").delete().eq("entity_id", entityId).eq("deadline_key", key).select("deadline_key")) as unknown[] | null;
+      return Boolean(rows && rows.length);
     },
     async insertMark(entityId, key, state, calendarVersion) {
       check(await db.from("deadline_marks").insert({ entity_id: entityId, deadline_key: key, state, calendar_version: calendarVersion }));

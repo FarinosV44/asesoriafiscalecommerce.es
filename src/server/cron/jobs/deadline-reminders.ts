@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { buildItems } from "@/server/calendar/items";
 import { dueReminders, parseSources, reminderDedupeKey, type ReminderRecipient, type ReminderSource } from "@/server/calendar/reminders";
 import { calendarCopy } from "@/content/platform/calendar-copy";
@@ -5,6 +6,7 @@ import { todayInMadrid } from "@/rules/today";
 import type { DeliverDeps } from "@/server/email/deliver";
 import { isValidAddress } from "@/server/email/resend";
 import { renderDeadlineReminderEmail, type ReminderEmailItem } from "@/server/email/templates";
+import { cleanUserText } from "@/server/team/invite-email";
 import { CronJobError, SQLSTATE_RE, type CronContext, type CronJob } from "../housekeeping";
 
 /**
@@ -24,11 +26,26 @@ import { CronJobError, SQLSTATE_RE, type CronContext, type CronJob } from "../ho
  * Datos personales: el correo y el nombre pasan por memoria de este proceso para componer el mensaje; nunca se registran. El
  * resultado y el registro llevan solo contadores y códigos cerrados.
  */
-export const BUDGET_MS = 70_000;
+export const BUDGET_MS = 55_000;
 /** Tope propio del trabajo: la concesión (src/server/cron/lease.ts) suma los topes de todos los trabajos. */
-export const JOB_TIMEOUT_MS = 85_000;
+export const JOB_TIMEOUT_MS = 70_000;
 const PAGE_SIZE = 25;
 const CLAIM_DAILY_MAX = 50; // el máximo que admite email_log_claim
+/**
+ * Reservas nuevas por persona y empresa en una ejecución. Lo ya reservado no cuesta nada (llega en `claimed`), así que el coste de una
+ * persona está acotado aunque tenga cientos de plazos propios: lo que no cabe se aviso en la siguiente ejecución (más cerca de su fecha).
+ */
+const PER_PERSON_CLAIMS = 25;
+
+/**
+ * Punto de partida del recorrido, distinto cada día (resumen del día como uuid): si una ejecución se queda sin presupuesto, la de
+ * mañana empieza por otro sitio y el orden por id no favorece siempre a las mismas empresas. Cubre todo el espacio de ids: tras
+ * llegar al final vuelve al principio hasta este punto.
+ */
+export function startCursor(today: string): string {
+  const h = createHash("sha256").update(`deadline_reminders:${today}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 
 export interface ReminderJobDeps {
   /** Envío con registro (`email_log`). Se construye al ejecutar: sin la clave de servicio, `store` es null. */
@@ -44,30 +61,64 @@ async function liveDeliver(): Promise<DeliverDeps> {
 }
 
 type Claimed = { id: string; item: ReminderEmailItem };
+type Outcome = { status: "sent" | "none" | "failed"; deferred: number };
 
-async function sendTo(deps: DeliverDeps, source: ReminderSource, r: ReminderRecipient, itemsFor: (lang: "en" | "es") => ReturnType<typeof buildItems>, baseUrl: string | undefined): Promise<"sent" | "none" | "failed"> {
+/** Etiqueta de quién añadió un plazo propio, ya neutralizada (nombre de otra persona = texto de usuario). null en los calculados. */
+function addedByLabel(it: ReturnType<typeof buildItems>[number], r: ReminderRecipient): string | null {
+  if (it.kind !== "custom") return null;
+  const copy = calendarCopy(r.lang).item;
+  const by = it.addedBy;
+  if (!by || by.userId === null) return copy.own;
+  if (by.userId === r.user_id) return copy.ownByYou;
+  const name = cleanUserText(by.name, 40);
+  return name ? copy.ownBy(name) : copy.ownByMember;
+}
+
+async function sendTo(deps: DeliverDeps, source: ReminderSource, r: ReminderRecipient, itemsFor: (lang: "en" | "es") => ReturnType<typeof buildItems>, baseUrl: string | undefined): Promise<Outcome> {
   const store = deps.store;
-  if (!store || !isValidAddress(r.email.trim())) return "none";
-  const due = dueReminders(itemsFor(r.lang), r.prefs);
-  if (due.length === 0) return "none";
+  if (!store || !isValidAddress(r.email.trim())) return { status: "none", deferred: 0 };
+  // Lo ya reservado para esta persona llega en `claimed` y se descarta sin llamar a la base: el coste por persona lo marcan los
+  // plazos NUEVOS, no los cientos de avisos ya enviados (una empresa con muchos plazos propios no puede agotar el presupuesto).
+  const already = new Set(r.claimed);
+  const due = dueReminders(itemsFor(r.lang), r.prefs)
+    .filter((it) => !already.has(reminderDedupeKey(source.entity.id, it)))
+    // Los más cercanos primero: si hay más de lo que cabe, lo urgente sale hoy y el resto, mañana.
+    .sort((a, b) => a.daysLeft - b.daysLeft || (a.id < b.id ? -1 : 1));
+  if (due.length === 0) return { status: "none", deferred: 0 };
   const claimed: Claimed[] = [];
-  for (const it of due) {
+  let attempts = 0;
+  let deferred = 0;
+  for (const [i, it] of due.entries()) {
+    if (attempts >= PER_PERSON_CLAIMS) {
+      deferred = due.length - i;
+      break;
+    }
+    attempts++;
     const c = await store.claim({ userId: r.user_id, kind: "deadline_reminder", dedupeKey: reminderDedupeKey(source.entity.id, it), dailyMax: CLAIM_DAILY_MAX });
-    if (c.outcome !== "claimed") continue; // ya avisado (o suprimido por el tope diario): no se repite
+    if (c.outcome === "suppressed") {
+      // Tope diario de la persona: el resto no cabe hoy, no se sigue llamando (una llamada por plazo sería trabajo perdido).
+      deferred = due.length - i;
+      break;
+    }
+    if (c.outcome !== "claimed") continue; // ya avisado (otra ejecución a la vez): no se repite
     const copy = calendarCopy(r.lang);
-    claimed.push({ id: c.id, item: { date: it.date, title: it.title, detail: it.model && it.period ? copy.item.modelLine(it.model, it.period) : null, daysLeft: it.daysLeft } });
+    // Título, autor y modelo son texto de usuario: sin direcciones, controles ni invisibles, y sin URL que un cliente de correo enlace.
+    claimed.push({
+      id: c.id,
+      item: { date: it.date, title: cleanUserText(it.title, 120), detail: it.model && it.period ? copy.item.modelLine(it.model, it.period) : null, daysLeft: it.daysLeft, addedBy: addedByLabel(it, r) },
+    });
   }
-  if (claimed.length === 0) return "none";
+  if (claimed.length === 0) return { status: "none", deferred };
   const finish = (result: { status: "sent"; providerId: string } | { status: "failed" }) => Promise.all(claimed.map((c) => store.finish(c.id, result).catch(() => {})));
   try {
-    const email = renderDeadlineReminderEmail({ name: r.name, company: source.entity.legal_name, items: claimed.map((c) => c.item) }, { lang: r.lang, ...(baseUrl ? { baseUrl } : {}) });
+    const email = renderDeadlineReminderEmail({ name: cleanUserText(r.name, 80) || null, company: cleanUserText(source.entity.legal_name, 120), items: claimed.map((c) => c.item) }, { lang: r.lang, ...(baseUrl ? { baseUrl } : {}) });
     // Una clave de idempotencia por envío: si un reintento repite uno que Resend ya aceptó, no sale dos veces.
     const res = await deps.send({ to: r.email.trim(), subject: email.subject, html: email.html, text: email.text, kind: "deadline_reminder", idempotencyKey: `ecc-dl-${claimed[0]!.id}` });
     await finish(res.status === "sent" ? { status: "sent", providerId: res.id } : { status: "failed" });
-    return res.status === "sent" ? "sent" : "failed";
+    return { status: res.status === "sent" ? "sent" : "failed", deferred };
   } catch {
     await finish({ status: "failed" });
-    return "failed";
+    return { status: "failed", deferred };
   }
 }
 
@@ -86,33 +137,58 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
       if (!live.isConfigured() || !live.store) return { count: 0 };
       const started = ctx.now();
       const today = todayInMadrid(new Date(started));
-      let cursor: string | null = null;
+      // Recorrido circular desde un punto distinto cada día (ver startCursor): primero las empresas con id > inicio y luego las de id <= inicio.
+      const start = startCursor(today);
+      let wrapped = false;
+      let cursor: string | null = start;
       let sent = 0;
       let failed = 0;
       let skipped = 0;
-      for (;;) {
-        if (ctx.signal.aborted || ctx.now() - started > BUDGET_MS) break;
+      let deferred = 0; // avisos que no han cabido hoy (tope por persona o diario): se retoman en la siguiente ejecución
+      let people = 0;
+      let stoppedEarly = false;
+      outer: for (;;) {
+        if (ctx.signal.aborted || ctx.now() - started > BUDGET_MS) {
+          stoppedEarly = true;
+          break;
+        }
         const { data, error } = await ctx.db.rpc("deadline_reminder_sources", { p_after: cursor, p_limit: PAGE_SIZE }, ctx.signal);
         // El mensaje de PostgREST no se registra: solo el código.
         if (error) throw new CronJobError("db_error", typeof error.code === "string" && SQLSTATE_RE.test(error.code) ? { sqlstate: error.code } : undefined);
         const page = parseSources(data);
         if (!page) throw new CronJobError("bad_result");
-        skipped += page.skipped;
+        // En la vuelta, las empresas con id mayor que el inicio ya se contaron en la primera pasada.
+        skipped += wrapped ? page.skippedIds.filter((id) => id !== null && id <= start).length : page.skipped;
         for (const source of page.sources) {
+          // Segunda vuelta: solo hasta el punto de partida (lo de más allá ya se trató en la primera).
+          if (wrapped && source.entity.id > start) break outer;
           const cache = new Map<"en" | "es", ReturnType<typeof buildItems>>();
           const itemsFor = (lang: "en" | "es") => cache.get(lang) ?? (cache.set(lang, buildItems(source, today, lang)), cache.get(lang)!);
           for (const r of source.recipients) {
-            if (ctx.signal.aborted || ctx.now() - started > BUDGET_MS) break;
+            if (ctx.signal.aborted || ctx.now() - started > BUDGET_MS) {
+              stoppedEarly = true;
+              break outer;
+            }
+            people++;
             const out = await sendTo(live, source, r, itemsFor, deps.baseUrl);
-            if (out === "sent") sent++;
-            else if (out === "failed") failed++;
+            deferred += out.deferred;
+            if (out.status === "sent") sent++;
+            else if (out.status === "failed") failed++;
           }
         }
         // Última página: menos de las pedidas. El cursor avanza siempre (aunque haya filas descartadas).
-        if (page.received < PAGE_SIZE || !page.cursor || page.cursor === cursor) break;
+        const last = page.received < PAGE_SIZE || !page.cursor || page.cursor === cursor;
+        if (last) {
+          if (wrapped) break;
+          wrapped = true;
+          cursor = null;
+          continue;
+        }
+        if (wrapped && page.cursor! > start) break;
         cursor = page.cursor;
       }
-      if (failed > 0 || skipped > 0) log(`[cron] deadline_reminders sent=${sent} failed=${failed} skipped_sources=${skipped}`);
+      // Solo contadores: ni correos ni nombres ni claves.
+      if (failed > 0 || skipped > 0 || stoppedEarly || deferred > 0) log(`[cron] deadline_reminders sent=${sent} failed=${failed} skipped_sources=${skipped} people=${people} deferred=${deferred} stopped_early=${stoppedEarly}`);
       return { count: sent };
     },
   };

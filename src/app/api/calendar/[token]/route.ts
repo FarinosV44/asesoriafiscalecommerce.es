@@ -25,10 +25,9 @@ function deps(): FeedDeps {
     now: () => new Date(),
     baseUrl: site.url,
     allowFetch: allowCalendarFeedFetch,
-    missesExhausted: (ip) => (ip ? calendarFeedMissesExhausted(ip) : false),
-    recordMiss: (ip) => {
-      if (ip) allowCalendarFeedMiss(ip);
-    },
+    // Sin IP identificable (`limitIp` devuelve null) los fallos van a un cupo global más estricto (src/server/auth/limiters.ts).
+    missesExhausted: (ip) => calendarFeedMissesExhausted(ip),
+    recordMiss: (ip) => void allowCalendarFeedMiss(ip),
     log: (line) => console.error(line),
   };
 }

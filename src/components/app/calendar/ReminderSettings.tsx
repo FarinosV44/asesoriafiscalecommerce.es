@@ -88,7 +88,7 @@ export function ReminderSettings({ lang, entityId, email, initial, planAllowed }
             </p>
           )}
           <div className="mt-auto pt-1">
-            <SubmitButton loading={loading} loadingLabel={r.saving}>
+            <SubmitButton loading={loading} loadingLabel={r.saving} variant="secondary">
               {r.save}
             </SubmitButton>
           </div>

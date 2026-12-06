@@ -60,7 +60,8 @@ const SERVICE_CLIENT_ALLOWED = [
   // Calendario (D6): enlace .ics personal. Ruta de SERVIDOR sin sesión: el secreto de 256 bits del enlace es la autorización (solo se
   // guarda su resumen SHA-256, revocable y sustituible desde el calendario). Un secreto mal formado ni toca la base de datos;
   // service_role solo llama a `calendar_feed_resolve(hash)`, que devuelve los datos de UNA empresa (la del enlace) y null para
-  // cualquier otro caso (404 uniforme). Límites por secreto y por IP (solo fallos); salida sin datos de otras empresas.
+  // cualquier otro caso (404 uniforme). Un secreto válido se sirve siempre (cupo por resumen, contado solo en aciertos); los fallos
+  // cuentan contra la IP (o un cupo global sin IP); salida sin datos de otras empresas y sin caché (no-store).
   "app/api/calendar/[token]/route.ts",
   // Cobro (U7), revisadas en la fusión con U8 tras tres auditorías de seguridad de U7. Rutas de SERVIDOR sin sesión de visitante:
   // el webhook solo actúa tras verificar la firma de Stripe (constructEvent) con el cuerpo crudo y tope de 512 KB; la conciliación

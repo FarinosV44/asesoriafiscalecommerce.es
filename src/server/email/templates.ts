@@ -293,7 +293,7 @@ export function renderMfaDisabledEmail(input: { at: Date }, opts?: RenderOptions
 }
 
 /** Un plazo en el correo de recordatorio: texto plano (se escapa al pintar). `detail` es «Modelo 349 · 4T 2026» (null en los propios). */
-export type ReminderEmailItem = { date: string; title: string; detail: string | null; daysLeft: number };
+export type ReminderEmailItem = { date: string; title: string; detail: string | null; daysLeft: number; addedBy?: string | null };
 
 /** «31 de enero de 2027» / «31 January 2027», a partir de AAAA-MM-DD (sin zona horaria: es un día de calendario). */
 function formatDay(iso: string, lang: EmailLang): string {
@@ -321,7 +321,7 @@ export function renderDeadlineReminderEmail(input: { name?: string | null; compa
       paragraphs: [greeting(input.name, lang), c.intro(company)],
       card: {
         title: c.forms,
-        rows: input.items.map((i) => ({ label: formatDay(i.date, lang), value: `${oneLine(i.title)}${i.detail ? ` (${oneLine(i.detail)})` : ""} · ${when(i.daysLeft)}` })),
+        rows: input.items.map((i) => ({ label: formatDay(i.date, lang), value: `${oneLine(i.title)}${i.detail ? ` (${oneLine(i.detail)})` : ""}${i.addedBy ? ` · ${oneLine(i.addedBy)}` : ""} · ${when(i.daysLeft)}` })),
       },
       primary: { label: c.cta, href: absoluteUrl(ACCOUNT_PATHS.calendar, opts) },
       note: c.note,
