@@ -360,7 +360,8 @@ describe("topes duros (también en un INSERT de muchas filas)", () => {
     const E = await seedOwner(t);
     const ids = Array.from({ length: 101 }, () => randomUUID());
     for (const id of ids) await t.db.query(`insert into auth.users (id) values ($1)`, [id]);
-    const twoLetters = `chr(65 + (i / 26)) || chr(65 + (i % 26))`;
+    // Dos letras distintas por fila; «EU» (índice 124) no es un país (reg_country_not_pseudo) y se sustituye por «ZZ», que aquí no se repite.
+    const twoLetters = `case when i = 124 then 'ZZ' else chr(65 + (i / 26)) || chr(65 + (i % 26)) end`;
     const cases: [string, string, number][] = [
       ["entity_members", `insert into public.entity_members (entity_id, user_id, role) select $1, u, 'member' from unnest($2::uuid[]) u`, 99],
       ["country_registrations", `insert into public.country_registrations (entity_id, country, kind) select $1, ${twoLetters}, 'vat' from generate_series(0, 200) i`, 200],

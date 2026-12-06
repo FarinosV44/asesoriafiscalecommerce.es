@@ -29,7 +29,7 @@ export function Card({ title, description, actions, children, surface = "default
                 {title}
               </H>
             )}
-            {description && <p className="text-ink-700 mt-1 max-w-2xl">{description}</p>}
+            {description && <p className="text-ink-700 mt-1 max-w-none sm:max-w-2xl">{description}</p>}
           </div>
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>

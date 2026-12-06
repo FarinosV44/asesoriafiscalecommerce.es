@@ -48,12 +48,12 @@ export function DataTable<T>({
   maxHeight?: string;
   minWidth?: string;
   /** Punto de corte desde el que se ve la tabla (por debajo, tarjetas). */
-  cardsBelow?: "md" | "lg" | "2xl";
+  cardsBelow?: "md" | "lg" | "xl" | "2xl";
   /** Clases extra por fila (resaltar el periodo elegido, una fila de totales…). */
   rowClassName?: (row: T) => string;
 }) {
-  const tableShow = cardsBelow === "2xl" ? "hidden 2xl:block" : cardsBelow === "lg" ? "hidden lg:block" : "hidden md:block";
-  const cardsShow = cardsBelow === "2xl" ? "2xl:hidden" : cardsBelow === "lg" ? "lg:hidden" : "md:hidden";
+  const tableShow = cardsBelow === "2xl" ? "hidden 2xl:block" : cardsBelow === "xl" ? "hidden xl:block" : cardsBelow === "lg" ? "hidden lg:block" : "hidden md:block";
+  const cardsShow = cardsBelow === "2xl" ? "2xl:hidden" : cardsBelow === "xl" ? "xl:hidden" : cardsBelow === "lg" ? "lg:hidden" : "md:hidden";
   if (loading) {
     return (
       <div aria-busy="true" className="border-sand-300 bg-cream-50 rounded-card space-y-2 border p-4">
@@ -128,12 +128,17 @@ export function DataTable<T>({
           <li key={rowKey(r)} className={cn("border-sand-300 bg-cream-50 shadow-soft rounded-card border p-4", rowClassName?.(r))}>
             <div className="wrap-anywhere font-semibold">{title.cell(r)}</div>
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[0.95rem]">
-              {rest.map((c) => (
-                <div key={c.key} className={cn("min-w-0", c.align === "right" ? "text-left" : "col-span-2")}>
-                  <dt className="text-ink-500 text-xs font-medium tracking-wide uppercase">{c.header}</dt>
-                  <dd className={cn("wrap-anywhere", c.align === "right" && "tabular-nums")}>{c.cell(r)}</dd>
-                </div>
-              ))}
+              {rest.map((c) => {
+                const content = c.cell(r);
+                // Una celda sin contenido (p. ej. «Añadir» donde ya hay registro) no deja una etiqueta huérfana en la tarjeta móvil.
+                if (content === null || content === undefined || content === false) return null;
+                return (
+                  <div key={c.key} className={cn("min-w-0", c.align === "right" ? "text-left" : "col-span-2")}>
+                    <dt className="text-ink-500 text-xs font-medium tracking-wide uppercase">{c.header}</dt>
+                    <dd className={cn("wrap-anywhere", c.align === "right" && "tabular-nums")}>{content}</dd>
+                  </div>
+                );
+              })}
             </dl>
           </li>
         ))}
