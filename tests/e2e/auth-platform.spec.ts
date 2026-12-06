@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { openSelect, pickOption } from "./helpers/premium-select";
 
 /**
  * Acceso a la plataforma (ECC-U4, D-062, D-066): /acceso, /registro, /recuperar, /auth/confirm, /aceptar-condiciones,
@@ -150,7 +151,7 @@ test.describe("validación de los formularios (sin tocar la red)", () => {
     await expect(page.getByTestId("signup-legal-note")).toContainText("After you confirm your email");
     await expect(page.getByLabel("Company name")).toBeFocused();
     await page.getByLabel("Company name").fill("Acme Co.");
-    await page.getByLabel("Country of establishment").selectOption("KR");
+    await pickOption(page.getByLabel("Country of establishment"), "KR");
     await page.getByLabel("VAT number").fill("###");
     await page.getByLabel("VAT number").blur();
     await expect(page.getByText(/Check the VAT number/)).toBeVisible();
@@ -162,8 +163,10 @@ test.describe("validación de los formularios (sin tocar la red)", () => {
     await page.getByLabel("Password", { exact: true }).fill("una frase larga y segura");
     await expect(page.getByText("Long enough")).toBeVisible();
     // El selector de países incluye los mercados clave en inglés.
-    await expect(page.getByLabel("Country of establishment").locator("option", { hasText: "Germany" })).toHaveCount(1);
-    await expect(page.getByLabel("Country of establishment").locator("option", { hasText: "South Korea" })).toHaveCount(1);
+    const countries = await openSelect(page.getByLabel("Country of establishment"));
+    await expect(countries.getByRole("option", { name: "Germany", exact: true })).toHaveCount(1);
+    await expect(countries.getByRole("option", { name: "South Korea", exact: true })).toHaveCount(1);
+    await page.keyboard.press("Escape");
   });
 
   test("el botón de mostrar contraseña y los textos del formulario siguen el idioma", async ({ page, context }) => {
@@ -208,7 +211,7 @@ test.describe("flujos con GoTrue simulado", () => {
     });
     await gotoReady(page, "/registro/");
     await page.getByLabel("Company name").fill("Acme Co.");
-    await page.getByLabel("Country of establishment").selectOption("KR");
+    await pickOption(page.getByLabel("Country of establishment"), "KR");
     await page.getByLabel("VAT number").fill("kr 123-45-67890");
     await page.getByLabel("Email address").fill("ana@acme.example");
     await page.getByLabel("Password", { exact: true }).fill("una frase larga y segura");

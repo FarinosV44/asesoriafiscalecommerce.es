@@ -19,7 +19,7 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "control.everything-in-free": true, // las cuatro funciones de Gratis están construidas
   "control.import": true, // IMPORT-UI: /app/ventas/ con CSV genérico, informe de transacciones de IVA de Amazon y exportación de Shopify (función csv_marketplaces)
   "control.vat-estimate": true, // VATEST: /app/iva/ con estimateVat y guarda de plan estimacion_iva
-  "control.epr-gpsr": false,
+  "control.epr-gpsr": true, // EPR en /app/epr/ y GPSR en /app/productos/ (integrados en feat/plataforma)
   "control.reports": false,
   "control.seats": true, // TEAM-UI: /app/ajustes/usuarios/ con plazas del plan (3 en Control)
   // Gestión (software + servicios)
@@ -38,6 +38,6 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "module.paises": true, // D5: /app/paises/
   "module.calendario": true,
   "module.umbral": true, // D7: /app/ventas/
-  "module.documentos": false,
+  "module.documentos": true, // D8: /app/documentos/ (subida con reescritura del PDF, D-078)
   "module.servicios": true, // D9: /app/servicios/
 };

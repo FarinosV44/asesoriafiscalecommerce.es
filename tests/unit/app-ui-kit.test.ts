@@ -128,6 +128,7 @@ describe("formularios", () => {
     const html = render(createElement(SelectField, { label: "País", value: "", onChange: () => {}, options: [], optional: true }));
     expect(html).toContain("(opcional)");
     expect(html).not.toContain("required");
+    expect(html).not.toContain("<select");
   });
   it("TextField de contraseña: botón de mostrar con aria-pressed", () => {
     const html = render(createElement(TextField, { label: "Contraseña", value: "", onChange: () => {}, type: "password" }));
@@ -135,7 +136,17 @@ describe("formularios", () => {
     expect(html).toContain('aria-label="Mostrar contraseña"');
   });
   it("SelectField, CheckField, FormAlert, FormSuccess y SubmitButton", () => {
-    expect(render(createElement(SelectField, { label: "País", value: "", onChange: () => {}, options: [{ value: "es", label: "España" }] }))).toContain("<option value=\"es\">España</option>");
+    // SelectField es el selector premium (un combobox con su etiqueta); la lista no se pinta hasta abrirla.
+    const select = render(createElement(SelectField, { label: "País", value: "es", onChange: () => {}, options: [{ value: "es", label: "España" }], hint: "Donde estás", error: "Elige un país" }));
+    expect(select).toContain('role="combobox"');
+    expect(select).toContain('data-value="es"');
+    expect(select).toContain("España");
+    expect(select).toContain('aria-invalid="true"');
+    expect(select).toContain('aria-required="true"');
+    expect(select).toContain("Donde estás");
+    expect(select).toContain("Elige un país");
+    expect(select).not.toContain("<select");
+    expect(select).not.toContain("<option");
     expect(render(createElement(CheckField, { label: "Acepto", checked: false, onChange: () => {}, error: "Obligatorio" }))).toContain('aria-invalid="true"');
     expect(render(createElement(FormAlert, { children: "Credenciales incorrectas" }))).toContain('role="alert"');
     expect(render(createElement(FormSuccess, { title: "Enviado", children: "Gracias" }))).toContain('role="status"');

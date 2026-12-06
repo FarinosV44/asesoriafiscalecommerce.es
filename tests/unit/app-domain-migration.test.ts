@@ -80,13 +80,15 @@ describe("estructura y privilegios", () => {
     const storage = (await db.query<{ policyname: string; permissive: string; cmd: string }>(
       `select policyname, permissive, cmd from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`,
     )).rows;
+    // D8 (20261207190000_documents_client.sql, H3) retira la política permisiva de lectura entity_documents_select: el cliente no tiene
+    // INSERT, DELETE ni SELECT en el bucket (el servidor escribe y firma las descargas con la clave de servicio; ver
+    // documents-client-migration.test.ts). Quedan solo las restrictivas.
     expect(storage).toEqual([
       { policyname: "entity_documents_mfa_required", permissive: "RESTRICTIVE", cmd: "ALL" },
       { policyname: "entity_documents_no_anon_select", permissive: "RESTRICTIVE", cmd: "SELECT" },
       { policyname: "entity_documents_no_client_delete", permissive: "RESTRICTIVE", cmd: "DELETE" },
       { policyname: "entity_documents_no_client_insert", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_no_client_update", permissive: "RESTRICTIVE", cmd: "UPDATE" },
-      { policyname: "entity_documents_select", permissive: "PERMISSIVE", cmd: "SELECT" },
       { policyname: "entity_documents_select_guard", permissive: "RESTRICTIVE", cmd: "SELECT" },
     ]);
   });
@@ -610,7 +612,7 @@ describe("reversión", () => {
   it("aplicar → revertir deja exactamente el esquema sin esta migración, y se puede volver a aplicar", async () => {
     // Referencia: el esquema sin esta migración ni las que la prueba revierte antes: cobro de U7 y CRON (que se revierten
     // aunque no dependan del dominio) y las que cuelgan de él (EPR, productos…: referencian entities o country_registrations).
-    const REVERTED_LATER = new Set(["20261204100000_billing.sql", "20261205130000_cron.sql", "20261206160000_admin_planes.sql", "20261206166000_offers_mark_paid_strict.sql", "20261206167000_offers_o2.sql", "20261207160000_services.sql"]); // admin_planes cuelga de las tablas de cobro; las dos de offers, de las ofertas; services amplía el check de email_log que el dominio crea (D9)
+    const REVERTED_LATER = new Set(["20261204100000_billing.sql", "20261205130000_cron.sql", "20261206160000_admin_planes.sql", "20261206166000_offers_mark_paid_strict.sql", "20261206167000_offers_o2.sql", "20261207160000_services.sql", "20261207190000_documents_client.sql"]); // admin_planes cuelga de las tablas de cobro; las dos de ofertas, de las ofertas; services amplía el check de email_log que el dominio crea (D9); documents_client, de las tablas de cobro
     const dependsOnDomain = (f: string) => /\bpublic\.(entities|entity_members|country_registrations)\b/.test(readSql(f));
     const dependents = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql` && (REVERTED_LATER.has(path.basename(f)) || dependsOnDomain(f)));
     expect(dependents.map((f) => path.basename(f))).toEqual(

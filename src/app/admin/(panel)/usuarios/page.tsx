@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, Pager } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { logAdmin } from "@/server/admin/audit";
 import { listUsers } from "@/server/admin/data";
@@ -41,14 +42,13 @@ export default async function AdminUsers({ searchParams }: Props) {
         <FilterField label="Correo, nombre, empresa o identificador" className="w-full sm:w-80">
           <input name="q" type="search" defaultValue={q} maxLength={100} autoComplete="off" className={inputClass} />
         </FilterField>
-        <FilterField label="Plan">
-          <select name="plan" defaultValue={plan ?? ""} className={inputClass}>
-            <option value="">Todos</option>
-            {PLAN_IDS.map((p) => (
-              <option key={p} value={p}>{PLAN_LABEL[p]}</option>
-            ))}
-          </select>
-        </FilterField>
+        <PremiumSelect
+          name="plan"
+          label="Plan"
+          defaultValue={plan ?? ""}
+          className="w-full sm:w-48"
+          options={[{ value: "", label: "Todos" }, ...PLAN_IDS.map((p) => ({ value: p, label: PLAN_LABEL[p] }))]}
+        />
         <button type="submit" className={buttonPrimary}>Filtrar</button>
         {q || plan ? <Link href="/admin/usuarios/" className={buttonSecondary}>Limpiar</Link> : null}
       </form>

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
-import { FilterField, inputClass, Pager } from "@/components/admin/list";
+import { Pager } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { logAdmin } from "@/server/admin/audit";
 import { listSubscriptions } from "@/server/admin/data";
@@ -35,22 +36,20 @@ export default async function AdminSubscriptions({ searchParams }: Props) {
       />
 
       <form method="get" action="/admin/suscripciones/" role="search" aria-label="Filtrar suscripciones" className="mb-5 flex flex-wrap items-end gap-2">
-        <FilterField label="Estado">
-          <select name="estado" defaultValue={status ?? ""} className={inputClass}>
-            <option value="">Todos</option>
-            {SUBSCRIPTION_STATUSES.map((s) => (
-              <option key={s} value={s}>{STATUS_LABEL[s]}</option>
-            ))}
-          </select>
-        </FilterField>
-        <FilterField label="Plan">
-          <select name="plan" defaultValue={plan ?? ""} className={inputClass}>
-            <option value="">Todos</option>
-            {PLAN_IDS.map((p) => (
-              <option key={p} value={p}>{PLAN_LABEL[p]}</option>
-            ))}
-          </select>
-        </FilterField>
+        <PremiumSelect
+          name="estado"
+          label="Estado"
+          defaultValue={status ?? ""}
+          className="w-full sm:w-56"
+          options={[{ value: "", label: "Todos" }, ...SUBSCRIPTION_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))]}
+        />
+        <PremiumSelect
+          name="plan"
+          label="Plan"
+          defaultValue={plan ?? ""}
+          className="w-full sm:w-48"
+          options={[{ value: "", label: "Todos" }, ...PLAN_IDS.map((p) => ({ value: p, label: PLAN_LABEL[p] }))]}
+        />
         <button type="submit" className={buttonPrimary}>Filtrar</button>
         {status || plan ? <Link href="/admin/suscripciones/" className={buttonSecondary}>Limpiar</Link> : null}
       </form>

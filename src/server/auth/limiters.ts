@@ -58,6 +58,16 @@ export function allowAccountSecurity(userId: string, op: string, now = Date.now(
   return allow(`account-security:${op}:${userId}`, 5, 60_000, now);
 }
 
+/** Subidas de documentos (D8): 10 por minuto y titular (cada una retiene hasta 10 MB en memoria). */
+export function allowDocumentUpload(userId: string, now = Date.now()): boolean {
+  return allow(`doc-upload:${userId}`, 10, 60_000, now);
+}
+
+/** Descargas, ediciones y borrados de documentos (D8): 60 por minuto y titular. */
+export function allowDocumentAction(userId: string, now = Date.now()): boolean {
+  return allow(`doc-action:${userId}`, 60, 60_000, now);
+}
+
 /** Cambios de los datos de empresa (Ajustes e incorporación): 20 por minuto y titular. */
 export function allowProfileUpdate(userId: string, now = Date.now()): boolean {
   return allow(`profile-update:${userId}`, 20, 60_000, now);

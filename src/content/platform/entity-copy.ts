@@ -7,7 +7,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
  * `localiseOption`), no se repiten aquí. Validación de nombre, país y NIF-IVA: `auth-copy.ts`.
  */
 export interface EntityCopy {
-  switcher: { label: string; placeholder: string; searchPlaceholder: string; noResults: string; manage: string };
+  switcher: { label: string; placeholder: string; searchPlaceholder: string; noResults: string; manage: string; reloadHint: string };
   form: {
     legalName: string;
     legalNameHint: string;
@@ -81,7 +81,7 @@ export interface EntityCopy {
 }
 
 const en: EntityCopy = {
-  switcher: { label: "Company", placeholder: "Choose a company", searchPlaceholder: "Search companies", noResults: "No companies found", manage: "All companies" },
+  switcher: { label: "Company", placeholder: "Choose a company", searchPlaceholder: "Search companies", noResults: "No companies found", manage: "All companies", reloadHint: "Switching company reloads the page." },
   form: {
     legalName: "Legal name",
     legalNameHint: "As it appears on your invoices and tax registrations.",
@@ -179,7 +179,7 @@ const en: EntityCopy = {
 };
 
 const es: EntityCopy = {
-  switcher: { label: "Empresa", placeholder: "Elige una empresa", searchPlaceholder: "Buscar empresas", noResults: "No hay empresas con ese nombre", manage: "Todas las empresas" },
+  switcher: { label: "Empresa", placeholder: "Elige una empresa", searchPlaceholder: "Buscar empresas", noResults: "No hay empresas con ese nombre", manage: "Todas las empresas", reloadHint: "Al cambiar de empresa se recarga la página." },
   form: {
     legalName: "Razón social",
     legalNameHint: "Tal como figura en tus facturas y en tus registros fiscales.",

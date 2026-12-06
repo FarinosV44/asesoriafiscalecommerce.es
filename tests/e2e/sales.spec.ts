@@ -203,7 +203,7 @@ async function choose(page: Page, testId: string, label: string, value: string) 
   await trigger.click();
   const menu = page.getByTestId(`${testId}-menu`);
   await expect(menu).toBeVisible();
-  const search = menu.getByRole("searchbox");
+  const search = menu.getByRole("combobox");
   if (await search.count()) await search.fill(label);
   await menu.getByRole("option", { name: label, exact: true }).click();
   await expect(menu).toHaveCount(0);
@@ -291,9 +291,10 @@ test.describe("ventas (D7): entrada manual", () => {
     // El país de la empresa no está en la lista: al buscarlo no hay opciones.
     await page.getByTestId("sales-country").click();
     const countryMenu = page.getByTestId("sales-country-menu");
-    await countryMenu.getByRole("searchbox").fill("Spain");
+    await countryMenu.getByRole("combobox").fill("Spain");
     await expect(countryMenu.getByRole("option")).toHaveCount(0);
-    await expect(countryMenu.getByRole("status")).toHaveText(c.form.noResults);
+    await expect(countryMenu.getByText(c.form.noResults)).toBeVisible();
+    await expect(page.getByTestId("sales-country-live")).toHaveText(c.form.noResults);
     await page.keyboard.press("Escape");
     await expect(countryMenu).toHaveCount(0);
     await choose(page, "sales-month", monthName(3), "3");
@@ -738,7 +739,7 @@ for (const lang of ["en", "es"] as const) {
         expect(b!.x + b!.width, `${lang} @${width} derecha`).toBeLessThanOrEqual(vp.width);
         expect(b!.y, `${lang} @${width} arriba`).toBeGreaterThanOrEqual(0);
         expect(b!.y + b!.height, `${lang} @${width} abajo`).toBeLessThanOrEqual(vp.height);
-        await expect(menu.getByRole("searchbox")).toBeFocused();
+        await expect(menu.getByRole("combobox")).toBeFocused();
         expect(await overflow(page).then((x) => x.sw <= x.vw)).toBe(true);
         await page.screenshot({ path: `docs/screenshots/d7/ventas-selector-${lang}-${width}.png` });
         await page.keyboard.press("Escape");
