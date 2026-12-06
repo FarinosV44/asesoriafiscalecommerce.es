@@ -6,7 +6,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTROL_PRICE } from "@/content/plans";
-import { assertPriceMatches, BillingConfigError, createControlCheckout, createPortal, ensureCustomer, hasLiveSubscription, PriceMismatchError, shownCents } from "@/server/billing/checkout";
+import { site } from "@/content/site";
+import { assertPriceMatches, BillingConfigError, controlSubmitText, createControlCheckout, createPortal, ensureCustomer, hasLiveSubscription, legalLinks, PriceMismatchError, shownCents } from "@/server/billing/checkout";
 import { controlPriceId, effectivePlan, normalizeStatus, planOfPrice } from "@/server/billing/plans";
 import { createServiceCheckout, ServicePaymentError } from "@/server/billing/service-checkout";
 import { FakeDb } from "./helpers/fake-supabase";
@@ -22,6 +23,20 @@ beforeEach(() => {
   vi.stubEnv("STRIPE_PORTAL_CONFIGURATION", "");
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("LEGAL-2: enlaces a las condiciones en el texto de Checkout", () => {
+  it("cada idioma enlaza a su versión de condiciones y encargo, con URL absoluta, y el texto solo depende del idioma", () => {
+    expect(legalLinks("es")).toEqual({ terms: `${site.url}/condiciones/`, dpa: `${site.url}/encargo-tratamiento/` });
+    expect(legalLinks("en")).toEqual({ terms: `${site.url}/en/terms/`, dpa: `${site.url}/en/dpa/` });
+    expect(controlSubmitText("es")).toContain(`[condiciones de uso y contratación](${site.url}/condiciones/)`);
+    expect(controlSubmitText("en")).toContain(`[terms of use](${site.url}/en/terms/)`);
+    // Determinista por idioma (el idioma ya va en la clave de idempotencia): misma entrada, mismo texto.
+    expect(controlSubmitText("en")).toBe(controlSubmitText("en"));
+    // Límite de Stripe para custom_text: 1200 caracteres.
+    expect(controlSubmitText("es").length).toBeLessThan(1200);
+  });
+
+});
 
 const dbOf = (db: FakeDb) => db as unknown as SupabaseClient;
 
@@ -51,6 +66,10 @@ describe("Checkout de Control", () => {
     expect(p.success_url).toContain("/app/suscripcion/?pago=ok");
     expect(p.cancel_url).toContain("/app/suscripcion/?pago=cancelado");
     expect(p.custom_text.submit.message).toContain("VAT");
+    // LEGAL-2: enlaces a las condiciones y al encargo, absolutos y en el idioma del Checkout.
+    expect(p.custom_text.submit.message).toContain(`](${site.url}/en/terms/)`);
+    expect(p.custom_text.submit.message).toContain(`](${site.url}/en/dpa/)`);
+    expect(p.custom_text.submit.message).not.toContain("/condiciones/");
     // El Price se pide por el id del entorno, no por nada que venga del cliente.
     expect(mock.prices.retrieve).toHaveBeenCalledWith(PRICE_MONTH, { expand: ["currency_options"] });
   });
@@ -61,6 +80,9 @@ describe("Checkout de Control", () => {
     await createControlCheckout({ stripe, db: dbOf(db) }, { userId: U, email: undefined, interval: "year", locale: "es" });
     expect(lastArg<any>(mock.checkout.sessions.create).line_items[0].price).toBe(PRICE_YEAR);
     expect(lastArg<any>(mock.checkout.sessions.create).locale).toBe("es");
+    // LEGAL-2: el enlace a las condiciones va en el idioma del Checkout.
+    expect(lastArg<any>(mock.checkout.sessions.create).custom_text.submit.message).toContain(`](${site.url}/condiciones/)`);
+    expect(lastArg<any>(mock.checkout.sessions.create).custom_text.submit.message).not.toContain("/en/terms/");
   });
 
   it("los importes salen de src/content/plans.ts, en céntimos y sin IVA", () => {
@@ -195,6 +217,7 @@ describe("cobro de servicios de precio cerrado (D-045)", () => {
     // D-045: pagar no activa el servicio, y se dice en el propio Checkout.
     expect(p.custom_text.submit.message).toMatch(/subject to us accepting the engagement/);
     expect(p.custom_text.submit.message).toMatch(/refund the full amount/);
+    expect(p.custom_text.submit.message).toContain(`[terms of use](${site.url}/en/terms/)`);
     expect(p.success_url).toContain("/app/servicios/?pago=ok");
     expect(p.success_url).not.toContain("session_id");
     // La sesión queda guardada en la fila: solo así el webhook puede casar el cobro.

@@ -1,41 +1,64 @@
-import { PRIVACY_POLICY_VERSION } from "@/content/site";
+import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
+import { hasCurrentAcceptance, type LegalAcceptanceProfile } from "@/lib/auth/terms";
 
 /**
- * Aceptación del aviso legal y de la política de privacidad vigente por quien ya tiene sesión (p. ej. un alta con Google).
- * Lógica sin Next: la acción de /aceptar-condiciones/ le pasa el cliente de sesión; la prueba, un doble. La hora y el usuario
- * los pone la base de datos (RPC accept_privacy_policy: solo la versión vigente, solo si aún no consta, con aal2 si hay
- * segundo factor y nunca una sesión anónima).
+ * Aceptación por quien ya tiene sesión y aún no tiene aceptación vigente (alta con Google, inicio de sesión sin aceptación o subida
+ * de TERMS_VERSION; LEGAL-2). Lógica sin Next: la acción de /aceptar-condiciones/ le pasa el cliente de sesión; la prueba, un doble.
+ * La hora y el usuario los pone la base de datos: RPC accept_terms (solo la versión vigente, solo con la declaración empresarial,
+ * solo para quien llama, con aal2 si hay segundo factor y nunca una sesión anónima) y, si aún no constaba, accept_privacy_policy.
  */
-export type AcceptState = { error: "consent" | "rejected" | null };
+export type AcceptState = { error: "terms" | "business" | "privacy" | "rejected" | null };
+
+/** Valores del formulario (`"1"` = casilla marcada). Nada más se lee: la versión la fija el servidor. */
+export interface AcceptInput {
+  terms: unknown;
+  business: unknown;
+  /** Solo se exige si la política de privacidad aún no consta. */
+  privacy: unknown;
+}
 
 export interface AcceptDeps {
-  rpc(fn: "accept_privacy_policy", args: { p_version: string }): PromiseLike<{ data: unknown; error: unknown | null }>;
-  /** ¿Consta ya la aceptación del perfil? (doble envío: la RPC devuelve false si ya constaba). */
-  alreadyAccepted(): Promise<boolean>;
-  /** Primera aceptación: bienvenida (una sola vez por titular; la clave única del registro de envíos lo garantiza). */
+  rpc(fn: "accept_privacy_policy" | "accept_terms", args: { p_version: string; p_business?: boolean }): PromiseLike<{ data: unknown; error: unknown | null }>;
+  /** Estado legal del perfil (null si no existe o no se pudo leer). Se vuelve a leer tras un `false` de la RPC (doble envío). */
+  readProfile(): Promise<LegalAcceptanceProfile | null>;
+  /** Primera aceptación de la política: bienvenida (una sola vez por titular; la clave única del registro de envíos lo garantiza). */
   onFirstAcceptance(): void;
 }
 
+const safeRead = async (deps: AcceptDeps): Promise<LegalAcceptanceProfile | null> => {
+  try {
+    return await deps.readProfile();
+  } catch {
+    return null;
+  }
+};
+
 /** `ok: true` = adelante (el llamante redirige a la app). */
-export async function acceptTermsCore(deps: AcceptDeps, accepted: unknown): Promise<{ ok: true } | { ok: false; state: AcceptState }> {
-  if (accepted !== "1") return { ok: false, state: { error: "consent" } };
-  let res: { data: unknown; error: unknown | null };
+export async function acceptTermsCore(deps: AcceptDeps, input: AcceptInput): Promise<{ ok: true } | { ok: false; state: AcceptState }> {
+  if (input.terms !== "1") return { ok: false, state: { error: "terms" } };
+  if (input.business !== "1") return { ok: false, state: { error: "business" } };
+  const before = await safeRead(deps);
+  const needsPrivacy = !before?.privacy_accepted_at;
+  if (needsPrivacy && input.privacy !== "1") return { ok: false, state: { error: "privacy" } };
+  const REJECTED = { ok: false, state: { error: "rejected" } } as const;
+
+  let privacyDone = !needsPrivacy;
+  let termsDone: boolean;
   try {
-    res = await deps.rpc("accept_privacy_policy", { p_version: PRIVACY_POLICY_VERSION });
+    if (needsPrivacy) {
+      const res = await deps.rpc("accept_privacy_policy", { p_version: PRIVACY_POLICY_VERSION });
+      if (res.error) return REJECTED;
+      privacyDone = res.data === true;
+      if (privacyDone) deps.onFirstAcceptance();
+      // Falso también si ya constaba (doble envío): se comprueba al final con el perfil.
+    }
+    const res = await deps.rpc("accept_terms", { p_version: TERMS_VERSION, p_business: true });
+    if (res.error) return REJECTED;
+    termsDone = res.data === true;
   } catch {
-    return { ok: false, state: { error: "rejected" } };
+    return REJECTED;
   }
-  if (res.error) return { ok: false, state: { error: "rejected" } };
-  if (res.data === true) {
-    deps.onFirstAcceptance();
-    return { ok: true };
-  }
-  // Falso también si ya constaba (doble envío): en ese caso, adelante.
-  let already = false;
-  try {
-    already = await deps.alreadyAccepted();
-  } catch {
-    already = false;
-  }
-  return already ? { ok: true } : { ok: false, state: { error: "rejected" } };
+  if (privacyDone && termsDone) return { ok: true };
+  // Algún `false` (ya constaba, o la base de datos lo rechazó): solo se avanza si el perfil ya tiene todo lo vigente.
+  return hasCurrentAcceptance(await safeRead(deps)) ? { ok: true } : REJECTED;
 }

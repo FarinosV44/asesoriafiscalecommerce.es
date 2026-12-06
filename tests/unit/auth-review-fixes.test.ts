@@ -53,8 +53,11 @@ describe("casilla de aceptación sin JavaScript", () => {
   });
   it("el formulario ya no depende de un campo oculto que solo se rellena con JavaScript", () => {
     const src = read("src/components/auth/AcceptTermsForm.tsx");
-    expect(src).not.toContain('type="hidden" name="accepted"');
-    expect(src).toContain('name="accepted"');
+    // LEGAL-2: cada casilla (condiciones, declaración empresarial, política) lleva su propio nombre; el único campo oculto es el destino.
+    for (const name of ["terms", "business", "privacy"]) {
+      expect(src).not.toContain(`type="hidden" name="${name}"`);
+      expect(src).toContain(`name="${name}"`);
+    }
   });
 });
 

@@ -138,14 +138,16 @@ test.describe("validación de los formularios (sin tocar la red)", () => {
     await expect(email).not.toHaveAttribute("aria-invalid", "true");
   });
 
-  test("alta: empresa, país, correo, contraseña y consentimiento obligatorios; NIF-IVA opcional", async ({ page }) => {
+  test("alta: empresa, país, correo y contraseña obligatorios; NIF-IVA opcional; sin casillas de aceptación (D-072)", async ({ page }) => {
     await gotoReady(page, "/registro/");
     await expect(page.getByLabel("VAT number")).not.toHaveAttribute("required", "");
     await expect(page.getByText("(optional)")).toBeVisible();
     await page.getByRole("button", { name: "Create account" }).click();
-    for (const msg of ["Enter your company name.", "Choose the country where your company is established.", "Enter your email address.", "Choose a password.", "To create your account you need to accept the legal notice and the privacy notice."]) {
+    for (const msg of ["Enter your company name.", "Choose the country where your company is established.", "Enter your email address.", "Choose a password."]) {
       await expect(page.getByText(msg)).toBeVisible();
     }
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByTestId("signup-legal-note")).toContainText("After you confirm your email");
     await expect(page.getByLabel("Company name")).toBeFocused();
     await page.getByLabel("Company name").fill("Acme Co.");
     await page.getByLabel("Country of establishment").selectOption("KR");
@@ -210,12 +212,12 @@ test.describe("flujos con GoTrue simulado", () => {
     await page.getByLabel("VAT number").fill("kr 123-45-67890");
     await page.getByLabel("Email address").fill("ana@acme.example");
     await page.getByLabel("Password", { exact: true }).fill("una frase larga y segura");
-    await page.getByRole("checkbox", { name: /I have read and accept/ }).check();
+    // D-072: sin casillas; la aceptación se pide en /aceptar-condiciones/ tras confirmar el correo.
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByTestId("verify-email")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Check your email" })).toBeFocused();
     await expect(page.getByTestId("verify-email")).toContainText("ana@acme.example");
-    expect(body.data).toMatchObject({ privacy_accepted: true, privacy_policy_version: "2026-12-03", company_name: "Acme Co.", country_of_establishment: "KR", vat_number: "KR1234567890", lang: "en" });
+    expect(body.data).toEqual({ company_name: "Acme Co.", country_of_establishment: "KR", vat_number: "KR1234567890", lang: "en" });
     // El reenvío está en espera de 60 s: el botón está desactivado.
     await expect(page.getByTestId("resend")).toBeDisabled();
   });
@@ -425,6 +427,27 @@ test.describe("capturas de revisión visual", () => {
           await page.screenshot({ path: `test-results/u4-screens/${slug}-${lang}-${name}.png`, fullPage: true });
         }
       }
+    });
+  }
+});
+
+test.describe("LEGAL-2 (D-072): el alta informa, sin casillas", () => {
+  for (const lang of ["en", "es"] as const) {
+    test(`alta a 320 px (${lang}): sin desbordamiento, sin casillas y nota con enlaces a condiciones, encargo y privacidad`, async ({ page, context }) => {
+      await context.addCookies([{ name: "ecc_lang", value: lang, url: BASE_URL }]);
+      await page.setViewportSize({ width: 320, height: 800 });
+      await gotoReady(page, "/registro/");
+      await expect(page.getByRole("checkbox")).toHaveCount(0);
+      const note = page.getByTestId("signup-legal-note");
+      await expect(note).toBeVisible();
+      const terms = lang === "en" ? "/en/terms/" : "/condiciones/";
+      const dpa = lang === "en" ? "/en/dpa/" : "/encargo-tratamiento/";
+      const privacy = lang === "en" ? "/en/privacy-notice/" : "/privacidad/";
+      for (const href of [terms, dpa, privacy]) await expect(note.locator(`a[href="${href}"]`)).toHaveCount(1);
+      const overflow = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, win: window.innerWidth, form: document.querySelector("main form")!.scrollWidth, formBox: document.querySelector("main form")!.clientWidth }));
+      expect(overflow.doc).toBeLessThanOrEqual(overflow.win);
+      expect(overflow.form).toBeLessThanOrEqual(overflow.formBox);
+      await page.screenshot({ path: `test-results/legal2/registro-${lang}-320.png`, fullPage: true });
     });
   }
 });
