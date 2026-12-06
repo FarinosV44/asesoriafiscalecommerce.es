@@ -1833,9 +1833,9 @@ test.describe("servicios (D9)", () => {
   });
 
   // Matriz de maquetación: sin desbordes, cajas iguales y botones de una línea, en los seis anchos y en los dos idiomas.
-  const SHOTS = [375, 768, 1280];
+  const SHOTS = [390, 1280, 1920];
   for (const lang of ["en", "es"] as const) {
-    for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+    for (const width of [320, 375, 390, 768, 1024, 1280, 1920]) {
       test(`${lang} a ${width} px: servicios no desborda, las cajas de una fila miden lo mismo y los botones no se parten`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1894,6 +1894,8 @@ test.describe("servicios (D9)", () => {
     for (const width of [390, 1280]) {
       test(`${lang} a ${width} px: axe sin violaciones en Inicio, servicios, solicitar y conversación`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 900 });
+        // Sin transiciones: el botón pulsado conserva el estado hover a medio mezclar (texto gris sobre coral) en el instante del análisis.
+        await page.emulateMedia({ reducedMotion: "reduce" });
         const { default: AxeBuilder } = await import("@axe-core/playwright");
         await setup(context, { svc: data() }, lang);
         for (const path of ["/app/", "/app/servicios/", "/app/servicios/solicitar/", `/app/servicios/expedientes/${kid(1)}/`, `/app/servicios/expedientes/${kid(1)}/?nuevo=1`]) {
@@ -1905,7 +1907,7 @@ test.describe("servicios (D9)", () => {
         await gotoReady(page, "/app/servicios/solicitar/");
         await page.getByRole("button", { name: lang === "en" ? "Send request" : "Enviar solicitud" }).click();
         const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-        expect(r.violations.map((v) => v.id), `solicitar con error @${lang}/${width}`).toEqual([]);
+        expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.any[0]?.message ?? ""}`).join(" | ")}`), `solicitar con error @${lang}/${width}`).toEqual([]);
       });
     }
   }
