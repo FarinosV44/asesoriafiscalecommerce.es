@@ -11,33 +11,33 @@
  */
 export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   // Gratis
-  "free.diagnosis": true,
+  "free.diagnosis": true, // D5: estado de cumplimiento por país a partir del perfil en /app/ y /app/paises/
   "free.calendar": true, // D6: calendario en /app/calendario/ (plazos, marcas, recordatorios y .ics)
-  "free.registrations": true,
-  "free.oss-counter": true,
+  "free.registrations": true, // D5: /app/paises/ con registros por país (altas, números, quién lo lleva)
+  "free.oss-counter": true, // D7: /app/ventas/ con entrada manual y contador del umbral de 10.000 €
   // Control
-  "control.everything-in-free": true,
-  "control.import": true,
-  "control.vat-estimate": true,
-  "control.epr-gpsr": true,
-  "control.reports": true,
-  "control.seats": true,
+  "control.everything-in-free": true, // las cuatro funciones de Gratis están construidas
+  "control.import": false,
+  "control.vat-estimate": true, // VATEST: /app/iva/ con estimateVat y guarda de plan estimacion_iva
+  "control.epr-gpsr": false,
+  "control.reports": false,
+  "control.seats": true, // TEAM-UI: /app/ajustes/usuarios/ con plazas del plan (3 en Control)
   // Gestión (software + servicios)
-  "gestion.control-included": true,
+  "gestion.control-included": false,
   "gestion.adviser": true,
   "gestion.obligations": true,
   "gestion.registrations": true,
   "gestion.representation": true,
   // Empresa
-  "empresa.multinational": true,
-  "empresa.multi-company": true,
+  "empresa.multinational": false,
+  "empresa.multi-company": true, // D4: /app/equipo/ y /app/equipo/nueva/ con tope de empresas por plan
   "empresa.integrations": true,
-  "empresa.contact": true,
+  "empresa.contact": false,
   "empresa.quote": true,
   // Módulos de la portada (pestañas del área privada)
-  "module.paises": true,
+  "module.paises": true, // D5: /app/paises/
   "module.calendario": true,
-  "module.umbral": true,
-  "module.documentos": true,
-  "module.servicios": true,
+  "module.umbral": true, // D7: /app/ventas/
+  "module.documentos": false,
+  "module.servicios": true, // D9: /app/servicios/
 };
