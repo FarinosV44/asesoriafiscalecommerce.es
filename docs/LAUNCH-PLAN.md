@@ -50,7 +50,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | D9 | `/app/servicios/`: encargos, expedientes, catálogo de precio cerrado, pagos, ofertas recibidas | D4 | L |
 | D11 | Backoffice: empresas, encargos (alta y ciclo con conflicto, KYC, hoja de encargo, mandato), capacidades, pagos; migración `backoffice` | INT | L |
 | U8b | `/admin/planes/`: `plan_config`, cortesías, `enforce_limits`, desajustes y reprocesado | INT | M. Hecho (05/12/2026, rama `u8b`, sin integrar): límites por plan, cortesías con motivo y caducidad, interruptor con confirmación, comprobación en seco y reprocesado de eventos; el listado de cancelaciones de la app queda para cuando exista `admin_list_cancellations` (PLANUI) |
-| OFFERS | O1 (migración, `src/server/offers/*`, `src/lib/security/link-token.ts`) → O2 (admin y correo) ∥ O3 (página pública, checkout y webhook) | INT, D4, LEGAL | XL |
+| OFFERS | O1 (migración, `src/server/offers/*`, `src/lib/security/link-token.ts`; hecha) → O2 (admin y correo; hecha el 06/12/2026 en la rama offers-o2, sin integrar) ∥ O3 (página pública, checkout y webhook; pendiente) | INT, D4, LEGAL | XL |
 | TEAM | `entity_invitations`, invitar, aceptar, roles, quitar, salir; `/invitacion/[token]/` | D4, `link-token.ts` | M–L |
 | IMPORTS | Informe de transacciones de IVA de Amazon y exportación de pedidos de Shopify por archivo (CSV), `stream-csv.ts`, `sales_aggregates` | D7 | L |
 | VATEST | `src/rules/vat-estimate.ts` con `VAT_ESTIMATE_VERSION` y pantalla | D7, IMPORTS | M |

@@ -97,6 +97,9 @@ export interface SentOffer {
   recipientName: string | null;
   title: string;
   expiresAt: string;
+  /** Importe total sin IVA (céntimos) y periodicidad, tal como los devuelve la base al enviar: el correo se arma solo con esto (L2). */
+  amountCents: number;
+  billingInterval: OfferInterval;
   termsVersion: string;
   /** Huella del contenido congelado (sha256 hex). */
   contentSha256: string;
@@ -111,7 +114,16 @@ export interface SentOffer {
  * TERMS_VERSION vigente, la pone el llamante). Un reenvío (solo con el enlace aún vigente) rota el enlace (el anterior deja de
  * valer) y renueva la caducidad. Devuelve el enlace en claro: quien llama lo mete en el correo y lo descarta.
  */
-export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts: { termsVersion: string }): Promise<SentOffer> {
+/** Marca de tiempo tal como la devuelve la ficha (ISO con zona, hasta microsegundos): se pasa a la base como texto, sin pasar por Date (perdería los microsegundos). */
+export const OFFER_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/;
+
+/**
+ * `expectSendCount` y `expectUpdatedAt` son lo que PINTÓ la pantalla (campos ocultos del formulario), no una relectura: la base los compara
+ * bajo el cerrojo de la fila (L1: otro envío se adelantó; N2: el borrador se editó después de revisarlo, solo en el primer envío).
+ */
+export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts: { termsVersion: string; expectSendCount?: number; expectUpdatedAt?: string }): Promise<SentOffer> {
+  if (opts.expectSendCount !== undefined && !(Number.isInteger(opts.expectSendCount) && opts.expectSendCount >= 0 && opts.expectSendCount <= 10_000)) throw new OfferError("invalid", "send_count");
+  if (opts.expectUpdatedAt !== undefined && !(opts.expectUpdatedAt.length <= 40 && OFFER_TIMESTAMP_RE.test(opts.expectUpdatedAt))) throw new OfferError("invalid", "updated_at");
   const a = parseActor(actor);
   const offerId = parseId(id);
   const { token, hash } = (deps.newToken ?? generateLinkToken)();
@@ -121,6 +133,9 @@ export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts:
     p_id: offerId,
     p_token_hash: hash,
     p_terms_version: opts.termsVersion,
+    // Comprobación bajo el cerrojo de la fila: si otra petición se adelantó, la base responde offer_transition_invalid y no rota el enlace (L1).
+    p_expect_send_count: opts.expectSendCount ?? null,
+    p_expect_updated_at: opts.expectUpdatedAt ?? null,
   });
   return {
     id: String(r.id),
@@ -129,6 +144,8 @@ export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts:
     recipientName: (r.recipient_name as string | null) ?? null,
     title: String(r.title),
     expiresAt: String(r.expires_at),
+    amountCents: Number(r.amount_cents),
+    billingInterval: String(r.billing_interval) as OfferInterval,
     termsVersion: String(r.terms_version),
     contentSha256: String(r.content_sha256),
     resend: r.resend === true,
@@ -192,6 +209,8 @@ export interface OfferListRow {
   sent_at: string | null;
   expires_at: string | null;
   created_at: string;
+  /** Pago en curso (sesión de Checkout completada, oferta sin pagar) desde hace más de 7 días: aviso del listado. */
+  settling_overdue: boolean;
 }
 
 const listSchema = z.object({
@@ -364,17 +383,20 @@ export async function markOfferPaid(
     amountSubtotalCents: number;
     currency: string;
     payerId: string;
+    /** Obligatoria en las ofertas recurrentes y prohibida en las de pago único (la base lo exige). */
     subscriptionId?: string | null;
-    paymentIntentId?: string | null;
+    /** Obligatorio: sin el PaymentIntent una devolución total no podría cerrar la oferta (en las recurrentes, el de la primera factura). */
+    paymentIntentId: string;
   },
 ): Promise<PaidOutcome> {
   if (!Number.isSafeInteger(p.amountSubtotalCents) || p.amountSubtotalCents < 0) throw new OfferError("invalid", "amount");
+  if (!PAYMENT_INTENT_ID.test(String(p.paymentIntentId))) throw new OfferError("invalid", "payment_intent");
   if (p.paymentStatus !== "paid") throw new OfferError("payment_not_settled");
   return call<PaidOutcome>(deps, "offer_mark_paid", {
     p_id: parseId(offerId),
     p_session_id: parseSession(p.sessionId),
     p_subscription_id: p.subscriptionId ?? null,
-    p_payment_intent_id: p.paymentIntentId ?? null,
+    p_payment_intent_id: p.paymentIntentId,
     p_amount_subtotal: p.amountSubtotalCents,
     p_currency: String(p.currency).slice(0, 10),
     p_payer: parseId(p.payerId),
@@ -443,4 +465,15 @@ export async function markOfferSubscriptionCancel(deps: OfferDeps, actor: Actor,
 export async function isOfferSubscriptionCancelMarked(deps: OfferDeps, subscriptionId: string): Promise<boolean> {
   if (!SUBSCRIPTION_ID.test(subscriptionId)) throw new OfferError("invalid", "subscription");
   return call<boolean>(deps, "offer_subscription_cancel_marked", { p_subscription_id: subscriptionId });
+}
+
+/** Llamadas a Stripe del personal que se dejan en el rastro de auditoría (L3 de la auditoría de O2). */
+export type StripeAuditAction = "offer.refund_requested" | "offer.sub_cancel_stripe" | "offer.session_expired";
+/** Código de resultado (cerrado): nunca texto de Stripe. «already» = Stripe dijo que ya estaba hecho; «completed» = la sesión ya estaba completada. */
+export type StripeAuditOutcome = "ok" | "already" | "completed" | "failed" | "unavailable";
+
+/** Deja en admin_audit_log quién pidió una llamada a Stripe y cómo terminó. Se llama DESPUÉS de la llamada. */
+export async function auditOfferStripe(deps: OfferDeps, actor: Actor, id: string, action: StripeAuditAction, outcome: StripeAuditOutcome, count = 1): Promise<void> {
+  const a = parseActor(actor);
+  await call(deps, "admin_offer_audit_stripe", { p_admin: a.id, p_admin_email: a.email, p_id: parseId(id), p_action: action, p_outcome: outcome, p_count: count });
 }
