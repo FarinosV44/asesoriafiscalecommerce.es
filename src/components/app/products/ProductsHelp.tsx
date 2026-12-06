@@ -25,7 +25,7 @@ export function ProductsHelp({ lang }: { lang: PlatformLang }) {
           ))}
         </ul>
         <div className="flex flex-col gap-3 sm:flex-row">
-          <AppLink href={PRODUCTS_SERVICE_LINKS[lang].advice} className={buttonClasses({ variant: "secondary", className: "w-full sm:w-auto" })}>
+          <AppLink href={PRODUCTS_SERVICE_LINKS[lang].advice} className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
             {c.linkAdvice}
           </AppLink>
           <AppLink href={RESPONSIBLE_PERSON_REQUEST} className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>

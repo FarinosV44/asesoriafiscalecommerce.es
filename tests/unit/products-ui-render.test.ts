@@ -157,6 +157,21 @@ describe("ProductCard", () => {
     }
   });
 
+  it("sin países solo pide indicarlos: ni cuenta de puntos ni hallazgos relacionados, que dependen de los países", () => {
+    for (const lang of ["en", "es"] as const) {
+      const e = entry(lang, { countries_sold: [] });
+      expect(e.checklist.relatedFindings.length).toBeGreaterThan(0); // el motor sí los daría: la tarjeta no debe pintarlos
+      const html = render(createElement(ProductCard, { lang, entityId: E1, entry: e, findings: findingTexts(lang), canManage: true }));
+      expect(html).toContain('data-testid="product-scope-note"');
+      expect(html).not.toContain('data-testid="product-related"');
+      expect(strip(html)).not.toContain(e.checklist.headline);
+      expect(strip(html)).toContain(e.checklist.scopeNote!);
+    }
+    // Con países de fuera de la UE sí queda la frase de alcance de la lista.
+    const us = entry("en", { countries_sold: ["US"] });
+    expect(strip(render(createElement(ProductCard, { lang: "en", entityId: E1, entry: us, findings: {}, canManage: true })))).toContain(us.checklist.headline);
+  });
+
   it("con los seis puntos marcados dice «todos los puntos marcados» sin decir que el producto esté bien", () => {
     const e = entry("en", { manufacturer_in_eu: true, own_brand: false, manufacturer_identified: true, safety_information: true, traceability: true, technical_documentation: true, listing_information: true, category: "general" });
     const html = render(createElement(ProductCard, { lang: "en", entityId: E1, entry: e, findings: {}, canManage: false }));
@@ -226,6 +241,22 @@ describe("ProductForm", () => {
     const none = render(createElement(ProductForm, { lang, entityId: E1, initial: emptyProductForm(), rpOptions: [] }));
     expect(none).toContain('data-testid="product-rp-none"');
     expect(none).toContain("kind=gpsr_rp");
+  });
+
+  it.each(["en", "es"] as const)("cada pregunta Sí/No/Sin responder es un grupo con nombre accesible (la pregunta) y descripción (la ayuda) (%s)", (lang) => {
+    const html = render(createElement(ProductForm, { lang, entityId: E1, initial: emptyProductForm(), rpOptions: [] }));
+    const c = productsCopy(lang).form;
+    const groups = [...html.matchAll(/<div role="radiogroup" aria-labelledby="([^"]+)"(?: aria-describedby="([^"]+)")?[^>]*data-testid="tri-([a-z_]+)"/g)];
+    expect(groups).toHaveLength(8);
+    expect(html).not.toMatch(/<fieldset/);
+    for (const [, labelId, describedId, field] of groups) {
+      const q = c.questions[field as keyof typeof c.questions];
+      const label = html.match(new RegExp(`id="${labelId}"[^>]*>([^<]*)<`));
+      expect(label?.[1].replace(/&#x27;/g, "'").replace(/&amp;/g, "&"), field).toBe(q.label);
+      if (q.hint) expect(describedId, field).toBe(`tri-${field}-hint`);
+      else expect(describedId, field).toBeUndefined();
+      if (describedId) expect(html).toContain(`id="${describedId}"`);
+    }
   });
 
   it("al editar rellena lo guardado y el registro enlazado solo se habilita con «sí»", () => {

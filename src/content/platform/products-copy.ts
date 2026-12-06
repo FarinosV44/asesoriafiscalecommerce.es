@@ -28,7 +28,7 @@ const EN = {
     text: "Control adds a record for each product and a checklist of the points of the regulation, with what is missing and the next step for each one. Registrations stay in Countries and registrations.",
     plans: "See plans",
     registrations: "Go to countries and registrations",
-    note: "Countries and registrations, including responsible-person registrations, is part of every plan.",
+    note: "The Countries and registrations section, including responsible-person registrations, is included in every plan.",
   },
   stats: {
     label: "Product summary",
@@ -82,7 +82,7 @@ const EN = {
     advice: { title: "Legal advice on GPSR", text: "We advise on the information your products and listings must carry, and we review labels and product sheets as legal advisers. We do not issue declarations of conformity." },
     person: {
       title: "Responsible person in the EU",
-      text: "We consider acting as responsible person only after assessing each product individually, agreeing a written mandate and, where the product needs it, working with a technical collaborator. Our name can appear on your products only after that. Nothing on this page names us.",
+      text: "We consider acting as the responsible person only after assessing each product individually, agreeing a written mandate and, where the product needs it, working with a technical collaborator. Our name can appear on your products only after that. Nothing on this page names us.",
     },
     linkAdvice: "How GPSR advice works",
     linkPerson: "Ask us to assess a product",
@@ -174,7 +174,7 @@ const ES: ProductsCopy = {
     text: "Control añade una ficha por producto y una lista con los puntos del reglamento, lo que falta y el siguiente paso de cada uno. Los registros siguen en Países y registros.",
     plans: "Ver planes",
     registrations: "Ir a países y registros",
-    note: "Países y registros, con los registros de persona responsable, está incluido en todos los planes.",
+    note: "La sección Países y registros, con los registros de persona responsable, está incluida en todos los planes.",
   },
   stats: {
     label: "Resumen de productos",

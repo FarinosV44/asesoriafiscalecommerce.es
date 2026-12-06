@@ -34,7 +34,7 @@ export function ProductRemoveButton({ lang, entityId, id, name }: { lang: Platfo
   if (!asking) {
     return (
       <div className="min-w-0">
-        <button type="button" className={buttonClasses({ variant: "ghost", size: "md", className: "w-full whitespace-nowrap sm:w-auto" })} onClick={() => setAsking(true)} aria-label={c.aria(name)} data-testid="product-remove">
+        <button type="button" className={buttonClasses({ variant: "ghost", size: "md", className: "w-full shrink-0 whitespace-nowrap sm:w-auto" })} onClick={() => setAsking(true)} aria-label={c.aria(name)} data-testid="product-remove">
           {c.button}
         </button>
         {error && (
@@ -46,13 +46,13 @@ export function ProductRemoveButton({ lang, entityId, id, name }: { lang: Platfo
     );
   }
   return (
-    <div role="group" aria-label={c.ask} className="min-w-0 space-y-2" data-testid="product-remove-confirm">
+    <div role="group" aria-label={c.ask} className="col-span-2 min-w-0 space-y-2 sm:col-span-1 sm:flex sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-2 sm:space-y-0" data-testid="product-remove-confirm">
       <p className="text-sm font-semibold">{c.ask}</p>
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <button type="button" className={buttonClasses({ variant: "secondary", size: "md", className: "w-full whitespace-nowrap sm:w-auto" })} onClick={confirm} disabled={loading} aria-busy={loading} autoFocus data-testid="product-remove-yes">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <button type="button" className={buttonClasses({ variant: "secondary", size: "md", className: "w-full shrink-0 sm:w-auto sm:whitespace-nowrap" })} onClick={confirm} disabled={loading} aria-busy={loading} autoFocus data-testid="product-remove-yes">
           {loading ? c.removing : c.confirm}
         </button>
-        <button type="button" className={buttonClasses({ variant: "ghost", size: "md", className: "w-full whitespace-nowrap sm:w-auto" })} onClick={() => setAsking(false)} disabled={loading}>
+        <button type="button" className={buttonClasses({ variant: "ghost", size: "md", className: "w-full shrink-0 sm:w-auto sm:whitespace-nowrap" })} onClick={() => setAsking(false)} disabled={loading}>
           {c.cancel}
         </button>
       </div>

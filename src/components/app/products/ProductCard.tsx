@@ -26,7 +26,8 @@ export function ProductCard({ lang, entityId, entry, findings, canManage }: { la
   const open = checklist.counts.missing + checklist.counts.unanswered;
   const statusLabel = status === "pending" ? c.card.status.pending(open) : c.card.status[status];
   const chips = countryChips(product.countries_sold, lang);
-  const related = checklist.relatedFindings.map((f) => findings[f.id]).filter((f): f is FindingText => Boolean(f));
+  const noCountries = checklist.scope === "unknown_market";
+  const related = noCountries ? [] : checklist.relatedFindings.map((f) => findings[f.id]).filter((f): f is FindingText => Boolean(f));
   const category = c.form.categories[product.category];
   const editHref = `/app/productos/${product.id}/`;
 
@@ -37,14 +38,16 @@ export function ProductCard({ lang, entityId, entry, findings, canManage }: { la
       id={`product-${product.id}`}
       testId="product-card"
       className="scroll-mt-20"
+      actionsClassName="w-full sm:w-auto"
       actions={
         canManage ? (
-          <>
-            <AppLink href={editHref} aria-label={c.card.editAria(product.name)} className={buttonClasses({ variant: "ghost", size: "md", className: "w-full whitespace-nowrap sm:w-auto" })} data-testid="product-edit">
+          // Móvil: la fila de acciones va debajo del título, a ancho completo y en dos columnas iguales (la confirmación ocupa las dos).
+          <div className="has-[[data-testid=product-remove-confirm]]:[&>a]:col-span-2 grid w-full grid-cols-2 items-start gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <AppLink href={editHref} aria-label={c.card.editAria(product.name)} className={buttonClasses({ variant: "ghost", size: "md", className: "w-full shrink-0 whitespace-nowrap sm:w-auto" })} data-testid="product-edit">
               {c.card.edit}
             </AppLink>
             <ProductRemoveButton lang={lang} entityId={entityId} id={product.id} name={product.name} />
-          </>
+          </div>
         ) : undefined
       }
     >
@@ -55,7 +58,7 @@ export function ProductCard({ lang, entityId, entry, findings, canManage }: { la
               {statusLabel}
             </span>
           </Pill>
-          <p className="text-ink-700 min-w-0 text-sm">{checklist.headline}</p>
+          {!noCountries && <p className="text-ink-700 min-w-0 text-sm">{checklist.headline}</p>}
         </div>
 
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
@@ -94,7 +97,7 @@ export function ProductCard({ lang, entityId, entry, findings, canManage }: { la
             <h4 className="font-semibold">{c.card.checklist}</h4>
             <ol className="divide-sand-300 mt-1 divide-y" data-testid="gpsr-items">
               {checklist.items.map((item) => (
-                <li key={item.id} className="grid gap-x-5 gap-y-2 py-4 sm:grid-cols-[13.5rem_minmax(0,1fr)]" data-testid="gpsr-item" data-item={item.id} data-state={item.state}>
+                <li key={item.id} className="grid gap-x-6 gap-y-2 py-4 lg:grid-cols-[12.5rem_minmax(0,1fr)]" data-testid="gpsr-item" data-item={item.id} data-state={item.state}>
                   <div>
                     <Pill tone={STATE_TONE[item.state]} className="whitespace-normal">
                       {item.stateLabel}

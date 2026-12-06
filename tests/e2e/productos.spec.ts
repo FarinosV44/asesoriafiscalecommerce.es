@@ -660,7 +660,7 @@ test.describe("Productos GPSR (interfaz): maquetación", () => {
         const first = card(page, "Trail sneaker").getByTestId("gpsr-item").first();
         const pill = (await first.locator("> div").nth(0).boundingBox())!;
         const text = (await first.locator("> div").nth(1).boundingBox())!;
-        if (width >= 640) expect(Math.abs(pill.y - text.y), "estado y texto alineados").toBeLessThanOrEqual(2);
+        if (width >= 1024) expect(Math.abs(pill.y - text.y), "estado y texto alineados").toBeLessThanOrEqual(2);
         else expect(text.y, "estado encima del texto").toBeGreaterThan(pill.y);
         if (SHOTS) await page.screenshot({ path: `${DIR}/productos-${lang}-${width}.png`, fullPage: true });
         expect(problems, `${lang} @${width}`).toEqual([]);
@@ -697,7 +697,7 @@ test.describe("Productos GPSR (interfaz): maquetación", () => {
         expect(cut, "opciones con texto cortado").toBe(0);
         // Desde 1024 px, la pregunta y sus opciones van en dos columnas alineadas; por debajo, apiladas.
         const q = await page.getByTestId("tri-manufacturer_identified").evaluate((fs) => {
-          const legend = fs.querySelector("legend")!.getBoundingClientRect();
+          const legend = fs.querySelector("[id$='-label']")!.getBoundingClientRect();
           const first = fs.querySelector("label")!.getBoundingClientRect();
           return { legendTop: legend.top, optionsTop: first.top, legendRight: legend.right, optionsLeft: first.left };
         });

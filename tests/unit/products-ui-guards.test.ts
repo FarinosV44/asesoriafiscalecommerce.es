@@ -5,6 +5,22 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
 
+describe("ProductForm: un solo envío", () => {
+  it("el botón de guardar sigue deshabilitado tras guardar con éxito (hasta que navega): `loading` solo se apaga en las ramas de error", () => {
+    const form = read("src/components/app/products/ProductForm.tsx");
+    const start = form.indexOf("await saveProduct(");
+    const push = form.indexOf("router.push(", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(push).toBeGreaterThan(start);
+    const between = form.slice(start, push);
+    // Dos reinicios, cada uno dentro de su rama de error (`!r` y `!r.ok`), y ninguno antes de ellas.
+    expect(between.match(/setLoading\(false\)/g)).toHaveLength(2);
+    expect(between.indexOf("setLoading(false)")).toBeGreaterThan(between.indexOf("if (!r) {"));
+    expect(between).toMatch(/if \(!r\) \{\s*setLoading\(false\);/);
+    expect(between).toMatch(/if \(!r\.ok\) \{\s*setLoading\(false\);/);
+  });
+});
+
 /** Redes estructurales de /app/productos/ (APP-DESIGN §2.12, F6): el derecho del plan se comprueba en el servidor y antes de leer o escribir. */
 describe("/app/productos/: el plan se comprueba en el servidor antes de tocar datos", () => {
   const list = read("src/app/(plataforma)/app/(shell)/productos/page.tsx");

@@ -31,14 +31,29 @@ import type { PlatformLang } from "@/lib/platform-lang";
 type El = HTMLInputElement | HTMLTextAreaElement | null;
 type Errors = Partial<Record<ProductField, string | null>>;
 
-/** Tres opciones (sí, no, sin responder) como grupo de botones de radio: una sola pregunta por fila, sin lista desplegable. */
+/**
+ * Tres opciones (sí, no, sin responder) como grupo de botones de radio: una sola pregunta por fila, sin lista desplegable. El grupo es un
+ * `radiogroup` con la pregunta como nombre (`aria-labelledby`) y la ayuda como descripción: un `<legend>` dentro de un `<div>` no daba nombre.
+ */
 function TriChoice({ lang, field, label, hint, value, onChange }: { lang: PlatformLang; field: TriField; label: string; hint: string; value: Tri; onChange: (v: Tri) => void }) {
   const c = productsCopy(lang).form;
   return (
-    <fieldset className="min-w-0 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-center lg:gap-x-8" data-testid={`tri-${field}`}>
+    <div
+      role="radiogroup"
+      aria-labelledby={`tri-${field}-label`}
+      aria-describedby={hint ? `tri-${field}-hint` : undefined}
+      className="min-w-0 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-center lg:gap-x-8"
+      data-testid={`tri-${field}`}
+    >
       <div className="min-w-0">
-        <legend className="form-label">{label}</legend>
-        {hint && <p className="form-hint">{hint}</p>}
+        <p id={`tri-${field}-label`} className="form-label">
+          {label}
+        </p>
+        {hint && (
+          <p id={`tri-${field}-hint`} className="form-hint">
+            {hint}
+          </p>
+        )}
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2 lg:mt-0">
         {TRI_VALUES.map((v) => (
@@ -51,7 +66,7 @@ function TriChoice({ lang, field, label, hint, value, onChange }: { lang: Platfo
           </label>
         ))}
       </div>
-    </fieldset>
+    </div>
   );
 }
 
@@ -116,9 +131,13 @@ export function ProductForm({
     setErrors({});
     setLoading(true);
     const r = await saveProduct({ entityId, ...(productId ? { id: productId } : {}), values: productPayload(v) }).catch(() => null);
-    setLoading(false);
-    if (!r) return setFailed({ message: authCopy(lang).server.failed, plan: false });
+    // `loading` solo se apaga si falla: con éxito el botón sigue deshabilitado mientras dura la navegación (evita un segundo alta con doble clic).
+    if (!r) {
+      setLoading(false);
+      return setFailed({ message: authCopy(lang).server.failed, plan: false });
+    }
     if (!r.ok) {
+      setLoading(false);
       if (r.field) {
         setErrors({ [r.field]: r.message });
         return focus(r.field);
@@ -201,7 +220,7 @@ export function ProductForm({
           {(["own_brand", "manufacturer_in_eu", "has_eu_responsible_person"] as const).map((k) => (
             <TriChoice key={k} lang={lang} field={k} label={f.questions[k].label} hint={f.questions[k].hint} value={v[k]} onChange={(x) => set(k, x)} />
           ))}
-          <div className="max-w-xl">
+          <div>
             {rpOptions.length === 0 ? (
               <div className="space-y-2" data-testid="product-rp-none">
                 <p className="form-label">{f.registration}</p>
