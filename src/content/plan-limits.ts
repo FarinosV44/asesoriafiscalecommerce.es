@@ -175,8 +175,8 @@ export function parseEntitlements(raw: unknown): Entitlements {
 
 /** Mensajes de los errores `plan_limit:<clave>` que lanzan los disparadores (docs/APP-DESIGN.md §2.7 y D3). */
 const PLAN_LIMIT_MESSAGES: Readonly<Record<PlanLimitErrorKey, { es: string; en: string }>> = {
-  entities: { es: "Has llegado al número de empresas de tu plan. Pasa a Control para añadir más.", en: "You have reached the number of companies in your plan. Move to Control to add more." },
-  seats: { es: "Has llegado al número de usuarios de tu plan. Pasa a Control para invitar a más personas.", en: "You have reached the number of users in your plan. Move to Control to invite more people." },
+  entities: { es: "Has llegado al número de empresas que incluye tu plan. Para añadir más, consulta los planes.", en: "You have reached the number of companies your plan includes. To add more, see the plans." },
+  seats: { es: "Has llegado al número de usuarios que incluye tu plan. Para invitar a más personas, consulta los planes.", en: "You have reached the number of users your plan includes. To invite more people, see the plans." },
   storageMb: { es: "Has llegado al almacenamiento de tu plan. Borra documentos o cambia de plan.", en: "You have reached your plan's storage. Delete documents or change plan." },
   importsPerMonth: {
     es: "Has llegado al límite de importaciones de este mes en tu plan. Se renueva el mes que viene o al cambiar de plan.",
@@ -192,7 +192,12 @@ const PLAN_LIMIT_MESSAGES: Readonly<Record<PlanLimitErrorKey, { es: string; en: 
   },
 };
 
+/** Texto de una clave ya clasificada (p. ej. el `detail` de `classifyDbError`): la pantalla no fabrica `plan_limit:${detail}`. */
+export function planLimitText(key: PlanLimitErrorKey, locale: "es" | "en" = "en"): string {
+  return PLAN_LIMIT_MESSAGES[key][locale === "es" ? "es" : "en"];
+}
+
 export function planLimitMessage(error: { message?: string } | null | undefined, locale: "es" | "en" = "en"): string | null {
   const k = planLimitKey(error);
-  return k ? PLAN_LIMIT_MESSAGES[k][locale === "es" ? "es" : "en"] : null;
+  return k ? planLimitText(k, locale) : null;
 }

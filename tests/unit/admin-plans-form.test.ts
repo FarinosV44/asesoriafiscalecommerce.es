@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { LIMIT_KEYS } from "@/content/plan-limits";
-import { EVENT_ID, endOfDayMadrid, parseExpiry, parseLimitField, parseLimitsForm, parseOverrideForm, parseReason, PartialLimitsSchema, todayMadrid } from "@/server/admin/plans-form";
+import { EVENT_ID, endOfDayMadrid, importsOnlyWithoutEffect, parseExpiry, parseLimitField, parseLimitsForm, parseOverrideForm, parseReason, PartialLimitsSchema, todayMadrid } from "@/server/admin/plans-form";
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -120,6 +120,17 @@ describe("auditoría U8b: motivo, cortesía sin efecto y fecha de Madrid", () =>
     expect(parseOverrideForm(form({ ...ok, plan_override: "free" }), NOW)).toEqual({ ok: false, error: "sin-efecto" });
     expect(parseOverrideForm(form({ ...ok, plan_override: "free", limit_entities: "3" }), NOW).ok).toBe(true);
     expect(parseOverrideForm(form({ ...ok, plan_override: "control" }), NOW).ok).toBe(true);
+  });
+  it("D3: dar a «Gratis» solo importaciones al mes no tiene efecto (importar es de Control): se rechaza con su aviso", () => {
+    expect(parseOverrideForm(form({ ...ok, plan_override: "free", limit_importsPerMonth: "5" }), NOW)).toEqual({ ok: false, error: "importaciones-sin-efecto" });
+    expect(parseOverrideForm(form({ ...ok, plan_override: "free", limit_importsPerMonth: "5", limit_storageMb: "500" }), NOW).ok).toBe(true);
+    expect(parseOverrideForm(form({ ...ok, plan_override: "control", limit_importsPerMonth: "5" }), NOW).ok).toBe(true);
+    // Sin plan concedido, el plan efectivo depende de la cuenta (puede pagar Control): no se puede decidir aquí.
+    expect(parseOverrideForm(form({ ...ok, plan_override: "", limit_importsPerMonth: "5" }), NOW).ok).toBe(true);
+    expect(importsOnlyWithoutEffect("free", { importsPerMonth: 5 })).toBe(true);
+    expect(importsOnlyWithoutEffect("free", { importsPerMonth: 5, seats: 2 })).toBe(false);
+    expect(importsOnlyWithoutEffect("control", { importsPerMonth: 5 })).toBe(false);
+    expect(importsOnlyWithoutEffect(null, { importsPerMonth: 5 })).toBe(false);
   });
   it("el mínimo del selector de fecha es el día de HOY EN MADRID, no el de UTC", () => {
     expect(todayMadrid(new Date("2026-12-05T23:30:00Z"))).toBe("2026-12-06");

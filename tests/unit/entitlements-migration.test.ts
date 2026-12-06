@@ -98,11 +98,20 @@ describe("estructura", () => {
                 has_function_privilege('authenticated', p.oid, 'execute') as auth, has_function_privilege('service_role', p.oid, 'execute') as svc,
                 p.proconfig as cfg
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-          where n.nspname = 'app_private' and p.proname in ('feature_min_plan', 'plan_allows', 'plan_feature_guard', 'sales_imports_plan_guard', 'entity_row_cap')`,
+          where n.nspname = 'app_private' and p.proname in ('feature_min_plan', 'plan_allows', 'plan_feature_guard', 'sales_imports_plan_guard', 'entity_row_cap',
+                                                            'entity_row_cap_fast', 'plan_identity_guard')`,
       )
     ).rows;
     expect(rows.map((r) => r.fn).sort()).toEqual(
-      ["app_private.entity_row_cap", "app_private.feature_min_plan", "app_private.plan_allows", "app_private.plan_feature_guard", "app_private.sales_imports_plan_guard"].sort(),
+      [
+        "app_private.entity_row_cap",
+        "app_private.entity_row_cap_fast",
+        "app_private.feature_min_plan",
+        "app_private.plan_allows",
+        "app_private.plan_feature_guard",
+        "app_private.plan_identity_guard",
+        "app_private.sales_imports_plan_guard",
+      ].sort(),
     );
     for (const r of rows) {
       expect([r.pub, r.anon, r.auth, r.svc], r.fn).toEqual([false, false, false, false]);
@@ -202,8 +211,9 @@ describe("funciones de pago que se escriben en la base: plan_limit:<función>", 
       await expect(insertEpr(t, u, e)).rejects.toThrow(/plan_limit:epr/);
       await expect(insertProduct(t, u, e)).rejects.toThrow(/plan_limit:productos/);
       await expect(insertAlert(t, u, e)).rejects.toThrow(/plan_limit:avisos_correo/);
-      // Importar: Gratis tiene 0 importaciones al mes, que salta primero.
-      await expect(commitImport(t, e, u)).rejects.toThrow(/plan_limit:importsPerMonth/);
+      // Importar: la función de pago se comprueba al principio de sales_import_commit, antes que el cupo (Gratis tiene 0
+      // importaciones al mes): una cuenta Gratis recibe plan_limit:csv_generico, no importsPerMonth.
+      await expect(commitImport(t, e, u)).rejects.toThrow(/plan_limit:csv_generico/);
       // Aunque el admin dé cupo de importaciones a Gratis en plan_config, la importación sigue siendo de Control.
       await t.db.query(`insert into public.plan_config (plan_id, limits) values ('free', '{"importsPerMonth": 5}')`);
       try {
@@ -252,7 +262,7 @@ describe("funciones de pago que se escriben en la base: plan_limit:<función>", 
     }
   });
 
-  it("al bajar de plan los datos se conservan: se editan y se borran, pero no hay altas nuevas (APP-DESIGN §3.4)", async () => {
+  it("al bajar de plan los datos se conservan: se editan y se borran, pero no hay altas nuevas (APP-DESIGN §3.4, D-073)", async () => {
     const u = uid();
     await t.users(u);
     const e = await entityFor(t, u);
@@ -261,7 +271,9 @@ describe("funciones de pago que se escriben en la base: plan_limit:<función>", 
     try {
       const [{ id }] = await t.as<{ id: string }>(u, "aal1", `insert into public.products (entity_id, name, category, countries_sold) values ($1, 'Guardado', 'general', '{}') returning id`, [e]);
       await subscribe(t, u, "control", "canceled");
-      await t.as(u, "aal1", `update public.products set name = 'Editado' where id = $1`, [id]);
+      // Editar lo que no identifica la ficha sigue permitido; reidentificarla (nombre, SKU, categoría) no (D-073).
+      await t.as(u, "aal1", `update public.products set notes = 'Editado', countries_sold = '{FR}' where id = $1`, [id]);
+      await expect(t.as(u, "aal1", `update public.products set name = 'Editado' where id = $1`, [id])).rejects.toThrow(/plan_limit:productos/);
       await expect(insertProduct(t, u, e, "Nuevo")).rejects.toThrow(/plan_limit:productos/);
       await t.as(u, "aal1", `delete from public.products where id = $1`, [id]);
       expect((await t.one<{ n: number }>(`select count(*)::int as n from public.products where entity_id = $1`, [e])).n).toBe(0);
@@ -524,11 +536,13 @@ describe("auditoría de seguridad de D3 (7d204f6)", () => {
     // El resto de columnas que el servidor ya escribía siguen disponibles.
     await t.asService(`update public.custom_deadlines set title = 'Renombrado' where entity_id = $1`, [b]);
     for (const tbl of MOVABLE.filter((x) => x !== "sales_imports")) {
-      // Todas las columnas salvo entity_id (GRANT por columnas en lugar del de tabla).
+      // Todas las columnas salvo entity_id (GRANT por columnas en lugar del de tabla). En documents, tampoco los hechos que
+      // comprueba el servidor al dar de alta (ronda de 3caad48, punto 4).
+      const skip = tbl === "documents" ? ["entity_id", "size_bytes", "sha256", "storage_path", "verified_at"] : ["entity_id"];
       const missing = await t.one<{ cols: string[] | null }>(
         `select array_agg(column_name::text order by column_name) as cols from information_schema.columns
-          where table_schema = 'public' and table_name = $1 and column_name <> 'entity_id' and not has_column_privilege('service_role', $2, column_name, 'UPDATE')`,
-        [tbl, `public.${tbl}`],
+          where table_schema = 'public' and table_name = $1 and column_name <> all ($3::text[]) and not has_column_privilege('service_role', $2, column_name, 'UPDATE')`,
+        [tbl, `public.${tbl}`, skip],
       );
       expect(missing.cols, `service_role sigue actualizando el resto de columnas de ${tbl}`).toBeNull();
     }
@@ -565,8 +579,9 @@ describe("auditoría de seguridad de D3 (7d204f6)", () => {
       expect(inA).toMatch(RLS_REJECT);
       expect(await ins(RO)).toBe(inA);
       expect(await ins("00000000-0000-4000-8000-00000000abcd")).toBe(inA);
-      // Quien sí escribe sigue sin poder enlazar un registro de otra empresa.
-      await expect(t.as(OWNER, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, current_date, 'x', $2)`, [EA, RO])).rejects.toThrow(/cross_entity_reference:registration_id/);
+      // Quien sí escribe sigue sin poder enlazar un registro de otra empresa: desde la ronda de 3caad48 lo para la clave
+      // foránea compuesta (el mismo 23503 que con un registro inexistente), antes que same_entity_refs.
+      await expect(t.as(OWNER, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, current_date, 'x', $2)`, [EA, RO])).rejects.toThrow(/custom_deadlines_registration_fk/);
     });
 
     it("cases_domain_guard: quien no es de la empresa no averigua si alguien es miembro (mismo error de la RLS)", async () => {
@@ -600,6 +615,316 @@ describe("auditoría de seguridad de D3 (7d204f6)", () => {
   });
 });
 
+/** Ejecuta varias sentencias en UNA transacción como `who` (authenticated) o como el servidor (who = null). */
+const inOneTransaction = (db: TestDb, who: string | null, sqls: [string, unknown[]][]) =>
+  db.db.transaction(async (tx) => {
+    const claims = who ? { sub: who, aal: "aal1", role: "authenticated" } : { role: "service_role" };
+    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
+    await tx.query(`set local role ${who ? "authenticated" : "service_role"}`);
+    for (const [sql, params] of sqls) await tx.query(sql, params);
+  });
+
+describe("ronda de arreglos de D3 (auditoría de seguridad y revisión de 3caad48)", () => {
+  describe("1. una inserción masiva por encima del tope falla pronto (BEFORE ROW sin leer la tabla)", () => {
+    it("cada tabla con tope lleva el contador rápido BEFORE ROW con el mismo tope y su marca de sentencia BEFORE STATEMENT", async () => {
+      const rows = (
+        await t.db.query<{ rel: string; tgname: string; def: string; row: boolean; before: boolean; insert: boolean }>(
+          `select tg.tgrelid::regclass::text as rel, tg.tgname, pg_get_triggerdef(tg.oid) as def,
+                  (tg.tgtype & 1) <> 0 as row, (tg.tgtype & 2) <> 0 as before, (tg.tgtype & 4) <> 0 as insert
+             from pg_trigger tg join pg_proc p on p.oid = tg.tgfoid
+            where not tg.tgisinternal and p.proname = 'entity_row_cap_fast' order by 1, 2`,
+        )
+      ).rows;
+      for (const [table, { cap }] of Object.entries(CAP_TABLES)) {
+        const mine = rows.filter((r) => r.rel.replace(/^public./, "") === table);
+        expect(mine.map((r) => ({ row: r.row, before: r.before, insert: r.insert })), table).toEqual([
+          { row: true, before: true, insert: true },
+          { row: false, before: true, insert: true },
+        ]);
+        expect(mine[0].def, table).toContain(`entity_row_cap_fast('${cap}')`);
+      }
+      expect(rows).toHaveLength(Object.keys(CAP_TABLES).length * 2);
+      // No lee ninguna tabla ni toma bloqueos: corre antes de la RLS y no puede responder nada sobre la empresa.
+      const src = (await t.one<{ src: string }>(`select prosrc as src from pg_proc where proname = 'entity_row_cap_fast'`)).src;
+      expect(src).not.toMatch(/\b(from|join|lock|execute|perform\s+pg_)\b|advisory/i);
+    });
+
+    it("una sentencia sobredimensionada falla tras como mucho tope+1 filas, como cliente y como servidor", async () => {
+      const u = uid();
+      await t.users(u);
+      await subscribe(t, u, "control");
+      const e = await entityFor(t, u);
+      await t.db.exec(`create sequence if not exists public.zz_filas; grant usage on sequence public.zz_filas to authenticated, service_role;`);
+      const probes: [string, number, string][] = [
+        ["custom_deadlines", 200, `insert into public.custom_deadlines (entity_id, due_on, title) select $1, current_date, 'R' || nextval('public.zz_filas') from generate_series(1, 100000)`],
+        ["products", 2000, `insert into public.products (entity_id, name, category) select $1, 'P' || nextval('public.zz_filas'), 'general' from generate_series(1, 100000)`],
+        ["epr_quantities", 5000, `insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity) select $1, 'ES', 'other', 'c' || nextval('public.zz_filas'), 2026, 'Y', 'kg', 1 from generate_series(1, 100000)`],
+      ];
+      for (const [table, cap, sql] of probes) {
+        for (const who of ["cliente", "servidor"] as const) {
+          await t.db.query(`select setval('public.zz_filas', 1, false)`);
+          const run = who === "cliente" ? t.as(u, "aal1", sql, [e]) : t.asService(sql, [e]);
+          await expect(run, `${table} ${who}`).rejects.toThrow(new RegExp(`hard_limit:${table}`));
+          const generated = Number((await t.one<{ v: string }>(`select last_value as v from public.zz_filas`)).v);
+          expect(generated, `${table} ${who}: filas generadas antes de fallar`).toBeLessThanOrEqual(cap + 1);
+        }
+      }
+      expect((await t.one<{ n: number }>(`select count(*)::int as n from public.custom_deadlines where entity_id = $1`, [e])).n).toBe(0);
+    }, 60_000);
+
+    it("la respuesta es la misma exista o no la empresa (el contador no lee nada)", async () => {
+      const u = uid();
+      await t.users(u);
+      const e = await entityFor(t, u);
+      const ghost = "00000000-0000-4000-8000-00000000c0de";
+      const many = `insert into public.custom_deadlines (entity_id, due_on, title) select $1, current_date, 'R' || i from generate_series(1, 100000) i`;
+      const real = await errorText(t.asService(many, [e]), [e]);
+      expect(real).toMatch(/^hard_limit:custom_deadlines/);
+      expect(await errorText(t.asService(many, [ghost]), [ghost])).toBe(real);
+    });
+
+    it("dos sentencias de la misma transacción no comparten el contador; el AFTER STATEMENT sigue siendo la comprobación válida", async () => {
+      const u = uid();
+      await t.users(u);
+      const e = await entityFor(t, u);
+      const ins = (n: number): [string, unknown[]] => [`insert into public.custom_deadlines (entity_id, due_on, title) select $1, current_date, 'R' || i from generate_series(1, ${n}) i`, [e]];
+      const del: [string, unknown[]] = [`delete from public.custom_deadlines where entity_id = $1`, [e]];
+      // 150 + borrar + 150: con un contador compartido serían 300 > 200 y fallaría sin motivo.
+      await inOneTransaction(t, u, [ins(150), del, ins(150)]);
+      await inOneTransaction(t, null, [del, ins(150), del, ins(150)]);
+      expect((await t.one<{ n: number }>(`select count(*)::int as n from public.custom_deadlines where entity_id = $1`, [e])).n).toBe(150);
+      // 150 ya guardadas + 60 en otra sentencia: el contador rápido no salta (60), el recuento AFTER STATEMENT sí (210 > 200).
+      await expect(inOneTransaction(t, u, [ins(60)])).rejects.toThrow(/hard_limit:custom_deadlines/);
+      await inOneTransaction(t, u, [ins(50)]);
+    });
+
+    it("el contador rápido se niega a funcionar como AFTER (una migración futura no puede convertirlo en otra cosa)", async () => {
+      const db = await createTestDb();
+      await db.users(OWNER);
+      const e = await entityFor(db, OWNER);
+      await db.db.exec(`create table public.zz_sonda (id serial primary key, entity_id uuid not null)`);
+      await db.db.exec(`create trigger zz_sonda_fast after insert on public.zz_sonda for each row execute function app_private.entity_row_cap_fast('5')`);
+      await expect(db.db.query(`insert into public.zz_sonda (entity_id) values ($1)`, [e])).rejects.toThrow(/before_only/);
+    }, 60_000);
+  });
+
+  describe("2. tras bajar de plan se editan cantidades y se borra, pero no se reidentifican filas de EPR ni de productos", () => {
+    let u: string;
+    let e: string;
+    let q: string;
+    let p: string;
+    beforeAll(async () => {
+      u = uid();
+      await t.users(u);
+      e = await entityFor(t, u);
+      await subscribe(t, u, "control");
+      await setEnforce(t, true);
+      try {
+        q = (await t.as<{ id: string }>(u, "aal1", `insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity) values ($1, 'ES', 'packaging', 'paper', 2026, 'Y', 'kg', 10) returning id`, [e]))[0].id;
+        p = (await t.as<{ id: string }>(u, "aal1", `insert into public.products (entity_id, name, sku, category) values ($1, 'Lámpara', 'SKU-1', 'general') returning id`, [e]))[0].id;
+      } finally {
+        await setEnforce(t, false);
+      }
+      await subscribe(t, u, "control", "canceled");
+    });
+    const downgraded = async (fn: () => Promise<void>) => {
+      await setEnforce(t, true);
+      try {
+        await fn();
+      } finally {
+        await setEnforce(t, false);
+      }
+    };
+
+    it("EPR: cambiar la cantidad sí; país, flujo, categoría, año, periodo o unidad no (plan_limit:epr); borrar sí", async () => {
+      await downgraded(async () => {
+        await t.as(u, "aal1", `update public.epr_quantities set quantity = 12 where id = $1`, [q]);
+        for (const set of [`country = 'FR'`, `stream = 'other'`, `category = 'glass'`, `year = 2027`, `period = 'Q1'`, `stream = 'weee', unit = 'units'`]) {
+          await expect(t.as(u, "aal1", `update public.epr_quantities set ${set} where id = $1`, [q]), set).rejects.toThrow(/plan_limit:epr/);
+        }
+        // Tampoco el servidor: el derecho es de la cuenta.
+        await expect(t.asService(`update public.epr_quantities set category = 'glass' where id = $1`, [q])).rejects.toThrow(/plan_limit:epr/);
+        expect(await t.one(`select country, category, quantity::float as quantity from public.epr_quantities where id = $1`, [q])).toEqual({ country: "ES", category: "paper", quantity: 12 });
+      });
+    });
+
+    it("productos: notas, países y demás campos sí; nombre, SKU o categoría no, tampoco con un upsert (on conflict do update)", async () => {
+      await downgraded(async () => {
+        await t.as(u, "aal1", `update public.products set notes = 'nota', countries_sold = '{FR,IT}', safety_information = true where id = $1`, [p]);
+        // Reescribir con los mismos valores no es reidentificar (el formulario envía todos los campos).
+        await t.as(u, "aal1", `update public.products set name = 'Lámpara', sku = 'SKU-1', category = 'general' where id = $1`, [p]);
+        for (const set of [`name = 'Juguete'`, `sku = 'SKU-NEW'`, `sku = null`, `category = 'toys'`]) {
+          await expect(t.as(u, "aal1", `update public.products set ${set} where id = $1`, [p]), set).rejects.toThrow(/plan_limit:productos/);
+        }
+        await expect(
+          t.as(u, "aal1", `insert into public.products (entity_id, name, sku, category) values ($1, 'Otro', 'SKU-1', 'cosmetics') on conflict (entity_id, sku) do update set name = excluded.name, category = excluded.category`, [e]),
+        ).rejects.toThrow(/plan_limit:productos/);
+        await t.as(u, "aal1", `insert into public.products (entity_id, name, sku, category, notes) values ($1, 'Otro', 'SKU-1', 'cosmetics', 'upsert') on conflict (entity_id, sku) do update set notes = excluded.notes`, [e]);
+        expect(await t.one(`select name, sku, category, notes from public.products where id = $1`, [p])).toEqual({ name: "Lámpara", sku: "SKU-1", category: "general", notes: "upsert" });
+      });
+    });
+
+    it("con el plan, con enforce_limits apagado o fuera de la empresa: sin plan_limit", async () => {
+      // Apagado: todo abierto.
+      await t.as(u, "aal1", `update public.products set name = 'Sin límites' where id = $1`, [p]);
+      // Quien no es de la empresa no actualiza nada (RLS) y no averigua el plan.
+      await downgraded(async () => {
+        expect(await t.as(OUTSIDER, "aal1", `update public.products set name = 'Ajeno' where id = $1 returning id`, [p])).toEqual([]);
+        await subscribe(t, u, "control");
+        try {
+          await t.as(u, "aal1", `update public.products set name = 'Lámpara', category = 'toys' where id = $1`, [p]);
+          await t.as(u, "aal1", `update public.epr_quantities set category = 'glass' where id = $1`, [q]);
+        } finally {
+          await subscribe(t, u, "control", "canceled");
+        }
+      });
+    });
+
+    it("la guarda es AFTER UPDATE FOR EACH STATEMENT con las columnas que identifican la fila, y se niega a funcionar de otro modo", async () => {
+      const defs = (
+        await t.db.query<{ def: string }>(`select pg_get_triggerdef(tg.oid) as def from pg_trigger tg join pg_proc p on p.oid = tg.tgfoid where p.proname = 'plan_identity_guard' order by 1`)
+      ).rows.map((r) => r.def.replace(/\s+/g, " "));
+      expect(defs).toEqual([
+        "CREATE TRIGGER epr_quantities_plan_identity AFTER UPDATE ON public.epr_quantities REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION app_private.plan_identity_guard('epr', 'country', 'stream', 'category', 'year', 'period', 'unit')",
+        "CREATE TRIGGER products_plan_identity AFTER UPDATE ON public.products REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION app_private.plan_identity_guard('productos', 'name', 'sku', 'category')",
+      ]);
+      const db = await createTestDb();
+      await db.users(OWNER);
+      const ent = await entityFor(db, OWNER);
+      await db.db.exec(`create table public.zz_sonda (id serial primary key, entity_id uuid not null, nombre text)`);
+      await db.db.query(`insert into public.zz_sonda (entity_id, nombre) values ($1, 'a')`, [ent]);
+      await db.db.exec(`update public.billing_config set enforce_limits = true`);
+      await db.db.exec(`create trigger zz_sonda_id after update on public.zz_sonda for each row execute function app_private.plan_identity_guard('epr', 'nombre')`);
+      await expect(db.db.query(`update public.zz_sonda set nombre = 'b'`)).rejects.toThrow(/after_statement_only/);
+      await db.db.exec(`drop trigger zz_sonda_id on public.zz_sonda`);
+      // Una columna con errata no deja pasar todo en silencio.
+      await db.db.exec(`create trigger zz_sonda_id after update on public.zz_sonda referencing old table as old_rows new table as new_rows for each statement execute function app_private.plan_identity_guard('epr', 'nombre_')`);
+      await expect(db.db.query(`update public.zz_sonda set nombre = 'b'`)).rejects.toThrow(/plan_identity_columns_invalid/);
+    }, 60_000);
+  });
+
+  it("3. el servidor no cambia entities.id ni billing_owner_id (no mueve una empresa a otra cuenta); el resto de columnas sí", async () => {
+    for (const col of ["id", "billing_owner_id"]) {
+      expect((await t.one<{ ok: boolean }>(`select has_column_privilege('service_role', 'public.entities', $1, 'UPDATE') as ok`, [col])).ok, col).toBe(false);
+    }
+    const missing = await t.one<{ cols: string[] | null }>(
+      `select array_agg(column_name::text order by column_name) as cols from information_schema.columns
+        where table_schema = 'public' and table_name = 'entities' and column_name not in ('id', 'billing_owner_id')
+          and not has_column_privilege('service_role', 'public.entities', column_name, 'UPDATE')`,
+    );
+    expect(missing.cols).toBeNull();
+    const u = uid();
+    await t.users(u);
+    const e = await entityFor(t, u);
+    await expect(t.asService(`update public.entities set billing_owner_id = $1 where id = $2`, [OWNER, e])).rejects.toThrow(/permission denied/);
+    await t.asService(`update public.entities set legal_name = 'Renombrada' where id = $1`, [e]);
+  });
+
+  it("4. el servidor no cambia size_bytes, sha256, storage_path ni verified_at de un documento (el almacenamiento se cuenta al dar de alta)", async () => {
+    for (const col of ["size_bytes", "sha256", "storage_path", "verified_at", "entity_id"]) {
+      expect((await t.one<{ ok: boolean }>(`select has_column_privilege('service_role', 'public.documents', $1, 'UPDATE') as ok`, [col])).ok, col).toBe(false);
+    }
+    const u = uid();
+    await t.users(u);
+    const e = await entityFor(t, u);
+    const [{ id }] = await t.asService<{ id: string }>(
+      `insert into public.documents (entity_id, storage_path, title, category, mime_type, size_bytes, sha256, verified_at) values ($1::uuid, $1::text || '/' || gen_random_uuid() || '.pdf', 'D', 'other', 'application/pdf', 1, repeat('d', 64), now()) returning id`,
+      [e],
+    );
+    await expect(t.asService(`update public.documents set size_bytes = 10485760 where id = $1`, [id])).rejects.toThrow(/permission denied/);
+    await t.asService(`update public.documents set title = 'Otro título' where id = $1`, [id]);
+  });
+
+  describe("5. referencias a un registro: la misma respuesta si es de otra empresa o si no existe", () => {
+    it("custom_deadlines y documents: clave foránea compuesta (registration_id, entity_id), borrar el registro solo vacía registration_id", async () => {
+      const defs = (
+        await t.db.query<{ rel: string; def: string }>(
+          `select conrelid::regclass::text as rel, pg_get_constraintdef(oid) as def from pg_constraint
+            where contype = 'f' and confrelid = 'public.country_registrations'::regclass and conrelid in ('public.custom_deadlines'::regclass, 'public.documents'::regclass) order by 1`,
+        )
+      ).rows;
+      expect(defs).toEqual([
+        { rel: "custom_deadlines", def: "FOREIGN KEY (registration_id, entity_id) REFERENCES country_registrations(id, entity_id) ON DELETE SET NULL (registration_id)" },
+        { rel: "documents", def: "FOREIGN KEY (registration_id, entity_id) REFERENCES country_registrations(id, entity_id) ON DELETE SET NULL (registration_id)" },
+      ]);
+      const u = uid();
+      await t.users(u);
+      const e = await entityFor(t, u);
+      const r = (await t.one<{ id: string }>(`insert into public.country_registrations (entity_id, country, kind) values ($1, 'PL', 'vat') returning id`, [e])).id;
+      const [{ id }] = await t.as<{ id: string }>(u, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, current_date, 'x', $2) returning id`, [e, r]);
+      await t.as(u, "aal1", `delete from public.country_registrations where id = $1`, [r]);
+      expect(await t.one(`select entity_id, registration_id from public.custom_deadlines where id = $1`, [id])).toEqual({ entity_id: e, registration_id: null });
+    });
+
+    it("quien escribe en su empresa recibe el mismo error con el registro de otra empresa que con uno inexistente", async () => {
+      const RO = (await t.one<{ id: string }>(`insert into public.country_registrations (entity_id, country, kind) values ($1, 'PT', 'vat') returning id`, [EO])).id;
+      const ghost = "00000000-0000-4000-8000-00000000fade";
+      const ins = (reg: string) => errorText(t.as(OWNER, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, current_date, 'x', $2)`, [EA, reg]), [reg, EA]);
+      const other = await ins(RO);
+      expect(other).not.toMatch(/cross_entity_reference/);
+      expect(other).toBe(await ins(ghost));
+    });
+  });
+
+  it("6. las guardas de plan fallan cerradas si no encuentran la empresa (left join; plan_allows(null) = false)", async () => {
+    const db = await createTestDb();
+    // Con la clave foránea diferida, la guarda (fin de sentencia) llega a ver una fila cuya empresa no existe.
+    for (const tbl of ["epr_quantities", "products"]) {
+      const fk = (await db.one<{ n: string }>(`select conname as n from pg_constraint where conrelid = $1::regclass and contype = 'f' and confrelid = 'public.entities'::regclass`, [`public.${tbl}`])).n;
+      await db.db.exec(`alter table public.${tbl} alter constraint ${fk} deferrable initially deferred`);
+    }
+    await db.db.exec(`update public.billing_config set enforce_limits = true`);
+    const ghost = "00000000-0000-4000-8000-00000000dead";
+    await expect(db.asService(`insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity) values ($1, 'ES', 'other', 'x', 2026, 'Y', 'kg', 1)`, [ghost])).rejects.toThrow(/plan_limit:epr/);
+    await expect(db.asService(`insert into public.products (entity_id, name, category) values ($1, 'X', 'general')`, [ghost])).rejects.toThrow(/plan_limit:productos/);
+  }, 60_000);
+
+  it("10. sales_import_commit comprueba la función de pago al principio: Gratis recibe plan_limit:csv_generico sin gastar cupo, y conserva grants y search_path", async () => {
+    const u = uid();
+    await t.users(u);
+    const e = await entityFor(t, u);
+    await setEnforce(t, true);
+    try {
+      await expect(commitImport(t, e, u)).rejects.toThrow(/plan_limit:csv_generico/);
+      expect((await t.one<{ n: number }>(`select count(*)::int as n from public.usage_counters where user_id = $1`, [u])).n).toBe(0);
+    } finally {
+      await setEnforce(t, false);
+    }
+    const fn = await t.one<{ cfg: string[]; definer: boolean; auth: boolean; anon: boolean; svc: boolean; src: string }>(
+      `select p.proconfig as cfg, p.prosecdef as definer, has_function_privilege('authenticated', p.oid, 'execute') as auth,
+              has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('service_role', p.oid, 'execute') as svc, p.prosrc as src
+         from pg_proc p where p.oid = 'public.sales_import_commit(uuid, uuid, text, text, text, integer, text[], integer, integer, jsonb, jsonb)'::regprocedure`,
+    );
+    expect(fn).toMatchObject({ cfg: ["search_path=public, pg_temp"], definer: true, auth: false, anon: false, svc: true });
+    expect(fn.src.indexOf("plan_allows")).toBeGreaterThan(-1);
+    expect(fn.src.indexOf("plan_allows")).toBeLessThan(fn.src.indexOf("app_private.plan_limit(v_owner, 'importsPerMonth')"));
+  });
+
+  it("13. red: las funciones que vigila la base (argumentos de pg_trigger y orígenes de sales_imports) son exactamente DB_FEATURE_GATES", async () => {
+    const rows = (
+      await t.db.query<{ fn: string; args: string[]; src: string }>(
+        `select p.proname as fn, p.prosrc as src,
+                array(select a from unnest(string_to_array(encode(tg.tgargs, 'escape'), '\\000')) a where a <> '') as args
+           from pg_trigger tg join pg_proc p on p.oid = tg.tgfoid join pg_namespace n on n.oid = p.pronamespace
+          where not tg.tgisinternal and n.nspname = 'app_private' and p.proname in ('plan_feature_guard', 'plan_identity_guard', 'sales_imports_plan_guard')`,
+      )
+    ).rows;
+    expect(rows.length).toBeGreaterThan(0);
+    const watched = new Set<string>();
+    for (const r of rows) {
+      if (r.fn === "sales_imports_plan_guard") {
+        // Sin argumentos: la función sale del origen dentro del cuerpo (CSV genérico o informes de marketplaces).
+        for (const m of r.src.matchAll(/'([a-z_]+)'/g)) if (m[1] in FEATURE_MIN_PLAN) watched.add(m[1]);
+      } else {
+        expect(r.args[0], `${r.fn}: primer argumento`).toBeDefined();
+        watched.add(r.args[0]);
+      }
+    }
+    expect([...watched].sort()).toEqual([...DB_FEATURE_GATES].sort());
+    for (const f of watched) expect(FEATURE_MIN_PLAN[f as FeatureId], f).not.toBe("free");
+  });
+});
+
 describe("reversión", () => {
   const snapshot = async (db: TestDb) => ({
     triggers: (await db.db.query(`select tgrelid::regclass::text as rel, tgname, pg_get_triggerdef(oid) as def from pg_trigger where not tgisinternal order by 1, 2`)).rows,
@@ -610,6 +935,9 @@ describe("reversión", () => {
       )
     ).rows,
     tableGrants: (await db.db.query(`select grantee, table_name, privilege_type from information_schema.role_table_grants where table_schema = 'public' order by 1, 2, 3`)).rows,
+    constraints: (
+      await db.db.query(`select conrelid::regclass::text as rel, conname, pg_get_constraintdef(oid) as def from pg_constraint where connamespace = 'public'::regnamespace order by 1, 2`)
+    ).rows,
     functions: (
       await db.db.query(
         `select n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) as args, replace(p.prosrc, chr(13), '') as prosrc, p.prosecdef, p.proconfig::text as cfg,
@@ -629,5 +957,17 @@ describe("reversión", () => {
     expect(await snapshot(db)).toEqual(expected);
     await db.db.exec(readSql(migrationFiles().find((f) => f.includes(MIGRATION))!));
     expect(await snapshot(db)).toEqual(await snapshot(await createTestDb()));
+  }, 120_000);
+
+  it("el statement_timeout de authenticated no se deshace (es el valor por defecto de Supabase) y la migración no pisa uno existente", async () => {
+    const setting = async (db: TestDb) =>
+      (await db.db.query<{ cfg: string }>(`select s.setconfig::text as cfg from pg_db_role_setting s join pg_roles r on r.oid = s.setrole where r.rolname = 'authenticated'`)).rows[0]?.cfg ?? null;
+    const db = await createTestDb();
+    expect(await setting(db)).toBe("{statement_timeout=8s}");
+    await db.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
+    expect(await setting(db)).toBe("{statement_timeout=8s}");
+    await db.db.exec(`alter role authenticated set statement_timeout = '15s'`);
+    await db.db.exec(readSql(migrationFiles().find((f) => f.includes(MIGRATION))!));
+    expect(await setting(db)).toBe("{statement_timeout=15s}");
   }, 120_000);
 });

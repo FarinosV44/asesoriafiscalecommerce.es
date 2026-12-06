@@ -200,9 +200,12 @@ describe("otro cliente no lee ni escribe nada de la entidad ajena", () => {
   }
 
   it("B no puede enlazar filas suyas a registros, encargos ni importaciones de EA (referencias cruzadas)", async () => {
-    await expect(t.as(B, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, '2027-01-01', 'x', $2)`, [EB, regClient])).rejects.toThrow(/cross_entity_reference/);
-    await expect(t.as(A, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, '2027-01-01', 'x', $2)`, [EA, regB])).rejects.toThrow(/cross_entity_reference/);
-    await expect(t.as(A, "aal1", `update public.documents set registration_id = $1 where id = $2`, [regB, docClient])).rejects.toThrow(/cross_entity_reference/);
+    // Desde D3 (ronda de 3caad48) registration_id es una clave foránea compuesta con entity_id: la rechaza con el mismo 23503
+    // que a un registro inexistente, antes que same_entity_refs (cross_entity_reference), que queda como red.
+    const REG_REJECT = /cross_entity_reference|_registration_fk/;
+    await expect(t.as(B, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, '2027-01-01', 'x', $2)`, [EB, regClient])).rejects.toThrow(REG_REJECT);
+    await expect(t.as(A, "aal1", `insert into public.custom_deadlines (entity_id, due_on, title, registration_id) values ($1, '2027-01-01', 'x', $2)`, [EA, regB])).rejects.toThrow(REG_REJECT);
+    await expect(t.as(A, "aal1", `update public.documents set registration_id = $1 where id = $2`, [regB, docClient])).rejects.toThrow(REG_REJECT);
   });
 });
 

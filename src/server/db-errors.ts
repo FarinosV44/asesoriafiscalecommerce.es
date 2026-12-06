@@ -5,10 +5,10 @@
  *
  * Códigos de Postgres: 42501 (privilegio o RLS), 23505 (único), 23514 (check), 23502/23503 (not null, clave foránea), clase 22
  * (datos no válidos), P0001 (excepción de los disparadores de las migraciones: `hard_limit:<tabla>`, `plan_limit:<clave>`,
- * `epr_period_overlap`).
+ * `epr_period_overlap`, `cross_entity_reference:<columna>`).
  *
  * `plan_limit` = el plan de la cuenta no incluye la función o se llegó a su límite (D3). `detail` es la clave de
- * `PLAN_LIMIT_ERROR_KEYS` (p. ej. `epr`, `productos`); la pantalla enseña `planLimitMessage` con el enlace de `plansHref`.
+ * `PLAN_LIMIT_ERROR_KEYS` (p. ej. `epr`, `productos`); la pantalla enseña `planLimitText(detail, idioma)` con el enlace de `plansHref`.
  */
 import { planLimitKey } from "@/content/plan-limits";
 
@@ -40,8 +40,11 @@ export function classifyDbError(e: unknown): { error: DomainErrorKind; detail?: 
     if (planKey) return { error: "plan_limit", detail: planKey, code };
     if (message.startsWith("hard_limit:")) return { error: "limit", detail: message.slice("hard_limit:".length).split(/\s/)[0], code };
     if (message.includes("epr_period_overlap")) return { error: "conflict", detail: "period_overlap", code };
+    // Referencia a una fila de otra empresa (same_entity_refs): la misma respuesta que una que no existe (abajo).
+    if (message.startsWith("cross_entity_reference")) return { error: "invalid", detail: "reference", code };
   }
-  // Clave foránea (23503): un registro de otra empresa, de otro tipo o que no existe dan la misma respuesta (sin pistas).
+  // Clave foránea (23503) o cross_entity_reference: una referencia de otra empresa, de otro tipo o que no existe dan la misma
+  // respuesta, sin pistas de si existe (las de registration_id son además claves foráneas compuestas con entity_id: D3).
   if (code === "23503") return { error: "invalid", detail: "reference", code };
   if (code === "23514" || code === "23502" || (code !== undefined && code.startsWith("22"))) return { error: "invalid", code };
   return { error: "unavailable", ...(code ? { code } : {}) };
