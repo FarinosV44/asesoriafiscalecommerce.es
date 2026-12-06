@@ -35,6 +35,7 @@ export function DataTable<T>({
   maxHeight = "max-h-[min(72vh,46rem)]",
   minWidth = "min-w-[40rem]",
   cardsBelow = "md",
+  stackCardPairs = false,
   rowClassName,
 }: {
   caption: string;
@@ -49,6 +50,8 @@ export function DataTable<T>({
   minWidth?: string;
   /** Punto de corte desde el que se ve la tabla (por debajo, tarjetas). */
   cardsBelow?: "md" | "lg" | "xl" | "2xl";
+  /** En la tarjeta, las cifras (columnas a la derecha) van una por línea por debajo de 400 px, en vez de dos por fila (etiquetas largas que se parten). */
+  stackCardPairs?: boolean;
   /** Clases extra por fila (resaltar el periodo elegido, una fila de totales…). */
   rowClassName?: (row: T) => string;
 }) {
@@ -133,7 +136,7 @@ export function DataTable<T>({
                 // Una celda sin contenido (p. ej. «Añadir» donde ya hay registro) no deja una etiqueta huérfana en la tarjeta móvil.
                 if (content === null || content === undefined || content === false) return null;
                 return (
-                  <div key={c.key} className={cn("min-w-0", c.align === "right" ? "text-left" : "col-span-2")}>
+                  <div key={c.key} className={cn("min-w-0", c.align === "right" ? (stackCardPairs ? "col-span-2 text-left min-[400px]:col-span-1" : "text-left") : "col-span-2")}>
                     <dt className="text-ink-500 text-xs font-medium tracking-wide uppercase">{c.header}</dt>
                     <dd className={cn("wrap-anywhere", c.align === "right" && "tabular-nums")}>{content}</dd>
                   </div>
@@ -149,7 +152,7 @@ export function DataTable<T>({
               {columns
                 .filter((c, i) => i > 0 && footer.cells[c.key] != null)
                 .map((c) => (
-                  <div key={c.key}>
+                  <div key={c.key} className={cn(stackCardPairs && "col-span-2 min-[400px]:col-span-1")}>
                     <dt className="text-ink-500 text-xs font-medium tracking-wide uppercase">{c.header}</dt>
                     <dd className="tabular-nums">{footer.cells[c.key]}</dd>
                   </div>

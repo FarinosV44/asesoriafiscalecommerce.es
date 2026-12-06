@@ -79,9 +79,11 @@ describe("assertReleaseGate (next.config.ts)", () => {
 describe("next.config.ts y package.json", () => {
   it("compilar con NEXT_PUBLIC_PLATFORM_OPEN=true y funciones sin construir lanza al cargar la configuración", async () => {
     if (Object.values(FEATURE_BUILT).every(Boolean)) return; // con todo construido la puerta pasa por diseño
+    // El mensaje nombra la primera función pendiente del mapa real, no una fija: cada unidad que se integra marca la suya.
+    const firstPending = Object.keys(FEATURE_BUILT).find((k) => FEATURE_BUILT[k] !== true)!;
     vi.resetModules();
     vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "true");
-    await expect(import("../../next.config")).rejects.toThrow(/Release gate[\s\S]*free\.diagnosis/);
+    await expect(import("../../next.config")).rejects.toThrow(new RegExp(`Release gate[\\s\\S]*${firstPending.replace(".", "\\.")}`));
     vi.resetModules();
     vi.unstubAllEnvs();
     vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "");

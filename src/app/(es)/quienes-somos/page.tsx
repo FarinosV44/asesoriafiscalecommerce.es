@@ -68,12 +68,27 @@ export default function About() {
             Es el letrado responsable de los servicios jurídicos y fiscales de European Commerce Compliance y administrador de {p.legalName}, la sociedad que los presta con el nombre comercial {p.tradeName}.
           </p>
           <p>
-            Licenciado en Derecho por la Universitat de València y colegiado en el Colegio de Abogados de Valencia desde 2006. Cada expediente lo revisa y lo firma un abogado; cuando un trámite exige un profesional de otro país, te decimos quién es antes de empezar.
+            Licenciado en Derecho por la Universitat de València y colegiado en el Colegio de Abogados de Valencia desde 2008. Cada expediente lo revisa y lo firma un abogado; cuando un trámite exige un profesional de otro país, te decimos quién es antes de empezar.
           </p>
-          <p>
-            Puedes comprobar la colegiación en el{" "}
-            <a href="https://www.abogacia.es/" rel="noopener noreferrer" target="_blank" className="text-coral-700 font-semibold underline underline-offset-4">censo de letrados del Consejo General de la Abogacía (abogacia.es)</a>.
-          </p>
+          <aside aria-labelledby="verifica-colegiacion" className="border-sand-300 bg-cream-50 mt-2 rounded-xl border p-6">
+            <h3 id="verifica-colegiacion" className="text-ink-900 font-semibold">Compruébalo tú mismo</h3>
+            <p className="mt-2">
+              La colegiación es pública. Busca «Farinós Ibáñez» en cualquiera de estos dos registros oficiales:
+            </p>
+            <ul className="mt-4 grid gap-3">
+              <li>
+                <a href="https://www.abogacia.es/servicios-abogacia/censo-de-letrados/" rel="noopener noreferrer" target="_blank" className="text-coral-700 font-semibold underline underline-offset-4">
+                  Censo de letrados del Consejo General de la Abogacía Española
+                </a>
+              </li>
+              <li>
+                <a href="https://e-justice.europa.eu/topics/find-legal-professional/lawyers_es" rel="noopener noreferrer" target="_blank" className="text-coral-700 font-semibold underline underline-offset-4">
+                  Buscador europeo de abogados del Portal e-Justicia (Comisión Europea)
+                </a>
+                <span className="text-ink-500 block text-sm">Elige España como país; útil si contratas desde otro Estado de la UE.</span>
+              </li>
+            </ul>
+          </aside>
         </div>
       </section>
       <CtaBand title="¿Hablamos de tu caso?" text="Te contestamos con un diagnóstico y un presupuesto cerrado." />
