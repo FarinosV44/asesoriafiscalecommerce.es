@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { TERMS_VERSION } from "@/content/site";
 import { landAfterSession, resolveAuthCallback, type CallbackDeps, type CallbackParams, type CallbackSupabase, type ProfileProbe } from "@/lib/auth/callback";
 
 const params = (over: Partial<CallbackParams> = {}): CallbackParams => ({ code: "abc", next: null, error: null, errorCode: null, ...over });
@@ -21,8 +22,10 @@ function fake(opts: { exchangeError?: boolean; throws?: boolean; profile?: Profi
   };
   return { deps, exchange, profileQuery, syncProfile };
 }
-const DONE: ProfileProbe = { onboarding_step: "done" };
-const NEW: ProfileProbe = { onboarding_step: "start" };
+// Con la aceptación vigente de condiciones (LEGAL-2): sin ella el retorno lleva a /aceptar-condiciones/ (tests/unit/terms-gate.test.ts).
+const ACCEPTED = { privacy_accepted_at: "2026-12-05T10:00:00Z", terms_version: TERMS_VERSION, business_declared_at: "2026-12-05T10:00:00Z" };
+const DONE: ProfileProbe = { onboarding_step: "done", ...ACCEPTED };
+const NEW: ProfileProbe = { onboarding_step: "start", ...ACCEPTED };
 
 describe("/auth/callback: canje del código", () => {
   it("canjea el código y lleva a /app/ a un usuario ya incorporado", async () => {
@@ -100,12 +103,15 @@ describe("/auth/callback: alta nueva, datos de empresa y bienvenida", () => {
     expect(await resolveAuthCallback(params({ next: "/app/bienvenida/" }), fake({ profile: NEW }).deps)).toBe("/app/bienvenida/");
   });
 
-  it("sin fila de perfil (todavía) → /app/bienvenida/", async () => {
-    expect(await resolveAuthCallback(params(), fake({ profile: null }).deps)).toBe("/app/bienvenida/");
+  it("sin fila de perfil legible → /aceptar-condiciones/ (falla cerrado: sin perfil no hay aceptación)", async () => {
+    expect(await resolveAuthCallback(params(), fake({ profile: null }).deps)).toBe("/aceptar-condiciones/");
   });
 
   it("un destino concreto (incluida la recuperación de contraseña) nunca se pisa con la bienvenida", async () => {
-    for (const next of ["/recuperar/nueva/", "/app/paises/", "/app/ajustes/seguridad/", "/planes/"]) {
+    for (const next of ["/app/paises/", "/app/ajustes/seguridad/"]) {
+      expect(await resolveAuthCallback(params({ next }), fake({ profile: NEW }).deps), next).toBe(next);
+    }
+    for (const next of ["/recuperar/nueva/", "/planes/"]) {
       const f = fake({ profile: NEW });
       expect(await resolveAuthCallback(params({ next }), f.deps), next).toBe(next);
       expect(f.profileQuery, next).not.toHaveBeenCalled();
@@ -123,10 +129,17 @@ describe("/auth/callback: alta nueva, datos de empresa y bienvenida", () => {
     expect(await resolveAuthCallback(params(), fake({ profile: NEW, syncThrows: true }).deps)).toBe("/app/bienvenida/");
   });
 
-  it("la aceptación de condiciones no se toca aquí: el perfil solo se lee por onboarding_step", async () => {
+  it("el perfil se lee por la incorporación y por la aceptación de condiciones (LEGAL-2); el callback no escribe ninguna aceptación", async () => {
     const f = fake({ profile: NEW });
     await resolveAuthCallback(params(), f.deps);
-    expect(f.profileQuery).toHaveBeenCalledWith("onboarding_step");
+    expect(f.profileQuery).toHaveBeenCalledWith("onboarding_step, privacy_accepted_at, terms_version, business_declared_at");
+  });
+
+  it("alta con Google (sin aceptación): a /aceptar-condiciones/ antes que a la bienvenida; con destino de /app, lo conserva", async () => {
+    const none: ProfileProbe = { onboarding_step: "start", privacy_accepted_at: null, terms_version: null, business_declared_at: null };
+    expect(await resolveAuthCallback(params(), fake({ profile: none }).deps)).toBe("/aceptar-condiciones/");
+    expect(await resolveAuthCallback(params({ next: "/app/plan/" }), fake({ profile: none }).deps)).toBe("/aceptar-condiciones/?next=%2Fapp%2Fplan%2F");
+    expect(await resolveAuthCallback(params({ next: "/app/" }), fake({ profile: { ...DONE, terms_version: "2026-01-01" } }).deps)).toBe("/aceptar-condiciones/");
   });
 });
 

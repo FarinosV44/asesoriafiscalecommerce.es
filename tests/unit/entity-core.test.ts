@@ -76,6 +76,8 @@ describe("classifyEntityError", () => {
     expect(classifyEntityError({ message: "hard_limit:entities" })).toBe("hard_limit");
     expect(classifyEntityError({ message: "permission denied", code: "42501" })).toBe("denied");
     expect(classifyEntityError({ message: "privacy_not_accepted" })).toBe("denied");
+    // LEGAL-2 (M1): create_entity exige la aceptación vigente en la base de datos; sin código, por el mensaje.
+    expect(classifyEntityError({ message: "terms_not_accepted" })).toBe("denied");
     expect(classifyEntityError({ message: "boom" })).toBe("other");
     expect(classifyEntityError(null)).toBe("other");
     expect(classifyEntityError(true)).toBe("other");

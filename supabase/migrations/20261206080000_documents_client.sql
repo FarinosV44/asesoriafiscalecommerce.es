@@ -90,6 +90,11 @@ begin
   if v_user is null or not (select app_private.mfa_ok()) or not (select app_private.not_anonymous()) then
     raise exception 'document_forbidden' using errcode = '42501';
   end if;
+  -- LEGAL-2: sin la aceptación vigente de las condiciones no se escribe nada por las RPC del cliente (terms_ok se crea en
+  -- 20261206170000_terms.sql; se resuelve al ejecutar, no al crear la función).
+  if not app_private.terms_ok() then
+    raise exception 'terms_not_accepted';
+  end if;
   -- La misma condición que documents_update: lo que el cliente puede gestionar. Lo probatorio y lo subido por el personal no.
   select d.id, d.storage_path into v_id, v_path from public.documents d
    where d.id = p_document

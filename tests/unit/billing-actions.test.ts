@@ -84,6 +84,21 @@ describe("startCheckout", () => {
     expect(stripeMock).not.toHaveBeenCalled();
   });
 
+  it("LEGAL-2: sin aceptación vigente de las condiciones la guarda de sesión corta antes de Stripe, y ninguna acción de cobro pide la excepción allowPendingTerms", async () => {
+    const { startCheckout, openPortal, startServiceCheckout } = await actions();
+    const stripeMock = (h.deps!.stripe as { checkout: { sessions: { create: ReturnType<typeof vi.fn> } } }).checkout.sessions.create;
+    const toAccept = () => h.session.mockRejectedValueOnce(Object.assign(new Error("NEXT_REDIRECT"), { to: "/aceptar-condiciones/?next=%2Fapp%2Fplan%2F" }));
+    toAccept();
+    expect(await dest(() => startCheckout(form({ interval: "month" })))).toBe("/aceptar-condiciones/?next=%2Fapp%2Fplan%2F");
+    toAccept();
+    expect(await dest(() => openPortal())).toBe("/aceptar-condiciones/?next=%2Fapp%2Fplan%2F");
+    toAccept();
+    expect(await dest(() => startServiceCheckout(form({ servicePaymentId: SP })))).toBe("/aceptar-condiciones/?next=%2Fapp%2Fplan%2F");
+    expect(stripeMock).not.toHaveBeenCalled();
+    // Cada llamada pide la sesión con el destino y nada más: la guarda por defecto (con aceptación) es la que se aplica.
+    for (const call of h.session.mock.calls) expect(call).toHaveLength(1);
+  });
+
   it("con cobro apagado (por defecto) no abre nada y devuelve a /planes/", async () => {
     vi.stubEnv("BILLING_ENABLED", "");
     const { startCheckout } = await actions();

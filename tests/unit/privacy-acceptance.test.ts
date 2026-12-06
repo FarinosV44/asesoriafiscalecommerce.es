@@ -2,13 +2,15 @@
  * Consentimientos del perfil sobre PGlite: alta (handle_new_user), consentimiento comercial (set_marketing_consent), RPC
  * accept_privacy_policy y borrado de la aceptación cuando cambia quién controla la cuenta. Portado de AFD
  * (privacy-acceptance.test.ts y el bloque «consentimiento de privacidad» de rls.test.ts).
+ * D-072 (LEGAL-2): la casilla del formulario de alta ya no registra la política: quien rellena el alta puede no ser quien controla
+ * el buzón. Todo el mundo la acepta en /aceptar-condiciones/, con sesión (accept_privacy_policy).
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { PRIVACY_POLICY_VERSION } from "@/content/site";
 import { createTestDb, type TestDb } from "./helpers/pglite";
 
 const GOOGLE = "aaaaaaaa-0000-4000-8000-000000000001"; // alta con Google: perfil sin aceptación
-const EMAIL = "aaaaaaaa-0000-4000-8000-000000000002"; // alta con correo: aceptó en el formulario
+const EMAIL = "aaaaaaaa-0000-4000-8000-000000000002"; // alta con correo: marcó la casilla del formulario (ya no cuenta)
 const OTHER = "aaaaaaaa-0000-4000-8000-000000000003";
 const MFA = "aaaaaaaa-0000-4000-8000-000000000004"; // con factor verificado
 let t: TestDb;
@@ -28,16 +30,19 @@ beforeAll(async () => {
   await t.db.query(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified')`, [MFA]);
 }, 60_000);
 
-describe("alta: la aceptación solo consta con la marca y la versión VIGENTE", () => {
-  it("la hora la pone el servidor (no la del cliente) y se guarda la versión vigente", async () => {
+describe("alta (D-072): la casilla del formulario no registra la política", () => {
+  it("ni con la marca y la versión VIGENTE ni con una fecha propia: el perfil nace sin aceptación", async () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000020";
     await user(id, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION, privacy_accepted_at: "2001-01-01" }, false);
-    const p = await t.one<{ recent: boolean; v: string }>(`select privacy_accepted_at > now() - interval '1 minute' as recent, privacy_policy_version as v from public.profiles where id = $1`, [id]);
-    expect(p).toEqual({ recent: true, v: PRIVACY_POLICY_VERSION });
-    expect((await accepted(EMAIL)).privacy_policy_version).toBe(PRIVACY_POLICY_VERSION);
+    expect(await accepted(id)).toEqual({ privacy_accepted_at: null, privacy_policy_version: null });
+    expect(await accepted(EMAIL)).toEqual({ privacy_accepted_at: null, privacy_policy_version: null });
+    // Tampoco con la cuenta ya confirmada (alta con Google con metadatos manipulados).
+    const g = "aaaaaaaa-0000-4000-8000-000000000021";
+    await user(g, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION }, true);
+    expect(await accepted(g)).toEqual({ privacy_accepted_at: null, privacy_policy_version: null });
   });
 
-  it("sin versión, con una versión antigua o inventada, o sin la marca: no consta aceptación", async () => {
+  it("sin versión, con una versión antigua o inventada, o sin la marca: tampoco consta aceptación", async () => {
     const metas: object[] = [
       { privacy_accepted: true },
       { privacy_accepted: "true", privacy_policy_version: "1999-01-01" },
@@ -52,10 +57,11 @@ describe("alta: la aceptación solo consta con la marca y la versión VIGENTE", 
     }
   });
 
-  it("el alta y la RPC usan la misma fuente SQL de la versión vigente", async () => {
+  it("la RPC usa la fuente SQL de la versión vigente; el alta ya no lee la marca", async () => {
     expect((await t.one<{ v: string }>(`select app_private.current_privacy_version() as v`)).v).toBe(PRIVACY_POLICY_VERSION);
     const src = (await t.one<{ s: string }>(`select string_agg(prosrc, ' ') as s from pg_proc where proname in ('handle_new_user', 'accept_privacy_policy')`)).s;
     expect(src).not.toMatch(/\d{4}-\d{2}-\d{2}/); // ninguna fecha escrita a mano en esas funciones
+    expect((await t.one<{ s: string }>(`select prosrc as s from pg_proc where proname = 'handle_new_user'`)).s).not.toMatch(/privacy_accepted/);
   });
 });
 
@@ -119,35 +125,28 @@ describe("accept_privacy_policy", () => {
   });
 });
 
-describe("la aceptación se borra si el metadato del alta se pierde (vinculación de identidad)", () => {
+describe("la aceptación se borra al confirmar el correo; el metadato ya no cuenta (D-072)", () => {
   const setAccepted = (id: string) => t.db.query(`update public.profiles set privacy_accepted_at = now(), privacy_policy_version = $2 where id = $1`, [id, PRIVACY_POLICY_VERSION]);
 
-  it("alta con correo sin confirmar: al confirmarse con el metadato intacto, se conserva", async () => {
+  it("cuenta sin confirmar con aceptación (sesión antes de confirmar): al confirmarse, aunque el metadato traiga la marca, se borra", async () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000010";
     await user(id, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION }, false);
-    expect((await accepted(id)).privacy_accepted_at).not.toBeNull();
+    await setAccepted(id);
     await t.db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [id]);
-    expect((await accepted(id)).privacy_accepted_at).not.toBeNull();
+    expect(await accepted(id)).toEqual({ privacy_accepted_at: null, privacy_policy_version: null });
+    // Quien controla el buzón la acepta con la RPC.
+    expect(await accept(id, "aal1", PRIVACY_POLICY_VERSION)).toBe(true);
   });
 
   it("cuenta sin confirmar con aceptación a la que Google confirma el correo y reemplaza el metadato: se borra", async () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000011";
     await user(id, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION }, false);
+    await setAccepted(id);
     await t.db.query(`update auth.users set email_confirmed_at = now(), raw_user_meta_data = '{"full_name":"Víctima"}' where id = $1`, [id]);
     expect(await accepted(id)).toEqual({ privacy_accepted_at: null, privacy_policy_version: null });
   });
 
-  it("también si primero se pierde la marca y después se confirma el correo", async () => {
-    const id = "aaaaaaaa-0000-4000-8000-000000000012";
-    await user(id, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION }, false);
-    await t.db.query(`update auth.users set raw_user_meta_data = '{"avatar_url":"x"}' where id = $1`, [id]);
-    expect((await accepted(id)).privacy_accepted_at).toBeNull();
-    await setAccepted(id);
-    await t.db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [id]);
-    expect((await accepted(id)).privacy_accepted_at).toBeNull();
-  });
-
-  it("quien aceptó con la RPC (sin marca en el metadato) no pierde nada al actualizar el metadato", async () => {
+  it("quien aceptó con la RPC (cuenta confirmada) no pierde nada al actualizar el metadato ni al volver a guardar la confirmación", async () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000013";
     await user(id, {}, true);
     await setAccepted(id);
@@ -156,10 +155,13 @@ describe("la aceptación se borra si el metadato del alta se pierde (vinculació
     expect((await accepted(id)).privacy_accepted_at).not.toBeNull();
   });
 
-  it("un cambio de metadato que conserva la marca no borra la aceptación", async () => {
+  it("quitar o poner la marca en el metadato (cuenta confirmada) no borra ni crea la aceptación", async () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000014";
-    await user(id, { privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION }, false);
-    await t.db.query(`update auth.users set raw_user_meta_data = raw_user_meta_data || '{"full_name":"Ana"}' where id = $1`, [id]);
+    await user(id, {}, true);
+    await t.db.query(`update auth.users set raw_user_meta_data = $2 where id = $1`, [id, JSON.stringify({ privacy_accepted: true, privacy_policy_version: PRIVACY_POLICY_VERSION })]);
+    expect((await accepted(id)).privacy_accepted_at).toBeNull();
+    await setAccepted(id);
+    await t.db.query(`update auth.users set raw_user_meta_data = '{"full_name":"Ana"}' where id = $1`, [id]);
     expect((await accepted(id)).privacy_accepted_at).not.toBeNull();
   });
 });

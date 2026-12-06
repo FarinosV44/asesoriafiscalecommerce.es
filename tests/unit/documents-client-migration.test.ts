@@ -244,6 +244,18 @@ describe("document_delete (sesión de la persona; solo con el objeto ya quitado)
     await del(M, "aal1", d.id);
     expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where id = $1`, [d.id])).n).toBe(0);
   });
+  it("sin la aceptación vigente de las condiciones (LEGAL-2) no borra nada, aunque sea miembro y el objeto ya no esté", async () => {
+    const P = "dddddddd-0000-4000-8000-0000000000f9";
+    await t.pendingUsers(P);
+    await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'member')`, [EA, P]);
+    const d = await register({ user: P });
+    await removeObject(d.path);
+    await expect(del(P, "aal1", d.id)).rejects.toThrow(/terms_not_accepted/);
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where id = $1`, [d.id])).n).toBe(1);
+    await t.acceptCurrent(P);
+    await del(P, "aal1", d.id);
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where id = $1`, [d.id])).n).toBe(0);
+  });
   it("quien no puede gestionar el documento recibe «no existe», no el estado del objeto", async () => {
     const d = await register({ user: A });
     for (const who of [V, B]) await expect(del(who, who === B ? "aal2" : "aal1", d.id)).rejects.toThrow(/document_not_found/);
