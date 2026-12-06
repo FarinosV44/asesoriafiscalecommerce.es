@@ -430,10 +430,10 @@ describe("límites", () => {
   it("claves: IP, correo normalizado por operación y tope global", async () => {
     const f = setup();
     await signUpWithEmailCore(f.deps, signup());
-    expect(f.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "email:signup:ana@example.com", "email_day:signup:ana@example.com", "global:access"]);
+    expect(f.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "ip_email:203.0.113.7|signup:ana@example.com", "email:signup:ana@example.com", "email_day:signup:ana@example.com", "global:access"]);
     const g = setup();
     await requestPasswordResetCore(g.deps, { email: " ANA@example.com" });
-    expect(g.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "email:recovery:ana@example.com", "email_day:recovery:ana@example.com", "global:access"]);
+    expect(g.allowCalls).toEqual(["ip:203.0.113.7", "ip_hour:203.0.113.7", "ip_email:203.0.113.7|recovery:ana@example.com", "email:recovery:ana@example.com", "email_day:recovery:ana@example.com", "global:access"]);
   });
 
   it("IPv6 agrupada por /48", () => {
@@ -460,7 +460,7 @@ describe("límites", () => {
     expect(f.allowCalls).toEqual(["email_strict:signup:ana@example.com", "email_day:signup:ana@example.com", "global:access"]);
   });
 
-  it.each(["ip", "ip_hour", "email", "email_strict"])("límite de %s superado → «too many», sin llamar a Supabase", async (scope) => {
+  it.each(["ip", "ip_hour", "email", "ip_email", "email_strict"])("límite de %s superado → «too many», sin llamar a Supabase", async (scope) => {
     const ip = scope === "email_strict" ? "unknown" : "203.0.113.7";
     const f = setup({ ip, allow: (s) => s !== scope });
     expect(await signUpWithEmailCore(f.deps, signup())).toMatchObject({ ok: false, message: expect.stringMatching(/too many/i) });

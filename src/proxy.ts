@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isProduction } from "@/content/site";
 import { limitIp } from "@/lib/client-ip";
 import { allow, exhausted } from "@/lib/leads/rate-limit";
+import { groupIpKey } from "@/server/auth/ip-group";
 import { buildCsp, createNonce, isAnalyticsExcludedPath, isNoindexPath, isStrictCspPath } from "@/lib/security/csp";
 import { isInternalPath } from "@/lib/security/private-paths";
 import { BASIC_AUTH_MAX_FAILURES, BASIC_AUTH_WINDOW_MS, decideProxy, negotiatesMarkdown, proxyEnv } from "@/lib/security/proxy-decision";
@@ -49,7 +50,7 @@ export async function proxy(req: NextRequest) {
   // Intentos fallidos de Basic Auth por IP (D-050: sin una IP identificable no se limita, como en /api/leads).
   const authorization = req.headers.get("authorization");
   const ip = limitIp(req.headers);
-  const failKey = ip ? `basic-auth:${ip}` : null;
+  const failKey = ip ? `basic-auth:${groupIpKey(ip, 56)}` : null;
   const decision = decideProxy(
     { pathname: path, method: req.method, accept: req.headers.get("accept"), authorization, authBlocked: !!failKey && exhausted(failKey, BASIC_AUTH_MAX_FAILURES) },
     proxyEnv(),

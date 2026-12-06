@@ -4,8 +4,9 @@ import { groupIpKey } from "./ip-group";
 
 /**
  * Límites en memoria (por instancia) de los correos de acceso y de los cambios de seguridad, sobre el limitador de
- * `src/lib/leads/rate-limit.ts` (ventana fija por clave, con tope de claves). Los mismos valores que en AFD. La clave ya lleva
- * su ámbito; aquí se añade el prefijo de uso para no chocar con `lead:` ni `mcp:`.
+ * `src/lib/leads/rate-limit.ts` (ventana fija por clave). Los mismos valores que en AFD. El PREFIJO de cada clave es su ámbito y
+ * cada ámbito tiene su mapa de claves (R1, D-077): las claves de `auth-ip`, `auth-email_day`, `registration-write`… no comparten
+ * mapa con `lead:` ni entre sí, y los ámbitos de alto valor fallan cerrado al llenarse (nunca liberan a quien está limitado).
  */
 const WINDOW_15_MIN = 15 * 60_000;
 
@@ -21,6 +22,12 @@ function globalPerHour(env: NodeJS.ProcessEnv = process.env): number {
 const LIMITS: Record<LimitScope, (env: NodeJS.ProcessEnv) => { max: number; windowMs: number }> = {
   /** Por IP (IPv6 por /48): 10 cada 15 min. */
   ip: () => ({ max: 10, windowMs: WINDOW_15_MIN }),
+  /**
+   * Por IP (IPv6 por /48) y dirección (operación:correo normalizado) y día: 4. Es el cupo que una sola IP puede gastar sobre la
+   * dirección de otra persona (R2): muy por debajo del diario de la dirección (10), de modo que hacen falta al menos tres IP
+   * distintas para agotarlo. Se comprueba ANTES que `email` y `email_day`: quien ya ha agotado el suyo no gasta el de la dirección.
+   */
+  ip_email: () => ({ max: 4, windowMs: 24 * 60 * 60_000 }),
   /**
    * Por IP (IPv6 por /48) y hora: una quinta parte del tope global (mínimo 1). Una sola IP no puede agotar el presupuesto de
    * todos (auditoría S3); el tope global sigue protegiendo frente a muchas IP.
@@ -43,7 +50,7 @@ const LIMITS: Record<LimitScope, (env: NodeJS.ProcessEnv) => { max: number; wind
 
 export function allowAccess(scope: LimitScope, key: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()): boolean {
   const l = LIMITS[scope](env);
-  return allow(`auth-email:${scope}:${key}`, l.max, l.windowMs, now);
+  return allow(`auth-${scope}:${key}`, l.max, l.windowMs, now);
 }
 
 /** Cambios de seguridad de una cuenta (nueva contraseña, 2FA): 5 por minuto y titular. */
