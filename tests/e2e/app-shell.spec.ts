@@ -45,6 +45,39 @@ interface Mock {
   boundFactor: string | null;
 }
 
+/** Servicios (D9): solicitudes, mensajes, encargos y contacto que sirve el simulado, y lo que la app escribe. */
+interface SvcCase {
+  id: string;
+  entity_id: string;
+  client_id: string;
+  service_id: string;
+  title: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+interface SvcMessage {
+  id: string;
+  case_id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+}
+interface SvcState {
+  cases: SvcCase[];
+  messages: SvcMessage[];
+  engagements: Array<Record<string, unknown>>;
+  contacts: Array<Record<string, unknown>>;
+  /** Parámetros de cada `open_client_case` recibido. */
+  opened: Array<Record<string, unknown>>;
+  /** Cuerpos de cada mensaje insertado en `case_messages`. */
+  inserted: Array<Record<string, unknown>>;
+  openError: { code: string; message: string } | null;
+  failReads: boolean;
+}
+const emptySvc = (): SvcState => ({ cases: [], messages: [], engagements: [], contacts: [], opened: [], inserted: [], openError: null, failReads: false });
+const svc: SvcState = emptySvc();
+
 interface MockEntity {
   id: string;
   legal_name: string;
@@ -116,7 +149,7 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
 
 const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null };
 
-function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null } = {}) {
+function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null; svc?: Partial<SvcState> } = {}) {
   mock.user = over.user ?? baseUser();
   mock.profile = over.profile === undefined ? completeProfile() : over.profile;
   // Por defecto, quien tiene empresa en su perfil ya tiene su primera empresa (D4); sin empresa en el perfil, ninguna.
@@ -134,6 +167,7 @@ function reset(over: { user?: Record<string, unknown>; profile?: Record<string, 
   mock.factorCalls = [];
   mock.userRequests = 0;
   mock.badFactors = [];
+  Object.assign(svc, emptySvc(), over.svc ?? {});
   mock.boundFactor = null;
 }
 
@@ -228,6 +262,56 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     mock.members.push({ role: "owner", entity: entityOf({ id, legal_name: String(b.p_legal_name), country_of_establishment: String(b.p_country), vat_number: b.p_vat_number ? String(b.p_vat_number) : null, created_at: new Date().toISOString() }) });
     return send(res, 200, id);
   }
+  // ── Servicios (D9) ──
+  const eq = (k: string) => {
+    const v = url.searchParams.get(k);
+    return v?.startsWith("eq.") ? v.slice(3) : null;
+  };
+  const withRange = (res2: ServerResponse, rows: unknown[], total: number, off: number, head: boolean) => {
+    const range = rows.length ? `${off}-${off + rows.length - 1}/${total}` : `*/${total}`;
+    res2.writeHead(200, { ...CORS, "content-type": "application/json", "content-range": range });
+    res2.end(head ? undefined : JSON.stringify(rows));
+  };
+  const page = <T,>(rows: T[]) => {
+    const off = Number(url.searchParams.get("offset") ?? 0);
+    const lim = url.searchParams.get("limit");
+    return { off, rows: rows.slice(off, lim ? off + Number(lim) : undefined) };
+  };
+  if (p === "/rest/v1/cases" && (req.method === "GET" || req.method === "HEAD")) {
+    if (svc.failReads) return send(res, 500, { code: "XX000", message: "caída simulada" });
+    const rows = svc.cases
+      .filter((c) => (!eq("entity_id") || c.entity_id === eq("entity_id")) && (!eq("id") || c.id === eq("id")) && (!eq("client_id") || c.client_id === eq("client_id")) && (!eq("status") || c.status === eq("status")))
+      .sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : a.id < b.id ? 1 : -1));
+    const { off, rows: shown } = page(rows);
+    return withRange(res, shown, rows.length, off, req.method === "HEAD");
+  }
+  if (p === "/rest/v1/case_messages" && req.method === "GET") {
+    const rows = svc.messages.filter((m) => !eq("case_id") || m.case_id === eq("case_id")).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const { off, rows: shown } = page(rows);
+    return withRange(res, shown, rows.length, off, false);
+  }
+  if (p === "/rest/v1/case_messages" && req.method === "POST") {
+    const b = await body(req);
+    svc.inserted.push(b);
+    svc.messages.push({ id: `99999999-9999-4999-8999-${String(svc.messages.length + 1).padStart(12, "0")}`, case_id: String(b.case_id), author_id: String(b.author_id), body: String(b.body), created_at: new Date().toISOString() });
+    return send(res, 201);
+  }
+  if (p === "/rest/v1/engagements" && req.method === "GET") {
+    const role = mock.members.find((m) => m.entity.id === eq("entity_id"))?.role;
+    // RLS: solo owner y admin ven los encargos.
+    return send(res, 200, role === "owner" || role === "admin" ? svc.engagements : []);
+  }
+  if (p === "/rest/v1/rpc/open_client_case" && req.method === "POST") {
+    const b = await body(req);
+    svc.opened.push(b);
+    if (svc.openError) return send(res, 400, { ...svc.openError, details: null, hint: null });
+    const id = `77777777-7777-4777-8777-${String(svc.cases.length + 1).padStart(12, "0")}`;
+    const now = new Date().toISOString();
+    svc.cases.push({ id, entity_id: String(b.p_entity), client_id: USER_ID, service_id: String(b.p_service_id), title: String(b.p_title), status: "requested", created_at: now, updated_at: now });
+    svc.messages.push({ id: `88888888-8888-4888-8888-${String(svc.messages.length + 1).padStart(12, "0")}`, case_id: id, author_id: USER_ID, body: String(b.p_body), created_at: now });
+    return send(res, 200, id);
+  }
+  if (p === "/rest/v1/rpc/entity_contacts" && req.method === "POST") return svc.failReads ? send(res, 500, { code: "XX000", message: "caída simulada" }) : send(res, 200, svc.contacts);
   if (p === "/rest/v1/profiles" && req.method === "GET") return send(res, 200, mock.profile ? [mock.profile] : []);
   if (p === "/rest/v1/profiles" && req.method === "PATCH") {
     const patch = await body(req);
@@ -1399,4 +1483,375 @@ test.describe("empresas (D4)", () => {
     const o = await overflowOf(page);
     expect(o.offenders).toEqual([]);
   });
+});
+
+// ── Servicios y encargos (D9): /app/servicios/, solicitar, conversación y bloques de Inicio ─────────────────────────────────────
+test.describe("servicios (D9)", () => {
+  const OTHER = "00000000-0000-4000-8000-0000000000b2";
+  const kid = (n: number) => `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`;
+  const kase = (n: number, over: Partial<SvcCase> = {}): SvcCase => ({
+    id: kid(n),
+    entity_id: ENTITY_A,
+    client_id: USER_ID,
+    service_id: "oss-registration",
+    title: "Alta en la ventanilla única OSS",
+    status: "requested",
+    created_at: `2026-12-01T10:${String(n % 60).padStart(2, "0")}:00Z`,
+    updated_at: `2026-12-02T10:${String(n % 60).padStart(2, "0")}:00Z`,
+    ...over,
+  });
+  const msg = (caseN: number, n: number, author: string, text: string): SvcMessage => ({ id: `22222222-2222-4222-8222-${String(caseN * 100 + n).padStart(12, "0")}`, case_id: kid(caseN), author_id: author, body: text, created_at: `2026-12-02T1${n}:00:00Z` });
+  const engagement = (n: number, over: Record<string, unknown> = {}) => ({
+    id: `33333333-3333-4333-8333-${String(n).padStart(12, "0")}`,
+    entity_id: ENTITY_A,
+    reference: `ECC-E-2026-000${n}`,
+    status: "active",
+    scopes: ["oss-registration", "oss-returns"],
+    countries: ["DE", "FR"],
+    mode: "direct",
+    collaborator_names: [],
+    includes_app: true,
+    engagement_letter_signed_at: "2026-11-20T10:00:00Z",
+    starts_on: "2026-12-01",
+    ends_on: null,
+    recurring_fee_cents: 12000,
+    recurring_unit: "quarter",
+    payment_link: null,
+    created_at: `2026-11-2${n}T10:00:00Z`,
+    ...over,
+  });
+  const data = (): Partial<SvcState> => ({
+    cases: [kase(1), kase(2, { service_id: "general", title: "Consulta general", status: "waiting_client", updated_at: "2026-12-04T09:00:00Z" }), kase(3, { status: "closed" }), kase(4, { client_id: OTHER, status: "in_progress", service_id: "weee-registration", title: "Registro de aparatos eléctricos" })],
+    messages: [msg(1, 1, USER_ID, "Vendemos desde Corea a Alemania y Francia."), msg(1, 2, OTHER, "Hola, lo revisamos hoy.\nTe escribimos con una propuesta."), msg(2, 1, OTHER, "Nos falta tu número de IVA.")],
+    engagements: [engagement(1), engagement(2, { status: "sent", reference: "ECC-E-2026-0002", mode: "mixed", collaborator_names: ["Fiscalis Partners SL"], recurring_fee_cents: null, recurring_unit: null, payment_link: "https://buy.stripe.com/test_abc123", includes_app: false })],
+    contacts: [{ display_name: "Persona de prueba", verified_credentials: "Credencial de prueba" }],
+  });
+  const many = (n: number) => Array.from({ length: n }, (_, i) => kase(i + 1, { updated_at: `2026-12-02T${String(Math.floor(i / 60) + 8).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}:00Z` }));
+  const t = (page: Page, id: string) => page.getByTestId(id);
+
+  test("sin sesión: ninguna pantalla de servicios se sirve a un anónimo", async ({ request }) => {
+    for (const path of ["/app/servicios/", "/app/servicios/solicitar/", `/app/servicios/expedientes/${kid(1)}/`]) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.status(), path).toBe(307);
+      expect(new URL(res.headers().location!, ORIGIN).pathname, path).toBe("/acceso/");
+    }
+  });
+
+  test("sin datos: estados vacíos honestos, un solo botón principal y la pestaña marcada", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/servicios/");
+    await expect(page.getByRole("heading", { level: 1, name: "Services and engagements" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Services", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(t(page, "request-cta")).toHaveAttribute("href", "/app/servicios/solicitar/");
+    await expect(t(page, "request-cta")).toHaveCount(1);
+    await expect(page.getByText("You have no engagements with ECC yet.")).toBeVisible();
+    await expect(page.getByText("You have not requested anything yet.")).toBeVisible();
+    await expect(t(page, "contact-empty")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/coming soon|próximamente/i);
+  });
+
+  test("con datos: encargos en solo lectura, solicitudes con su estado y solo se abre la conversación de las propias", async ({ page, context }) => {
+    await setup(context, { svc: data() });
+    await gotoReady(page, "/app/servicios/");
+    const items = t(page, "engagement-item");
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toContainText("ECC-E-2026-0001");
+    await expect(items.nth(0)).toContainText("Directly by ECC");
+    await expect(items.nth(0)).toContainText("Germany, France");
+    await expect(items.nth(0)).toContainText("per quarter, excluding VAT");
+    await expect(items.nth(0)).toContainText("Includes the Control plan");
+    // Un encargo propuesto no se presenta como vigente y su enlace de pago nunca es un botón principal.
+    await expect(items.nth(1)).toContainText("It is not in force yet.");
+    await expect(items.nth(1)).toContainText("By ECC and with Fiscalis Partners SL");
+    await expect(items.nth(1).locator("a")).toHaveCount(0);
+    const rows = t(page, "case-item");
+    await expect(rows).toHaveCount(4);
+    await expect(page.locator("a[href^='/app/servicios/expedientes/']")).toHaveCount(3);
+    await expect(rows.filter({ hasText: "Opened by a colleague" }).locator("a")).toHaveCount(0);
+    await expect(rows.filter({ hasText: "Waiting for you" })).toHaveCount(1);
+    await expect(t(page, "contact-list")).toContainText("Persona de prueba");
+    await expect(t(page, "contact-list")).toContainText("Credencial de prueba");
+  });
+
+  test("un encargo aceptado con enlace de pago de Stripe lo ofrece como enlace secundario; uno sin aceptar no", async ({ page, context }) => {
+    await setup(context, { svc: { ...data(), engagements: [engagement(1, { status: "accepted", payment_link: "https://buy.stripe.com/test_abc123" }), engagement(2, { status: "sent", payment_link: "https://buy.stripe.com/test_def456" }), engagement(3, { status: "active", payment_link: "https://evil.example/pay" })] } });
+    await gotoReady(page, "/app/servicios/");
+    const links = page.getByRole("link", { name: /Open payment link/ });
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveAttribute("href", "https://buy.stripe.com/test_abc123");
+    await expect(links).toHaveAttribute("rel", /noopener/);
+  });
+
+  test("vuelta del cobro (?pago=, ?error=): solo un aviso, sin marcar nada como pagado", async ({ page, context }) => {
+    await setup(context, { svc: data() });
+    await gotoReady(page, "/app/servicios/?pago=ok");
+    await expect(t(page, "pay-notice-ok")).toContainText("subject to us accepting the engagement");
+    await expect(t(page, "engagement-item").nth(1)).toContainText("Proposed");
+    await gotoReady(page, "/app/servicios/?pago=cancelado");
+    await expect(t(page, "pay-notice-cancelled")).toContainText("nothing was charged");
+    await gotoReady(page, "/app/servicios/?error=checkout");
+    await expect(t(page, "pay-notice-error")).toContainText("We could not start that payment");
+    await gotoReady(page, "/app/servicios/?pago=ok&error=%3Cb%3Ex%3C/b%3E");
+    await expect(page.locator("main b")).toHaveCount(0);
+  });
+
+  test("?servicio= lleva al formulario con el servicio elegido; un servicio desconocido se ignora", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/servicios/?servicio=oss-registration");
+    await expect(page).toHaveURL(/\/app\/servicios\/solicitar\/\?servicio=oss-registration$/);
+    await expect(page.locator("input[name=service][value=oss-registration]")).toBeChecked();
+    await gotoReady(page, "/app/servicios/?servicio=%3Cscript%3E");
+    await expect(page).toHaveURL(/\/app\/servicios\/\?servicio=%3Cscript%3E$/);
+    await expect(t(page, "request-cta")).toBeVisible();
+  });
+
+  test("paginación en el servidor: 25 solicitudes son dos páginas, una página fuera de rango se acota", async ({ page, context }) => {
+    await setup(context, { svc: { cases: many(25) } });
+    await gotoReady(page, "/app/servicios/");
+    await expect(t(page, "case-item")).toHaveCount(20);
+    await expect(t(page, "case-pagination")).toContainText("Page 1 of 2");
+    await t(page, "case-pagination").getByRole("link", { name: "Older" }).click();
+    await expect(page).toHaveURL(/\?pagina=2$/);
+    await expect(t(page, "case-item")).toHaveCount(5);
+    await expect(t(page, "case-pagination")).toContainText("Page 2 of 2");
+    await gotoReady(page, "/app/servicios/?pagina=99");
+    await expect(t(page, "case-pagination")).toContainText("Page 2 of 2");
+    await gotoReady(page, "/app/servicios/?pagina=-3");
+    await expect(t(page, "case-pagination")).toContainText("Page 1 of 2");
+  });
+
+  test("pedir un servicio: valida antes de enviar, abre la solicitud y lleva a su conversación sin cobrar nada", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/servicios/solicitar/");
+    await expect(t(page, "request-after-submit")).toContainText("does not start any service");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByText("Choose a service to continue.")).toBeVisible();
+    expect(svc.opened).toHaveLength(0);
+    // La consulta general exige contar el caso.
+    await page.locator("input[name=service][value=general]").check();
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByText("Tell us what you need.")).toBeVisible();
+    expect(svc.opened).toHaveLength(0);
+    await page.getByLabel(/Tell us about your case/).fill("  Necesito vender en Alemania.  ");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page).toHaveURL(/\/app\/servicios\/expedientes\/[0-9a-f-]{36}\/\?nuevo=1$/);
+    await expect(t(page, "request-created")).toContainText("Nothing starts until we confirm it.");
+    await expect(t(page, "message")).toHaveCount(1);
+    await expect(t(page, "message")).toContainText("Necesito vender en Alemania.");
+    expect(svc.opened).toHaveLength(1);
+    expect(svc.opened[0]).toMatchObject({ p_entity: ENTITY_A, p_service_id: "general", p_title: "Consulta general", p_body: "Necesito vender en Alemania." });
+  });
+
+  test("un servicio del catálogo sin nota deja constancia de lo pedido; la lista no ofrece lo que no se puede pedir", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/servicios/solicitar/");
+    // KR: el alta IOSS solo se ofrece a empresas establecidas en la UE y se enseña por qué.
+    const ioss = page.locator("[data-testid=service-option][data-service=ioss-registration]");
+    await expect(ioss.locator("input")).toBeDisabled();
+    await expect(ioss).toContainText("Not available for this company");
+    await expect(page.locator("main")).toContainText("Prices exclude VAT");
+    await page.locator("input[name=service][value=oss-registration]").check();
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page).toHaveURL(/\?nuevo=1$/);
+    expect(svc.opened[0]).toMatchObject({ p_service_id: "oss-registration", p_title: "Alta en la ventanilla única OSS" });
+    expect(String(svc.opened[0]!.p_body)).toMatch(/^Solicitud desde el área privada: /);
+  });
+
+  test("errores del servidor se traducen y no se pierde lo escrito", async ({ page, context }) => {
+    await setup(context, { svc: { openError: { code: "P0001", message: "case_daily_limit" } } });
+    await gotoReady(page, "/app/servicios/solicitar/");
+    await page.locator("input[name=service][value=general]").check();
+    await page.getByLabel(/Tell us about your case/).fill("Texto que no debe perderse");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(alertOf(page).filter({ hasText: "today's limit" })).toBeVisible();
+    await expect(page).toHaveURL(/\/solicitar\/$/);
+    await expect(page.getByLabel(/Tell us about your case/)).toHaveValue("Texto que no debe perderse");
+    await expect(page.locator("body")).not.toContainText("case_daily_limit");
+  });
+
+  test("conversación: mensajes propios y del equipo como texto plano, saltos de línea conservados", async ({ page, context }) => {
+    const hostile = '<img src=x onerror="window.__xss=1"><b>negrita</b> **no** [enlace](javascript:alert(1))';
+    await setup(context, { svc: { ...data(), messages: [msg(1, 1, USER_ID, "Primera línea\nSegunda línea"), msg(1, 2, OTHER, hostile)] } });
+    await gotoReady(page, `/app/servicios/expedientes/${kid(1)}/`);
+    await expect(page.getByRole("heading", { level: 1, name: "One-Stop Shop (OSS) registration" })).toBeVisible();
+    const m = t(page, "message");
+    await expect(m).toHaveCount(2);
+    await expect(m.nth(0)).toHaveAttribute("data-from", "you");
+    await expect(m.nth(1)).toHaveAttribute("data-from", "team");
+    await expect(m.nth(1)).toContainText("ECC team");
+    await expect(m.nth(1)).toContainText(hostile);
+    await expect(m.locator("img, b, a")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+    expect(await m.nth(0).locator("p.whitespace-pre-wrap").evaluate((e) => getComputedStyle(e).whiteSpace)).toBe("pre-wrap");
+    await expect(page.getByRole("link", { name: "Services and engagements" })).toHaveAttribute("href", "/app/servicios/");
+  });
+
+  test("responder: envía el texto recortado, avisa y enseña el mensaje; vacío o con caracteres de control no sale", async ({ page, context }) => {
+    await setup(context, { svc: data() });
+    await gotoReady(page, `/app/servicios/expedientes/${kid(1)}/`);
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(errorsOf(page).first()).toBeVisible();
+    expect(svc.inserted).toHaveLength(0);
+    await page.getByLabel("Your message").fill("  Adjunto mi número de IVA: KR123.  ");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(t(page, "reply-sent")).toBeVisible();
+    expect(svc.inserted).toHaveLength(1);
+    expect(svc.inserted[0]).toMatchObject({ case_id: kid(1), author_id: USER_ID, body: "Adjunto mi número de IVA: KR123." });
+    await expect(t(page, "message").last()).toContainText("Adjunto mi número de IVA: KR123.");
+    await expect(page.getByLabel("Your message")).toHaveValue("");
+  });
+
+  test("una solicitud que espera al cliente lo avisa; una cerrada no admite respuesta; las ajenas o inexistentes son 404", async ({ page, context }) => {
+    await setup(context, { svc: data() });
+    await gotoReady(page, `/app/servicios/expedientes/${kid(2)}/`);
+    await expect(t(page, "thread-waiting")).toBeVisible();
+    await expect(t(page, "reply-form")).toBeVisible();
+    await gotoReady(page, `/app/servicios/expedientes/${kid(3)}/`);
+    await expect(t(page, "thread-closed")).toBeVisible();
+    await expect(t(page, "reply-form")).toHaveCount(0);
+    for (const id of [kid(4), kid(99), "no-es-un-uuid"]) {
+      const res = await gotoReady(page, `/app/servicios/expedientes/${id}/`);
+      expect(res?.status(), id).toBe(404);
+    }
+  });
+
+  test("un visor lee pero no pide ni responde, y no ve los encargos", async ({ page, context }) => {
+    await setup(context, { members: [{ role: "viewer", entity: entityOf() }], svc: data() });
+    await gotoReady(page, "/app/servicios/");
+    await expect(t(page, "request-cta")).toHaveCount(0);
+    await expect(t(page, "engagements-restricted")).toBeVisible();
+    await expect(t(page, "engagement-item")).toHaveCount(0);
+    await gotoReady(page, "/app/servicios/solicitar/");
+    await expect(t(page, "request-viewer")).toBeVisible();
+    await expect(page.locator("input[name=service]:not(:disabled)")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Send request" })).toHaveCount(0);
+    await gotoReady(page, `/app/servicios/expedientes/${kid(1)}/`);
+    await expect(t(page, "message").first()).toBeVisible();
+    await expect(t(page, "reply-form")).toHaveCount(0);
+  });
+
+  test("Inicio: tareas y encargos en un solo bloque; una lectura caída se avisa y el resto de Inicio sigue", async ({ page, context }) => {
+    await setup(context, { svc: data() });
+    await gotoReady(page, "/app/");
+    const blocks = t(page, "home-service-blocks");
+    await expect(blocks).toBeVisible();
+    await expect(blocks.getByRole("heading", { name: "Tasks" })).toBeVisible();
+    await expect(blocks.getByRole("heading", { name: "Your engagements" })).toBeVisible();
+    await expect(t(page, "task").filter({ hasText: "Reply to ECC: Something else or not sure" })).toHaveCount(1);
+    await expect(t(page, "task").filter({ hasText: "Tell us where and how you sell" })).toHaveCount(1);
+    await expect(t(page, "task").filter({ hasText: "Review the proposed engagement ECC-E-2026-0002" })).toHaveCount(1);
+    await expect(blocks.getByTestId("engagement-item")).toHaveCount(2);
+    await expect(blocks.getByRole("link", { name: "See all services" })).toHaveAttribute("href", "/app/servicios/");
+    // Los enlaces de las tareas llevan a la conversación o a la pantalla correspondiente.
+    await expect(t(page, "task").filter({ hasText: "Reply to ECC" }).getByRole("link")).toHaveAttribute("href", `/app/servicios/expedientes/${kid(2)}/`);
+    await setup(context, { svc: { ...data(), failReads: true } });
+    await gotoReady(page, "/app/");
+    await expect(t(page, "home-services-unavailable")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test("Inicio con un visor: sin encargos, con la nota de que son de owner y admin", async ({ page, context }) => {
+    await setup(context, { members: [{ role: "viewer", entity: entityOf() }], svc: data() });
+    await gotoReady(page, "/app/");
+    await expect(t(page, "home-service-blocks")).toContainText("owners and admins");
+    await expect(t(page, "home-service-blocks").getByTestId("engagement-item")).toHaveCount(0);
+  });
+
+  test("en español: textos, estados y flujo de pedir un servicio", async ({ page, context }) => {
+    await setup(context, { svc: data() }, "es");
+    await gotoReady(page, "/app/servicios/");
+    await expect(page.getByRole("heading", { level: 1, name: "Servicios y encargos" })).toBeVisible();
+    await expect(t(page, "request-cta")).toHaveText(/Pedir un servicio/);
+    await expect(t(page, "engagement-item").first()).toContainText("Directamente por ECC");
+    await expect(t(page, "case-item").filter({ hasText: "Esperando tu respuesta" })).toHaveCount(1);
+    await expect(page.locator("body")).not.toContainText(/coming soon|próximamente/i);
+    await gotoReady(page, "/app/servicios/solicitar/");
+    await page.getByRole("button", { name: "Enviar solicitud" }).click();
+    await expect(page.getByText("Elige un servicio para continuar.")).toBeVisible();
+    await page.locator("input[name=service][value=general]").check();
+    await page.getByLabel(/Cuéntanos tu caso/).fill("Quiero vender en Francia.");
+    await page.getByRole("button", { name: "Enviar solicitud" }).click();
+    await expect(page).toHaveURL(/\?nuevo=1$/);
+    await expect(t(page, "request-created")).toContainText("Nada empieza hasta que lo confirmemos.");
+    await gotoReady(page, "/app/");
+    await expect(t(page, "home-service-blocks").getByRole("heading", { name: "Tareas" })).toBeVisible();
+  });
+
+  // Matriz de maquetación: sin desbordes, cajas iguales y botones de una línea, en los seis anchos y en los dos idiomas.
+  const SHOTS = [375, 768, 1280];
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+      test(`${lang} a ${width} px: servicios no desborda, las cajas de una fila miden lo mismo y los botones no se parten`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        const fixture = { ...data(), cases: [...data().cases!, kase(5, { service_id: "general", title: "Una consulta con un título bastante largo para comprobar cómo se parte en pantallas pequeñas sin desbordar", status: "quoted" })] };
+        await setup(context, { svc: fixture }, lang);
+        for (const [slug, path] of [
+          ["inicio", "/app/"],
+          ["servicios", "/app/servicios/"],
+          ["solicitar", "/app/servicios/solicitar/"],
+          ["conversacion", `/app/servicios/expedientes/${kid(1)}/`],
+        ] as const) {
+          await gotoReady(page, path);
+          const o = await overflowOf(page);
+          expect(o.offenders, `${path} @${width}`).toEqual([]);
+          expect(o.scrollWidth, `${path} @${width}`).toBeLessThanOrEqual(o.vw);
+          // Ningún botón ni enlace con aspecto de botón de estas pantallas se parte en dos líneas.
+          const tall = await page.evaluate(() =>
+            [...document.querySelectorAll<HTMLElement>("main button, main a[class*='min-h'], main a[class*='rounded-full']")]
+              .filter((e) => e.getBoundingClientRect().width > 0 && !e.closest("svg"))
+              .filter((e) => e.getBoundingClientRect().height > 64)
+              .map((e) => (e.textContent ?? "").trim().slice(0, 40)),
+          );
+          expect(tall, `botones partidos en ${path} @${width}`).toEqual([]);
+          if (SHOTS.includes(width)) await page.screenshot({ path: `docs/screenshots/d9/${slug}-${lang}-${width}.png`, fullPage: true });
+        }
+        // Inicio: con dos columnas (≥ 1024) las dos cajas miden lo mismo y el enlace del pie queda abajo.
+        await gotoReady(page, "/app/");
+        const [a, b] = await Promise.all(["#tareas", "#encargos-inicio"].map((sel) => page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; })));
+        if (width >= 1024) {
+          expect(Math.abs(a!.height - b!.height), `Inicio @${width}`).toBeLessThanOrEqual(1);
+          const link = await page.locator("#encargos-inicio a[href='/app/servicios/']").evaluate((e) => e.getBoundingClientRect().bottom);
+          expect(b!.bottom - link, `enlace al pie @${width}`).toBeLessThanOrEqual(40);
+        } else {
+          // Una sola columna: cada caja ocupa todo el ancho, no queda ninguna a medias.
+          expect(Math.abs(a!.top - b!.top), `apiladas @${width}`).toBeGreaterThan(20);
+        }
+        // Solicitar: todas las filas del catálogo miden el mismo ancho y el botón de enviar está en la columna del formulario.
+        await gotoReady(page, "/app/servicios/solicitar/");
+        const widths = await page.getByTestId("service-option").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+        expect(Math.max(...widths) - Math.min(...widths), `filas del catálogo @${width}`).toBeLessThanOrEqual(1);
+        const form = await page.getByTestId("request-service-form").evaluate((e) => e.getBoundingClientRect().left);
+        const submit = await page.locator("[data-testid=request-service-form] button[type=submit]").evaluate((e) => e.getBoundingClientRect().left);
+        expect(Math.abs(form - submit), `botón alineado con la columna @${width}`).toBeLessThanOrEqual(1);
+        // Servicios: las solicitudes de una misma fila (en escritorio, una por fila) miden lo mismo que su caja y los botones quedan a la derecha.
+        await gotoReady(page, "/app/servicios/");
+        const cardRight = await page.locator("#solicitudes").evaluate((e) => e.getBoundingClientRect().right);
+        const btnRights = await page.locator("#solicitudes a[href^='/app/servicios/expedientes/']").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+        expect(new Set(btnRights).size, `botones de solicitudes alineados @${width}`).toBe(1);
+        expect(cardRight - btnRights[0]!, `botones dentro de la caja @${width}`).toBeLessThanOrEqual(48);
+      });
+    }
+  }
+
+  // Accesibilidad: axe sin violaciones en las cuatro pantallas, a 390 y 1280, en los dos idiomas.
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [390, 1280]) {
+      test(`${lang} a ${width} px: axe sin violaciones en Inicio, servicios, solicitar y conversación`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const { default: AxeBuilder } = await import("@axe-core/playwright");
+        await setup(context, { svc: data() }, lang);
+        for (const path of ["/app/", "/app/servicios/", "/app/servicios/solicitar/", `/app/servicios/expedientes/${kid(1)}/`, `/app/servicios/expedientes/${kid(1)}/?nuevo=1`]) {
+          await gotoReady(page, path);
+          const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+          expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), `${path} @${lang}/${width}`).toEqual([]);
+        }
+        // Con errores de validación a la vista.
+        await gotoReady(page, "/app/servicios/solicitar/");
+        await page.getByRole("button", { name: lang === "en" ? "Send request" : "Enviar solicitud" }).click();
+        const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        expect(r.violations.map((v) => v.id), `solicitar con error @${lang}/${width}`).toEqual([]);
+      });
+    }
+  }
 });

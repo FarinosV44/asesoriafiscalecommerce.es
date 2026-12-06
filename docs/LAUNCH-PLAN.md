@@ -46,7 +46,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | D5 | Inicio (estado por país, plazos a 45 días, umbral) y Países y registros; `EstimateNote` | D4 | L |
 | D6 | Calendario, marcas, recordatorios y `.ics` personal | D4 | M |
 | D7 | Contador manual, CSV genérico, plantilla y `/api/app/upload/ventas/` | D4 | M–L |
-| D9 | `/app/servicios/`: encargos, expedientes, catálogo de precio cerrado, pagos, ofertas recibidas | D4 | L |
+| D9 | `/app/servicios/`: encargos, expedientes, catálogo de precio cerrado, pagos, ofertas recibidas | D4 | L. Hecho (06/12/2026, rama `d9`, sin integrar): encargos en solo lectura, solicitudes con conversación, catálogo con importes sin IVA y bloques de Inicio (`HomeServiceBlocks`). Pagos y ofertas recibidas quedan para OFFERS O3 |
 | D11 | Backoffice: empresas, encargos (alta y ciclo con conflicto, KYC, hoja de encargo, mandato), capacidades, pagos; migración `backoffice` | INT | L |
 | U8b | `/admin/planes/`: `plan_config`, cortesías, `enforce_limits`, desajustes y reprocesado | INT | M. Hecho (05/12/2026, rama `u8b`, sin integrar): límites por plan, cortesías con motivo y caducidad, interruptor con confirmación, comprobación en seco y reprocesado de eventos; el listado de cancelaciones de la app queda para cuando exista `admin_list_cancellations` (PLANUI) |
 | OFFERS | O1 (migración, `src/server/offers/*`, `src/lib/security/link-token.ts`) → O2 (admin y correo) ∥ O3 (página pública, checkout y webhook) | INT, D4, LEGAL | XL |

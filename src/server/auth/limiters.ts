@@ -59,3 +59,13 @@ export function allowProfileUpdate(userId: string, now = Date.now()): boolean {
 export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);
 }
+
+/** Solicitudes de servicio de `/app/servicios/` (unidad D9): 6 por minuto y titular, además del tope diario de la base de datos. */
+export function allowServiceRequest(userId: string, now = Date.now()): boolean {
+  return allow(`service-request:${userId}`, 6, 60_000, now);
+}
+
+/** Mensajes en un expediente (unidad D9): 20 por minuto y titular, además del tope por hora y por día de la base de datos. */
+export function allowCaseMessage(userId: string, now = Date.now()): boolean {
+  return allow(`case-message:${userId}`, 20, 60_000, now);
+}

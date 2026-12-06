@@ -3,7 +3,7 @@ import { defaultLog, isValidAddress, type OutgoingEmail, type SendResult } from 
 import type { EmailKind, RenderedEmail } from "./templates";
 
 /** Tipos de correo con plantilla propia fuera de templates.ts (los admite email_log.kind): cada unidad añade el suyo aquí. */
-export type ExternalEmailKind = "entity_invite";
+export type ExternalEmailKind = "entity_invite" | "case_opened";
 
 /**
  * Orquestación de un envío con registro (email_log): reservar (idempotencia y límite, atómico en SQL) → enviar → anotar el

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HomeServiceBlocks } from "@/components/app/services/HomeServiceBlocks";
 import { Alert, AppLink, Card, EmptyState, PageHeader } from "@/components/app/ui";
 import { buttonClasses } from "@/components/ui/button";
 import { appCopy } from "@/content/platform/app-copy";
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 export default async function Page() {
   const lang = await platformLang();
   const c = appCopy(lang).home;
-  const { user, entity } = await requireEntity("/app/");
+  const { supabase, user, entity, canManage } = await requireEntity("/app/");
   const mfaOn = hasVerifiedTotp(user.factors);
   const rows: Array<[string, string]> = [
     [c.company, entity.legalName],
@@ -69,6 +70,8 @@ export default async function Page() {
           )}
         </Card>
       </div>
+      {/* D9: bloques «Tareas» y «Tus encargos» (APP-DESIGN §1.2). Punto de integración de D5: pasarle `extraTasks`. */}
+      <HomeServiceBlocks lang={lang} supabase={supabase} userId={user.id} entityId={entity.id} canManage={canManage} />
     </div>
   );
 }

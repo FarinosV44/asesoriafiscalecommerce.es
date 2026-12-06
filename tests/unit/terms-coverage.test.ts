@@ -42,7 +42,8 @@ describe("rutas de /app (U6)", () => {
   // Guardas que acaban en requireSessionUser (con aceptación vigente): sesión de páginas y layouts, y sesión de acciones.
   // requireEntity (D4) empieza por requireAppUser: la cadena la fija la prueba «requireEntity (D4) pasa por requireAppUser».
   const PAGE_GUARDS = /\b(requireSessionUser|requireAppUser|requireAppSession|requireEntity)\(/;
-  const ACTION_GUARDS = /\b(requireSessionUser|verifiedAcceptedSession)\(/;
+  // requireEntityAccessLimited (D9) es la variante con limitador de requireEntityAccess y pasa por verifiedAcceptedSession (prueba de entity.ts, abajo).
+  const ACTION_GUARDS = /\b(requireSessionUser|verifiedAcceptedSession|requireEntityAccessLimited)\(/;
   // Sin datos ni sesión propia: solo 404 (el layout del marco ya exige la guarda).
   const NO_DATA = new Set(["src/app/(plataforma)/app/(shell)/[...rest]/page.tsx"]);
   // Reexporta el marco ligero de acceso; la página de la incorporación lleva su propia guarda.
@@ -97,7 +98,9 @@ describe("rutas de /app (U6)", () => {
   it("requireEntity (D4) pasa por requireAppUser y requireEntityAccess por verifiedAcceptedSession", () => {
     const e = read(path.join(src, "server/app/entity.ts"));
     expect(e).toMatch(/export async function requireEntity\([^)]*\)[^{]*\{\s*const s = await requireAppUser\(next\);/);
-    expect(e).toMatch(/export async function requireEntityAccess\([\s\S]*?const s = await verifiedAcceptedSession\(\);\s*if \(!s\) return null;/);
+    expect(e).toMatch(/export async function requireEntityAccessLimited\([\s\S]*?const s = await verifiedAcceptedSession\(\);\s*if \(!s\) return \{ ok: false, reason: "denied" \};/);
+    // requireEntityAccess no cambia de contrato: delega en la variante con limitador (sin limitador, siempre permitido).
+    expect(e).toMatch(/export async function requireEntityAccess\([\s\S]*?await requireEntityAccessLimited\(entityId, minRole\)/);
     expect(e).not.toMatch(/allowPendingTerms/);
   });
 
