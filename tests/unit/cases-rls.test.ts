@@ -115,15 +115,15 @@ describe("columnas reservadas al servidor", () => {
 
 describe("límite diario de altas y alta con mensaje", () => {
   it("open_client_case crea expediente y primer mensaje juntos", async () => {
-    const [{ id }] = await t.as<{ id: string }>(L, "aal1", `select public.open_client_case($1, 'ioss', 'Alta IOSS', 'Vendemos desde China.') as id`, [entityL]);
+    const [{ id }] = await t.as<{ id: string }>(L, "aal1", `select public.open_client_case($1, 'ioss-registration', 'Alta IOSS', 'Vendemos desde China.') as id`, [entityL]);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from public.case_messages where case_id = $1`, [id])).n).toBe(1);
   });
 
   it("como mucho 3 altas del propio cliente en 24 h, por cualquier camino; al rechazar no queda nada a medias", async () => {
-    await t.as(L, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'epr', 'EPR envases')`, [L]);
-    await t.as(L, "aal1", `select public.open_client_case($1, 'gpsr', 'Persona responsable', 'Necesitamos persona responsable.')`, [entityL]);
-    await expect(t.as(L, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'Cuarto')`, [L])).rejects.toThrow(/case_daily_limit/);
-    await expect(t.as(L, "aal1", `select public.open_client_case($1, 'oss', 'Cuarto', 'mensaje')`, [entityL])).rejects.toThrow(/case_daily_limit/);
+    await t.as(L, "aal1", `insert into public.cases (client_id, entity_id, service_id, title) values ($1, $2, 'epr-packaging-registration', 'EPR envases')`, [L, entityL]);
+    await t.as(L, "aal1", `select public.open_client_case($1, 'gpsr-responsible-person', 'Persona responsable', 'Necesitamos persona responsable.')`, [entityL]);
+    await expect(t.as(L, "aal1", `insert into public.cases (client_id, entity_id, service_id, title) values ($1, $2, 'oss-registration', 'Cuarto')`, [L, entityL])).rejects.toThrow(/case_daily_limit/);
+    await expect(t.as(L, "aal1", `select public.open_client_case($1, 'oss-registration', 'Cuarto', 'mensaje')`, [entityL])).rejects.toThrow(/case_daily_limit/);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from public.cases where client_id = $1`, [L])).n).toBe(3);
   });
 
@@ -152,7 +152,7 @@ describe("límite de mensajes de clientes (20 por hora y 100 al día por autor)"
 
   it("20 en una hora; el 21.º se rechaza, también en un INSERT de muchas filas en una sola sentencia", async () => {
     await expect(
-      t.as(M, "aal1", `insert into public.case_messages (case_id, author_id, body) select $1, $2, repeat('x', 10000) from generate_series(1, 2000)`, [mCase, M]),
+      t.as(M, "aal1", `insert into public.case_messages (case_id, author_id, body) select $1, $2, repeat('x', 4000) from generate_series(1, 2000)`, [mCase, M]),
     ).rejects.toThrow(/message_rate_limit/);
     expect(await count(M)).toBe(0); // la sentencia entera se deshace
     for (let i = 0; i < 20; i++) await t.as(M, "aal1", `insert into public.case_messages (case_id, author_id, body) values ($1, $2, $3)`, [mCase, M, `m${i}`]);

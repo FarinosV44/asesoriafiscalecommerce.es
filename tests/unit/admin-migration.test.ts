@@ -166,7 +166,10 @@ describe("admin_list_cases y admin_case_detail", () => {
   });
 
   it("un autor con la cuenta borrada (author_id nulo) se muestra como personal", async () => {
-    await t.db.query(`insert into public.case_messages (case_id, author_id, body, created_at) values ($1, null, 'de alguien que ya no está', '2026-12-02T08:00:00Z')`, [c3]);
+    // Desde D9 el tipo de autor (author_kind) se fija al insertar: el mensaje lo escribe el personal y al borrar su cuenta el autor
+    // queda nulo (on delete set null) sin dejar de ser del personal. Un mensaje insertado ya sin autor es un aviso del sistema.
+    await t.db.query(`insert into public.case_messages (case_id, author_id, body, created_at) values ($1, $2, 'de alguien que ya no está', '2026-12-02T08:00:00Z')`, [c3, ADMIN]);
+    await t.db.query(`update public.case_messages set author_id = null where case_id = $1 and body = 'de alguien que ya no está'`, [c3]);
     const [{ admin_case_detail: d }] = await t.asService<{ admin_case_detail: { messages: { body: string; from_staff: boolean; author_id: string | null }[] } }>(`select public.admin_case_detail($1)`, [c3]);
     const m = d.messages.find((x) => x.body === "de alguien que ya no está");
     expect(m).toMatchObject({ from_staff: true, author_id: null });
