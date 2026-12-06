@@ -6,6 +6,7 @@ import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
 import { buttonPrimary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { servicesCopy } from "@/content/platform/services-copy";
 import { logAdmin } from "@/server/admin/audit";
+import { getCompany } from "@/server/admin/companies";
 import { getEngagement } from "@/server/admin/engagements";
 import { END_REASONS, END_REASON_LABEL, ENGAGEMENT_MODE_LABEL, ENGAGEMENT_STATUS_LABEL, NEXT_STATUSES, RESULT_MESSAGES, type EngagementMode } from "@/server/admin/engagements-form";
 import { fmtDateTime } from "@/server/admin/format";
@@ -33,6 +34,7 @@ export default async function AdminEngagement({ params, searchParams }: Props) {
   if (!e) notFound();
   await logAdmin(admin, "engagement.view", `/admin/gestion/${e.id}/`, { targetId: e.id });
   const scopes = servicesCopy("es").scopes;
+  const company = await getCompany(admin, e.entity_id);
   const closed = e.status === "ended" || e.status === "declined" || e.status === "cancelled";
   const next = NEXT_STATUSES[e.status];
   const live = e.status === "active" && e.includes_app;
@@ -61,6 +63,7 @@ export default async function AdminEngagement({ params, searchParams }: Props) {
           <DefinitionList
             items={[
               { label: "Empresa (uuid)", value: <span className="font-mono text-xs">{e.entity_id}</span> },
+              { label: "Cuenta propietaria (recibe el plan)", value: <span className="[overflow-wrap:anywhere]">{company?.ownerEmail ?? "sin correo"}{company ? <span className="text-ink-500 block font-mono text-xs">{company.ownerId}</span> : null}</span> },
               { label: "Alcance", value: e.scopes.map((s) => scopes[s] ?? s).join(", ") },
               { label: "Países", value: e.countries.join(", ") || "—" },
               { label: "Modo", value: ENGAGEMENT_MODE_LABEL[e.mode as EngagementMode] ?? e.mode },

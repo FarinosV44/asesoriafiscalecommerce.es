@@ -70,6 +70,18 @@ export const RESULT_MESSAGES = {
   error: { tone: "error", text: "No se han podido guardar los cambios." },
 } as const;
 
+/** Texto de búsqueda de empresa: de 3 a 100 caracteres sin controles; null = no se busca. */
+export function parseCompanyQuery(v: unknown): string | null {
+  const s = (Array.isArray(v) ? v[0] : v);
+  if (typeof s !== "string") return null;
+  // eslint-disable-next-line no-control-regex
+  const q = s.replace(/[\u0000-\u001f\u007f]/g, " ").trim().replace(/\s+/g, " ");
+  return q.length >= 3 && q.length <= 100 ? q : null;
+}
+
+/** Escapa los comodines de LIKE (% _ \) para que el texto se busque literal. */
+export const escapeLike = (s: string): string => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /** «DE, fr it» → ["DE","FR","IT"]; sin repetidos, ISO alfa-2, como mucho 30. */

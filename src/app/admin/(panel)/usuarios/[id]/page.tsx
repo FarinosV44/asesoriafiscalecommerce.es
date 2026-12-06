@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { logAdmin } from "@/server/admin/audit";
+import { listUserCompanies } from "@/server/admin/companies";
 import { getUserDetail } from "@/server/admin/data";
 import { fmtDate, fmtDateTime } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
@@ -20,6 +21,7 @@ export default async function AdminUser({ params }: Props) {
   const u = await getUserDetail(admin, id);
   if (!u) notFound();
   await logAdmin(admin, "user.view", `/admin/usuarios/${u.id}/`, { targetId: u.id });
+  const companies = await listUserCompanies(admin, u.id);
   const sub = u.subscription;
   const effective = sub && (sub.status === "active" || sub.status === "trialing") ? sub.plan : "free";
 
@@ -70,6 +72,22 @@ export default async function AdminUser({ params }: Props) {
               />
             ) : (
               <p className="text-ink-500 text-sm">Sin suscripción: plan gratuito.</p>
+            )}
+          </Panel>
+          <Panel title="Empresas" description="Empresas a las que pertenece (nombre legal, identificador y rol). Un encargo con la app incluida da Control a toda la cuenta del propietario.">
+            {companies.length === 0 ? (
+              <p className="text-ink-500 text-sm">Sin empresas en la plataforma.</p>
+            ) : (
+              <ul className="grid gap-3">
+                {companies.map((c) => (
+                  <li key={c.id} className="border-sand-300 min-w-0 border-b pb-3 text-sm last:border-b-0 last:pb-0">
+                    <p className="font-semibold [overflow-wrap:anywhere]">{c.legalName} <span className="text-ink-500 font-normal">({c.country} · {c.role === "owner" ? "propietario" : c.role})</span></p>
+                    <p className="text-ink-500 font-mono text-xs [overflow-wrap:anywhere]">{c.id}</p>
+                    {c.ownerId !== u.id ? <p className="text-ink-500 text-xs [overflow-wrap:anywhere]">Cuenta propietaria: {c.ownerEmail ?? "sin correo"}</p> : null}
+                    <a className="text-coral-700 mt-1 inline-block font-semibold hover:underline" href={`/admin/gestion/?entity=${c.id}#nuevo`}>Crear encargo de gestión</a>
+                  </li>
+                ))}
+              </ul>
             )}
           </Panel>
           <Panel title="Expedientes">

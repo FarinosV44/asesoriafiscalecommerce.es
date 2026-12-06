@@ -124,6 +124,20 @@ class Query implements PromiseLike<Result> {
     );
     return this;
   }
+  /** `ilike` con comodines % y escape con barra invertida (como PostgreSQL), sin distinguir mayúsculas. */
+  ilike(c: string, pattern: string) {
+    let re = "";
+    for (let i = 0; i < pattern.length; i++) {
+      const ch = pattern[i];
+      if (ch === "\\" && i + 1 < pattern.length) re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      else if (ch === "%") re += ".*";
+      else if (ch === "_") re += ".";
+      else re += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+    const rx = new RegExp(`^${re}$`, "is");
+    this.filters.push((r) => typeof r[c] === "string" && rx.test(r[c] as string));
+    return this;
+  }
   in(c: string, v: unknown[]) {
     this.filters.push((r) => v.includes(r[c]));
     return this;

@@ -642,7 +642,9 @@ Sin migración. El plan Control por encargo (decisión E3, D-065) se resuelve do
 
 **Cliente.** `/app/plan/`: con `source = 'engagement'` la tarjeta del plan dice que Control está incluido mientras el encargo siga activo y que, al terminar, la cuenta vuelve a su plan y conserva los datos; la tarjeta de Control muestra «Control incluido en tu encargo» en lugar del botón de compra. `/app/servicios/` ya mostraba «app incluida» en cada encargo vigente.
 
-**Servicios de Empresa a presupuesto.** `empresa.multinational` y `empresa.contact` cuentan como construidos (como `empresa.integrations`): varios países por empresa (`/app/paises/`) y varias empresas (`/app/equipo/`) los soporta la plataforma, y el interlocutor dedicado es el personal asignado a los encargos de la empresa («Tu contacto», `entity_contacts`).
+**Elegir la empresa.** La ficha del usuario lista sus empresas (nombre legal, identificador, rol) con un enlace `/admin/gestion/?entity=<uuid>` que preselecciona el alta; `/admin/gestion/` busca empresas por nombre legal o por correo o nombre del propietario (`src/server/admin/companies.ts`: 3 a 100 caracteres, 10 resultados, solo tras `requireAdmin()`, auditada como `companies.search` con la longitud). El alta y la ficha del encargo enseñan la cuenta propietaria (correo) que recibirá Control.
+
+`empresa.multinational` y `empresa.contact` siguen sin construir (decisión del propietario pendiente). `entity_contacts` devuelve el personal asignado a los expedientes abiertos, no a los encargos.
 
 ---
 

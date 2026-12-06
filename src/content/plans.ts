@@ -117,8 +117,6 @@ export const plans: readonly PlanTier[] = [
     price: { kind: "quote" },
     mode: "platform",
     features: [
-      // Servicios del plan a presupuesto (D-078): varios países por empresa y varias empresas están en la plataforma; el interlocutor
-      // dedicado es el personal asignado a sus encargos («Tu contacto» en /app/servicios/).
       feature("empresa.multinational", "Gestión multinacional", "Multi-country management"),
       feature("empresa.multi-company", "Múltiples sociedades", "Multiple companies"),
       // Servicio a presupuesto: se presta ya, sin depender de que abra la plataforma.

@@ -29,14 +29,10 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "gestion.registrations": true,
   "gestion.representation": true,
   // Empresa
-  // Servicios que ECC presta dentro del plan Empresa a presupuesto (como empresa.integrations, ver plans.ts; D-078): no dependen de
-  // una pantalla nueva. La gestión multinacional la soporta la plataforma (varios países por empresa en /app/paises/ y varias
-  // empresas en /app/equipo/) y el interlocutor dedicado es el personal asignado a los encargos de la empresa, que se enseña como
-  // «Tu contacto» (entity_contacts).
-  "empresa.multinational": true,
+  "empresa.multinational": false, // decisión del propietario pendiente: qué significa construido para esta función
   "empresa.multi-company": true, // D4: /app/equipo/ y /app/equipo/nueva/ con tope de empresas por plan
   "empresa.integrations": true,
-  "empresa.contact": true,
+  "empresa.contact": false, // decisión del propietario pendiente: qué significa construido para esta función
   "empresa.quote": true,
   // Módulos de la portada (pestañas del área privada)
   "module.paises": true, // D5: /app/paises/

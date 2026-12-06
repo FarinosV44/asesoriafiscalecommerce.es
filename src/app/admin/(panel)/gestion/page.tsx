@@ -6,9 +6,11 @@ import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { servicesCopy } from "@/content/platform/services-copy";
 import { logAdmin } from "@/server/admin/audit";
+import { getCompany, searchCompanies } from "@/server/admin/companies";
 import { listEngagements } from "@/server/admin/engagements";
-import { ENGAGEMENT_MODES, ENGAGEMENT_MODE_LABEL, ENGAGEMENT_SCOPES, ENGAGEMENT_STATUSES, ENGAGEMENT_STATUS_LABEL, RESULT_MESSAGES, parseStatus } from "@/server/admin/engagements-form";
+import { ENGAGEMENT_MODES, ENGAGEMENT_MODE_LABEL, ENGAGEMENT_SCOPES, ENGAGEMENT_STATUSES, ENGAGEMENT_STATUS_LABEL, RESULT_MESSAGES, parseCompanyQuery, parseStatus } from "@/server/admin/engagements-form";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
+import { isUuid } from "@/server/admin/query";
 
 export const generateMetadata = adminMetadata("Encargos de gestión");
 
@@ -25,6 +27,12 @@ export default async function AdminManagement({ searchParams }: Props) {
   await logAdmin(admin, "engagements.list", "/admin/gestion/", { meta: { status } });
   const rows = await listEngagements(admin, { status });
   const scopes = servicesCopy("es").scopes;
+  // Empresa preseleccionada (?entity=, desde la ficha del usuario o desde la búsqueda) y búsqueda de empresas (?q=).
+  const entityParam = Array.isArray(sp.entity) ? sp.entity[0] : sp.entity;
+  const chosen = entityParam && isUuid(entityParam) ? await getCompany(admin, entityParam) : null;
+  const q = parseCompanyQuery(sp.q);
+  const hits = q ? await searchCompanies(admin, q) : [];
+  if (q) await logAdmin(admin, "companies.search", "/admin/gestion/", { meta: { q_len: q.length, hits: hits.length } });
 
   return (
     <AdminShell current="management">
@@ -80,10 +88,53 @@ export default async function AdminManagement({ searchParams }: Props) {
         )}
       </Panel>
 
-      <Panel className="mt-5" title="Nuevo encargo" description="Se crea en borrador. El identificador de la empresa está en la ficha del usuario propietario.">
+      <Panel id="buscar-empresa" className="mt-5" title="Buscar empresa" description="Por nombre legal, o por correo o nombre del propietario de la cuenta (mínimo 3 caracteres, hasta 10 resultados). También puedes llegar desde la ficha de un usuario.">
+        <form method="get" action="/admin/gestion/#buscar-empresa" role="search" aria-label="Buscar empresa" className="flex flex-wrap items-end gap-2">
+          <FilterField label="Nombre legal, correo o nombre del propietario" className="w-full sm:w-96">
+            <input name="q" type="search" defaultValue={q ?? ""} minLength={3} maxLength={100} autoComplete="off" className={inputClass} />
+          </FilterField>
+          {status ? <input type="hidden" name="estado" value={status} /> : null}
+          <button type="submit" className={buttonSecondary}>Buscar</button>
+        </form>
+        {q ? (
+          hits.length === 0 ? (
+            <p className="text-ink-500 mt-3 text-sm" role="status">Ninguna empresa coincide.</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Empresa</th>
+                    <th scope="col">País</th>
+                    <th scope="col">Cuenta propietaria</th>
+                    <th scope="col"><span className="sr-only">Acción</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {hits.map((c) => (
+                    <tr key={c.id}>
+                      <td className="[overflow-wrap:anywhere]">{c.legalName}</td>
+                      <td>{c.country}</td>
+                      <td className="text-xs [overflow-wrap:anywhere]">{c.ownerEmail ?? "sin correo"}</td>
+                      <td><Link href={`/admin/gestion/?entity=${c.id}#nuevo`} className={tableLink}>Usar para un encargo</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : null}
+      </Panel>
+
+      <Panel id="nuevo" className="mt-5" title="Nuevo encargo" description="Se crea en borrador. Elige la empresa con la búsqueda de arriba o desde la ficha del usuario.">
         <form action={createEngagementAction} className="grid gap-3 md:grid-cols-2">
+          {chosen ? (
+            <p className="border-sand-300 border bg-cream-50 p-3 text-sm md:col-span-2" role="status">
+              <strong>{chosen.legalName}</strong> ({chosen.country}). Cuenta propietaria: <strong>{chosen.ownerEmail ?? "sin correo"}</strong>. Si marcas «Incluye la app», el plan Control será para toda esa cuenta.
+            </p>
+          ) : null}
           <FilterField label="Identificador de la empresa (uuid)" className="md:col-span-2">
-            <input name="entity_id" required pattern="[0-9a-fA-F-]{36}" maxLength={36} autoComplete="off" className={`${inputClass} font-mono`} />
+            <input name="entity_id" required pattern="[0-9a-fA-F-]{36}" maxLength={36} defaultValue={chosen?.id ?? ""} autoComplete="off" className={`${inputClass} font-mono`} />
           </FilterField>
           <fieldset className="md:col-span-2">
             <legend className="text-ink-500 mb-1 text-xs">Alcance (1 a 20)</legend>

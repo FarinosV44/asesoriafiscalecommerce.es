@@ -12,6 +12,8 @@ import {
   ENGAGEMENT_STATUSES,
   NEXT_STATUSES,
   RESULT_MESSAGES,
+  escapeLike,
+  parseCompanyQuery,
   parseCountries,
   parseCreateForm,
   parseDate,
@@ -112,6 +114,20 @@ describe("parseTransitionForm y ciclo", () => {
     expect(NEXT_STATUSES.active).toEqual(["suspended", "ended"]);
     for (const s of ["ended", "declined", "cancelled"] as const) expect(NEXT_STATUSES[s]).toEqual([]);
     expect(Object.keys(NEXT_STATUSES).sort()).toEqual([...ENGAGEMENT_STATUSES].sort());
+  });
+});
+
+describe("búsqueda de empresa", () => {
+  it("de 3 a 100 caracteres, sin controles ni espacios repetidos", () => {
+    expect(parseCompanyQuery("  Nord   licht ")).toBe("Nord licht");
+    expect(parseCompanyQuery("ab")).toBeNull();
+    expect(parseCompanyQuery("x".repeat(101))).toBeNull();
+    expect(parseCompanyQuery(undefined)).toBeNull();
+    expect(parseCompanyQuery(["Nordlicht", "otro"])).toBe("Nordlicht");
+    expect(parseCompanyQuery("a\u0000\nb c")).toBe("a b c");
+  });
+  it("escapa los comodines de LIKE", () => {
+    expect(escapeLike("100%_a\\b")).toBe("100\\%\\_a\\\\b");
   });
 });
 
