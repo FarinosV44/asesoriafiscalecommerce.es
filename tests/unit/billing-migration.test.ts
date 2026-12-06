@@ -406,7 +406,9 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
     it("deja plan_limit como el stub del dominio, quita todo lo de cobro y se puede volver a aplicar", async () => {
       const own = await createTestDb();
       await own.users(OWNER);
-      // Las ofertas (*_offers.sql) dependen del cobro (valid_plan_limits, user_plan_overrides): se revierten antes.
+      // Los derechos de D3 (*_app_entitlements.sql: billing_config, account_plan) y las ofertas (*_offers.sql: valid_plan_limits,
+      // user_plan_overrides) dependen del cobro: se revierten antes.
+      await own.db.exec(readSql(path.join(rollbackDir, "20261207120000_app_entitlements.down.sql")));
       await own.db.exec(readSql(path.join(rollbackDir, "20261206110000_offers.down.sql")));
       await own.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
       const left = await own.one<{ tables: number; fns: number }>(

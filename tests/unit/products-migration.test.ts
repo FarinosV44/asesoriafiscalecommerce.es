@@ -91,7 +91,8 @@ describe("estructura y privilegios", () => {
   it("F4: sin funciones ni disparadores propios de productos (el enlace al registro es una clave foránea compuesta)", async () => {
     expect((await t.db.query(`select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app_private' and p.proname like 'product%'`)).rows).toEqual([]);
     const trg = (await t.db.query<{ tgname: string }>(`select tgname from pg_trigger where tgrelid = 'public.products'::regclass and not tgisinternal order by 1`)).rows.map((r) => r.tgname);
-    expect(trg).toEqual(["products_author", "products_cap", "products_updated"]);
+    // products_plan es la guarda genérica de funciones de pago de D3 (app_private.plan_feature_guard, no una función propia de productos).
+    expect(trg).toEqual(["products_author", "products_cap", "products_plan", "products_updated"]);
     const fk = await t.one<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'products_rp_registration_fk'`);
     expect(fk.def).toMatch(/FOREIGN KEY \(responsible_person_registration_id, entity_id, rp_kind\) REFERENCES country_registrations\(id, entity_id, kind\) ON DELETE SET NULL \(responsible_person_registration_id\)/);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from pg_constraint where conname = 'products_rp_kind_check'`)).n).toBe(1);

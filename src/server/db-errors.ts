@@ -4,9 +4,15 @@
  * identificadores. Solo se guarda el tipo y el código SQLSTATE.
  *
  * Códigos de Postgres: 42501 (privilegio o RLS), 23505 (único), 23514 (check), 23502/23503 (not null, clave foránea), clase 22
- * (datos no válidos), P0001 (excepción de los disparadores de las migraciones: `hard_limit:<tabla>`, `epr_period_overlap`).
+ * (datos no válidos), P0001 (excepción de los disparadores de las migraciones: `hard_limit:<tabla>`, `plan_limit:<clave>`,
+ * `epr_period_overlap`).
+ *
+ * `plan_limit` = el plan de la cuenta no incluye la función o se llegó a su límite (D3). `detail` es la clave de
+ * `PLAN_LIMIT_ERROR_KEYS` (p. ej. `epr`, `productos`); la pantalla enseña `planLimitMessage` con el enlace de `plansHref`.
  */
-export type DomainErrorKind = "forbidden" | "not_found" | "conflict" | "invalid" | "limit" | "unavailable";
+import { planLimitKey } from "@/content/plan-limits";
+
+export type DomainErrorKind = "forbidden" | "not_found" | "conflict" | "invalid" | "limit" | "plan_limit" | "unavailable";
 
 export type DomainFailure = { ok: false; error: DomainErrorKind; /** Pista estable y sin datos del usuario. */ detail?: string; /** Campos no válidos (solo nombres). */ fields?: string[] };
 export type DomainResult<T> = { ok: true; data: T } | DomainFailure;
@@ -30,6 +36,8 @@ export function classifyDbError(e: unknown): { error: DomainErrorKind; detail?: 
   if (code === "42501") return { error: "forbidden", code };
   if (code === "23505") return { error: "conflict", detail: "duplicate", code };
   if (code === "P0001" || code === undefined) {
+    const planKey = planLimitKey({ message });
+    if (planKey) return { error: "plan_limit", detail: planKey, code };
     if (message.startsWith("hard_limit:")) return { error: "limit", detail: message.slice("hard_limit:".length).split(/\s/)[0], code };
     if (message.includes("epr_period_overlap")) return { error: "conflict", detail: "period_overlap", code };
   }

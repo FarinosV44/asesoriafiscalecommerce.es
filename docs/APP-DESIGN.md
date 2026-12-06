@@ -435,6 +435,7 @@ Bucket privado `entity-documents`, con `file_size_limit` de 10 MB y MIME PDF, JP
   - almacenamiento: suma del tamaño real en `storage.objects` de las entidades del propietario;
   - importaciones: `usage_counters(owner, 'AAAA-MM', 'sales_imports')`, que se incrementa en `sales_import_commit`. Así, borrar una importación no devuelve cupo.
 - **Topes duros siempre activos** (abuso): 50 entidades por propietario, 200 registros, 200 recordatorios, 5.000 filas de `oss_sales`, 2.000 documentos y 100 miembros por entidad.
+- **Funciones de pago** (D3, §2.13), solo con `enforce_limits`: altas en `epr_quantities`, `products`, `deadline_alert_prefs` y `sales_imports` exigen el plan mínimo de `FEATURE_MIN_PLAN` (`plan_limit:<función>`). Los topes por empresa y estas guardas corren después de la RLS.
 
 ### 2.8 Tablas de Fase 2 y 3 (columnas principales)
 - `entity_invitations`: entity_id, email_key (sha-256 como en U2), role, token_hash, expires_at, accepted_at, invited_by. Solo servidor.
@@ -472,7 +473,7 @@ U10 (derechos de datos) tiene que incluir todas estas tablas en la exportación 
 `supabase/migrations/20261203230000_app_domain.sql` y su reversión `supabase/rollback/20261203230000_app_domain.down.sql`, **sin aplicar en ningún proyecto**. Pruebas en PGlite (0.6.1 admite `nulls not distinct`): `app-domain-rls.test.ts`, `app-domain-migration.test.ts` y las listas de `rls-isolation`, `mfa-rls` y `foundations-migration`. Diferencias con los bocetos de §2.2–§2.10:
 - **Sin `is_admin()`**: no existe desde U2. `can_access_entity` es miembro o profesional activo con aal2 y expediente abierto asignado a la entidad. El admin del despacho no lee nada del dominio por RLS; escribe con funciones de service_role auditadas.
 - **Funciones del backoffice ya incluidas**: `admin_set_provider_capability`, `admin_engagement_create` (referencia `ECC-E-AAAA-NNNN` correlativa), `admin_engagement_update` (parche con lista cerrada de claves) y `admin_engagement_transition` (ciclo cerrado). Sustituyen a `admin_engagement_save`. Quedan para D11/D9 `staff_upsert_registration`, las de pagos y los recuentos de `admin_overview`; mientras, service_role escribe directamente en registros y pagos (como en `cases`), pero **no** en encargos ni capacidades.
-- **Límites por plan**: los disparadores llaman a `app_private.plan_limit(owner, clave)`, un stub que devuelve null (sin límite). D3/U7 lo redefine con la misma firma. El almacenamiento suma `documents.size_bytes` (bytes comprobados por el servidor), no `storage.objects`.
+- **Límites por plan**: los disparadores llaman a `app_private.plan_limit(owner, clave)`, un stub que devuelve null (sin límite). D3/U7 lo redefine con la misma firma (hecho en U7; D3 añade las funciones de pago y el tope después de la RLS, §2.13). El almacenamiento suma `documents.size_bytes` (bytes comprobados por el servidor), no `storage.objects`.
 - **Regla 3 de §3.4** como contrato para D3: `app_private.account_has_app_engagement(owner)`.
 - **Topes duros añadidos**: 2.000 marcas de plazo y 1.000 importaciones por empresa (el formato de `deadline_key` admite cientos de miles de claves).
 - **`accepted_by` y `confirmed_by` sin clave foránea**: el borrado de la cuenta de un miembro del personal no se bloquea ni borra quién aceptó o confirmó. Lo comprueban un disparador y la función del admin.
@@ -570,6 +571,35 @@ Auditoría de seguridad de d414f1d: sin fallo de autorización, con estos hallaz
 - **F6**: las pantallas comprueban el plan en el servidor (ver Contrato para las pantallas).
 - **F7**: `tests/unit/helpers/seed-user.ts` siembra también `epr_quantities`, `products`, `sales_imports` y `engagements` (además de un registro `gpsr_rp`) y `foundations-migration.test.ts` comprueba que **toda tabla pública con `entity_id` o `created_by` tiene filas en el sembrado**: una tabla nueva sin sembrar rompe la prueba. U10 debe incluir `epr_quantities` y `products` en la exportación y el borrado (§2.9).
 - **F8**: paginación hasta página vacía (ver Servicios).
+
+### 2.13 Derechos por plan en la base de datos (unidad D3, 06/12/2026)
+Migración `supabase/migrations/20261207120000_app_entitlements.sql` y su reversión, **sin aplicar en ningún proyecto**. Pruebas en PGlite: `tests/unit/entitlements-migration.test.ts` (vistas fallar antes de escribir la migración); del lado TypeScript, `tests/unit/plan-limit-errors.test.ts`.
+
+**Punto de partida.** `app_private.plan_limit(owner, clave)` ya no era el stub de D1: U7 la redefinió en `20261204100000_billing.sql` (lee `enforce_limits` y `account_limits`: suscripción al corriente, excepción vigente, encargo activo con la app incluida y `plan_config`). D3 no la cambia. Lo que faltaba era que las **funciones** de pago se cumplieran en la base, y el residual de D1 en `entity_row_cap`.
+
+**Inventario de claves** (fuente: `src/content/plan-limits.ts`; en SQL, `plan_default_limits`, `feature_min_plan`; paridad probada clave por clave en ocho casos de plan efectivo, con y sin `enforce_limits`):
+
+| Clave | Tipo | Quién la consulta | Gratis | Control (y Gestión con app) | Empresa | Cuenta |
+|---|---|---|---|---|---|---|
+| `entities` | límite | `entities_limits` (D4, `create_entity`) | 1 | 2 | sin límite | empresas del propietario de facturación |
+| `seats` | límite | `entity_members_guard` y `team_*` (TEAM, cuenta pendientes) | 1 | 3 | sin límite | usuarios distintos en todas sus empresas |
+| `storageMb` | límite | `documents_limits` (D8) | 100 | 2.048 **[Supuesto]** | 10.240 **[Supuesto]** | `size_bytes` de todas sus empresas |
+| `importsPerMonth` | límite | `sales_import_commit` | 0 | 20 **[Supuesto]** | 200 **[Supuesto]** | `usage_counters` del propietario, mes de Madrid |
+| `apiPrivate` | límite (booleano) | nadie en la base (Fase 3) | no | no | sí | — |
+| `epr` | función | `epr_quantities_plan` | no | sí | sí | plan del propietario |
+| `productos` | función | `products_plan` | no | sí | sí | plan del propietario |
+| `avisos_correo` | función | `deadline_alert_prefs_plan` (D6/D10) | no | sí | sí | plan del propietario |
+| `csv_generico`, `csv_marketplaces` | función | `sales_imports_plan` (según `source`) | no | sí | sí | plan del propietario |
+| `calendario` (recordatorios propios, `custom_deadlines`), `registros`, `oss_manual`, `documentos`, `diagnostico` | función | sin guarda: son de Gratis | sí | sí | sí | — (solo topes duros) |
+| `ficha_exportable`, `estimacion_iva`, `api_privada` | función | sin guarda en la base: no dan de alta filas propias; el servidor usa `featureAccess` | — | — | — | — |
+
+Los valores marcados **[Supuesto]** están en el código desde U7 (§3.1) pero el propietario no los ha confirmado: ninguna tarjeta (D-068) ni decisión los fija. Las tarjetas solo fijan «Hasta 3 usuarios» de Control; 1 empresa de Gratis y 2 de Control vienen de D-063.
+
+**Funciones de pago** (`feature_min_plan`, `plan_allows`, `plan_feature_guard`, `sales_imports_plan_guard`): solo con `enforce_limits`; bloquean ALTAS (§3.4: al bajar de plan los datos se conservan, se editan y se borran); valen para cualquier escritor, también `service_role` (el derecho es de la cuenta); un admin de la empresa opera con el plan del propietario. Una cuenta Gratis a la que `plan_config` dé cupo de importaciones sigue sin poder importar (`plan_limit:csv_generico`). Sin propietario, `plan_allows` falla cerrado. Errores `plan_limit:<clave>`; `classifyDbError` los devuelve como `{ error: "plan_limit", detail: clave }` (EPR y productos) y `planLimitMessage` tiene texto en inglés y español para las nueve claves; el enlace de mejora es `plansHref` (`/planes/`, `/en/plans/`). `featureAccess` pasa a seguir a `enforced` como `plan_allows`.
+
+**Residual de D1 corregido**: `entity_row_cap` era BEFORE INSERT FOR EACH ROW y en PostgreSQL esos disparadores corren antes de la comprobación WITH CHECK de la RLS: quien no podía escribir en una empresa ajena recibía `hard_limit:<tabla>` si estaba llena y tomaba su bloqueo consultivo. Ahora el tope y las guardas de plan son **AFTER INSERT FOR EACH STATEMENT** con tabla de transición (`new_rows`): corren cuando todas las filas ya pasaron la RLS, cuentan incluidas las nuevas (`> tope`), bloquean las empresas en orden de id y se niegan a funcionar como BEFORE o FOR EACH ROW (`after_statement_only`). Pruebas: mismo error de la RLS con la empresa llena o vacía; sonda con espía (la función del tope sustituida por una que falla con su propio mensaje: quien no es de la empresa nunca la alcanza en las siete tablas y el propietario sí); un INSERT de muchas filas repartido entre dos empresas. Las altas por sentencia cuestan ahora un recuento por empresa, no uno por fila.
+
+**Pendiente o no verificado**: concurrencia con dos conexiones (PGlite tiene una; el razonamiento está en la cabecera de la migración); otros disparadores BEFORE que siguen corriendo antes de la RLS (`same_entity_refs`, `country_registrations_guard`) no se han revisado con la misma sonda; D10 debe comprobar `avisos_correo` también al ENVIAR (las preferencias de una cuenta que baja de plan se conservan); aplicar la migración en Supabase real.
 
 ---
 
