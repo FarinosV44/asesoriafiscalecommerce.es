@@ -39,8 +39,8 @@ describe("nav-config: contrato del menú", () => {
     for (const n of visibleNav()) expect(pageFor(n.href), `${n.id} (${n.href}) sin page.tsx`).not.toBeNull();
   });
 
-  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Países y registros (D5), EPR, Productos GPSR, Calendario (D6), Ventas (D7), Servicios (D9), Plan y facturas (PLANUI), Empresas (D4), Usuarios (TEAM), Ajustes y Seguridad", () => {
-    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "paises", "epr", "productos", "calendario", "ventas", "servicios", "plan", "equipo", "usuarios", "ajustes", "seguridad"]);
+  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Países y registros (D5), IVA por país (VATEST), EPR, Productos GPSR, Calendario (D6), Ventas (D7), Servicios (D9), Plan y facturas (PLANUI), Empresas (D4), Usuarios (TEAM), Ajustes y Seguridad", () => {
+    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "paises", "iva", "epr", "productos", "calendario", "ventas", "servicios", "plan", "equipo", "usuarios", "ajustes", "seguridad"]);
     expect(existsSync(path.join(APP_DIR, "bienvenida/page.tsx"))).toBe(true);
     expect(existsSync(path.join(APP_DIR, "(shell)/layout.tsx"))).toBe(true);
   });
@@ -63,7 +63,7 @@ describe("nav-config: contrato del menú", () => {
     const nav = [...APP_NAV, extra];
     const groups = navByGroup(nav);
     expect(groups.map((g) => g.group.id)).toEqual(["resumen", "cumplimiento", "gestion", "cuenta"]);
-    expect(groups[1]!.items.map((n) => n.id)).toEqual(["paises", "epr", "productos", "calendario", "ventas"]);
+    expect(groups[1]!.items.map((n) => n.id)).toEqual(["paises", "iva", "epr", "productos", "calendario", "ventas"]);
     expect(groups[2]!.items.map((n) => n.id)).toEqual(["servicios", "extra"]);
     // Una entrada con `enabled: false` no sale aunque esté en la lista.
     expect(visibleNav([...nav, { ...extra, id: "x", href: "/app/x/", enabled: false }]).some((n) => n.id === "x")).toBe(false);
