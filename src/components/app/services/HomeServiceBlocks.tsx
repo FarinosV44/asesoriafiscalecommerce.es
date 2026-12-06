@@ -68,7 +68,9 @@ export async function HomeServiceBlocks({ lang, supabase, userId, entityId, canM
             {tasks.map((t) => (
               <li key={t.id} className="border-sand-300 flex flex-col gap-3 rounded-card border p-4 sm:flex-row sm:items-center sm:justify-between" data-testid="task">
                 <div className="min-w-0">
-                  <p className="wrap-anywhere font-semibold">{t.title}</p>
+                  <p className="wrap-anywhere font-semibold">
+                    <TaskTitle title={t.title} keep={t.keepTogether} />
+                  </p>
                   <p className="text-ink-700 mt-0.5 text-sm">{t.hint}</p>
                 </div>
                 <AppLink href={t.href} className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto sm:shrink-0" })}>
@@ -101,5 +103,18 @@ export async function HomeServiceBlocks({ lang, supabase, userId, entityId, canM
         </div>
       </Card>
     </div>
+  );
+}
+
+/** Título de una tarea con el trozo `keep` (la referencia de un encargo) sin cortar al pasar de línea (verificación visual D9, m-B). */
+function TaskTitle({ title, keep }: { title: string; keep?: string }) {
+  const at = keep ? title.indexOf(keep) : -1;
+  if (!keep || at < 0) return <>{title}</>;
+  return (
+    <>
+      {title.slice(0, at)}
+      <span className="whitespace-nowrap">{keep}</span>
+      {title.slice(at + keep.length)}
+    </>
   );
 }

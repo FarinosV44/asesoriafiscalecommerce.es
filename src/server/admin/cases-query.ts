@@ -51,9 +51,23 @@ export const CASE_REPLY_MAX = 10_000;
 export function parseReplyBody(v: unknown): { ok: true; body: string } | { ok: false; reason: string } {
   const r = cleanCaseText(v, CASE_REPLY_MAX);
   if (r.ok) return { ok: true, body: r.value };
-  if (r.reason === "chars") {
-    return { ok: false, reason: "La respuesta tiene caracteres invisibles o de control que no se admiten. Quítalos (suelen venir al copiar de un correo o un PDF) y vuelve a enviarla." };
-  }
-  if (r.reason === "too_long") return { ok: false, reason: `La respuesta no puede superar ${CASE_REPLY_MAX.toLocaleString("es-ES")} caracteres.` };
-  return { ok: false, reason: "Escribe una respuesta." };
+  return { ok: false, reason: REPLY_BODY_TEXT[replyBodyResult(v) ?? "vacio"] };
+}
+
+/** Motivo de una respuesta rechazada, por clave de resultado (`?r=` de la ficha del panel). */
+export const REPLY_BODY_TEXT = {
+  vacio: "Escribe una respuesta.",
+  caracteres: "La respuesta tiene caracteres invisibles o de control que no se admiten. Quítalos (suelen venir al copiar de un correo o un PDF) y vuelve a enviarla.",
+  largo: `La respuesta no puede superar ${CASE_REPLY_MAX.toLocaleString("es-ES")} caracteres.`,
+} as const;
+export type ReplyBodyProblem = keyof typeof REPLY_BODY_TEXT;
+
+/**
+ * Clave de resultado de una respuesta que parseReplyBody rechaza (`caracteres`, `largo` o `vacio`), o null si es válida: el panel
+ * dice el motivo real en lugar de «Escribe una respuesta» (re-auditoría D9, I1).
+ */
+export function replyBodyResult(v: unknown): ReplyBodyProblem | null {
+  const r = cleanCaseText(v, CASE_REPLY_MAX);
+  if (r.ok) return null;
+  return r.reason === "chars" ? "caracteres" : r.reason === "too_long" ? "largo" : "vacio";
 }

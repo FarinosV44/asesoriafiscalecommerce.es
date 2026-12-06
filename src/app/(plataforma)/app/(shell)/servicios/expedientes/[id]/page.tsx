@@ -80,7 +80,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   <span className="font-semibold">{c.thread[m.from]}</span>
                   <time dateTime={m.createdAt}>{c.thread.at(formatDateTime(m.createdAt, lang))}</time>
                 </p>
-                {m.notice === "transferred" ? <p className="mt-2">{c.thread.transferred}</p> : <p className="wrap-anywhere mt-2 whitespace-pre-wrap">{m.body}</p>}
+                {m.notice === "transferred" ? <p className="mt-2 max-w-[75ch]">{c.thread.transferred}</p> : <p className="wrap-anywhere mt-2 max-w-[75ch] whitespace-pre-wrap">{m.body}</p>}
               </li>
             ))}
           </ol>

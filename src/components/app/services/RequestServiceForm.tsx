@@ -137,7 +137,7 @@ export function RequestServiceForm({ lang, entityId, options, initial, canReques
                             <Pill tone={o.priceKind === "fixed" ? "ok" : "neutral"}>{o.priceKind === "fixed" ? c.priceFixed : c.priceQuote}</Pill>
                             <span className="text-ink-700 text-sm">{c.mode[o.mode]}</span>
                           </span>
-                          {o.prior && <span className="text-ink-700 mt-2 block text-sm text-pretty">{c.prior}</span>}
+                          {o.prior && <span className="text-ink-700 mt-2 block max-w-[75ch] text-sm text-pretty">{c.prior}</span>}
                         </span>
                         {!o.eligible && o.reason && (
                           <span className="text-ink-700 mt-2 block text-sm text-pretty">
@@ -187,7 +187,7 @@ export function RequestServiceForm({ lang, entityId, options, initial, canReques
         maxLength={CASE_BODY_MAX}
       />
 
-      <p className="text-ink-700 text-pretty" data-testid="request-after-submit">
+      <p className="text-ink-700 max-w-[75ch] text-pretty" data-testid="request-after-submit">
         {c.afterSubmit}
       </p>
       {failed && <FormAlert>{failed}</FormAlert>}

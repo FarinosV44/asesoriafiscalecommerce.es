@@ -1773,6 +1773,49 @@ test.describe("servicios (D9)", () => {
     await expect(m.nth(3)).toHaveAttribute("data-from", "you");
   });
 
+  // Verificación visual de D9 (m-C): el aviso de traspaso en la conversación, en los dos idiomas, a 390 y 1280 (con captura).
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [390, 1280]) {
+      test(`${lang} a ${width} px: conversación traspasada, el aviso discontinuo y sin desbordar (captura)`, async ({ page, context }) => {
+        const LEFT = "00000000-0000-4000-8000-0000000000b3";
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await setup(
+          context,
+          {
+            svc: {
+              ...data(),
+              messages: [
+                msg(1, 1, LEFT, lang === "en" ? "We need the OSS registration for Germany and France." : "Necesitamos el alta en OSS para Alemania y Francia.", "client"),
+                msg(1, 2, OTHER, lang === "en" ? "We are reviewing it today." : "Lo revisamos hoy."),
+                msg(1, 3, null, "Este expediente ha pasado al propietario de la empresa porque quien lo abrió ya no forma parte de ella."),
+                msg(1, 4, USER_ID, lang === "en" ? "I will take it from here." : "Sigo yo con esto."),
+              ],
+            },
+          },
+          lang,
+        );
+        await gotoReady(page, `/app/servicios/expedientes/${kid(1)}/`);
+        const notice = t(page, "message").nth(2);
+        await expect(notice).toHaveAttribute("data-from", "notice");
+        await expect(notice).toContainText(lang === "en" ? "Notice" : "Aviso");
+        await expect(notice).toContainText(
+          lang === "en"
+            ? "This request was moved to the company owner because the person who opened it is no longer part of the company."
+            : "Este expediente ha pasado al propietario de la empresa porque quien lo abrió ya no forma parte de ella.",
+        );
+        await expect(t(page, "message").nth(0)).toContainText(lang === "en" ? "Original requester" : "Quien abrió la solicitud");
+        const style = await notice.evaluate((e) => { const s = getComputedStyle(e); return { border: s.borderTopStyle, bg: s.backgroundColor }; });
+        expect(style.border).toBe("dashed");
+        expect(style.bg).toBe("rgba(0, 0, 0, 0)");
+        const o = await overflowOf(page);
+        expect(o.offenders, `traspaso @${width}`).toEqual([]);
+        expect(o.scrollWidth, `traspaso @${width}`).toBeLessThanOrEqual(o.vw);
+        await page.screenshot({ path: `docs/screenshots/d9/conversacion-traspaso-${lang}-${width}.png`, fullPage: true });
+      });
+    }
+  }
+
   test("responder: envía el texto recortado, avisa y enseña el mensaje; vacío o con caracteres de control no sale", async ({ page, context }) => {
     await setup(context, { svc: data() });
     await gotoReady(page, `/app/servicios/expedientes/${kid(1)}/`);

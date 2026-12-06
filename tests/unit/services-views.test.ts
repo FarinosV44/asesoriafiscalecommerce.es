@@ -84,6 +84,9 @@ describe("tareas de Inicio", () => {
     const tasks = buildServiceTasks({ cases, engagements, profileMissing: false, today: "2026-12-06" }, copy);
     expect(tasks.map((t) => t.id)).toEqual([`case:${ID}`, `eng-sent:${ID}`, "eng-end:ffffffff-ffff-4fff-8fff-000000000006"]);
     expect(tasks[0]!.href).toBe(`/app/servicios/expedientes/${ID}/`);
+    // La referencia del encargo se pinta sin cortar (verificación visual D9, m-B): la tarea dice qué trozo del título es.
+    expect(tasks.map((t) => t.keepTogether)).toEqual([undefined, "ECC-E-2026-0001", "ECC-E-2026-0002"]);
+    for (const t of tasks.slice(1)) expect(t.title).toContain(t.keepTogether!);
   });
   it("sin nada pendiente no hay tareas; el perfil vacío es una tarea; las solicitudes ajenas no cuentan", () => {
     expect(buildServiceTasks({ cases: [parseCase(kase({ client_id: "otro" }), U)!], engagements: [], profileMissing: false, today: "2026-12-06" }, copy)).toEqual([]);

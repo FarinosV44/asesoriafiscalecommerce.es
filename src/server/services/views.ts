@@ -133,6 +133,8 @@ export interface HomeTask {
   title: string;
   hint: string;
   href: string;
+  /** Trozo del título que no se corta al pasar de línea (la referencia de un encargo, `ECC-E-2026-0001`). */
+  keepTogether?: string;
 }
 
 const ENDING_DAYS = 30;
@@ -168,12 +170,12 @@ export function buildServiceTasks(input: { cases: readonly CaseView[]; engagemen
     if (k.status === "waiting_client" && k.own) tasks.push({ id: `case:${k.id}`, title: c.waiting(k.title), hint: c.waitingHint, href: `/app/servicios/expedientes/${k.id}/` });
   }
   for (const e of input.engagements) {
-    if (e.status === "sent") tasks.push({ id: `eng-sent:${e.id}`, title: c.proposed(e.reference), hint: c.proposedHint, href: "/app/servicios/#encargos" });
+    if (e.status === "sent") tasks.push({ id: `eng-sent:${e.id}`, title: c.proposed(e.reference), keepTogether: e.reference, hint: c.proposedHint, href: "/app/servicios/#encargos" });
   }
   for (const e of input.engagements) {
     if ((e.status === "active" || e.status === "accepted") && e.endsOn) {
       const left = dayDiff(input.today, e.endsOn);
-      if (left >= 0 && left <= ENDING_DAYS) tasks.push({ id: `eng-end:${e.id}`, title: c.ending(e.reference, c.date(e.endsOn)), hint: c.endingHint, href: "/app/servicios/#encargos" });
+      if (left >= 0 && left <= ENDING_DAYS) tasks.push({ id: `eng-end:${e.id}`, title: c.ending(e.reference, c.date(e.endsOn)), keepTogether: e.reference, hint: c.endingHint, href: "/app/servicios/#encargos" });
     }
   }
   if (input.profileMissing) tasks.push({ id: "profile", title: c.profile, hint: c.profileHint, href: "/app/ajustes/empresa/" });

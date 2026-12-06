@@ -23,6 +23,12 @@
 -- 5. Decisión del propietario (06/12/2026): cuando alguien sale de una empresa, sus expedientes ABIERTOS de esa empresa pasan al
 --    owner, con un aviso sin autor en el hilo; `case_messages.author_kind` (client, staff, system) distingue quién escribió cada
 --    mensaje y la ficha del panel (`admin_case_detail`) lo usa para `from_staff`. La migración de TEAM no se toca.
+-- 6. Re-auditoría de D9 (D-075): `author_kind` = `staff` solo para personal ASIGNADO al expediente (con sesión) o personal ACTIVO
+--    (servidor, sin sesión), nunca por figurar en `staff`, y el mismo criterio decide quién tiene, con sesión, el tope de 4.000 (B1);
+--    `author_kind` no cambia tras el alta (I3); `cases.opened_by` guarda quién abrió el expediente, no cambia, y el límite diario
+--    cuenta por él para que el traspaso no gaste el cupo del owner (B2); `admin_list_cases.awaiting_reply` mira el último mensaje
+--    que no es aviso y su `author_kind` (B3). Redefine con `create or replace` `cases_client_daily_limit` (cimientos) y
+--    `admin_list_cases` (20261205120000_admin.sql), ya aplicadas.
 -- NO aplicada en ningún proyecto. Reversión: supabase/rollback/20261207160000_services.down.sql.
 
 update public.cases
@@ -158,14 +164,65 @@ create trigger cases_client_catalog before insert on public.cases
   for each row execute function app_private.cases_client_catalog();
 
 
+-- =====================================================================
+-- 5. Quién escribió cada mensaje y quién abrió cada expediente (traspaso al owner; re-auditoría D9, B1, B2, I3)
+-- =====================================================================
+-- Quién escribió cada mensaje, fijado al insertarlo: `staff` (equipo de ECC), `client` (cliente) o `system` (aviso sin autor, como el
+-- traspaso). Hace falta porque un expediente traspasado tiene mensajes de un cliente que ya no es `client_id`: sin esta columna la
+-- pantalla del cliente y la ficha del panel los tomarían por mensajes del equipo. No la fija quien inserta (no está en el GRANT de
+-- columnas del cliente y el disparador la sobrescribe siempre) ni cambia después (I3). Filas previas (antes de esta migración no
+-- había traspasos): el criterio que usaba la ficha del panel, autor distinto del cliente del expediente o sin autor (personal con la
+-- cuenta borrada) = `staff`; el resto, `client`.
+alter table public.case_messages add column author_kind text not null default 'client'
+  check (author_kind in ('client', 'staff', 'system'));
+update public.case_messages m
+   set author_kind = 'staff'
+  from public.cases c
+ where c.id = m.case_id and m.author_id is distinct from c.client_id;
+
+-- Criterio ÚNICO de quién es equipo (B1): figurar en `staff` no basta (un antiguo empleado con la fila desactivada, o personal que
+-- además trabaja en una empresa cliente, escribe en SU expediente como cliente).
+--   * Con sesión (auth.uid() no nulo): `staff` solo si escribe con su propio id y es personal asignado a ESE expediente abierto, con
+--     MFA y activo (app_private.is_assigned_staff, la misma rama que le deja escribir en messages_insert).
+--   * Sin sesión (service_role: admin_reply_case, el servidor): `staff` solo si el autor es personal ACTIVO.
+--   * Sin autor: `system` (aviso). El resto: `client`.
+create or replace function app_private.case_message_author_kind(p_case uuid, p_author uuid) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case
+    when p_author is null then 'system'
+    when auth.uid() is not null then
+      case when p_author = auth.uid() and app_private.is_assigned_staff(p_case) then 'staff' else 'client' end
+    when exists (select 1 from public.staff s where s.user_id = p_author and s.active) then 'staff'
+    else 'client'
+  end
+$$;
+
+-- Al insertar, el criterio de arriba; al actualizar (I3), se conserva el del alta (ni service_role, que tiene UPDATE, lo cambia).
+create or replace function app_private.case_messages_author_kind() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.author_kind := old.author_kind;
+  else
+    new.author_kind := app_private.case_message_author_kind(new.case_id, new.author_id);
+  end if;
+  return new;
+end $$;
+create trigger case_messages_author_kind before insert on public.case_messages
+  for each row execute function app_private.case_messages_author_kind();
+create trigger case_messages_author_kind_fixed before update on public.case_messages
+  for each row when (new.author_kind is distinct from old.author_kind) execute function app_private.case_messages_author_kind();
+
 -- Tope de 4.000 caracteres de lo que escribe un cliente (src/lib/app/case-text.ts, CASE_BODY_MAX). Disparador PROPIO en lugar de
--- redefinir case_messages_client_limit (de los cimientos, y que otras unidades redefinen): corre antes que él (orden alfabético) y
--- con el mismo criterio de quién cuenta como cliente; no toca a quien escribe con otro author_id (la RLS ya lo rechaza).
+-- redefinir case_messages_client_limit (de los cimientos, y que otras unidades redefinen). Con sesión, quien escribe es cliente con
+-- el MISMO criterio que author_kind (B1): solo el personal asignado al expediente llega a 10.000 (el check); figurar en `staff` ya
+-- no exime. No toca a quien escribe con otro author_id (la RLS ya lo rechaza y aquí no se revela nada) ni al servidor sin sesión
+-- (service_role, como antes de esta ronda: admin_reply_case escribe como personal activo hasta 10.000).
 create or replace function app_private.case_messages_client_length() returns trigger
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
-  if auth.uid() is null or new.author_id is null or new.author_id is distinct from auth.uid()
-     or exists (select 1 from public.staff s where s.user_id = new.author_id) then
+  if auth.uid() is null or new.author_id is distinct from auth.uid()
+     or app_private.case_message_author_kind(new.case_id, new.author_id) <> 'client' then
     return new;
   end if;
   if length(new.body) > 4000 then
@@ -176,33 +233,58 @@ end $$;
 create trigger case_messages_client_length before insert on public.case_messages
   for each row execute function app_private.case_messages_client_length();
 
--- =====================================================================
--- 5. Quien sale de la empresa: sus expedientes abiertos pasan al owner (decisión del propietario, 06/12/2026, docs/DECISIONS.md)
--- =====================================================================
--- Quién escribió cada mensaje, fijado al insertarlo: `staff` (equipo de ECC), `client` (cliente) o `system` (aviso sin autor, como el
--- traspaso). Hace falta porque un expediente traspasado tiene mensajes de un cliente que ya no es `client_id`: sin esta columna la
--- pantalla del cliente y la ficha del panel los tomarían por mensajes del equipo. No la fija quien inserta (no está en el GRANT de
--- columnas del cliente y el disparador la sobrescribe siempre). Filas previas: autor del personal o sin autor (personal con la cuenta
--- borrada, como suponía la ficha del panel) = `staff`; el resto, `client`.
-alter table public.case_messages add column author_kind text not null default 'client'
-  check (author_kind in ('client', 'staff', 'system'));
-update public.case_messages m
-   set author_kind = 'staff'
- where m.author_id is null or exists (select 1 from public.staff s where s.user_id = m.author_id);
+-- Quién ABRIÓ el expediente (B2): se fija al insertar con el client_id de ese momento y no cambia (ni con el traspaso al owner ni
+-- por service_role). El límite diario de altas cuenta por él: los expedientes que recibe el owner no le gastan el cupo y quien sale
+-- sigue contando los que abrió. Sin clave foránea a propósito: la cuenta de quien abrió y salió se puede borrar (sus expedientes
+-- traspasados ya son del owner); el procedimiento de supresión (U10) decidirá si se anonimiza. Los clientes no tienen GRANT de
+-- INSERT ni de UPDATE sobre la columna. Filas previas: opened_by = client_id (antes no había traspasos); el disparador de
+-- updated_at se desactiva durante el relleno para no reordenar el panel.
+alter table public.cases add column opened_by uuid;
+alter table public.cases disable trigger cases_updated;
+update public.cases set opened_by = client_id where opened_by is null;
+alter table public.cases enable trigger cases_updated;
+alter table public.cases alter column opened_by set not null;
+create index cases_opened_by_idx on public.cases (opened_by, created_at desc);
 
-create or replace function app_private.case_messages_author_kind() returns trigger
-language plpgsql volatile security definer set search_path = public, pg_temp as $$
+create or replace function app_private.cases_opened_by() returns trigger
+language plpgsql volatile set search_path = pg_temp as $$
 begin
-  new.author_kind := case
-    when new.author_id is null then 'system'
-    when exists (select 1 from public.staff s where s.user_id = new.author_id) then 'staff'
-    else 'client'
-  end;
+  if tg_op = 'INSERT' then
+    new.opened_by := new.client_id;
+  else
+    new.opened_by := old.opened_by;
+  end if;
   return new;
 end $$;
-create trigger case_messages_author_kind before insert on public.case_messages
-  for each row execute function app_private.case_messages_author_kind();
+create trigger cases_opened_by before insert on public.cases
+  for each row execute function app_private.cases_opened_by();
+create trigger cases_opened_by_fixed before update on public.cases
+  for each row when (new.opened_by is distinct from old.opened_by) execute function app_private.cases_opened_by();
 
+-- Límite diario de altas del propio cliente (20261203220000_foundations.sql), contado por quien ABRIÓ (opened_by) en lugar de por
+-- client_id. Mismo bloqueo, mismo tope y mismo error. Al insertar, opened_by = client_id (cases_opened_by).
+create or replace function app_private.cases_client_daily_limit() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_count integer;
+begin
+  if auth.uid() is null or new.client_id is distinct from auth.uid() then
+    return new;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.client_id::text, 7001));
+  select count(*) into v_count
+    from public.cases
+   where opened_by = new.client_id
+     and created_at > clock_timestamp() - make_interval(hours => 24);
+  if v_count >= 3 then
+    raise exception 'case_daily_limit' using errcode = 'P0001', hint = 'Como mucho 3 expedientes al día por cliente';
+  end if;
+  return new;
+end $$;
+
+-- =====================================================================
+-- 6. Quien sale de la empresa: sus expedientes abiertos pasan al owner (decisión del propietario, 06/12/2026, D-075)
+-- =====================================================================
 -- Traspaso al owner, en la MISMA transacción que borra la fila de entity_members (team_remove_member, team_leave o cualquier otro
 -- borrado de la fila): los expedientes de esa empresa abiertos (no cerrados ni cancelados) cuyo cliente era quien sale pasan a
 -- `client_id = owner`, y cada uno recibe un aviso sin autor en su hilo (sin nombres ni correos: solo qué pasó). El owner ve así el
@@ -277,6 +359,55 @@ begin
   return v;
 end $$;
 
+-- Lista del panel (20261205120000_admin.sql): `awaiting_reply` (B3) mira el último mensaje que NO es un aviso del sistema y que sea
+-- de un cliente (`author_kind`), en lugar de compararlo con el `client_id` actual: tras un traspaso, el último mensaje del cliente
+-- anterior sigue esperando respuesta. El resto, igual.
+create or replace function public.admin_list_cases(
+  p_status text default null,
+  p_search text default null,
+  p_after_updated timestamptz default null,
+  p_after_id uuid default null,
+  p_limit integer default 50
+) returns table (
+  id uuid, title text, status text, service_id text, client_id uuid, client_email text, client_name text, company_name text,
+  assigned_to uuid, assigned_name text, created_at timestamptz, updated_at timestamptz, messages bigint,
+  awaiting_reply boolean, email_pending boolean
+)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_search text := nullif(lower(left(btrim(coalesce(p_search, '')), 100)), '');
+  v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 201);
+begin
+  perform app_private.require_service_role();
+  if p_status is not null and p_status not in ('requested', 'quoted', 'accepted', 'in_progress', 'waiting_client', 'closed', 'cancelled') then
+    raise exception 'estado no válido';
+  end if;
+  return query
+  select c.id, c.title, c.status, c.service_id, c.client_id, u.email::text, p.full_name, p.company_name,
+         c.assigned_to, st.display_name, c.created_at, c.updated_at,
+         (select count(*) from public.case_messages m where m.case_id = c.id),
+         (c.status not in ('closed', 'cancelled') and coalesce((
+            select m.author_kind = 'client'
+              from public.case_messages m where m.case_id = c.id and m.author_kind <> 'system'
+             order by m.created_at desc, m.id desc limit 1), false)),
+         exists (select 1 from public.case_messages m where m.case_id = c.id and m.email_status = 'pending')
+  from public.cases c
+  left join public.profiles p on p.id = c.client_id
+  left join auth.users u on u.id = c.client_id
+  left join public.staff st on st.user_id = c.assigned_to
+  where (p_status is null or c.status = p_status)
+    and (v_search is null
+         or position(v_search in lower(c.title)) > 0
+         or position(v_search in lower(coalesce(u.email, ''))) > 0
+         or position(v_search in lower(coalesce(p.company_name, ''))) > 0
+         or c.id::text = v_search
+         or c.client_id::text = v_search)
+    and (p_after_updated is null or (c.updated_at, c.id) < (p_after_updated, coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)))
+  order by c.updated_at desc, c.id desc
+  limit v_limit;
+end $$;
+
 revoke all on function app_private.client_service_catalog(), app_private.is_eu27(text), app_private.cases_client_catalog(),
-  app_private.case_messages_client_length(), app_private.case_messages_author_kind(), app_private.entity_member_cases_to_owner()
+  app_private.case_messages_client_length(), app_private.case_messages_author_kind(), app_private.entity_member_cases_to_owner(),
+  app_private.case_message_author_kind(uuid, uuid), app_private.cases_opened_by()
   from public, anon, authenticated;

@@ -5,8 +5,8 @@ import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
 import { buttonPrimary, buttonSecondary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { logAdmin } from "@/server/admin/audit";
-import { getCaseDetail, listStaff } from "@/server/admin/cases";
-import { CASE_REPLY_MAX, CASE_STATUS_LABEL, isOpenCase, REPLY_STATUSES, SET_STATUSES } from "@/server/admin/cases-query";
+import { type CaseMessage, getCaseDetail, listStaff } from "@/server/admin/cases";
+import { CASE_REPLY_MAX, CASE_STATUS_LABEL, isOpenCase, REPLY_BODY_TEXT, REPLY_STATUSES, SET_STATUSES } from "@/server/admin/cases-query";
 import { fmtDateTime } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 import { isUuid } from "@/server/admin/query";
@@ -21,7 +21,9 @@ const MESSAGES = {
   asignado: { tone: "ok", text: "Expediente asignado." },
   desasignado: { tone: "ok", text: "Expediente sin asignar." },
   enviado: { tone: "ok", text: "Respuesta marcada como enviada por correo." },
-  vacio: { tone: "error", text: "Escribe una respuesta." },
+  vacio: { tone: "error", text: REPLY_BODY_TEXT.vacio },
+  caracteres: { tone: "error", text: REPLY_BODY_TEXT.caracteres },
+  largo: { tone: "error", text: REPLY_BODY_TEXT.largo },
   estado: { tone: "error", text: "Estado no válido." },
   personal: { tone: "error", text: "Selecciona a una persona del personal." },
   "sin-cambio": { tone: "ok", text: "Sin cambios: el expediente ya estaba así (mismo estado o misma asignación)." },
@@ -30,6 +32,23 @@ const MESSAGES = {
   "personal-invalido": { tone: "error", text: "Esa persona no puede recibir expedientes: solo personal profesional o de soporte activo." },
   error: { tone: "error", text: "No se ha podido completar la acción. Vuelve a intentarlo; si persiste, mira el registro del servidor." },
 } as const;
+
+/** El aviso del sistema (p. ej. el traspaso al owner), discontinuo y sin fondo como en la conversación del cliente (verificación visual D9, m-D). */
+function messageTone(m: CaseMessage): string {
+  if (m.author_kind === "system") return "border-ink-700/25 border-dashed bg-transparent text-ink-700";
+  return m.from_staff ? "border-coral-100 bg-coral-50" : "border-sand-300 bg-white";
+}
+
+/**
+ * Quién escribió el mensaje. Un mensaje de cliente cuyo autor ya no es el cliente del expediente es de quien lo abrió antes del
+ * traspaso al owner (re-auditoría D9, B4): no se confunde con el cliente actual de la ficha.
+ */
+function messageAuthor(m: CaseMessage, clientId: string): string {
+  if (m.author_kind === "system") return "Aviso";
+  if (m.from_staff) return "Despacho";
+  if (m.author_kind === "client" && m.author_id !== clientId) return "Cliente anterior (quien abrió la solicitud)";
+  return "Cliente";
+}
 
 export default async function AdminCase({ params, searchParams }: Props) {
   await connection();
@@ -64,14 +83,14 @@ export default async function AdminCase({ params, searchParams }: Props) {
           <Panel title="Conversación" description={`${c.messages.length} ${c.messages.length === 1 ? "mensaje" : "mensajes"}${c.messages.length >= 500 ? " (se muestran los 500 últimos)" : ""}`}>
             <ol className="grid gap-3">
               {c.messages.map((m) => (
-                <li key={m.id} className={`border p-3 text-sm ${m.from_staff ? "border-coral-100 bg-coral-50" : "border-sand-300 bg-white"}`}>
+                <li key={m.id} className={`border p-3 text-sm ${messageTone(m)}`}>
                   <p className="text-ink-500 mb-1 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-semibold">{m.author_kind === "system" ? "Aviso" : m.from_staff ? "Despacho" : "Cliente"}</span>
+                    <span className="font-semibold">{messageAuthor(m, c.client_id)}</span>
                     <time dateTime={m.created_at}>{fmtDateTime(m.created_at)}</time>
                     {m.from_staff && m.email_status === "pending" ? <Pill tone="danger">correo pendiente</Pill> : null}
                     {m.from_staff && m.email_status === "sent" ? <Pill tone="success">enviado {fmtDateTime(m.emailed_at)}</Pill> : null}
                   </p>
-                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
+                  <p className="max-w-[75ch] whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
                   {m.from_staff && m.email_status === "pending" ? (
                     <form action={markEmailedAction} className="mt-2">
                       <input type="hidden" name="case_id" value={c.id} />

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const { parseCursor, encodeCursor, parsePlan, parseSearch, parseStatus, isUuid, listHref } = await import("@/server/admin/query");
-const { parseCaseStatus, parseReplyBody, parseReplyStatus, parseSetStatus, CASE_REPLY_MAX } = await import("@/server/admin/cases-query");
+const { parseCaseStatus, parseReplyBody, parseReplyStatus, parseSetStatus, replyBodyResult, CASE_REPLY_MAX } = await import("@/server/admin/cases-query");
 const { parseAdminNote, parsePaymentLink, parseRequestStatus } = await import("@/server/admin/advisory-query");
 const { csvText, EXPORT_MAX_ROWS, usersCsv } = await import("@/server/admin/users-csv");
 const { sanitizeAuditMeta, AUDIT_ACTIONS } = await import("@/server/admin/audit-meta");
@@ -70,6 +70,14 @@ describe("expedientes: estados y respuesta", () => {
     }
     expect(parseReplyBody("hola\tmundo\n🙂")).toEqual({ ok: true, body: "hola\tmundo\n🙂" });
     expect(parseReplyBody("🙂".repeat(CASE_REPLY_MAX)).ok).toBe(true);
+  });
+
+  it("la respuesta rechazada vuelve al panel con su propio motivo, no con «Escribe una respuesta» (re-auditoría D9, I1)", () => {
+    expect(replyBodyResult("ho‮la")).toBe("caracteres");
+    expect(replyBodyResult("x".repeat(CASE_REPLY_MAX + 1))).toBe("largo");
+    expect(replyBodyResult("   ")).toBe("vacio");
+    expect(replyBodyResult(undefined)).toBe("vacio");
+    expect(replyBodyResult("hola")).toBeNull();
   });
 });
 
