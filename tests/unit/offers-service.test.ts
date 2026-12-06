@@ -124,13 +124,19 @@ describe("validación en la frontera (antes de tocar la base)", () => {
     expect((await row(k.id)).recipient_email).toBe(`${String.fromCharCode(0x212a)}ai@acme.test`);
   });
 
+  it("sendOffer: un recuento o un updated_at esperados mal formados no llegan a la base", async () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    for (const expectSendCount of [-1, 1.5, Number.NaN, 10_001]) expect((await code(sendOffer(deps(), actor, id, { termsVersion: "v1", expectSendCount })))!.code, String(expectSendCount)).toBe("invalid");
+    for (const expectUpdatedAt of ["", "ayer", "2026-12-06", "2026-12-06T10:00:00+00:00'; --", "x".repeat(60)]) expect((await code(sendOffer(deps(), actor, id, { termsVersion: "v1", expectUpdatedAt })))!.code, expectUpdatedAt).toBe("invalid");
+  });
+
   it("ids y actor no válidos no llegan a la base", async () => {
     expect((await code(sendOffer(deps(), actor, "no-uuid", { termsVersion: "v1" })))!.code).toBe("invalid");
     expect((await code(createOfferDraft(deps(), { id: "x", email: "a@b.test" }, input())))!.code).toBe("forbidden");
     expect((await code(updateOfferDraft(deps(), actor, "no-uuid", { title: "x" })))!.code).toBe("invalid");
     expect((await code(updateOfferDraft(deps(), actor, "e9999999-0000-4000-8000-000000000000", {})))!.code).toBe("invalid"); // cambio vacío
     expect((await code(linkOfferCheckoutSession(deps(), "e9999999-0000-4000-8000-000000000000", CLIENT, "cs_test_a-b", null)))!.code).toBe("invalid");
-    expect((await code(markOfferPaid(deps(), "e9999999-0000-4000-8000-000000000000", { paymentStatus: "paid", sessionId: "cs_test_1", amountSubtotalCents: 1.5, currency: "eur", payerId: CLIENT })))!.code).toBe("invalid");
+    expect((await code(markOfferPaid(deps(), "e9999999-0000-4000-8000-000000000000", { paymentStatus: "paid", sessionId: "cs_test_1", amountSubtotalCents: 1.5, currency: "eur", payerId: CLIENT, paymentIntentId: "pi_1" })))!.code).toBe("invalid");
     expect((await code(markOfferRefunded(deps(), "e9999999-0000-4000-8000-000000000000", { paymentIntentId: "pi_1", refundId: "xx", full: true })))!.code).toBe("invalid");
   });
 
@@ -210,8 +216,9 @@ describe("ciclo completo por la capa de servicio", () => {
     expect(await recordOfferSession(deps(), o.id, "cs_test_old1", "completed")).toBe("completed");
     expect((await code(linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_new2", "cs_test_new1")))!.code).toBe("session_completed");
     const base = { paymentStatus: "paid", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT };
-    expect(await markOfferPaid(deps(), o.id, { ...base, sessionId: "cs_test_old1" })).toBe("paid");
-    expect(await markOfferPaid(deps(), o.id, { ...base, sessionId: "cs_test_new1" })).toBe("duplicate");
+    let n = 0; // cada cobro lleva su PaymentIntent
+    expect(await markOfferPaid(deps(), o.id, { ...base, sessionId: "cs_test_old1", paymentIntentId: `pi_old${++n}` })).toBe("paid");
+    expect(await markOfferPaid(deps(), o.id, { ...base, sessionId: "cs_test_new1", paymentIntentId: `pi_old${++n}` })).toBe("duplicate");
     expect((await code(recordOfferSession(deps(), o.id, "cs_test_zzz", "expired")))!.code).toBe("session_unknown");
   });
 
@@ -222,7 +229,7 @@ describe("ciclo completo por la capa de servicio", () => {
     await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_cancel1", null);
     expect(await cancelOffer(deps(), actor, o.id, "error de importe")).toEqual({ changed: true, openSessionIds: ["cs_test_cancel1"], hasSettlingPayment: false });
     expect(await cancelOffer(deps(), actor, o.id, "otra vez")).toEqual({ changed: false, openSessionIds: ["cs_test_cancel1"], hasSettlingPayment: false });
-    expect(await markOfferPaid(deps(), o.id, { paymentStatus: "paid", sessionId: "cs_test_cancel1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT })).toBe("not_payable");
+    expect(await markOfferPaid(deps(), o.id, { paymentStatus: "paid", sessionId: "cs_test_cancel1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT, paymentIntentId: "pi_cancel1" })).toBe("not_payable");
   });
 
   it("un token mal formado o desconocido: null/not_found, sin consultar la base con basura", async () => {
@@ -284,7 +291,7 @@ describe("ciclo completo por la capa de servicio", () => {
     const s = await sendOffer(deps(), actor, p.id, { termsVersion: "v1" });
     await acceptOffer(deps(), s.token, CLIENT);
     await linkOfferCheckoutSession(deps(), p.id, CLIENT, "cs_test_priv1", null);
-    await markOfferPaid(deps(), p.id, { paymentStatus: "paid", sessionId: "cs_test_priv1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT });
+    await markOfferPaid(deps(), p.id, { paymentStatus: "paid", sessionId: "cs_test_priv1", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT, paymentIntentId: "pi_priv1" });
     expect((await code(anonymiseOffer(deps(), actor, p.id)))!.code).toBe("not_erasable");
     expect(await purgeDueOffers(deps())).toBeGreaterThanOrEqual(0);
     expect((await row(p.id)).anonymised_at).toBeNull();
@@ -296,7 +303,7 @@ describe("ciclo completo por la capa de servicio", () => {
     await acceptOffer(deps(), s.token, CLIENT);
     await linkOfferCheckoutSession(deps(), o.id, CLIENT, "cs_test_r2a", null);
     const spy = vi.spyOn(db, "rpc");
-    const pay = { sessionId: "cs_test_r2a", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT, subscriptionId: "sub_r2a" };
+    const pay = { sessionId: "cs_test_r2a", amountSubtotalCents: 50_000, currency: "eur", payerId: CLIENT, subscriptionId: "sub_r2a", paymentIntentId: "pi_r2first" };
     expect((await code(markOfferPaid(deps(), o.id, { ...pay, paymentStatus: "unpaid" })))!.code).toBe("payment_not_settled");
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
@@ -309,7 +316,13 @@ describe("ciclo completo por la capa de servicio", () => {
     expect(await lookupOfferByStripe(deps(), { subscriptionId: "sub_r2a" })).toBe(o.id);
     expect(await lookupOfferByStripe(deps(), { subscriptionId: "sub_otra" })).toBeNull();
     expect((await code(lookupOfferByStripe(deps(), { paymentIntentId: "no vale" })))!.code).toBe("invalid");
-    expect(await bindOfferPaymentIntent(deps(), o.id, "sub_r2a", "pi_r2first")).toBe(true);
+    // El PaymentIntent es obligatorio al marcar pagada (auditoría final de O1): sin él, o con otra forma, no se llama a la base.
+    const spy2 = vi.spyOn(db, "rpc");
+    expect((await code(markOfferPaid(deps(), o.id, { ...pay, paymentStatus: "paid", paymentIntentId: "" })))!.code).toBe("invalid");
+    expect((await code(markOfferPaid(deps(), o.id, { ...pay, paymentStatus: "paid", paymentIntentId: undefined as unknown as string })))!.code).toBe("invalid");
+    expect(spy2).not.toHaveBeenCalled();
+    spy2.mockRestore();
+    expect(await bindOfferPaymentIntent(deps(), o.id, "sub_r2a", "pi_r2other")).toBe(false); // ya consta el de la primera factura: no se reescribe
     expect(await lookupOfferByStripe(deps(), { paymentIntentId: "pi_r2first" })).toBe(o.id);
     expect(await markOfferRefunded(deps(), o.id, { paymentIntentId: "pi_r2dup", refundId: "re_r2dup", full: true })).toBe("recorded_other");
     expect(await markOfferRefunded(deps(), o.id, { paymentIntentId: "pi_r2first", refundId: "re_r2part", full: false })).toBe("partial");
