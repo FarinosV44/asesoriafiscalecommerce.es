@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DocErrorCode } from "@/content/platform/documents-copy";
 import { detectFileKind, KIND_EXT, KIND_MIME } from "@/lib/documents/file-type";
 import type { PdfInfo } from "@/lib/documents/pdf-scan";
+import { tooManyParts } from "@/lib/http/multipart-guard";
 import { MAX_FILE_BYTES, MAX_REQUEST_BYTES, parseDocumentMeta, titleFromFileName } from "@/lib/documents/rules";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { UUID_RE, type EntityRole } from "@/server/app/entity-core";
@@ -232,6 +233,9 @@ async function upload(req: Request, deps: UploadDeps, writer: DocumentWriter, la
   const body = await readBytesCapped(req, MAX_REQUEST_BYTES, deps.readLimits);
   if (body === null) return respond(docFail(lang, "too_large"));
   if (body === "timeout") return respond(docFail(lang, "upload_failed"), { Connection: "close" }, 408);
+  // Tope de partes ANTES de `formData()`: 10 MB de partes de un byte lo bloquearían segundos y reservarían cientos de MB. El formulario
+  // trae 4 (file, title, category, expiresOn); un cuerpo con más, o sin `boundary` utilizable, es una petición mal formada.
+  if (tooManyParts(body, contentType)) return respond(docFail(lang, "failed"), {}, 400);
   let form: FormData;
   try {
     form = await new Response(body as BodyInit, { headers: { "content-type": contentType } }).formData();

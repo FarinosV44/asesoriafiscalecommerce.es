@@ -222,8 +222,9 @@ describe("subida: autorización y abuso", () => {
     }
   });
   it("la ruta del objeto la construye el servidor: un campo `path` o `entity` del formulario no cuenta", async () => {
+    // El formulario real trae 4 partes y más se rechazan antes de analizarlas (ver más abajo): estas 4 llevan dos campos falsos en lugar de title y expiresOn.
     const { f, deps } = setup();
-    await handleDocumentUpload(post(form({ bytes: PDF }, { category: "contract", path: `${OTHER_ENTITY}/x.pdf`, entity: OTHER_ENTITY, storage_path: "../../x" })), deps);
+    await handleDocumentUpload(post(form({ bytes: PDF }, { category: "contract", path: `${OTHER_ENTITY}/x.pdf`, entity: OTHER_ENTITY })), deps);
     expect(f.registered[0]).toMatchObject({ p_entity: ENTITY, p_path: `${ENTITY}/${NEW_ID}.pdf` });
   });
   it("límite por titular: 429 con Retry-After", async () => {
@@ -235,6 +236,45 @@ describe("subida: autorización y abuso", () => {
   it("sin multipart: 415", async () => {
     const { deps } = setup();
     expect((await handleDocumentUpload(post("{}", `entity=${ENTITY}`, { "content-type": "application/json" }), deps)).status).toBe(415);
+  });
+  it("un cuerpo con miles de partes de un byte se rechaza antes de formData(): rápido, sin tocar almacenamiento ni base de datos", async () => {
+    const boundary = "----manyparts";
+    const head = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="a"\r\n\r\nx\r\n`, "latin1");
+    const raw = new Uint8Array(Buffer.concat([...Array.from({ length: 140_000 }, () => head), Buffer.from(`--${boundary}--\r\n`, "latin1")]));
+    expect(raw.byteLength).toBeLessThanOrEqual(MAX_REQUEST_BYTES);
+    const formData = vi.spyOn(Response.prototype, "formData");
+    try {
+      const { f, deps } = setup();
+      const t0 = performance.now();
+      const res = await handleDocumentUpload(post(raw as BodyInit, `entity=${ENTITY}`, { "content-type": `multipart/form-data; boundary=${boundary}` }), deps);
+      expect(res.status).toBe(400);
+      expect((await json(res)).code).toBe("failed");
+      expect(formData).not.toHaveBeenCalled();
+      expect(f.calls).toEqual([]);
+      expect(performance.now() - t0).toBeLessThan(1_500);
+    } finally {
+      formData.mockRestore();
+    }
+  });
+  it("cinco partes ya se rechazan; las cuatro del formulario (file, title, category, expiresOn) pasan", async () => {
+    const { f, deps } = setup();
+    const five = form({ bytes: PDF }, { category: "vat_certificate", title: "t", expiresOn: "2027-01-31", extra: "x" });
+    expect((await handleDocumentUpload(post(five), deps)).status).toBe(400);
+    expect(f.calls).toEqual([]);
+    const four = form({ bytes: PDF }, { category: "vat_certificate", title: "t", expiresOn: "2027-01-31" });
+    expect((await handleDocumentUpload(post(four), deps)).status).toBe(201);
+  });
+  it("un Content-Type multipart sin boundary utilizable se rechaza sin analizar el cuerpo", async () => {
+    const formData = vi.spyOn(Response.prototype, "formData");
+    try {
+      const { f, deps } = setup();
+      const res = await handleDocumentUpload(post(new TextEncoder().encode("x") as BodyInit, `entity=${ENTITY}`, { "content-type": "multipart/form-data" }), deps);
+      expect(res.status).toBe(400);
+      expect(formData).not.toHaveBeenCalled();
+      expect(f.calls).toEqual([]);
+    } finally {
+      formData.mockRestore();
+    }
   });
   it("Content-Length declarado por encima del tope: 413 sin leer el cuerpo", async () => {
     const { deps } = setup();
