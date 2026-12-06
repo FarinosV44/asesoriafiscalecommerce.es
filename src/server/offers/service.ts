@@ -192,6 +192,8 @@ export interface OfferListRow {
   sent_at: string | null;
   expires_at: string | null;
   created_at: string;
+  /** Pago en curso (sesión de Checkout completada, oferta sin pagar) desde hace más de 7 días: aviso del listado. */
+  settling_overdue: boolean;
 }
 
 const listSchema = z.object({
@@ -364,17 +366,20 @@ export async function markOfferPaid(
     amountSubtotalCents: number;
     currency: string;
     payerId: string;
+    /** Obligatoria en las ofertas recurrentes y prohibida en las de pago único (la base lo exige). */
     subscriptionId?: string | null;
-    paymentIntentId?: string | null;
+    /** Obligatorio: sin el PaymentIntent una devolución total no podría cerrar la oferta (en las recurrentes, el de la primera factura). */
+    paymentIntentId: string;
   },
 ): Promise<PaidOutcome> {
   if (!Number.isSafeInteger(p.amountSubtotalCents) || p.amountSubtotalCents < 0) throw new OfferError("invalid", "amount");
+  if (!PAYMENT_INTENT_ID.test(String(p.paymentIntentId))) throw new OfferError("invalid", "payment_intent");
   if (p.paymentStatus !== "paid") throw new OfferError("payment_not_settled");
   return call<PaidOutcome>(deps, "offer_mark_paid", {
     p_id: parseId(offerId),
     p_session_id: parseSession(p.sessionId),
     p_subscription_id: p.subscriptionId ?? null,
-    p_payment_intent_id: p.paymentIntentId ?? null,
+    p_payment_intent_id: p.paymentIntentId,
     p_amount_subtotal: p.amountSubtotalCents,
     p_currency: String(p.currency).slice(0, 10),
     p_payer: parseId(p.payerId),

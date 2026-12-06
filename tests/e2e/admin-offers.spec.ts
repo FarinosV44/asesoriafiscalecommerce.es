@@ -1,0 +1,247 @@
+import { expect, test, type Page } from "@playwright/test";
+import type http from "node:http";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { offersMock } from "./helpers/mock-offers";
+import { sessionCookie, startMockSupabase } from "./helpers/mock-supabase";
+
+/**
+ * /admin/ofertas/ (OFFERS O2) de extremo a extremo contra un servidor compilado y un Supabase simulado (tests/e2e/helpers/mock-offers.ts):
+ * listado con filtros, alta con total en vivo, ficha en cada estado (acciones según el estado, aviso de pago en curso), envío con el
+ * enlace mostrado una vez y copiable. En 390, 1280 y 1920 px: nada desborda ni se corta, axe sin violaciones (390 y 1280) y capturas
+ * en docs/screenshots/offers-o2/. Se lanza con `npm run build && npm run test:e2e:offers` (scripts/e2e-offers-o2.mjs).
+ */
+test.skip(!process.env.E2E_ADMIN_MOCK, "necesita un servidor arrancado contra el Supabase simulado (E2E_ADMIN_MOCK=1)");
+
+const MOCK_PORT = Number(process.env.E2E_MOCK_SUPABASE_PORT ?? 54501);
+const SHOTS = path.resolve(process.cwd(), "docs/screenshots/offers-o2");
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"];
+const VIEWPORTS = [
+  { name: "390", width: 390, height: 844 },
+  { name: "1280", width: 1280, height: 900 },
+  { name: "1920", width: 1920, height: 1080 },
+] as const;
+
+const state = offersMock();
+let mock: http.Server;
+test.beforeAll(async () => {
+  mkdirSync(SHOTS, { recursive: true });
+  mock = await startMockSupabase(MOCK_PORT, state.extra);
+});
+test.afterAll(async () => {
+  await new Promise((r) => mock?.close(r));
+});
+test.beforeEach(async ({ context, baseURL }) => {
+  const [name, ...rest] = sessionCookie("admin-stale-totp", { aal: "aal2", totpAgeH: 0.01 }).split("=");
+  await context.addCookies([{ name: name!, value: rest.join("="), url: baseURL! }]);
+});
+test.use({ httpCredentials: { username: process.env.ADMIN_USER ?? "t", password: process.env.ADMIN_PASSWORD ?? "t" } });
+
+const ID = (n: number) => `e3000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+/** Nada se sale del ancho ni queda cortado por un contenedor con desplazamiento interno. */
+async function expectNoOverflow(page: Page, label: string) {
+  const r = await page.evaluate(() => {
+    const vw = window.innerWidth;
+    const bad: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+      const b = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      if (b.width === 0 || b.height === 0 || cs.visibility === "hidden" || cs.display === "none") continue;
+      if (el.closest(".sr-only, svg")) continue;
+      const tag = `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)}`;
+      if (b.right > vw + 1 || b.left < -1) bad.push(`fuera del ancho: ${tag} [${Math.round(b.left)}..${Math.round(b.right)}]`);
+      // texto cortado: un contenedor que oculta o desplaza lo que no cabe
+      if ((cs.overflowX === "auto" || cs.overflowX === "scroll" || cs.overflowX === "hidden") && el.scrollWidth > el.clientWidth + 1 && !["html", "body"].includes(el.tagName.toLowerCase()))
+        bad.push(`contenido cortado en ${tag} (${el.scrollWidth} > ${el.clientWidth})`);
+      if (cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) bad.push(`texto truncado con puntos suspensivos en ${tag}`);
+    }
+    return { sw: document.documentElement.scrollWidth, vw, bad: bad.slice(0, 8) };
+  });
+  expect(r.sw, `${label}: scrollWidth`).toBeLessThanOrEqual(r.vw);
+  expect(r.bad, label).toEqual([]);
+}
+
+async function expectNoAxeViolations(page: Page, label: string) {
+  const { default: AxeBuilder } = await import("@axe-core/playwright");
+  const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), label).toEqual([]);
+}
+
+async function open(page: Page, url: string, vp: (typeof VIEWPORTS)[number]) {
+  await page.setViewportSize({ width: vp.width, height: vp.height });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const res = await page.goto(url);
+  expect(res?.status(), url).toBe(200);
+}
+const shot = (page: Page, name: string, vp: (typeof VIEWPORTS)[number]) => page.screenshot({ path: path.join(SHOTS, `${name}-${vp.name}.png`), fullPage: true });
+
+for (const vp of VIEWPORTS) {
+  test.describe(`a ${vp.name} px`, () => {
+    const checks = async (page: Page, label: string, axe: boolean) => {
+      await expectNoOverflow(page, `${label} @${vp.name}`);
+      if (axe && vp.width <= 1280) await expectNoAxeViolations(page, `${label} @${vp.name}`);
+    };
+
+    test("listado: todos los estados, importes sin IVA con formato, aviso de pago en curso, sin cortes", async ({ page }) => {
+      await open(page, "/admin/ofertas/", vp);
+      await expect(page.getByRole("heading", { level: 1, name: "Ofertas personalizadas" })).toBeVisible();
+      const visible = page.locator(vp.width >= 768 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li");
+      await expect(visible).toHaveCount(8);
+      await expect(page.getByText("Pago en curso más de 7 días").locator("visible=true").first()).toBeVisible();
+      await expect(page.getByText("900,00 €").locator("visible=true").first()).toBeVisible();
+      await expect(page.getByText(/sin IVA/i).locator("visible=true").first()).toBeVisible();
+      await expect(page.getByText(/cuota recurrente están cerradas/i)).toBeVisible();
+      await checks(page, "listado", true);
+      await shot(page, "01-listado", vp);
+    });
+
+    test("listado: filtrar por estado y por búsqueda; sin resultados hay estado vacío con salida", async ({ page }) => {
+      await open(page, "/admin/ofertas/?estado=paid", vp);
+      await expect(page.locator(vp.width >= 768 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li")).toHaveCount(2);
+      await open(page, "/admin/ofertas/?q=ECC-O-2026-0003", vp);
+      await expect(page.locator(vp.width >= 768 ? "table tbody tr" : "ul[aria-label='Ofertas'] > li")).toHaveCount(1);
+      await open(page, "/admin/ofertas/?q=nadie-con-este-nombre", vp);
+      await expect(page.getByText("Ninguna oferta con este filtro")).toBeVisible();
+      await checks(page, "listado vacío", true);
+      await shot(page, "02-listado-vacio", vp);
+    });
+
+    test("nueva oferta: total en vivo, filas que se añaden y se quitan, cuotas bloqueadas, error sin perder lo escrito", async ({ page }) => {
+      await open(page, "/admin/ofertas/nueva/", vp);
+      await expect(page.getByRole("heading", { level: 1, name: "Nueva oferta" })).toBeVisible();
+      await page.getByLabel("Correo del destinatario (obligatorio)").fill("nuevo.cliente@example.test");
+      await page.getByLabel("Título (obligatorio)").fill("Alta en el registro de IVA");
+      await page.getByLabel("Descripción de la partida 1").fill("Alta");
+      await page.getByLabel("Cantidad").first().fill("2");
+      await page.getByLabel("Importe unitario (€, sin IVA)").first().fill("1.234,50");
+      await page.getByRole("button", { name: "Añadir partida" }).click();
+      await page.getByLabel("Descripción de la partida 2").fill("Gestión");
+      await page.getByLabel("Importe unitario (€, sin IVA)").nth(1).fill("0,10");
+      await expect(page.locator("p[aria-live=polite]")).toContainText("2.469,10 €");
+      await expect(page.getByRole("option", { name: /Cuota mensual/ })).toBeDisabled();
+      await page.getByRole("button", { name: /Quitar la partida 2/ }).click();
+      await expect(page.locator("p[aria-live=polite]")).toContainText("2.469,00 €");
+      await checks(page, "nueva", true);
+      await shot(page, "03-nueva", vp);
+    });
+
+    test("ficha de un borrador: partidas con total, plan incluido, enviar como acción principal y editar", async ({ page }) => {
+      await open(page, `/admin/ofertas/${ID(1)}/`, vp);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Representación fiscal");
+      await expect(page.getByRole("button", { name: "Enviar la oferta" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Editar el borrador" })).toBeVisible();
+      await expect(page.getByText("Total sin IVA").locator("visible=true").first()).toBeVisible();
+      await expect(page.getByText(/Empresa · /)).toBeVisible();
+      await checks(page, "ficha borrador", true);
+      await shot(page, "04-ficha-borrador", vp);
+    });
+
+    test("ficha con pago en curso: avisa y exige confirmar antes de cancelar", async ({ page }) => {
+      await open(page, `/admin/ofertas/${ID(3)}/`, vp);
+      await expect(page.getByRole("alert").filter({ hasText: "Pago en curso" }).first()).toBeVisible();
+      await expect(page.getByLabel("Entiendo que el cobro llegará y habrá que devolverlo")).toBeVisible();
+      await checks(page, "ficha pago en curso", true);
+      await shot(page, "05-ficha-pago-en-curso", vp);
+    });
+
+    test("ficha pagada con cuota: rechazar y devolver, cancelar la cuota y anonimizar; la cancelada no ofrece cobros", async ({ page }) => {
+      await open(page, `/admin/ofertas/${ID(5)}/`, vp);
+      await expect(page.getByRole("button", { name: "Rechazar y devolver el importe" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Cancelar la cuota" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Enviar la oferta" })).toHaveCount(0);
+      await checks(page, "ficha pagada con cuota", true);
+      await shot(page, "06-ficha-pagada-cuota", vp);
+      await open(page, `/admin/ofertas/${ID(7)}/`, vp);
+      await expect(page.getByRole("button", { name: "Rechazar y devolver el importe" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Cancelar la oferta" })).toHaveCount(0);
+      await checks(page, "ficha cancelada", true);
+      await shot(page, "07-ficha-cancelada", vp);
+    });
+  });
+}
+
+test.describe("flujos con escritura (a 1280 px)", () => {
+  test.describe.configure({ mode: "serial" });
+  const vp = VIEWPORTS[1];
+
+  test("crear un borrador abre su ficha con el aviso de creada y deja su fila en la traza", async ({ page }) => {
+    await open(page, "/admin/ofertas/nueva/", vp);
+    await page.getByLabel("Correo del destinatario (obligatorio)").fill("flujo@example.test");
+    await page.getByLabel("Título (obligatorio)").fill("Oferta creada en el E2E");
+    await page.getByLabel("Descripción de la partida 1").fill("Servicio");
+    await page.getByLabel("Importe unitario (€, sin IVA)").first().fill("900");
+    await page.getByRole("button", { name: "Crear borrador" }).click();
+    await expect(page).toHaveURL(/\/admin\/ofertas\/e3000000-[0-9a-f-]+\/\?r=creada/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Oferta creada en el E2E");
+    await expect(page.getByText("Borrador creado", { exact: true })).toBeVisible();
+    await shot(page, "08-creada", vp);
+  });
+
+  test("un formulario con error devuelve el aviso y conserva lo escrito", async ({ page }) => {
+    await open(page, "/admin/ofertas/nueva/", vp);
+    await page.getByLabel("Correo del destinatario (obligatorio)").fill("flujo@example.test");
+    await page.getByLabel("Título (obligatorio)").fill("Con importe roto");
+    await page.getByLabel("Descripción de la partida 1").fill("Servicio");
+    await page.getByLabel("Importe unitario (€, sin IVA)").first().fill("abc");
+    await page.getByRole("button", { name: "Crear borrador" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: /importe/i })).toBeVisible();
+    await expect(page.getByLabel("Título (obligatorio)")).toHaveValue("Con importe roto");
+    await expectNoOverflow(page, "formulario con error");
+    await shot(page, "09-nueva-con-error", vp);
+  });
+
+  test("enviar muestra el enlace UNA vez, copiable; sin correo configurado lo dice y no se guarda en la URL", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await open(page, `/admin/ofertas/${ID(1)}/`, vp);
+    await page.getByRole("button", { name: "Enviar la oferta" }).click();
+    const link = page.getByLabel("Enlace de la oferta (solo se muestra ahora)");
+    await expect(link).toBeVisible();
+    const url = await link.inputValue();
+    expect(url).toMatch(/\/oferta\/[A-Za-z0-9_-]{43}\/$/);
+    await expect(page.getByText(/envío de correo no está configurado/i)).toBeVisible();
+    expect(page.url()).not.toContain(url.split("/oferta/")[1]!.replace("/", ""));
+    await page.getByRole("button", { name: "Copiar enlace" }).click();
+    await expect(page.getByText("Enlace copiado.")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+    await expectNoOverflow(page, "envío");
+    await shot(page, "10-enviada-enlace", vp);
+    // al recargar el enlace ya no se muestra, y la ficha ofrece reenviar
+    await page.reload();
+    await expect(page.getByLabel("Enlace de la oferta (solo se muestra ahora)")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reenviar con un enlace nuevo" })).toBeVisible();
+    await expect(page.getByText("Enviada").first()).toBeVisible();
+    // y el servidor recibió el hash, no el token en claro
+    const send = state.calls.filter((c) => c.fn === "admin_offer_send").at(-1)!;
+    expect(String(send.body.p_token_hash)).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(send.body)).not.toContain(url.split("/oferta/")[1]!.replace("/", ""));
+  });
+
+  test("cancelar una oferta con pago en curso sin confirmar no llega a la base; confirmándolo cancela y avisa", async ({ page }) => {
+    await open(page, `/admin/ofertas/${ID(3)}/`, vp);
+    const before = state.calls.filter((c) => c.fn === "admin_offer_cancel").length;
+    await page.getByRole("button", { name: "Cancelar la oferta" }).click(); // la casilla es obligatoria: el navegador no envía
+    expect(state.calls.filter((c) => c.fn === "admin_offer_cancel").length).toBe(before);
+    await page.getByLabel("Entiendo que el cobro llegará y habrá que devolverlo").check();
+    await page.getByRole("button", { name: "Cancelar la oferta" }).click();
+    await expect(page).toHaveURL(/r=cancelada/);
+    await expect(page.getByText("Cancelada").first()).toBeVisible();
+    await shot(page, "11-cancelada-con-aviso", vp);
+  });
+
+  test("un id que no es uuid, o que no existe, es la 404 del panel", async ({ page }) => {
+    expect((await page.goto("/admin/ofertas/no-es-uuid/"))?.status()).toBe(404);
+    expect((await page.goto(`/admin/ofertas/${ID(99)}/`))?.status()).toBe(404);
+  });
+
+  test("editar un borrador carga lo guardado; una oferta ya enviada redirige a su ficha con el aviso", async ({ page }) => {
+    await open(page, `/admin/ofertas/${ID(1)}/editar/`, vp);
+    // el borrador 1 se envió en el test anterior: la edición ya no procede
+    await expect(page).toHaveURL(/r=no-editable/);
+    await open(page, `/admin/ofertas/${ID(11)}/editar/`, vp);
+    await expect(page.getByLabel("Título (obligatorio)")).toHaveValue("Oferta creada en el E2E");
+    await expect(page.getByLabel("Importe unitario (€, sin IVA)").first()).toHaveValue("900,00");
+    await expectNoOverflow(page, "editar");
+    await shot(page, "12-editar", vp);
+  });
+});

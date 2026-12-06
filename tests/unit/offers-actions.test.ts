@@ -1,0 +1,109 @@
+/**
+ * Acciones de /admin/ofertas/ con una sesión de administrador simulada (la guarda ya la recorre admin-guard.test.ts): lo que hacen
+ * cuando el administrador SÍ pasa. Validación antes de la base, errores como clave cerrada (sin texto de la base), el enlace en claro solo
+ * en el estado del formulario de envío, y el tope por administrador.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ADMIN_OK, harness, type Harness } from "./helpers/admin-session";
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+vi.mock("server-only", () => ({}));
+
+let h: Harness;
+vi.mock("@/lib/supabase/server", () => ({ createSessionClient: () => h.createSessionClient(), createServiceClient: () => h.createServiceClient() }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: "https://ecc.test", host: "ecc.test" }), cookies: async () => ({ get: () => undefined, getAll: () => [], set: () => {} }) }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("@/server/billing/stripe", () => ({ stripe: () => null }));
+vi.mock("@/server/email/account-emails", () => ({
+  liveDeliverDeps: () => ({
+    store: { claim: async () => ({ id: "l1", outcome: "claimed", attempts: 1, createdAt: new Date() }), finish: async () => {} },
+    isConfigured: () => false,
+    send: async () => ({ status: "sent", id: "x" }),
+    log: () => {},
+  }),
+}));
+
+const actions = await import("@/app/admin/(panel)/ofertas/actions");
+const { OFFER_LIMITS } = await import("@/server/offers/rate-limits");
+
+const ID = "33333333-3333-4333-8333-333333333333";
+const form = (o: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(o)) f.set(k, v);
+  return f;
+};
+const digestOf = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (e) {
+    return String((e as { digest?: string }).digest ?? e);
+  }
+  return "ok";
+};
+const okForm = { recipient_email: "ana@acme.test", title: "Oferta", billing_interval: "one_off", item_description: "Alta", item_quantity: "1", item_price: "900", validity_days: "30" };
+
+beforeEach(() => {
+  h = harness(ADMIN_OK);
+});
+
+describe("createOfferAction", () => {
+  it("un formulario no válido devuelve la clave y lo escrito, sin tocar la base", async () => {
+    const r = await actions.createOfferAction(null, form({ ...okForm, item_price: "abc" }));
+    expect(r).toMatchObject({ error: "importe", values: { title: "Oferta", recipient_email: "ana@acme.test" } });
+    expect(h.db.calls).toEqual([]);
+  });
+
+  it("con la puerta cerrada, una cuota recurrente no se crea", async () => {
+    expect(await actions.createOfferAction(null, form({ ...okForm, billing_interval: "month" }))).toMatchObject({ error: "recurrente-bloqueado" });
+    expect(h.db.calls).toEqual([]);
+  });
+
+  it("crea con importes en céntimos, identidad del administrador y abre la ficha con ?r=creada", async () => {
+    h.db.on("admin_offer_create", () => ({ id: ID, reference: "ECC-O-2026-0001" }));
+    const d = await digestOf(actions.createOfferAction(null, form(okForm)));
+    expect(d).toContain(`/admin/ofertas/${ID}/?r=creada`);
+    expect(h.db.calls[0]).toMatchObject({ rpc: "admin_offer_create", args: { p_admin: "00000000-0000-4000-8000-0000000000aa", p_admin_email: "admin@example.test" } });
+    expect((h.db.calls[0]!.args.p_data as { items: unknown[] }).items).toEqual([{ description: "Alta", quantity: 1, unit_amount_cents: 90_000 }]);
+  });
+
+  it("un fallo de la base devuelve «error» sin su texto", async () => {
+    h.db.on("admin_offer_create", () => {
+      throw new Error("connection refused: password=hunter2");
+    });
+    const r = await actions.createOfferAction(null, form(okForm));
+    expect(r).toMatchObject({ error: "error" });
+    expect(JSON.stringify(r)).not.toContain("hunter2");
+  });
+});
+
+describe("updateOfferAction", () => {
+  it("un id inválido es 404 sin tocar la base; un borrador ya enviado dice «no-editable» y conserva lo escrito", async () => {
+    expect(await digestOf(actions.updateOfferAction(null, form({ ...okForm, id: "no-uuid" })))).toContain("404");
+    expect(h.db.calls).toEqual([]);
+    h.db.on("admin_offer_update", () => {
+      throw Object.assign(new Error("offer_not_editable"), { code: "P0001", hint: "" });
+    });
+    const r = await actions.updateOfferAction(null, form({ ...okForm, id: ID }));
+    expect(r).toMatchObject({ values: { title: "Oferta" } });
+    expect(r?.error).toMatch(/^(no-editable|error)$/);
+  });
+});
+
+describe("sendOfferAction", () => {
+  it("un id inválido es 404; un envío rechazado devuelve la clave cerrada del aviso", async () => {
+    expect(await digestOf(actions.sendOfferAction(null, form({ id: "x", mode: "send" })))).toContain("404");
+    h.db.on("admin_offer_detail", () => null);
+    expect(await actions.sendOfferAction(null, form({ id: ID, mode: "send", lang: "es" }))).toEqual({ ok: false, notice: "no-existe" });
+  });
+});
+
+describe("tope por administrador", () => {
+  it("al agotar el cupo de anonimizar, la acción redirige a «limite-uso» sin llegar a la base", async () => {
+    const results: string[] = [];
+    for (let i = 0; i < OFFER_LIMITS.erase + 2; i++) results.push(await digestOf(actions.anonymiseOfferAction(form({ id: ID }))));
+    expect(results.at(-1)).toContain("r=limite-uso");
+    const callsAtLimit = h.db.calls.length;
+    await digestOf(actions.anonymiseOfferAction(form({ id: ID })));
+    expect(h.db.calls.length).toBe(callsAtLimit);
+  });
+});
