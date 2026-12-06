@@ -5,7 +5,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
 import type { RegistrationDisplay, StatusView, UpcomingDeadline } from "@/server/app/status-core";
 
 /**
- * Vista de grupo (`/app/grupo/`, D-078): una fila por empresa a partir de lo que YA calculan D5 (estado por país y registros), D6 (plazos
+ * Vista de grupo (`/app/grupo/`, D-081): una fila por empresa a partir de lo que YA calculan D5 (estado por país y registros), D6 (plazos
  * próximos) y D7 (umbral). Puro: sin React, Next ni E/S. No introduce ninguna regla: solo agrupa y cuenta lo que devuelven
  * `buildStatusView` y `displayRegistrations`.
  */

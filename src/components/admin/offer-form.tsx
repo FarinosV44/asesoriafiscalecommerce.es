@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { emptyOfferItem, OFFER_LIMIT_FIELDS, type OfferFormState, type OfferFormValues } from "@/lib/offers/form-values";
 import { formatCents, parseEuros } from "@/lib/offers/money";
 import { OFFER_FORM_ERRORS } from "@/server/offers/labels";
+import { PremiumSelect } from "@/components/app/ui";
 import { FilterField, inputClass } from "./list";
 import { SubmitButton } from "./submit-button";
 import { buttonPrimary, buttonSecondary, Disclosure, Panel } from "./ui";
@@ -114,16 +115,17 @@ export function OfferForm({
           <FilterField label="Título (obligatorio)" className="sm:col-span-2">
             <input name="title" required maxLength={200} autoComplete="off" value={v.title} onChange={(e) => set("title", e.target.value)} className={inputClass} />
           </FilterField>
-          <FilterField label="Cobro">
-            <select name="billing_interval" value={v.billing_interval} onChange={(e) => set("billing_interval", e.target.value)} className={inputClass}>
-              {INTERVALS.map(([value, label, recurring]) => (
-                <option key={value} value={value} disabled={recurring && !recurringOpen && v.billing_interval !== value}>
-                  {label}
-                  {recurring && !recurringOpen ? " (cerrada por ahora)" : ""}
-                </option>
-              ))}
-            </select>
-          </FilterField>
+          <PremiumSelect
+            name="billing_interval"
+            label="Cobro"
+            value={v.billing_interval}
+            onChange={(x) => set("billing_interval", x)}
+            options={INTERVALS.map(([value, label, recurring]) => ({
+              value,
+              label: `${label}${recurring && !recurringOpen ? " (cerrada por ahora)" : ""}`,
+              disabled: recurring && !recurringOpen && v.billing_interval !== value,
+            }))}
+          />
           <FilterField label="Vigencia del enlace (días, 1 a 90)">
             <input name="validity_days" type="number" inputMode="numeric" min={1} max={90} step={1} required value={v.validity_days} onChange={(e) => set("validity_days", e.target.value)} className={inputClass} />
           </FilterField>
@@ -191,12 +193,16 @@ export function OfferForm({
       <Panel title="Plan incluido y condiciones">
         <div className="grid gap-3">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-end gap-3">
-            <FilterField label="Plan que se concede al aceptar el encargo (opcional)">
-              <select name="grants_plan" value={v.grants_plan} onChange={(e) => set("grants_plan", e.target.value)} className={inputClass}>
-                <option value="">Ninguno</option>
-                <option value="empresa">Empresa (excepción de plan a medida)</option>
-              </select>
-            </FilterField>
+            <PremiumSelect
+              name="grants_plan"
+              label="Plan que se concede al aceptar el encargo (opcional)"
+              value={v.grants_plan}
+              onChange={(x) => set("grants_plan", x)}
+              options={[
+                { value: "", label: "Ninguno" },
+                { value: "empresa", label: "Empresa (excepción de plan a medida)" },
+              ]}
+            />
           </div>
           {v.grants_plan === "empresa" ? (
             <Disclosure title="Límites propios de esta oferta (opcional)" open={OFFER_LIMIT_FIELDS.some((k) => (v.limits[k] ?? "") !== "")}>
@@ -206,13 +212,18 @@ export function OfferForm({
                     <input name={`limit_${k}`} maxLength={10} autoComplete="off" placeholder={t.placeholder} value={v.limits[k] ?? ""} onChange={(e) => setLimit(k, e.target.value)} className={inputClass} />
                   </FilterField>
                 ))}
-                <FilterField label="API privada" className="sm:[&:last-child:nth-child(odd)]:col-span-2">
-                  <select name="limit_apiPrivate" value={v.limits.apiPrivate ?? ""} onChange={(e) => setLimit("apiPrivate", e.target.value)} className={inputClass}>
-                    <option value="">La del plan</option>
-                    <option value="on">Incluida</option>
-                    <option value="off">No incluida</option>
-                  </select>
-                </FilterField>
+                <PremiumSelect
+                  name="limit_apiPrivate"
+                  label="API privada"
+                  className="sm:[&:last-child:nth-child(odd)]:col-span-2"
+                  value={v.limits.apiPrivate ?? ""}
+                  onChange={(x) => setLimit("apiPrivate", x)}
+                  options={[
+                    { value: "", label: "La del plan" },
+                    { value: "on", label: "Incluida" },
+                    { value: "off", label: "No incluida" },
+                  ]}
+                />
               </div>
               <p className="text-ink-500 mt-2 text-xs">Vacío usa los límites del plan Empresa. Pagar no activa el plan: lo activa el personal al aceptar el encargo.</p>
             </Disclosure>

@@ -28,7 +28,9 @@ const AUTHENTICATED_EXECUTE = [
   "public.accept_terms",
   "public.create_entity",
   "public.delete_entity",
-  "public.entity_account_manager", // CONTROL-INCLUDED (D-078): gestor de cuenta del plan Empresa, nombre y credencial
+  "public.document_delete",
+  "public.document_delete_begin",
+  "public.entity_account_manager", // CONTROL-INCLUDED (D-081): gestor de cuenta del plan Empresa, nombre y credencial
   "public.entity_contacts",
   "public.entity_entitlements",
   "public.my_entitlements",

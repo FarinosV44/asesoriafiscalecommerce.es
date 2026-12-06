@@ -209,7 +209,7 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
     });
   });
 
-  // CONTROL-INCLUDED (D-078): lo que hace el personal desde /admin/gestion/ con las funciones admin_engagement_*. El plan Control llega
+  // CONTROL-INCLUDED (D-081): lo que hace el personal desde /admin/gestion/ con las funciones admin_engagement_*. El plan Control llega
   // solo con el encargo ACTIVO que incluye la app y se va al suspenderlo o terminarlo; los datos de la cuenta no se tocan.
   it("ciclo del encargo con la app: Control solo mientras está activo; sin ella o suspendido o terminado, el plan propio", async () => {
     const u = uid();

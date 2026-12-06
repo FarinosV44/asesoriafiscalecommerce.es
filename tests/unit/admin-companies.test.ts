@@ -1,5 +1,5 @@
 /**
- * Elegir la empresa de un encargo de gestión (CONTROL-INCLUDED, D-078, revisión H2 y M1), con las páginas renderizadas de verdad y
+ * Elegir la empresa de un encargo de gestión (CONTROL-INCLUDED, D-081, revisión H2 y M1), con las páginas renderizadas de verdad y
  * el administrador simulado: la ficha del usuario lista sus empresas con el enlace que preselecciona el alta, la búsqueda por
  * nombre legal o por propietario es literal (sin comodines), acotada y auditada, el alta y la ficha del encargo enseñan la cuenta
  * propietaria y nada de esto se lee sin ser administrador (las páginas rechazan a los demás: admin-coverage.test.ts).
@@ -64,7 +64,7 @@ describe("ficha del usuario: empresas con el enlace al alta", () => {
   });
 });
 
-describe("gestor de cuenta del plan Empresa (D-078)", () => {
+describe("gestor de cuenta del plan Empresa (D-081)", () => {
   it("la ficha del usuario ofrece el selector por empresa propia con el gestor actual marcado, solo con personal admin o profesional", async () => {
     const html = await text(await AdminUser({ params: Promise.resolve({ id: OWNER }), searchParams: Promise.resolve({ r: "gestor-ok" }) }));
     expect(html).toContain("Gestor de cuenta asignado.");

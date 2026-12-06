@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 /**
- * Vista de grupo (D-078, plan Empresa, `empresa.multinational`): para el propietario de facturación, todas sus empresas en una pantalla,
+ * Vista de grupo (D-081, plan Empresa, `empresa.multinational`): para el propietario de facturación, todas sus empresas en una pantalla,
  * con sus países, el recuento de registros por estado, los próximos plazos y el estado del umbral. NO hay reglas nuevas: cada fila sale
  * de `loadStatusView` (el de Inicio y Países y registros, D5, D6 y D7), con el cliente de sesión bajo RLS y solo para las empresas de las
  * que la persona es propietaria (`entity_members`). La función `grupo` del plan Empresa se comprueba AQUÍ, en el servidor, ANTES de leer

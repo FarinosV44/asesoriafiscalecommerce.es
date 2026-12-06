@@ -1,5 +1,5 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261207200000_account_manager.sql (gestor de cuenta del plan Empresa, D-078)
+-- Reversión de supabase/migrations/20261207200000_account_manager.sql (gestor de cuenta del plan Empresa, D-081)
 --
 -- Quita la tabla de gestores asignados (SE PIERDEN las asignaciones: copia de seguridad antes si importan), las tres funciones nuevas y
 -- devuelve app_private.feature_min_plan a la lista de D3 (sin 'grupo': una función desconocida vuelve a ser un error). No toca `staff`

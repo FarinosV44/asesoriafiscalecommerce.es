@@ -19,25 +19,25 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "control.everything-in-free": true, // las cuatro funciones de Gratis están construidas
   "control.import": false,
   "control.vat-estimate": true, // VATEST: /app/iva/ con estimateVat y guarda de plan estimacion_iva
-  "control.epr-gpsr": false,
+  "control.epr-gpsr": true, // EPR en /app/epr/ y GPSR en /app/productos/ (integrados en feat/plataforma)
   "control.reports": false,
   "control.seats": true, // TEAM-UI: /app/ajustes/usuarios/ con plazas del plan (3 en Control)
   // Gestión (software + servicios)
-  "gestion.control-included": true, // CONTROL-INCLUDED (D-078): engagements.includes_app + account_entitlement; staff set it in /admin/gestion/
+  "gestion.control-included": true, // CONTROL-INCLUDED (D-081): engagements.includes_app + account_entitlement; staff set it in /admin/gestion/
   "gestion.adviser": true,
   "gestion.obligations": true,
   "gestion.registrations": true,
   "gestion.representation": true,
   // Empresa
-  "empresa.multinational": true, // D-078 (propietario): vista de grupo /app/grupo/ para el propietario de todas sus empresas, solo con el plan Empresa
+  "empresa.multinational": true, // D-081 (propietario): vista de grupo /app/grupo/ para el propietario de todas sus empresas, solo con el plan Empresa
   "empresa.multi-company": true, // D4: /app/equipo/ y /app/equipo/nueva/ con tope de empresas por plan
   "empresa.integrations": true,
-  "empresa.contact": true, // D-078 (propietario): gestor de cuenta dedicado asignado por el personal (entity_account_managers), siempre visible con el plan Empresa
+  "empresa.contact": true, // D-081 (propietario): gestor de cuenta dedicado asignado por el personal (entity_account_managers), siempre visible con el plan Empresa
   "empresa.quote": true,
   // Módulos de la portada (pestañas del área privada)
   "module.paises": true, // D5: /app/paises/
   "module.calendario": true,
   "module.umbral": true, // D7: /app/ventas/
-  "module.documentos": false,
+  "module.documentos": true, // D8: /app/documentos/ (subida con reescritura del PDF, D-081)
   "module.servicios": true, // D9: /app/servicios/
 };

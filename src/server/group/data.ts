@@ -8,7 +8,7 @@ import { loadStatusView } from "@/server/app/status-data";
 import { displayRegistrations } from "@/server/app/status-core";
 
 /**
- * Datos de la vista de grupo (D-078): para cada empresa de la que la persona es PROPIETARIA (rol `owner` en `entity_members`, ya leído
+ * Datos de la vista de grupo (D-081): para cada empresa de la que la persona es PROPIETARIA (rol `owner` en `entity_members`, ya leído
  * con su sesión), el mismo `loadStatusView` que usan Inicio y Países y registros (cliente de sesión, RLS; nunca la clave de servicio).
  * Como mucho `GROUP_COMPANY_CAP` empresas y de cuatro en cuatro, para no abrir cientos de consultas a la vez. Una empresa que falla se
  * marca como no disponible en lugar de tirar la pantalla entera ni de pintarla en verde; el motivo va al registro sin datos personales.

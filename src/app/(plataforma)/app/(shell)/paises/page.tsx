@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ObligationsCard } from "@/components/app/ObligationsCard";
 import { RegistrationForm } from "@/components/app/RegistrationForm";
 import { RegistrationsTable } from "@/components/app/RegistrationsTable";
-import { Alert, AppLink, Card, EmptyState, PageHeader } from "@/components/app/ui";
+import { Alert, AppLink, Card, EmptyState, PageHeader, PremiumSelect } from "@/components/app/ui";
 import { buttonClasses } from "@/components/ui/button";
 import { registrationsCopy } from "@/content/platform/registrations-copy";
 import { EMPTY_REGISTRATION_INPUT, inputFromRow, prefillInput } from "@/lib/app/registration-input";
@@ -118,22 +118,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
         actions={
           countriesWithRows.length > 1 ? (
             <form method="get" action="/app/paises/" className="flex flex-wrap items-end gap-2" data-testid="country-filter">
-              <div>
-                <label htmlFor="filter" className="form-label">
-                  {c.page.filterLabel}
-                </label>
-                <select id="filter" name="filter" defaultValue={activeFilter ?? ""} className="form-input">
-                  <option value="">{c.page.filterAll}</option>
-                  {countriesWithRows
-                    .map((code) => ({ code, name: countryLabel(code, lang) }))
-                    .sort((a, b) => a.name.localeCompare(b.name, lang))
-                    .map((o) => (
-                      <option key={o.code} value={o.code}>
-                        {o.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
+              {/* El valor viaja en el campo oculto del selector: el filtro sigue siendo un GET con `?filter=`. */}
+              <PremiumSelect
+                name="filter"
+                label={c.page.filterLabel}
+                defaultValue={activeFilter ?? ""}
+                className="w-full sm:w-64"
+                options={[
+                  { value: "", label: c.page.filterAll },
+                  ...countriesWithRows
+                    .map((code) => ({ value: code, label: countryLabel(code, lang) }))
+                    .sort((a, b) => a.label.localeCompare(b.label, lang)),
+                ]}
+              />
               <button type="submit" className={buttonClasses({ variant: "ghost", size: "md" })}>
                 {c.page.filterApply}
               </button>

@@ -51,7 +51,7 @@ export async function seedUserData(db: PGlite, u: string, vatNumber: string): Pr
   // Importación de ventas y encargo en borrador (también cuelgan de la empresa).
   await db.query("insert into public.sales_imports (entity_id, source, parser_version, file_sha256, file_bytes, periods, rows_read, rows_used, created_by) values ($1, 'csv_generic', 'generic-1', $2, 100, '{2026-01}', 3, 3, $3)", [e, "e".repeat(64), u]);
   await db.query("insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-' || lpad((abs(hashtext($2)) % 100000)::text, 5, '0'), '{vat-registration}', 'direct')", [e, u]);
-  // Gestor de cuenta del plan Empresa (CONTROL-INCLUDED, D-078): la persona sembrada figura como personal y gestora de su empresa.
+  // Gestor de cuenta del plan Empresa (CONTROL-INCLUDED, D-081): la persona sembrada figura como personal y gestora de su empresa.
   await db.query("insert into public.staff (user_id, role, display_name) values ($1, $2, $3) on conflict (user_id) do nothing", [u, "professional", "Gestor " + short]);
   await db.query("insert into public.entity_account_managers (entity_id, staff_user_id, assigned_by) values ($1, $2, $2)", [e, u]);
   // Usuarios de la empresa (TEAM): una invitación pendiente con su huella y pista del correo, y un evento de la traza.

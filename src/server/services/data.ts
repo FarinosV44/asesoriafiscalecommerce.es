@@ -79,7 +79,7 @@ export interface ContactView {
 }
 
 /**
- * «Tu gestor de cuenta» (plan Empresa, D-078): el personal que el equipo asignó a la empresa (`entity_account_manager`, solo nombre y
+ * «Tu gestor de cuenta» (plan Empresa, D-081): el personal que el equipo asignó a la empresa (`entity_account_manager`, solo nombre y
  * credencial verificada; sin teléfono ni correo). Null si aún no hay ninguno. Quien lo pinta decide si la cuenta es Empresa.
  */
 export async function loadAccountManager(supabase: SupabaseClient, entityId: string): Promise<ContactView | null> {

@@ -177,7 +177,7 @@ describe("el administrador sí llega a la base (el arnés no rechaza todo)", () 
     expect(h.db.calls).toEqual([{ rpc: "admin_reply_case", args: { p_case: ID, p_admin: "00000000-0000-4000-8000-0000000000aa", p_body: "Gracias", p_status: "in_progress", p_admin_email: "admin@example.test" } }]);
   });
 
-  it("encargos de gestión (D-078): includes_app llega siempre como booleano explícito; los errores de la base vuelven como clave cerrada y los datos malos no llegan a la base", async () => {
+  it("encargos de gestión (D-081): includes_app llega siempre como booleano explícito; los errores de la base vuelven como clave cerrada y los datos malos no llegan a la base", async () => {
     const ADMIN_ID = "00000000-0000-4000-8000-0000000000aa";
     h.db.on("admin_engagement_create", () => [{ id: MSG, reference: "ECC-E-2026-0001" }]).on("admin_engagement_update", () => true).on("admin_engagement_transition", () => true);
     expect(await digestOf(engagementActions.createEngagementAction(form({ entity_id: ID, scopes: "oss-returns", mode: "direct", countries: "de" })))).toContain(`/admin/gestion/${MSG}/?r=creado`);
@@ -198,7 +198,7 @@ describe("el administrador sí llega a la base (el arnés no rechaza todo)", () 
     expect(d).not.toContain("ana@example.com");
   });
 
-  it("gestor de cuenta (D-078): llega a admin_set_account_manager con la identidad del administrador; vacío lo quita; los datos malos no llegan a la base y los errores no filtran el mensaje", async () => {
+  it("gestor de cuenta (D-081): llega a admin_set_account_manager con la identidad del administrador; vacío lo quita; los datos malos no llegan a la base y los errores no filtran el mensaje", async () => {
     const ADMIN_ID = "00000000-0000-4000-8000-0000000000aa";
     h.db.on("admin_set_account_manager", () => true);
     expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG, from_user: MSG })))).toContain(`/admin/usuarios/${MSG}/?r=gestor-ok`);

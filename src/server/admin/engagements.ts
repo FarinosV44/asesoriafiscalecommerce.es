@@ -6,7 +6,7 @@ import { isUuid } from "./query";
 import { ENGAGEMENT_STATUSES, type CreateValues, type EngagementStatus, type TransitionValues } from "./engagements-form";
 
 /**
- * Encargos de gestión para el backoffice (D-078, desarrolla D-065). Lecturas con service_role (solo se llega con el AdminContext de
+ * Encargos de gestión para el backoffice (D-081, desarrolla D-065). Lecturas con service_role (solo se llega con el AdminContext de
  * requireAdmin()) y escrituras por las funciones SQL de 20261203230000_app_domain.sql, que solo ejecuta service_role, comprueban que
  * quien escribe es admin activo y dejan su fila en `admin_audit_log` en la misma transacción (engagement.create, .update,
  * .transition; solo metadatos). Que un encargo incluya la app (`includes_app`) sube la cuenta del propietario a Control mientras

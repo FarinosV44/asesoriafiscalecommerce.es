@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { changeUserRole, removeUser } from "@/app/(plataforma)/app/(shell)/ajustes/usuarios/actions";
-import { Card, EmptyState, Pill } from "@/components/app/ui";
+import { Card, EmptyState, Pill, PremiumSelect } from "@/components/app/ui";
 import { buttonClasses } from "@/components/ui/button";
 import { teamCopy, type TeamCopy } from "@/content/platform/team-copy";
 import { canChangeMember, displayName, formatTeamDate, grantableRoles, memberLabel } from "@/lib/app/team-ui";
@@ -104,14 +104,16 @@ function MemberRow({ lang, c, entityId, myRole, member, onNotice }: { lang: Plat
             </div>
           ) : (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <select aria-label={c.members.roleFor(name)} className="form-input sm:w-56" value={role} onChange={(e) => setRole(e.target.value as TeamRole)} disabled={busy !== null} data-testid="team-role-select">
-                {roles.map((r) => (
-                  <option key={r} value={r}>
-                    {c.role[r]}
-                  </option>
-                ))}
-                {!roles.includes(member.role as TeamRole) && <option value={member.role}>{c.role[member.role]}</option>}
-              </select>
+              <PremiumSelect
+                label={c.members.roleFor(name)}
+                hideLabel
+                className="sm:w-56"
+                value={role}
+                onChange={(v) => setRole(v as TeamRole)}
+                disabled={busy !== null}
+                testId="team-role-select"
+                options={[...roles.map((r) => ({ value: r, label: c.role[r] })), ...(roles.includes(member.role as TeamRole) ? [] : [{ value: member.role, label: c.role[member.role] }])]}
+              />
               <button type="button" className={buttonClasses({ variant: "ghost", className: ROW_BUTTON })} disabled={busy !== null || role === member.role || !role} onClick={saveRole} data-testid="team-role-save">
                 {busy === "role" ? c.members.saving : c.members.saveRole}
                 <span className="sr-only"> {name}</span>

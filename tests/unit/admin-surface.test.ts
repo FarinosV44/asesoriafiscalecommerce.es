@@ -70,6 +70,13 @@ const SERVICE_CLIENT_ALLOWED = [
   "app/api/stripe/reconcile/route.ts",
   // Dependencias de las acciones de cobro: el usuario sale siempre de la sesión (nunca del formulario) y solo escribe estado de cobro.
   "server/billing/deps.ts",
+  // Documentos (D8, auditoría F3): ÚNICO escritor de objetos del bucket entity-documents (guardar, quitar y dar de alta la fila con
+  // document_register, que solo admite service_role). No es una puerta: no lee nada del navegador. Solo lo construyen
+  // createDocumentWriter() desde dos sitios, ambos DESPUÉS de comprobar con la sesión de la persona origen, 2FA y condiciones,
+  // pertenencia, rol y límites: la ruta app/api/app/upload/documentos/route.ts (vía handleDocumentUpload) y la acción de borrado de
+  // app/(plataforma)/app/documents-actions.ts (solo con withWriter). Ruta, empresa y tipo los fija el servidor, nunca el cliente.
+  // Pruebas: tests/unit/documents-writer.test.ts, documents-upload.test.ts, documents-core.test.ts, documents-client-migration.test.ts.
+  "server/documents/storage-writer.ts",
   // Usuarios de la empresa (TEAM UI): `teamServiceDeps()` solo la usa la página previa al inicio de sesión de la invitación
   // (/invitacion/continuar/) para `team_invitation_lookup`: función que solo ejecuta service_role, no escribe y devuelve lo mínimo
   // (empresa y nombre de quien invita saneados con cleanUserText, rol, estado), nunca identificadores ni correos. Va tras el
@@ -123,12 +130,16 @@ const USE_SERVER_REVIEWED = [
   "app/admin/(panel)/encargos/actions.ts",
   "app/admin/(panel)/expedientes/actions.ts",
   "app/admin/(panel)/planes/actions.ts", // U8b: límites por plan, cortesías, interruptor de límites, comprobación en seco y reprocesado de eventos
-  "app/admin/(panel)/gestion/actions.ts", // CONTROL-INCLUDED (D-078): alta, ficha y ciclo de los encargos de gestión por las funciones admin_engagement_*
+  "app/admin/(panel)/gestion/actions.ts", // CONTROL-INCLUDED (D-081): alta, ficha y ciclo de los encargos de gestión por las funciones admin_engagement_*
   "app/admin/(panel)/ofertas/actions.ts", // OFFERS O2: crear, editar, enviar, cancelar, rechazar y anonimizar ofertas; todo por src/server/offers/service.ts
   // Área privada (U6), revisadas en cuatro rondas de seguridad: usuario y segundo factor de la sesión (requireAppSession), sin
   // administración ni cliente de servicio; los enlaces de contraseña reservan el envío antes de generarse (G2).
   "app/(plataforma)/app/(shell)/seguridad/actions.ts",
   "app/(plataforma)/app/actions.ts",
+  // Documentos (D8): cada acción recibe entityId explícito y llama a requireEntityAccess (descarga: viewer; borrado y edición: member),
+  // límite por titular, sin administración ni cliente de servicio propio (RLS autoriza lo que lee y edita; quitar el objeto al borrar lo
+  // hace el escritor de servidor storage-writer.ts, revisado arriba, tras esas comprobaciones); ver tests/unit/documents-core.test.ts.
+  "app/(plataforma)/app/documents-actions.ts",
   // Empresas (D4): sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio; cada acción comprueba
   // pertenencia y rol de un entityId explícito (nunca la cookie) y escribe con la sesión de la persona bajo RLS, tras el limitador.
   "app/(plataforma)/app/entity-actions.ts",

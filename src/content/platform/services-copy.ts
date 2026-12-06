@@ -62,7 +62,7 @@ export interface ServicesCopy {
       pagination: string;
     };
     contact: { title: string; lead: string; empty: string; credential: string };
-    /** Plan Empresa: el gestor de cuenta dedicado que asigna el equipo (D-078). */
+    /** Plan Empresa: el gestor de cuenta dedicado que asigna el equipo (D-081). */
     accountManager: { title: string; lead: string; pendingTitle: string; pending: string; credential: string; write: string; home: string };
   };
   request: {

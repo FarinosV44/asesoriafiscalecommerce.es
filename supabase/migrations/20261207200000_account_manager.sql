@@ -1,5 +1,5 @@
 -- =====================================================================
--- European Commerce Compliance · gestor de cuenta dedicado del plan Empresa (unidad CONTROL-INCLUDED, D-078; docs/APP-DESIGN.md §2.16)
+-- European Commerce Compliance · gestor de cuenta dedicado del plan Empresa (unidad CONTROL-INCLUDED, D-081; docs/APP-DESIGN.md §2.16)
 --
 -- «Interlocutor dedicado» (empresa.contact): el personal asigna, por empresa, un gestor de cuenta (una persona de `staff`) y el cliente
 -- lo ve en Inicio y en /app/servicios/ si su plan efectivo es Empresa. NO aplicada en ningún proyecto. Va después de

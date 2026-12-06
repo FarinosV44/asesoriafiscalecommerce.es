@@ -1,5 +1,5 @@
 /**
- * supabase/migrations/20261207200000_account_manager.sql (D-078) sobre PGlite: el gestor de cuenta del plan Empresa.
+ * supabase/migrations/20261207200000_account_manager.sql (D-081) sobre PGlite: el gestor de cuenta del plan Empresa.
  *  - La tabla no la lee ni la escribe ningún cliente (RLS sin políticas y sin privilegios para anon ni authenticated); solo service_role
  *    la lee, y solo se escribe con admin_set_account_manager (administrador activo, personal activo admin o professional, auditado).
  *  - El cliente lee SOLO nombre y credencial verificada con entity_account_manager(), con acceso a la empresa, sin sesión anónima y

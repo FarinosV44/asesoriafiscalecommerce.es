@@ -6,7 +6,7 @@ import { escapeLike, parseCompanyQuery } from "./engagements-form";
 import { isUuid } from "./query";
 
 /**
- * Empresas para el backoffice (CONTROL-INCLUDED, D-078): lo que el personal necesita para dar de alta un encargo sobre la empresa
+ * Empresas para el backoffice (CONTROL-INCLUDED, D-081): lo que el personal necesita para dar de alta un encargo sobre la empresa
  * correcta sin pegar uuids a ciegas. Solo lectura con service_role y solo con el AdminContext (requireAdmin()); resultados acotados
  * (10) y búsqueda de 3 a 100 caracteres. Cada búsqueda la registra la página con logAdmin (solo la longitud del texto).
  * Un encargo con la app incluida da Control a TODA la cuenta del propietario de facturación: por eso se enseña siempre quién es.

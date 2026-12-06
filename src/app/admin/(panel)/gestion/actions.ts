@@ -10,7 +10,7 @@ import { isUuid } from "@/server/admin/query";
 import { assertSameOrigin } from "@/server/admin/request-guard";
 
 /**
- * Acciones de /admin/gestion/ (encargos de gestión, D-078). Cada una (1) comprueba el origen propio, (2) requireAdmin() en el
+ * Acciones de /admin/gestion/ (encargos de gestión, D-081). Cada una (1) comprueba el origen propio, (2) requireAdmin() en el
  * servidor, (3) valida la entrada (uuid, alcances de la lista cerrada, países, fechas, estado y motivo) y (4) escribe con
  * service_role por las funciones SQL admin_engagement_*, que auditan en la misma transacción. El resultado vuelve en `?r=` como
  * clave cerrada, nunca como texto de la base de datos.
@@ -45,7 +45,7 @@ export async function updateEngagementAction(form: FormData): Promise<void> {
 }
 
 /**
- * Asigna o quita el gestor de cuenta de una empresa (plan Empresa, D-078). `staff_id` vacío quita el gestor; `from_user` (uuid, opcional)
+ * Asigna o quita el gestor de cuenta de una empresa (plan Empresa, D-081). `staff_id` vacío quita el gestor; `from_user` (uuid, opcional)
  * es la ficha de usuario desde la que se envió y adonde se vuelve.
  */
 export async function setAccountManagerAction(form: FormData): Promise<void> {

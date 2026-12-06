@@ -2,7 +2,7 @@ import { servicesCopy } from "@/content/platform/services-copy";
 import { isUuid } from "./query";
 
 /**
- * Formularios de /admin/gestion/ (encargos de gestión, D-078): módulo puro, sin Next ni Supabase. Validan lo que llega del navegador
+ * Formularios de /admin/gestion/ (encargos de gestión, D-081): módulo puro, sin Next ni Supabase. Validan lo que llega del navegador
  * con las mismas reglas que las restricciones de `engagements` (alcances de la lista cerrada, países ISO, nombres de 1 a 160
  * caracteres, fechas válidas); la base de datos lo vuelve a comprobar.
  *

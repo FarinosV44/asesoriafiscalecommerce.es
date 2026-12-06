@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, Pager } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { logAdmin } from "@/server/admin/audit";
 import { listCases } from "@/server/admin/cases";
@@ -40,14 +41,13 @@ export default async function AdminCases({ searchParams }: Props) {
         <FilterField label="Título, correo, empresa o identificador" className="w-full sm:w-80">
           <input name="q" type="search" defaultValue={q} maxLength={100} autoComplete="off" className={inputClass} />
         </FilterField>
-        <FilterField label="Estado">
-          <select name="estado" defaultValue={status ?? ""} className={inputClass}>
-            <option value="">Todos</option>
-            {CASE_STATUSES.map((s) => (
-              <option key={s} value={s}>{CASE_STATUS_LABEL[s]}</option>
-            ))}
-          </select>
-        </FilterField>
+        <PremiumSelect
+          name="estado"
+          label="Estado"
+          defaultValue={status ?? ""}
+          className="w-full sm:w-56"
+          options={[{ value: "", label: "Todos" }, ...CASE_STATUSES.map((s) => ({ value: s, label: CASE_STATUS_LABEL[s] }))]}
+        />
         <button type="submit" className={buttonPrimary}>Filtrar</button>
         {status || q ? <Link href="/admin/expedientes/" className={buttonSecondary}>Limpiar</Link> : null}
       </form>

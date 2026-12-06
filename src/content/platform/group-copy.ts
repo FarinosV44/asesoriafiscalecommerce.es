@@ -1,7 +1,7 @@
 import type { PlatformLang } from "@/lib/platform-lang";
 
 /**
- * Textos de la vista de grupo `/app/grupo/` (D-078, plan Empresa; D-066: inglés primero). Sin reglas nuevas: resume por empresa lo que ya
+ * Textos de la vista de grupo `/app/grupo/` (D-081, plan Empresa; D-066: inglés primero). Sin reglas nuevas: resume por empresa lo que ya
  * calculan los módulos de Países y registros (D5), Calendario (D6) y Ventas (D7). Todo es una estimación según los datos introducidos.
  */
 export interface GroupCopy {

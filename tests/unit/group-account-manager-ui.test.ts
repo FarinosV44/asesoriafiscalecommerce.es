@@ -41,7 +41,7 @@ function rowFor(lang: "en" | "es" = "en", profile: unknown = profileOf({ markets
   return buildGroupRow({ entity: ENTITY, view, registrations, lang });
 }
 
-describe("plan Empresa (D-078): claves y banderas", () => {
+describe("plan Empresa (D-081): claves y banderas", () => {
   it("`grupo` pide el plan Empresa, en servidor y en TypeScript", () => {
     expect(FEATURE_MIN_PLAN.grupo).toBe("empresa");
     expect(planAllows("control", "grupo", true)).toBe(false);

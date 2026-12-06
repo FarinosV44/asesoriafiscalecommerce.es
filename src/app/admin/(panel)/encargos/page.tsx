@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, Pager } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { listAdvisoryRequests } from "@/server/admin/advisory";
 import { parseRequestStatus, REQUEST_STATUSES, REQUEST_STATUS_LABEL, REQUEST_STATUS_TONE, type RequestStatus } from "@/server/admin/advisory-query";
@@ -39,14 +40,13 @@ export default async function AdminRequests({ searchParams }: Props) {
         <FilterField label="Nombre, correo, empresa o identificador" className="w-full sm:w-80">
           <input name="q" type="search" defaultValue={q} maxLength={100} autoComplete="off" className={inputClass} />
         </FilterField>
-        <FilterField label="Estado">
-          <select name="estado" defaultValue={status ?? ""} className={inputClass}>
-            <option value="">Todos</option>
-            {REQUEST_STATUSES.map((s) => (
-              <option key={s} value={s}>{REQUEST_STATUS_LABEL[s]}</option>
-            ))}
-          </select>
-        </FilterField>
+        <PremiumSelect
+          name="estado"
+          label="Estado"
+          defaultValue={status ?? ""}
+          className="w-full sm:w-56"
+          options={[{ value: "", label: "Todos" }, ...REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] }))]}
+        />
         <button type="submit" className={buttonPrimary}>Filtrar</button>
         {status || q ? <Link href="/admin/encargos/" className={buttonSecondary}>Limpiar</Link> : null}
       </form>

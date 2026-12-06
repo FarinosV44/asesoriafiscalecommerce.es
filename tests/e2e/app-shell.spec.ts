@@ -1,6 +1,8 @@
+import { minimalPdf } from "../unit/helpers/pdf-xref";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expectMenuFits, expectSelected, openSelect, pickOption } from "./helpers/premium-select";
 
 /**
  * Área privada /app/ (ECC-U6, D-062, D-066): marco, Inicio, Ajustes, Seguridad, incorporación y 404. Con sesión: no hay Supabase
@@ -17,6 +19,8 @@ const ORIGIN = (process.env.E2E_BASE_URL ?? "http://localhost:3241").replace(/[/
 const PORT = Number(process.env.E2E_MOCK_PORT ?? 54399);
 const FACTOR_ID = "11111111-2222-4333-8444-555555555555";
 const USER_ID = "00000000-0000-4000-8000-0000000000a1";
+/** Clave de servicio del servidor de Next en estas pruebas (SUPABASE_SERVICE_ROLE_KEY): solo con ella se escribe en el bucket (D8, F3). */
+const SERVICE_KEY = process.env.E2E_SERVICE_KEY ?? "e2e-service-role-key";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
 test.use({ locale: "en-US" });
@@ -51,8 +55,33 @@ interface Mock {
   regWrites: Array<{ op: "insert" | "update" | "delete"; body?: Record<string, unknown>; id?: string }>;
   /** Factor al que está atada la sesión tras un `verify` (regla de GoTrue: retirarlo baja la sesión a aal1). */
   boundFactor: string | null;
+  /** Documentos (D8): filas de `documents`, objetos del bucket `entity-documents` y registro de llamadas. */
+  docs: MockDoc[];
+  objects: Map<string, { bytes: Buffer; contentType: string }>;
+  docLog: string[];
+  /** `document_register` falla con este mensaje (p. ej. `plan_limit:storageMb`). */
+  registerError: string | null;
+  failObjectUpload: boolean;
+  failSign: boolean;
   /** Usuarios de la empresa (TEAM): lo que devuelven las funciones `team_*` y las llamadas recibidas. */
   team: TeamMock;
+}
+
+interface MockDoc {
+  id: string;
+  entity_id: string;
+  storage_path: string;
+  title: string;
+  category: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+  expires_on: string | null;
+  uploaded_by: string | null;
+  uploaded_by_staff: boolean;
+  evidence: boolean;
+  engagement_id: string | null;
 }
 
 /** Servicios (D9): solicitudes, mensajes, encargos y contacto que sirve el simulado, y lo que la app escribe. */
@@ -245,7 +274,7 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null, registrations: [], sales: [], customDeadlines: [], regWrites: [], team: freshTeam() };
+const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null, registrations: [], sales: [], customDeadlines: [], regWrites: [], team: freshTeam(), docs: [], objects: new Map(), docLog: [], registerError: null, failObjectUpload: false, failSign: false };
 
 // Calendario (D6): estado del simulado para registros, marcas, plazos propios, recordatorios y el enlace .ics.
 interface Cal {
@@ -289,7 +318,13 @@ function resetCal() {
   cal.feedFetches = 0;
 }
 
-function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null; registrations?: Array<Record<string, unknown>>; sales?: Array<Record<string, unknown>>; customDeadlines?: Array<Record<string, unknown>>; team?: Partial<TeamMock>; svc?: Partial<SvcState> } = {}) {
+function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null; registrations?: Array<Record<string, unknown>>; sales?: Array<Record<string, unknown>>; customDeadlines?: Array<Record<string, unknown>>; team?: Partial<TeamMock>; docs?: MockDoc[]; svc?: Partial<SvcState> } = {}) {
+  mock.docs = over.docs ?? [];
+  mock.objects = new Map(mock.docs.map((d) => [d.storage_path, { bytes: Buffer.from("%PDF-1.7\n% prueba\n"), contentType: d.mime_type }]));
+  mock.docLog = [];
+  mock.registerError = null;
+  mock.failObjectUpload = false;
+  mock.failSign = false;
   mock.user = over.user ?? baseUser();
   mock.profile = over.profile === undefined ? completeProfile() : over.profile;
   // Por defecto, quien tiene empresa en su perfil ya tiene su primera empresa (D4); sin empresa en el perfil, ninguna.
@@ -330,6 +365,17 @@ const send = (res: ServerResponse, status: number, data?: unknown) => {
   res.writeHead(status, { ...CORS, "content-type": "application/json" });
   res.end(data === undefined ? undefined : JSON.stringify(data));
 };
+async function rawBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  return Buffer.concat(chunks);
+}
+/** Rol de la persona en una empresa (RLS: sin pertenencia no ve ni toca nada). */
+const roleIn = (entityId: string) => mock.members.find((m) => m.entity.id === entityId)?.role ?? null;
+const RANK: Record<string, number> = { viewer: 1, member: 2, admin: 3, owner: 4 };
+const atLeast = (entityId: string, min: string) => (RANK[roleIn(entityId) ?? ""] ?? 0) >= RANK[min]!;
+/** Lo que el cliente gestiona de un documento (misma regla que la política `documents_update` y `document_delete`). */
+const manageable = (d: MockDoc) => atLeast(d.entity_id, "member") && !d.evidence && !d.uploaded_by_staff && (d.engagement_id === null || atLeast(d.entity_id, "admin"));
 
 const dbErr = (res: ServerResponse, message: string, hint: string | null = null, code = "P0001") => send(res, 400, { code, message, details: null, hint });
 
@@ -523,6 +569,104 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const id = mock.members.length === 0 ? ENTITY_A : NEW_ENTITY;
     mock.members.push({ role: "owner", entity: entityOf({ id, legal_name: String(b.p_legal_name), country_of_establishment: String(b.p_country), vat_number: b.p_vat_number ? String(b.p_vat_number) : null, created_at: new Date().toISOString() }) });
     return send(res, 200, id);
+  }
+  // ── Documentos (D8): PostgREST, funciones y storage ──
+  // Como D1: el navegador y la sesión de la persona NO escriben en el bucket ni dan de alta filas; solo el servidor con la clave de servicio.
+  const isService = req.headers.authorization === `Bearer ${SERVICE_KEY}`;
+  if (p === "/rest/v1/documents" && req.method === "GET") {
+    const eq = (k: string) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
+    const entity = url.searchParams.get("entity_id") ? eq("entity_id") : null;
+    const id = url.searchParams.get("id") ? eq("id") : null;
+    const sha = url.searchParams.get("sha256") ? eq("sha256") : null;
+    const spath = url.searchParams.get("storage_path") ? eq("storage_path") : null;
+    const all = mock.docs
+      .filter((d) => atLeast(d.entity_id, "viewer") && (!entity || d.entity_id === entity) && (!id || d.id === id) && (!sha || d.sha256 === sha) && (!spath || d.storage_path === spath))
+      .sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : all.length;
+    const rows = all.slice(offset, offset + limit);
+    const range = rows.length === 0 ? `*/${all.length}` : `${offset}-${offset + rows.length - 1}/${all.length}`;
+    res.writeHead(200, { ...CORS, "content-type": "application/json", ...(/count=exact/.test(String(req.headers.prefer ?? "")) ? { "content-range": range } : {}) });
+    return res.end(JSON.stringify(rows));
+  }
+  if (p === "/rest/v1/documents" && req.method === "PATCH") {
+    const id = (url.searchParams.get("id") ?? "").replace(/^eq\./, "");
+    const patch = await body(req);
+    const d = mock.docs.find((x) => x.id === id && manageable(x));
+    if (!d) return send(res, 200, []);
+    mock.docLog.push(`patch:${id}`);
+    Object.assign(d, patch);
+    return send(res, 200, [{ id }]);
+  }
+  if (p === "/rest/v1/rpc/document_register" && req.method === "POST") {
+    const b = await body(req);
+    mock.docLog.push("register");
+    // Solo service_role: con la sesión de la persona la función no existe para ella.
+    if (!isService) return send(res, 403, { code: "42501", message: "permission denied for function document_register", details: null, hint: null });
+    if (mock.registerError) return send(res, 400, { code: "P0001", message: mock.registerError, details: null, hint: null });
+    if (b.p_user !== USER_ID || !atLeast(String(b.p_entity), "member")) return send(res, 403, { code: "42501", message: "document_forbidden", details: null, hint: null });
+    // La base de datos exige el objeto ya escrito, con el tamaño declarado.
+    const written = mock.objects.get(String(b.p_path));
+    if (!written || written.bytes.length !== Number(b.p_size)) return send(res, 400, { code: "P0001", message: "document_object_missing", details: null, hint: null });
+    if (mock.docs.some((d) => d.entity_id === b.p_entity && d.sha256 === b.p_sha256)) return send(res, 409, { code: "P0001", message: "document_duplicate", details: null, hint: null });
+    const id = randomUUID();
+    mock.docs.push({ id, entity_id: String(b.p_entity), storage_path: String(b.p_path), title: String(b.p_title), category: String(b.p_category), mime_type: String(b.p_mime), size_bytes: Number(b.p_size), sha256: String(b.p_sha256), created_at: new Date().toISOString(), expires_on: b.p_expires_on ? String(b.p_expires_on) : null, uploaded_by: String(b.p_user), uploaded_by_staff: false, evidence: false, engagement_id: null });
+    return send(res, 200, id);
+  }
+  if (p === "/rest/v1/rpc/document_delete_begin" && req.method === "POST") {
+    // H4: reserva del borrado con la sesión de la persona; devuelve la ruta del objeto que el servidor quitará.
+    const b = await body(req);
+    const d = mock.docs.find((x) => x.id === b.p_document && manageable(x));
+    if (!d) return send(res, 400, { code: "P0001", message: "document_not_found", details: null, hint: null });
+    mock.docLog.push(`reserve:${d.id}`);
+    return send(res, 200, d.storage_path);
+  }
+  if (p === "/rest/v1/rpc/document_delete" && req.method === "POST") {
+    const b = await body(req);
+    mock.docLog.push("delete-row");
+    const i = mock.docs.findIndex((d) => d.id === b.p_document && manageable(d));
+    if (i < 0) return send(res, 400, { code: "P0001", message: "document_not_found", details: null, hint: null });
+    // F2: la fila no se borra mientras su objeto siga en el bucket.
+    if (mock.objects.has(mock.docs[i]!.storage_path)) return send(res, 400, { code: "P0001", message: "document_object_exists", details: null, hint: null });
+    mock.docs.splice(i, 1);
+    return send(res, 204);
+  }
+  const obj = /^\/storage\/v1\/object\/(?:(sign|info)\/)?entity-documents\/(.+)$/.exec(p);
+  if (obj && req.method === "POST" && !obj[1]) {
+    const path = decodeURIComponent(obj[2]!);
+    const bytes = await rawBody(req);
+    mock.docLog.push(`upload:${path}`);
+    // Sin INSERT de cliente (D1): solo la clave de servicio escribe objetos; el resto, la RLS lo deniega.
+    if (mock.failObjectUpload || !isService) return send(res, 400, { statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy: secreto-interno" });
+    mock.objects.set(path, { bytes, contentType: String(req.headers["content-type"] ?? "application/octet-stream") });
+    return send(res, 200, { Key: `entity-documents/${path}`, Id: randomUUID() });
+  }
+  if (obj && req.method === "POST" && obj[1] === "sign") {
+    const path = decodeURIComponent(obj[2]!);
+    mock.docLog.push(`sign:${path}`);
+    // H3: el cliente no lee el bucket (sin SELECT): solo la clave de servicio firma. El servidor ya ha leído la fila con la sesión.
+    if (!isService) mock.docLog.push(`client-sign:${path}`);
+    if (!isService || mock.failSign || !mock.docs.some((d) => d.storage_path === path)) return send(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
+    return send(res, 200, { signedURL: `/object/sign/entity-documents/${path}?token=prueba` });
+  }
+  if (obj && req.method === "GET" && obj[1] === "sign") {
+    const o = mock.objects.get(decodeURIComponent(obj[2]!));
+    if (!o) return send(res, 404, { message: "Object not found" });
+    const name = url.searchParams.get("download") ?? "file";
+    mock.docLog.push(`download:${name}`);
+    res.writeHead(200, { ...CORS, "content-type": o.contentType, "content-disposition": `attachment; filename="${name}"`, "x-content-type-options": "nosniff" });
+    return res.end(o.bytes);
+  }
+  if (obj && req.method === "GET" && obj[1] === "info") {
+    const path = decodeURIComponent(obj[2]!);
+    return mock.objects.has(path) ? send(res, 200, { name: path }) : send(res, 404, { statusCode: "404", error: "not_found", message: "Object not found" });
+  }
+  if (p === "/storage/v1/object/entity-documents" && req.method === "DELETE") {
+    const prefixes = ((await body(req)).prefixes ?? []) as string[];
+    mock.docLog.push("delete-object");
+    // Sin DELETE de cliente (D1): con la sesión la lista vuelve vacía sin error; con la clave de servicio se borra.
+    const removed = isService ? prefixes.filter((path) => mock.objects.delete(path)) : [];
+    return send(res, 200, removed.map((name) => ({ name, bucket_id: "entity-documents" })));
   }
   if (await teamRpc(p, req, res)) return;
   if ((p === "/rest/v1/rpc/accept_terms" || p === "/rest/v1/rpc/accept_privacy_policy") && req.method === "POST") {
@@ -986,7 +1130,7 @@ test.describe("incorporación", () => {
     await gotoReady(page, "/app/");
     expect(new URL(page.url()).pathname).toBe("/app/bienvenida/");
     await expect(page.getByLabel("Legal name")).toHaveValue("Acme Co.");
-    await expect(page.getByLabel("Country of establishment")).toHaveValue("KR");
+    await expectSelected(page.getByLabel("Country of establishment"), "KR");
     await expect(page.getByLabel("VAT number")).toHaveValue("KR1234567890");
   });
 
@@ -1005,7 +1149,7 @@ test.describe("incorporación", () => {
     await expect(page.getByLabel("Legal name")).toBeFocused();
     expect(mock.creates).toEqual([]);
     await page.getByLabel("Legal name").fill("Acme Co.");
-    await page.getByLabel("Country of establishment").selectOption("KR");
+    await pickOption(page.getByLabel("Country of establishment"), "KR");
     await page.getByLabel("VAT number").fill("###");
     await page.getByLabel("VAT number").blur();
     await expect(page.getByText(/Check the VAT number/)).toBeVisible();
@@ -1031,7 +1175,7 @@ test.describe("incorporación", () => {
     await setup(context, { profile: noCompany() });
     await gotoReady(page, "/app/bienvenida/");
     await page.getByLabel("Legal name").fill("Nordic Gadgets AB");
-    await page.getByLabel("Country of establishment").selectOption("SE");
+    await pickOption(page.getByLabel("Country of establishment"), "SE");
     const fields = page.getByTestId("profile-fields");
     await fields.getByRole("group", { name: /Countries you sell to/ }).getByLabel("Germany").check();
     await fields.getByRole("group", { name: /Countries you sell to/ }).getByLabel("France").check();
@@ -1102,7 +1246,7 @@ test.describe("Ajustes", () => {
     await gotoReady(page, "/app/ajustes/");
     const form = page.getByTestId("company-form-settings");
     await expect(form.getByLabel("Company name")).toHaveValue("Acme Co.");
-    await expect(form.getByLabel("Country of establishment")).toHaveValue("KR");
+    await expectSelected(form.getByLabel("Country of establishment"), "KR");
     await expect(form.getByLabel("VAT number")).toHaveValue("KR1234567890");
     await expect(form.getByLabel("Your name")).toHaveValue("Ana Pérez");
     await expect(page.getByTestId("settings-email")).toHaveText("ana@acme.example");
@@ -1112,7 +1256,7 @@ test.describe("Ajustes", () => {
     await expect(form.getByLabel("Company name")).toBeFocused();
     expect(mock.patches).toEqual([]);
     await form.getByLabel("Company name").fill("Acme Korea Ltd");
-    await form.getByLabel("Country of establishment").selectOption("DE");
+    await pickOption(form.getByLabel("Country of establishment"), "DE");
     await form.getByLabel("VAT number").fill("");
     await form.getByLabel("Your name").fill("");
     await form.getByRole("button", { name: "Save changes" }).click();
@@ -1625,6 +1769,55 @@ test.describe("empresas (D4)", () => {
     await expect(page.locator("h1")).toHaveText("Welcome, Beta Trading GmbH");
   });
 
+  test("al abrir, el foco real pasa a la lista y aria-activedescendant vive en ella; Esc y Tab devuelven el foco al selector", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: two() });
+    await gotoReady(page, "/app/");
+    await trigger(page).click();
+    const list = page.getByRole("listbox");
+    await expect(list).toBeFocused();
+    await expect(trigger(page)).not.toHaveAttribute("aria-activedescendant", /.+/);
+    const first = await list.getAttribute("aria-activedescendant");
+    expect(first).toBeTruthy();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => list.getAttribute("aria-activedescendant")).not.toBe(first);
+    // La opción activa lleva además un contorno (no solo color de fondo).
+    const active = page.locator(`[id="${await list.getAttribute("aria-activedescendant")}"]`);
+    await expect(active).toHaveAttribute("data-active", "true");
+    expect(await active.evaluate((e) => getComputedStyle(e).outlineStyle)).toBe("solid");
+    await page.keyboard.press("Home");
+    await expect.poll(() => list.getAttribute("aria-activedescendant")).toBe(first);
+    await page.keyboard.press("End");
+    await expect.poll(() => list.getAttribute("aria-activedescendant")).not.toBe(first);
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(trigger(page)).toBeFocused();
+    // Tab con el menú abierto lo cierra y sigue por el orden de tabulación: el siguiente elemento tras el selector.
+    await page.keyboard.press("Enter");
+    await expect(list).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(list).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "All companies" })).toBeFocused();
+    await expect(page.locator("h1")).toHaveText("Welcome, Acme Co.");
+  });
+
+  test("escribir con el selector cerrado no cambia de empresa: abre el menú sobre esa opción; el aviso de recarga se ve y, al elegir, el foco vuelve al selector", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: two() });
+    await gotoReady(page, "/app/");
+    await expect(page.getByTestId("entity-switcher").locator(":visible").getByText("Switching company reloads the page.").first()).toBeVisible();
+    await trigger(page).focus();
+    await page.keyboard.type("b");
+    const list = page.getByRole("listbox");
+    await expect(list).toBeVisible();
+    await expect(page.locator("h1")).toHaveText("Welcome, Acme Co.");
+    await expect(page.locator(`[id="${await list.getAttribute("aria-activedescendant")}"]`)).toHaveText("Beta Trading GmbH");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("h1")).toHaveText("Welcome, Beta Trading GmbH");
+    await expect(trigger(page)).toContainText("Beta Trading GmbH");
+    await expect(trigger(page)).toBeFocused();
+  });
+
   test("el selector también está en móvil (barra bajo la cabecera) y el menú sigue funcionando", async ({ page, context }) => {
     await page.setViewportSize({ width: 375, height: 800 });
     await setup(context, { members: two() });
@@ -1742,7 +1935,7 @@ test.describe("empresas (D4)", () => {
     await gotoReady(page, "/app/equipo/nueva/");
     await expect(page.locator("h1")).toHaveText("Add a company");
     await page.getByLabel("Legal name").fill("Second Shop SL");
-    await page.getByLabel("Country of establishment").selectOption("ES");
+    await pickOption(page.getByLabel("Country of establishment"), "ES");
     await page.getByLabel("VAT number").fill("es b12345678");
     await page.getByLabel("Skip for now").check();
     await page.getByRole("button", { name: "Create company", exact: true }).click();
@@ -1760,7 +1953,7 @@ test.describe("empresas (D4)", () => {
     await setup(context, { entityLimit: 1 });
     await gotoReady(page, "/app/equipo/nueva/");
     await page.getByLabel("Legal name").fill("Third Shop SL");
-    await page.getByLabel("Country of establishment").selectOption("FR");
+    await pickOption(page.getByLabel("Country of establishment"), "FR");
     await page.getByLabel("Skip for now").check();
     await page.getByRole("button", { name: "Create company", exact: true }).click();
     const limit = page.getByTestId("entity-plan-limit");
@@ -1777,7 +1970,7 @@ test.describe("empresas (D4)", () => {
     await setup(context, { entityLimit: 1 }, "es");
     await gotoReady(page, "/app/equipo/nueva/");
     await page.getByLabel("Razón social").fill("Tercera Tienda SL");
-    await page.getByLabel("País de establecimiento").selectOption("FR");
+    await pickOption(page.getByLabel("País de establecimiento"), "FR");
     await page.getByLabel("Saltar por ahora").check();
     await page.getByRole("button", { name: "Crear la empresa", exact: true }).click();
     await expect(page.getByTestId("entity-plan-limit")).toContainText("Has llegado al número de empresas que incluye tu plan");
@@ -1898,6 +2091,464 @@ test.describe("empresas (D4)", () => {
     const o = await overflowOf(page);
     expect(o.offenders).toEqual([]);
   });
+});
+
+// ── Documentos (D8): lista, subida, descarga, edición y borrado de los documentos de la empresa ───────────────────────────────
+test.describe("documentos (D8)", () => {
+  const DOC_A = "eeeeeeee-eeee-4eee-8eee-000000000001";
+  const DOC_B = "eeeeeeee-eeee-4eee-8eee-000000000002";
+  const DOC_C = "eeeeeeee-eeee-4eee-8eee-000000000003";
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const docOf = (over: Partial<MockDoc> = {}): MockDoc => ({
+    id: DOC_A,
+    entity_id: ENTITY_A,
+    storage_path: `${ENTITY_A}/${randomUUID()}.pdf`,
+    title: "VAT certificate",
+    category: "vat_certificate",
+    mime_type: "application/pdf",
+    size_bytes: 123_456,
+    sha256: "a".repeat(64),
+    created_at: "2026-12-03T10:00:00Z",
+    expires_on: null,
+    uploaded_by: USER_ID,
+    uploaded_by_staff: false,
+    evidence: false,
+    engagement_id: null,
+    ...over,
+  });
+  const PDF = minimalPdf(); // con xref: la revisión del PDF se ancla en ella (D8, H1-bis)
+  const roleMembers = (role: string) => [{ role, entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co." }) }];
+  const LONG = "Certificado de residencia fiscal expedido por la Agencia Tributaria de Corea del Sur para el ejercicio 2026 copia compulsada";
+  const several = () => [
+    docOf({ id: DOC_A, title: "VAT certificate", expires_on: day(10), created_at: "2026-12-03T10:00:00Z" }),
+    docOf({ id: DOC_B, title: LONG, category: "tax_residence_certificate", mime_type: "image/png", storage_path: `${ENTITY_A}/${randomUUID()}.png`, sha256: "b".repeat(64), size_bytes: 2_345_678, expires_on: day(-3), uploaded_by: null, created_at: "2026-12-02T10:00:00Z" }),
+    docOf({ id: DOC_C, title: "Signed engagement terms", category: "contract", uploaded_by_staff: true, uploaded_by: null, sha256: "c".repeat(64), size_bytes: 880, created_at: "2026-12-01T10:00:00Z" }),
+  ];
+  type Upload = { name: string; mimeType: string; buffer: Buffer };
+  const pick = (page: Page, file: Upload) => page.getByTestId("document-file").setInputFiles(file);
+  const fillAndSend = async (page: Page, file: Upload, category: string) => {
+    await pick(page, file);
+    await pickOption(page.getByLabel("Category"), { label: category });
+    await page.getByTestId("document-submit").click();
+  };
+  const noViolations = async (page: Page, label: string) => {
+    const { default: AxeBuilder } = await import("@axe-core/playwright");
+    const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), label).toEqual([]);
+  };
+
+  test("sin sesión: la lista y la ficha redirigen a /acceso/ y la ruta de subida no acepta a un anónimo", async ({ request }) => {
+    for (const path of ["/app/documentos/", `/app/documentos/${DOC_A}/`]) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.status(), path).toBe(307);
+      expect(new URL(res.headers().location!, ORIGIN).searchParams.get("next")).toBe(path);
+    }
+    const anon = await request.post(`/api/app/upload/documentos/?entity=${ENTITY_A}`, { multipart: { file: { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, category: "contract" }, headers: { origin: ORIGIN }, maxRedirects: 0 });
+    expect([401, 403]).toContain(anon.status());
+    expect(anon.headers()["cache-control"]).toMatch(/no-store/);
+  });
+
+  test("un origen ajeno o sin origen no sube nada aunque haya sesión (CSRF)", async ({ context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    const multipart = { file: { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, category: "contract" };
+    const evil = await context.request.post(`/api/app/upload/documentos/?entity=${ENTITY_A}`, { multipart, headers: { origin: "https://evil.example" } });
+    expect(evil.status()).toBe(403);
+    const none = await context.request.post(`/api/app/upload/documentos/?entity=${ENTITY_A}`, { multipart });
+    expect(none.status()).toBe(403);
+    expect(mock.docLog).toEqual([]);
+  });
+
+  test("estado vacío honesto, menú con la entrada activa, aviso de privacidad y subida visible (en inglés)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: roleMembers("owner") });
+    const csp = watchCsp(page);
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.locator("h1")).toHaveText("Documents");
+    await expect(page.getByRole("navigation", { name: "Private area" }).getByRole("link", { name: "Documents" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("No documents yet")).toBeVisible();
+    await expect(page.getByTestId("document-summary")).toContainText("0 documents");
+    await expect(page.getByTestId("document-privacy")).toContainText("Files stay until you delete them");
+    await expect(page.getByTestId("document-upload-form")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/coming soon|próximamente/i);
+    expect(csp).toEqual([]);
+  });
+
+  test("subir un PDF: valida, muestra el resultado y el documento aparece en la lista con quién lo añadió", async ({ page, context }) => {
+    // 1920 px: la lista es una tabla (por debajo de 1536 px son tarjetas).
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    // Sin archivo ni categoría: avisos en su sitio y nada viaja.
+    await page.getByTestId("document-submit").click();
+    await expect(page.getByTestId("document-file-error")).toHaveText("Choose a file first.");
+    expect(mock.docLog).toEqual([]);
+    await pick(page, { name: "Signed contract 2026.pdf", mimeType: "application/pdf", buffer: PDF });
+    await expect(page.getByLabel("Name")).toHaveValue("Signed contract 2026");
+    await page.getByTestId("document-submit").click();
+    await expect(errorsOf(page)).toContainText("Choose a category from the list.");
+    await pickOption(page.getByLabel("Category"), { label: "Contract" });
+    await page.getByLabel("Expiry date").fill(day(200));
+    await page.getByTestId("document-submit").click();
+    await expect(page.getByTestId("document-uploaded")).toHaveText("Uploaded: Signed contract 2026.");
+    // El servidor (clave de servicio) escribe primero el objeto y después da de alta la fila; el mock rechaza ambas cosas con la sesión.
+    expect(mock.docLog.filter((l) => l === "register" || l.startsWith("upload:"))).toEqual([expect.stringMatching(new RegExp(`^upload:${ENTITY_A}/[0-9a-f-]{36}\\.pdf$`)), "register"]);
+    expect(mock.docs).toHaveLength(1);
+    expect(mock.docs[0]).toMatchObject({ title: "Signed contract 2026", category: "contract", mime_type: "application/pdf", entity_id: ENTITY_A, expires_on: day(200) });
+    expect([...mock.objects.values()][0]).toMatchObject({ contentType: "application/pdf" });
+    // La lista se refresca sola y el formulario queda limpio.
+    const row = page.getByRole("row", { name: /Signed contract 2026/ });
+    await expect(row).toContainText("PDF");
+    await expect(row).toContainText("You");
+    await expect(row).toContainText("Valid until");
+    await expect(page.getByTestId("document-summary")).toContainText("1 document");
+    await expect(page.getByLabel("Name")).toHaveValue("");
+  });
+
+  test("un HTML disfrazado de PDF se rechaza con un aviso claro y no se registra ni se sube nada", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    await fillAndSend(page, { name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from("<!doctype html><html><body><script>alert(1)</script></body></html>".padEnd(64, " ")) }, "Contract");
+    await expect(page.getByTestId("document-file-error")).toContainText("This file type is not accepted");
+    await expect(page.getByTestId("document-file")).toBeFocused();
+    expect(mock.docLog).toEqual([]);
+    expect(mock.docs).toHaveLength(0);
+  });
+
+  test("un PDF con JavaScript se rechaza y dice por qué", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    await fillAndSend(page, { name: "form.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n1 0 obj\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>\nendobj\n") }, "Contract");
+    await expect(page.getByTestId("document-file-error")).toContainText("scripts, forms, attachments (including the XML inside an e-invoice) or automatic actions");
+    expect(mock.docs).toHaveLength(0);
+  });
+
+  test("un archivo de más de 10 MB se avisa en el navegador sin enviarlo", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    await fillAndSend(page, { name: "big.pdf", mimeType: "application/pdf", buffer: Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]) }, "Contract");
+    await expect(page.getByTestId("document-file-error")).toContainText("larger than 10 MB");
+    expect(mock.docLog).toEqual([]);
+  });
+
+  test("duplicado y límite del plan: mensajes propios, sin el texto de la base de datos y sin dejar objetos", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    mock.registerError = "plan_limit:storageMb detalle interno";
+    await fillAndSend(page, { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(alertOf(page)).toContainText("reached the storage included in your plan");
+    await expect(page.locator("body")).not.toContainText("detalle interno");
+    mock.registerError = null;
+    await fillAndSend(page, { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(page.getByTestId("document-uploaded")).toBeVisible();
+    await fillAndSend(page, { name: "same.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(alertOf(page)).toContainText("This exact file is already in your documents");
+    expect(mock.docs).toHaveLength(1);
+    expect(mock.objects.size).toBe(1);
+  });
+
+  test("si el alta falla después de escribir el objeto, el servidor retira el objeto y no queda nada", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    mock.registerError = "hard_limit:documents detalle interno";
+    await fillAndSend(page, { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(alertOf(page)).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("detalle interno");
+    expect(mock.docs).toHaveLength(0);
+    expect(mock.objects.size).toBe(0);
+    expect(mock.docLog.filter((l) => l === "register" || l.startsWith("upload:") || l === "delete-object")).toEqual([expect.stringMatching(/^upload:/), "register", "delete-object"]);
+  });
+
+  test("si el almacenamiento falla al escribir el objeto, no se registra nada y no se promete nada", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner") });
+    await gotoReady(page, "/app/documentos/");
+    mock.failObjectUpload = true;
+    await fillAndSend(page, { name: "a.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(alertOf(page)).toContainText("We could not save the file. Nothing was added.");
+    await expect(page.locator("body")).not.toContainText("secreto-interno");
+    expect(mock.docs).toHaveLength(0);
+    expect(mock.docLog.filter((l) => l === "register" || l === "delete-row")).toEqual([]);
+    // A failed put may leave a partial object, so the server removes the path (upload.ts, round 4); it must not register or delete a row.
+    expect(mock.docLog).toEqual([expect.stringMatching(/^upload:/), "delete-object"]);
+    expect(mock.objects.size).toBe(0);
+  });
+
+  const MANY = (n: number) =>
+    Array.from({ length: n }, (_v, i) =>
+      docOf({ id: `eeeeeeee-eeee-4eee-8eee-${String(1000 + i).padStart(12, "0")}`, title: `Doc ${String(i + 1).padStart(2, "0")}`, sha256: i.toString(16).padStart(64, "0"), storage_path: `${ENTITY_A}/${randomUUID()}.pdf`, created_at: new Date(Date.UTC(2026, 11, 3, 10, 0, 0) - i * 60_000).toISOString() }),
+    );
+
+  test("paginación en el servidor: 20 por página con el total exacto, sin recortar filas; una página que ya no existe lleva a la última", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await setup(context, { members: roleMembers("owner"), docs: MANY(45) });
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByTestId("document-summary")).toContainText("45 documents");
+    await expect(page.locator("[data-testid=document-link]:visible")).toHaveCount(20);
+    await expect(page.locator("[data-testid=document-link]:visible").first()).toHaveText("Doc 01");
+    await expect(page.getByTestId("document-page-of")).toHaveText("Page 1 of 3");
+    await expect(page.getByTestId("document-prev")).toHaveCount(0);
+    // La tabla muestra todas las filas de su página: sin altura máxima ni barra de desplazamiento vertical.
+    const clip = await page.getByRole("region", { name: /Documents of this company/ }).evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
+    expect(clip.scroll).toBeLessThanOrEqual(clip.client + 1);
+    await page.getByTestId("document-next").click();
+    await expect(page.getByTestId("document-page-of")).toHaveText("Page 2 of 3");
+    await expect(page.locator("[data-testid=document-link]:visible").first()).toHaveText("Doc 21");
+    await expect(page.locator("[data-testid=document-link]:visible")).toHaveCount(20);
+    await page.getByTestId("document-next").click();
+    await expect(page.getByTestId("document-page-of")).toHaveText("Page 3 of 3");
+    await expect(page.locator("[data-testid=document-link]:visible")).toHaveCount(5);
+    await expect(page.getByTestId("document-next")).toHaveCount(0);
+    await page.getByTestId("document-prev").click();
+    await expect(page.getByTestId("document-page-of")).toHaveText("Page 2 of 3");
+    await gotoReady(page, "/app/documentos/?page=9");
+    expect(new URL(page.url()).searchParams.get("page")).toBe("3");
+    await expect(page.locator("[data-testid=document-link]:visible")).toHaveCount(5);
+    for (const raw of ["abc", "0", "-2", "1.5", "99999"]) {
+      await gotoReady(page, `/app/documentos/?page=${raw}`);
+      await expect(page.getByTestId("document-page-of")).toHaveText("Page 1 of 3");
+    }
+  });
+
+  test("en español la paginación habla español y con 20 documentos o menos no aparece", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: MANY(21) }, "es");
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByTestId("document-page-of")).toHaveText("Página 1 de 2");
+    await expect(page.getByRole("navigation", { name: "Páginas de documentos" }).getByRole("link", { name: "Siguiente" })).toBeVisible();
+    await setup(context, { members: roleMembers("owner"), docs: MANY(20) }, "es");
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByTestId("document-paging")).toHaveCount(0);
+  });
+
+  test("descargar: enlace firmado como adjunto con un nombre seguro derivado del título y del tipo", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: roleMembers("viewer"), docs: [docOf({ title: "Certificado de IVA ñ", id: DOC_A })] });
+    await gotoReady(page, "/app/documentos/");
+    const download = page.waitForEvent("download");
+    await page.locator("[data-testid=document-download]:visible").first().click();
+    const d = await download;
+    expect(d.suggestedFilename()).toBe("Certificado-de-IVA-n.pdf");
+    expect(mock.docLog).toEqual(expect.arrayContaining([expect.stringMatching(/^sign:/), "download:Certificado-de-IVA-n.pdf"]));
+    // H3: el enlace lo firma el servidor con la clave de servicio; la sesión de la persona nunca pide firmar nada al almacenamiento.
+    expect(mock.docLog.filter((l) => l.startsWith("client-sign:"))).toEqual([]);
+  });
+
+  test("un fallo al firmar el enlace se avisa junto al botón, sin texto interno", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: [docOf()] });
+    await gotoReady(page, "/app/documentos/");
+    mock.failSign = true;
+    await page.locator("[data-testid=document-download]:visible").first().click();
+    await expect(alertOf(page)).toContainText("Something went wrong. Try again.");
+  });
+
+  test("un lector ve la lista y descarga, pero no sube ni edita ni borra", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("viewer"), docs: [docOf({ title: "Reader copy" })] });
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByTestId("document-readonly")).toContainText("You can read documents but not add them");
+    await expect(page.getByTestId("document-upload-form")).toHaveCount(0);
+    await expect(page.getByTestId("document-add")).toHaveCount(0);
+    await page.locator("[data-testid=document-link]:visible").first().click();
+    await expect(page.locator("h1")).toHaveText("Reader copy");
+    await expect(page.getByTestId("document-readonly")).toContainText("Read only");
+    await expect(page.getByTestId("document-edit-form")).toHaveCount(0);
+    await expect(page.getByTestId("document-delete")).toHaveCount(0);
+    await expect(page.locator("[data-testid=document-download]:visible").first()).toBeVisible();
+  });
+
+  test("un documento aportado por ECC o de un encargo no se edita ni se borra desde el cliente", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: [docOf({ id: DOC_C, title: "Signed engagement terms", uploaded_by_staff: true, uploaded_by: null })] });
+    await gotoReady(page, `/app/documentos/${DOC_C}/`);
+    await expect(page.getByTestId("document-locked")).toContainText("added by ECC or belongs to an engagement");
+    await expect(page.getByTestId("document-edit-form")).toHaveCount(0);
+    await expect(page.getByTestId("document-delete")).toHaveCount(0);
+    await expect(page.getByTestId("document-facts")).toContainText("ECC");
+  });
+
+  test("editar nombre, categoría y caducidad de la ficha; la lista lo refleja; un nombre vacío se avisa", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("member"), docs: [docOf({ title: "Old name" })] });
+    await gotoReady(page, `/app/documentos/${DOC_A}/`);
+    await page.getByLabel("Name").fill("   ");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(errorsOf(page)).toContainText("Write a name for the document.");
+    expect(mock.docLog).toEqual([]);
+    await page.getByLabel("Name").fill("New name");
+    await pickOption(page.getByLabel("Category"), { label: "Contract" });
+    await page.getByLabel("Expiry date").fill(day(400));
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("document-saved")).toHaveText("Saved.");
+    expect(mock.docs[0]).toMatchObject({ title: "New name", category: "contract", expires_on: day(400) });
+    await expect(page.locator("h1")).toHaveText("New name");
+  });
+
+  test("borrar: confirmación en la página, primero la reserva, luego el objeto y después la fila, vuelta a la lista con aviso; «Keep it» no borra", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: [docOf({ title: "To remove" })] });
+    await gotoReady(page, `/app/documentos/${DOC_A}/`);
+    await page.getByTestId("document-delete").click();
+    await expect(page.getByTestId("document-delete-confirm")).toContainText("Delete this document for good?");
+    await expect(page.getByTestId("document-delete-yes")).toBeFocused();
+    await page.getByRole("button", { name: "Keep it" }).click();
+    await expect(page.getByTestId("document-delete")).toBeFocused();
+    expect(mock.docs).toHaveLength(1);
+    await page.getByTestId("document-delete").click();
+    await page.getByTestId("document-delete-yes").click();
+    await expect(page.getByTestId("document-deleted")).toHaveText("Document deleted.");
+    expect(new URL(page.url()).pathname).toBe("/app/documentos/");
+    expect(mock.docs).toHaveLength(0);
+    expect(mock.objects.size).toBe(0);
+    expect(mock.docLog.filter((l) => l.startsWith("delete") || l.startsWith("reserve:"))).toEqual([`reserve:${DOC_A}`, "delete-object", "delete-row"]);
+    await expect(page.getByText("No documents yet")).toBeVisible();
+  });
+
+  test("un documento de otra empresa o un id que no es uuid dan 404 dentro del marco", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: [docOf({ id: DOC_B, entity_id: ENTITY_FOREIGN, storage_path: `${ENTITY_FOREIGN}/${randomUUID()}.pdf` })] });
+    for (const id of [DOC_B, "no-es-un-uuid", DOC_A]) {
+      const res = await page.goto(`/app/documentos/${id}/`);
+      expect(res?.status(), id).toBe(404);
+      await expect(page.getByRole("navigation", { name: "Private area" })).toBeVisible();
+    }
+  });
+
+  test("con dos empresas, la lista es la de la empresa activa y la subida lleva su id", async ({ page, context }) => {
+    const members = [
+      { role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: "Acme Co." }) },
+      { role: "owner", entity: entityOf({ id: ENTITY_B, legal_name: "Beta Trading GmbH", created_at: "2026-12-02T10:00:00Z" }) },
+    ];
+    await setup(context, { members, docs: [docOf({ title: "Acme only" }), docOf({ id: DOC_B, entity_id: ENTITY_B, title: "Beta only", storage_path: `${ENTITY_B}/${randomUUID()}.pdf`, sha256: "d".repeat(64) })] });
+    await context.addCookies([{ name: "ecc_entity", value: ENTITY_B, url: `${ORIGIN}/app/` }]);
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.getByRole("link", { name: "Beta only" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Acme only" })).toHaveCount(0);
+    await fillAndSend(page, { name: "n.pdf", mimeType: "application/pdf", buffer: PDF }, "Contract");
+    await expect(page.getByTestId("document-uploaded")).toBeVisible();
+    expect(mock.docs.find((d) => d.title === "n")?.entity_id).toBe(ENTITY_B);
+  });
+
+  test("español: textos naturales en la lista, la subida, la ficha y los avisos", async ({ page, context }) => {
+    await setup(context, { members: roleMembers("owner"), docs: several() }, "es");
+    await gotoReady(page, "/app/documentos/");
+    await expect(page.locator("h1")).toHaveText("Documentos");
+    await expect(page.getByRole("navigation", { name: "Área privada" }).getByRole("link", { name: "Documentos" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("document-summary")).toContainText("3 documentos");
+    await expect(page.getByRole("heading", { name: "Subir un documento" })).toBeVisible();
+    await expect(page.getByTestId("document-privacy")).toContainText("Los archivos se conservan");
+    await expect(page.locator("body")).toContainText("Caducado");
+    await page.getByTestId("document-submit").click();
+    await expect(page.getByTestId("document-file-error")).toHaveText("Elige primero un archivo.");
+    await page.locator("[data-testid=document-link]:visible").first().click();
+    await expect(page.getByRole("heading", { name: "Detalles" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Borrar documento" })).toBeVisible();
+  });
+
+  const WIDTHS_D8 = [320, 375, 768, 1024, 1280, 1920];
+  for (const lang of ["en", "es"] as const) {
+    for (const width of WIDTHS_D8) {
+      test(`${lang} a ${width} px: la lista (nombres largos, caducados, ECC), la ficha y el vacío caben en el ancho y los botones de una fila quedan alineados`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await setup(context, { members: roleMembers("owner"), docs: several() }, lang);
+        for (const path of ["/app/documentos/", `/app/documentos/${DOC_B}/`, `/app/documentos/${DOC_A}/`]) {
+          await gotoReady(page, path);
+          const o = await overflowOf(page);
+          expect(o.offenders, `${path} @${width}`).toEqual([]);
+          expect(o.scrollWidth, `${path} @${width}`).toBeLessThanOrEqual(o.vw);
+        }
+        await gotoReady(page, `/app/documentos/${DOC_A}/`);
+        await page.getByTestId("document-delete").click();
+        const confirm = await overflowOf(page);
+        expect(confirm.offenders, `confirmar @${width}`).toEqual([]);
+        // Lista: los botones «Descargar» no se estrujan (una sola línea de texto), miden lo mismo y quedan alineados a la izquierda entre filas o tarjetas.
+        await gotoReady(page, "/app/documentos/");
+        const buttons = await page.locator("[data-testid=document-download]:visible").evaluateAll((els) =>
+          els.map((e) => {
+            const r = e.getBoundingClientRect();
+            return { h: Math.round(r.height), w: Math.round(r.width), left: Math.round(r.left) };
+          }),
+        );
+        expect(buttons.length).toBe(3);
+        expect(new Set(buttons.map((x) => x.h)).size, `alto de los botones @${width}`).toBe(1);
+        expect(new Set(buttons.map((x) => x.left)).size, `alineación a la izquierda @${width}`).toBe(1);
+        for (const x of buttons) expect(x.w, `botón estrujado @${width}`).toBeGreaterThanOrEqual(100);
+        await setup(context, { members: roleMembers("owner") }, lang);
+        await gotoReady(page, "/app/documentos/");
+        const empty = await overflowOf(page);
+        expect(empty.offenders, `vacío @${width}`).toEqual([]);
+        expect(empty.scrollWidth, `vacío @${width}`).toBeLessThanOrEqual(empty.vw);
+      });
+    }
+  }
+
+  test("tarjetas del móvil: todas del mismo ancho y sin recortar texto (320 px)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await setup(context, { members: roleMembers("owner"), docs: several() });
+    await gotoReady(page, "/app/documentos/");
+    const cards = await page.locator("ul[aria-label='Documents of this company'] > li:visible").evaluateAll((els) => els.map((e) => ({ w: Math.round(e.getBoundingClientRect().width), clipped: e.scrollWidth > e.clientWidth + 1 })));
+    expect(cards.length).toBe(3);
+    expect(new Set(cards.map((c) => c.w)).size).toBe(1);
+    expect(cards.some((c) => c.clipped)).toBe(false);
+  });
+
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 900],
+  ] as const) {
+    for (const lang of ["en", "es"] as const) {
+      test(`axe a ${width} px en ${lang}: lista con errores, ficha con confirmación de borrado y vista de lector sin violaciones`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height });
+        await setup(context, { members: roleMembers("owner"), docs: several() }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await page.getByTestId("document-submit").click();
+        await expect(page.getByTestId("document-file-error")).toBeVisible();
+        await noViolations(page, `lista @${width} ${lang}`);
+        await gotoReady(page, `/app/documentos/${DOC_A}/`);
+        await page.getByTestId("document-delete").click();
+        await noViolations(page, `ficha @${width} ${lang}`);
+        await setup(context, { members: roleMembers("viewer"), docs: several() }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await noViolations(page, `lector @${width} ${lang}`);
+      });
+    }
+  }
+
+  test("teclado: el archivo, los campos y el envío se alcanzan con Tab en orden", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, { members: roleMembers("owner"), docs: [docOf()] });
+    await gotoReady(page, "/app/documentos/");
+    await page.getByTestId("document-file").focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Name")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("combobox", { name: "Category" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Expiry date")).toBeFocused();
+    // El campo de fecha del navegador tiene un tramo por día, mes y año: se sale de él con Tab hasta llegar al botón.
+    for (let i = 0; i < 5 && !(await page.getByTestId("document-submit").evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(page.getByTestId("document-submit")).toBeFocused();
+  });
+
+  // Capturas para la auditoría visual (docs/screenshots/d8/): solo con E2E_SHOTS=1, para que una ejecución normal no reescriba los archivos.
+  for (const width of WIDTHS_D8) {
+    test(`capturas ${width}`, async ({ page, context }) => {
+      test.skip(!process.env.E2E_SHOTS, "solo con E2E_SHOTS=1");
+      await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const out = (n: string, lang: string) => `docs/screenshots/d8/${n}-${lang}-${width}.png`;
+      for (const lang of ["en", "es"] as const) {
+        await setup(context, { members: roleMembers("owner") }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await page.screenshot({ path: out("vacio", lang), fullPage: true });
+        await setup(context, { members: roleMembers("owner"), docs: several() }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await page.screenshot({ path: out("lista", lang), fullPage: true });
+        await gotoReady(page, `/app/documentos/${DOC_A}/`);
+        await page.screenshot({ path: out("ficha", lang), fullPage: true });
+        await page.getByTestId("document-delete").click();
+        await page.screenshot({ path: out("borrar", lang), fullPage: true });
+        await setup(context, { members: roleMembers("viewer"), docs: several() }, lang);
+        await gotoReady(page, "/app/documentos/");
+        await page.screenshot({ path: out("lector", lang), fullPage: true });
+        await setup(context, { members: roleMembers("owner"), docs: MANY(45) }, lang);
+        await gotoReady(page, "/app/documentos/?page=2");
+        await page.screenshot({ path: out("paginada", lang), fullPage: true });
+      }
+    });
+  }
 });
 
 // ══ Usuarios de la empresa (TEAM): /app/ajustes/usuarios/ y /invitacion/ ═══════════════════════════════════════════════════════════
@@ -2086,7 +2737,7 @@ test.describe("usuarios de la empresa: pantalla del propietario", () => {
     await gotoReady(page, TEAM_URL);
     const lucia = memberRow(page, "Lucía Weber");
     await expect(lucia.getByTestId("team-role-save")).toBeDisabled();
-    await lucia.getByTestId("team-role-select").selectOption("member");
+    await pickOption(lucia.getByTestId("team-role-select"), "member");
     expect(teamCalls("team_change_role")).toHaveLength(0);
     await lucia.getByTestId("team-role-save").click();
     await expect(page.getByTestId("team-members-notice")).toContainText("Role updated.");
@@ -2131,7 +2782,10 @@ test.describe("usuarios de la empresa: otros roles", () => {
     await expect(page.getByRole("radio", { name: /^Viewer:/ })).toBeVisible();
     for (const name of ["Carla Ruiz", "Lucía Weber", "Ana Pérez"]) await expect(memberRow(page, name).getByTestId("team-role-select"), name).toHaveCount(0);
     for (const name of ["Pablo Díaz", "Vera Solé"]) await expect(memberRow(page, name).getByTestId("team-role-select"), name).toBeVisible();
-    await expect(memberRow(page, "Pablo Díaz").locator("option")).toHaveText(["Member", "Viewer"]);
+    const roleMenu = await openSelect(memberRow(page, "Pablo Díaz").getByTestId("team-role-select"));
+    await expect(roleMenu.getByRole("option")).toHaveText(["Member", "Viewer"]);
+    await page.keyboard.press("Escape");
+    await expect(roleMenu).toHaveCount(0);
     // Reenviar es invitar otra vez y revocar es cosa del titular: la administración no concede ni revoca administración (la base lo exige igual).
     await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-resend")).toHaveCount(0);
     await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-revoke")).toHaveCount(0);
@@ -2571,7 +3225,7 @@ test.describe("usuarios de la empresa: estados y avisos medidos", () => {
       await inviteRow(page, "o•••@old.example").getByTestId("team-resend").click();
       await measure("reenviar abierto");
       await shot("reenviar-abierto");
-      await memberRow(page, "pablo@acme.example").getByTestId("team-role-select").selectOption("viewer");
+      await pickOption(memberRow(page, "pablo@acme.example").getByTestId("team-role-select"), "viewer");
       await memberRow(page, "pablo@acme.example").getByTestId("team-role-save").click();
       await expect(page.getByTestId("team-members-notice")).toBeVisible();
       await measure("aviso de rol");
@@ -2676,7 +3330,7 @@ test.describe("usuarios de la empresa: ronda visual", () => {
       await page.getByTestId("team-invite-form").getByRole("textbox").fill("cooldown@acme.example");
       await page.getByRole("button", { name: "Send invitation" }).click();
       await expect(page.getByTestId("team-notice")).toBeVisible();
-      await memberRow(page, "pablo@acme.example").getByTestId("team-role-select").selectOption("viewer");
+      await pickOption(memberRow(page, "pablo@acme.example").getByTestId("team-role-select"), "viewer");
       await memberRow(page, "pablo@acme.example").getByTestId("team-role-save").click();
       await expect(page.getByTestId("team-members-notice")).toBeVisible();
       const n1 = (await page.getByTestId("team-notice").boundingBox())!;
@@ -2859,7 +3513,7 @@ test.describe("calendario (D6)", () => {
     expect(cal.writes.filter((w) => w.startsWith("custom-add"))).toEqual([]);
     await form.getByLabel("What is it?").fill(`  Review   VAT   registration  `);
     await form.getByLabel("Date").fill(addDays(todayMadrid(), 20));
-    await form.getByLabel(/Country/).selectOption("FR");
+    await pickOption(form.getByLabel(/Country/), "FR");
     await form.getByRole("button", { name: "Add deadline" }).click();
     await expect(page.getByTestId("add-deadline-ok")).toHaveText("Deadline added.");
     expect(cal.writes.at(-1)).toBe(`custom-add Review VAT registration ${addDays(todayMadrid(), 20)} FR`);
@@ -2904,15 +3558,65 @@ test.describe("calendario (D6)", () => {
     expect(cal.writes.at(-1)).toBe("custom-delete");
   });
 
+  test("selectores abiertos a 390 y 1280 px: el menú cabe en la ventana, se abre hacia arriba si abajo no hay sitio y el buscador filtra", async ({ page, context }) => {
+    for (const [name, width, height] of [["390", 390, 844], ["1280", 1280, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await open(page, context);
+      const filter = page.getByTestId("country-filter");
+      await openSelect(filter);
+      await expectMenuFits(filter);
+      await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
+      await page.screenshot({ path: `docs/screenshots/selects/calendario-${name}.png` });
+      await page.keyboard.press("Escape");
+      // «Añadir plazo»: lista larga de países, con buscador, al pie de la página (el menú sube si abajo no cabe).
+      const form = page.getByTestId("add-deadline-form");
+      const country = form.getByLabel(/Country/);
+      await country.scrollIntoViewIfNeeded();
+      await openSelect(country);
+      await expectMenuFits(country);
+      const search = page.getByRole("combobox", { name: /Search/ });
+      await expect(search).toBeFocused();
+      await expect(search).toHaveAttribute("aria-expanded", "true");
+      await expect(search).toHaveAttribute("aria-autocomplete", "list");
+      await expect(search).toHaveAttribute("aria-controls", /.+/);
+      await search.fill("germ");
+      await expect(page.getByRole("option")).toHaveCount(1);
+      // Se anuncia el número de resultados en una región aria-live persistente.
+      await expect(page.locator("[aria-live=polite]").filter({ hasText: "Results available: 1" })).toHaveCount(1);
+      // Con buscador, Inicio y Fin son del cursor, no de la lista.
+      await page.keyboard.press("Home");
+      expect(await search.evaluate((e: HTMLInputElement) => e.selectionStart)).toBe(0);
+      await page.keyboard.press("End");
+      expect(await search.evaluate((e: HTMLInputElement) => e.selectionStart)).toBe(4);
+      await search.fill("zzzz");
+      await expect(page.locator("[aria-live=polite]").filter({ hasText: "No results" })).toHaveCount(1);
+      await search.fill("germ");
+      await expect(page.getByRole("option")).toHaveCount(1);
+      await expect(page.getByRole("option")).toHaveText(/Germany/);
+      await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
+      await page.screenshot({ path: `docs/screenshots/selects/calendario-anadir-${name}.png` });
+      await page.keyboard.press("Enter");
+      await expectSelected(country, "DE");
+      await expect(country).toBeFocused();
+      // Recordatorios: lista corta, sin buscador.
+      const days = page.getByTestId("reminder-days");
+      await days.scrollIntoViewIfNeeded();
+      await openSelect(days);
+      await expectMenuFits(days);
+      await expect(page.getByRole("combobox", { name: /Search/ })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+    }
+  });
+
   test("filtro de país: solo los plazos de ese país; «todos» los devuelve", async ({ page, context }) => {
     await open(page, context);
     const total = await items(page).count();
-    await page.getByTestId("country-filter").selectOption("FR");
+    await pickOption(page.getByTestId("country-filter"), "FR");
     await expect(items(page)).toHaveCount(1);
     await expect(items(page).first()).toContainText("Pay local fee");
-    await page.getByTestId("country-filter").selectOption("");
+    await pickOption(page.getByTestId("country-filter"), "");
     await expect(items(page)).toHaveCount(total);
-    await page.getByTestId("country-filter").selectOption("DE");
+    await pickOption(page.getByTestId("country-filter"), "DE");
     expect(await items(page).count()).toBeGreaterThanOrEqual(1);
   });
 
@@ -2952,15 +3656,15 @@ test.describe("calendario (D6)", () => {
     await expect(card).toContainText("ana@acme.example");
     await card.getByLabel("Mis plazos propios").check();
     await card.getByLabel("Declaración OSS (modelo 369)").check();
-    await page.getByTestId("reminder-days").selectOption("3");
+    await pickOption(page.getByTestId("reminder-days"), "3");
     await card.getByRole("button", { name: "Guardar recordatorios" }).click();
     await expect(page.getByTestId("reminders-saved")).toBeVisible();
     expect(cal.writes.slice(-3)).toEqual(["prefs-update 0", "prefs-insert custom,oss 3 es", "prefs-delete 303,349,ioss,intrastat,390"]);
     await gotoReady(page, "/app/calendario/");
     await expect(page.getByTestId("reminders-card").getByLabel("Mis plazos propios")).toBeChecked();
-    await expect(page.getByTestId("reminder-days")).toHaveValue("3");
+    await expectSelected(page.getByTestId("reminder-days"), "3");
     await page.getByTestId("reminders-card").getByLabel("Mis plazos propios").uncheck();
-    await page.getByTestId("reminder-days").selectOption("14");
+    await pickOption(page.getByTestId("reminder-days"), "14");
     await page.getByTestId("reminders-card").getByRole("button", { name: "Guardar recordatorios" }).click();
     await expect(page.getByTestId("reminders-saved")).toBeVisible();
     expect(cal.writes.filter((w) => w.startsWith("prefs-update")).at(-1)).toBe("prefs-update 1");
@@ -3154,7 +3858,7 @@ test.describe("calendario (D6)", () => {
             const left = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().left) : null);
             const bottom = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().bottom) : null);
             const date = e.querySelector("#deadline-date");
-            const country = e.querySelector("[data-testid=add-deadline-form] select");
+            const country = e.querySelector("[data-testid=add-deadline-form] [role=combobox]");
             const title = e.querySelector("[data-testid=add-deadline-form] input[type=text], [data-testid=add-deadline-form] input:not([type])");
             const checks = [...e.querySelectorAll("[data-testid=reminders-form] input[type=checkbox]")];
             const days = e.querySelector("[data-testid=reminder-days]");
@@ -3881,13 +4585,17 @@ test.describe("Inicio y Países y registros (D5)", () => {
         const card = document.querySelector('[data-testid="threshold-card"]')!;
         const head = card.firstElementChild!; // encabezado de la tarjeta
         const alert = card.querySelector('[data-testid="threshold-no-data"]');
+        // El grupo centrado es todo el contenido del hueco: el aviso y, debajo, el enlace a Ventas (D7) si lo hay; la nota queda fuera, al pie.
+        const lastInSlot = card.querySelector('[data-testid="threshold-no-data-slot"]')!.lastElementChild!;
         const note = card.querySelector('[data-testid="estimate-note"]');
         const other = document.querySelector('[data-testid="upcoming-card"] [data-testid="estimate-note"]');
-        const c = r(card)!, h = r(head)!, a = r(alert)!, n = r(note)!, o = r(other);
+        const c = r(card)!, h = r(head)!, a = r(alert)!, n = r(note)!, o = r(other), l = r(lastInSlot)!;
         const style = getComputedStyle(card);
-        return { cardH: c.height, aboveAlert: a.top - h.bottom, belowAlert: n.top - a.bottom, belowNote: c.bottom - n.bottom - parseFloat(style.borderBottomWidth), noteBottom: n.bottom, otherNoteBottom: o ? o.bottom : null, padding: 24 };
+        return { cardH: c.height, aboveAlert: a.top - h.bottom, belowAlert: n.top - l.bottom, salesLinkBelowAlert: l.top >= a.bottom, hasSalesLink: !!card.querySelector('a[href^="/app/ventas"]'), belowNote: c.bottom - n.bottom - parseFloat(style.borderBottomWidth), noteBottom: n.bottom, otherNoteBottom: o ? o.bottom : null, padding: 24 };
       });
       // Ningún hueco vertical grande: lo que sobra se reparte a partes iguales sobre y bajo el aviso, y cada parte queda por debajo del 26 % de la altura de la tarjeta (el hueco único anterior era del 46 %).
+      expect(m.hasSalesLink, "el enlace a Ventas (D7) está en la tarjeta").toBe(true);
+      expect(m.salesLinkBelowAlert).toBe(true);
       expect(m.aboveAlert).toBeGreaterThanOrEqual(0);
       expect(m.aboveAlert).toBeLessThan(m.cardH * 0.26); // antes: un solo hueco de ~375 px (46 % de la tarjeta) al pie
       expect(m.belowAlert).toBeLessThan(m.cardH * 0.26);
@@ -3924,8 +4632,8 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await page.getByTestId("obligations-card").locator("table:visible tr", { hasText: "VAT number" }).filter({ hasText: "Germany" }).getByRole("link", { name: "Add" }).click();
     const form = page.getByTestId("registration-form");
     await expect(form).toBeVisible();
-    await expect(form.getByLabel("Country")).toHaveValue("DE");
-    await expect(form.getByLabel("Type of registration")).toHaveValue("vat");
+    await expectSelected(form.getByLabel("Country"), "DE");
+    await expectSelected(form.getByLabel("Type of registration"), "vat");
   });
 
   test("alta: valida en el cliente, guarda con el entityId de la empresa activa, vuelve al listado con aviso y la fila sale", async ({ page, context }) => {
@@ -3937,10 +4645,10 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await form.getByRole("button", { name: "Save registration" }).click();
     await expect(errorsOf(page).first()).toBeVisible();
     expect(mock.regWrites).toEqual([]);
-    await form.getByLabel("Type of registration").selectOption({ label: "VAT number" });
-    await form.getByLabel("Country").selectOption({ label: "Germany" });
+    await pickOption(form.getByLabel("Type of registration"), { label: "VAT number" });
+    await pickOption(form.getByLabel("Country"), { label: "Germany" });
     await form.getByLabel("Number or identifier").fill("DE987654321");
-    await form.getByLabel("Status").selectOption({ label: "Granted" });
+    await pickOption(form.getByLabel("Status"), { label: "Granted" });
     await form.getByRole("button", { name: "Save registration" }).click();
     await page.waitForURL(/\/app\/paises\/?\?notice=saved/);
     await expect(page.getByTestId("registration-notice")).toContainText("Registration saved.");
@@ -3957,9 +4665,9 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await setup(context, withProfile("owner", { registrations: [reg()] }));
     await gotoReady(page, "/app/paises/?add=1");
     const form = page.getByTestId("registration-form");
-    await form.getByLabel("Type of registration").selectOption({ label: "VAT number" });
-    await form.getByLabel("Country").selectOption({ label: "Germany" });
-    await form.getByLabel("Status").selectOption({ label: "Planned" });
+    await pickOption(form.getByLabel("Type of registration"), { label: "VAT number" });
+    await pickOption(form.getByLabel("Country"), { label: "Germany" });
+    await pickOption(form.getByLabel("Status"), { label: "Planned" });
     await form.getByRole("button", { name: "Save registration" }).click();
     await expect(page.getByText("You already have this registration for that country")).toBeVisible();
     await expect(alertOf(page).filter({ hasText: "Something went wrong" })).toHaveCount(0);
@@ -3973,7 +4681,7 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await table(page).getByRole("link", { name: /Edit Germany: VAT number/ }).click();
     const form = page.getByTestId("registration-form");
     await expect(form.getByLabel("Number or identifier")).toHaveValue("DE123456789");
-    await expect(form.getByLabel("Country")).toHaveValue("DE");
+    await expectSelected(form.getByLabel("Country"), "DE");
     await form.getByLabel("Number or identifier").fill("DE111222333");
     await form.getByRole("button", { name: "Save registration" }).click();
     await page.waitForURL(/notice=saved/);
@@ -4030,13 +4738,33 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await setup(context, withProfile("owner", { registrations: [reg(), reg({ id: "33333333-3333-4333-8333-333333333333", country: "FR", identifier: "FR12345" })] }));
     await gotoReady(page, "/app/paises/");
     await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(2);
-    await page.getByTestId("country-filter").getByLabel("Country").selectOption("FR");
+    await pickOption(page.getByTestId("country-filter").getByLabel("Country"), "FR");
     await page.getByTestId("country-filter").getByRole("button", { name: "Filter" }).click();
     await page.waitForURL(/filter=FR/);
     await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(1);
     await expect(page.locator("#registros table:visible")).toContainText("FR12345");
     await page.getByRole("link", { name: "Clear filter" }).click();
     await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(2);
+  });
+
+  test("selector de país abierto a 390 y 1280 px: el menú cabe en la ventana, no desborda y el filtro sigue siendo un GET", async ({ page, context }) => {
+    await setup(context, withProfile("owner", { registrations: [reg(), reg({ id: "33333333-3333-4333-8333-333333333333", country: "FR", identifier: "FR12345" })] }));
+    for (const [name, width, height] of [["390", 390, 844], ["1280", 1280, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await gotoReady(page, "/app/paises/");
+      const trigger = page.getByTestId("country-filter").getByLabel("Country");
+      await openSelect(trigger);
+      await expectMenuFits(trigger);
+      await expect(page.getByRole("option")).toHaveCount(3);
+      await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
+      await page.screenshot({ path: `docs/screenshots/selects/paises-${name}.png` });
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+    // El valor viaja en el campo oculto con el nombre de siempre.
+    await expect(page.getByTestId("country-filter").locator('input[type=hidden][name=filter]')).toHaveValue("");
+    await pickOption(page.getByTestId("country-filter").getByLabel("Country"), "FR");
+    await expect(page.getByTestId("country-filter").locator('input[type=hidden][name=filter]')).toHaveValue("FR");
   });
 
   test("detalle de país: estado con motivos, registros del país y plazos; un país que no existe da 404 dentro del marco", async ({ page, context }) => {
@@ -4262,7 +4990,7 @@ test.describe("Inicio y Países y registros (D5)", () => {
   }
 });
 
-test.describe("plan Empresa: vista de grupo y gestor de cuenta (D-078)", () => {
+test.describe("plan Empresa: vista de grupo y gestor de cuenta (D-081)", () => {
   // El servidor de E2E se compila sin cobro (BILLING_ENABLED apagado): los derechos están abiertos y nadie cuenta como Empresa con
   // cobro activo. Por eso aquí se prueba lo que no depende del plan: el menú por número de empresas propias, la pantalla de grupo y
   // que el gestor de cuenta NO aparece fuera del plan Empresa. La oferta de plan y el gestor asignado se prueban en la unidad y en PGlite.

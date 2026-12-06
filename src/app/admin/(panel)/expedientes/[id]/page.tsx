@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { assignCaseAction, markEmailedAction, replyCaseAction, setCaseStatusAction } from "@/app/admin/(panel)/expedientes/actions";
 import { AdminShell } from "@/components/admin/shell";
-import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
+import { ResultNotice } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, buttonSecondary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { logAdmin } from "@/server/admin/audit";
 import { type CaseMessage, getCaseDetail, listStaff } from "@/server/admin/cases";
@@ -105,20 +106,20 @@ export default async function AdminCase({ params, searchParams }: Props) {
 
           {open ? (
             <Panel id="acciones" title="Responder" description="El correo al cliente no se envía desde aquí todavía: la respuesta queda pendiente y se marca cuando se envíe a mano.">
-              <form action={replyCaseAction} className="grid gap-3">
+              {/* Con cada respuesta guardada cambia el último mensaje: la clave vuelve a montar el formulario y «Estado tras responder» recupera su valor por defecto. */}
+              <form key={`reply-${c.messages.at(-1)?.id ?? 0}`} action={replyCaseAction} className="grid gap-3">
                 <input type="hidden" name="case_id" value={c.id} />
                 <label className="grid gap-1 text-xs">
                   <span className="text-ink-500">Respuesta (máximo {CASE_REPLY_MAX.toLocaleString("es-ES")} caracteres)</span>
                   <textarea name="body" required maxLength={CASE_REPLY_MAX} rows={6} className="border-sand-500 w-full border bg-white p-2 text-sm" />
                 </label>
-                <FilterField label="Estado tras responder" className="max-w-xs">
-                  <select name="status" defaultValue="" className={inputClass}>
-                    <option value="">Esperando al cliente</option>
-                    {REPLY_STATUSES.filter((s) => s !== "waiting_client").map((s) => (
-                      <option key={s} value={s}>{CASE_STATUS_LABEL[s]}</option>
-                    ))}
-                  </select>
-                </FilterField>
+                <PremiumSelect
+                  name="status"
+                  label="Estado tras responder"
+                  defaultValue=""
+                  className="max-w-xs"
+                  options={[{ value: "", label: "Esperando al cliente" }, ...REPLY_STATUSES.filter((s) => s !== "waiting_client").map((s) => ({ value: s, label: CASE_STATUS_LABEL[s] }))]}
+                />
                 <div><button type="submit" className={buttonPrimary}>Guardar respuesta</button></div>
               </form>
             </Panel>
@@ -150,27 +151,24 @@ export default async function AdminCase({ params, searchParams }: Props) {
                 <p className="mb-2 text-sm">Ahora: <span className="font-semibold">{c.assigned_name ?? "sin asignar"}</span></p>
                 <form action={assignCaseAction} className="grid gap-2">
                   <input type="hidden" name="case_id" value={c.id} />
-                  <FilterField label="Asignar a">
-                    <select name="assignee" defaultValue={c.assigned_to ?? ""} className={inputClass}>
-                      <option value="">Sin asignar</option>
-                      {staff.map((s) => (
-                        <option key={s.user_id} value={s.user_id}>{s.display_name} ({s.role === "professional" ? "profesional" : "soporte"})</option>
-                      ))}
-                    </select>
-                  </FilterField>
+                  <PremiumSelect
+                    name="assignee"
+                    label="Asignar a"
+                    defaultValue={c.assigned_to ?? ""}
+                    options={[{ value: "", label: "Sin asignar" }, ...staff.map((s) => ({ value: s.user_id, label: `${s.display_name} (${s.role === "professional" ? "profesional" : "soporte"})` }))]}
+                  />
                   <div><button type="submit" className={buttonSecondary}>Guardar asignación</button></div>
                 </form>
               </Panel>
               <Panel title="Cambiar estado" description="Sin enviar mensaje. Cerrado y cancelado son definitivos.">
                 <form action={setCaseStatusAction} className="grid gap-2">
                   <input type="hidden" name="case_id" value={c.id} />
-                  <FilterField label="Nuevo estado">
-                    <select name="status" defaultValue={c.status === "requested" ? "quoted" : c.status} className={inputClass}>
-                      {SET_STATUSES.map((s) => (
-                        <option key={s} value={s}>{CASE_STATUS_LABEL[s]}</option>
-                      ))}
-                    </select>
-                  </FilterField>
+                  <PremiumSelect
+                    name="status"
+                    label="Nuevo estado"
+                    defaultValue={c.status === "requested" ? "quoted" : c.status}
+                    options={SET_STATUSES.map((s) => ({ value: s, label: CASE_STATUS_LABEL[s] }))}
+                  />
                   <div><button type="submit" className={buttonSecondary}>Cambiar estado</button></div>
                 </form>
               </Panel>

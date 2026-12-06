@@ -5,7 +5,7 @@ import type { AdminContext } from "./guard";
 import { isUuid } from "./query";
 
 /**
- * Gestor de cuenta del plan Empresa para el backoffice (D-078, `empresa.contact`). Lecturas con service_role (solo se llega con el
+ * Gestor de cuenta del plan Empresa para el backoffice (D-081, `empresa.contact`). Lecturas con service_role (solo se llega con el
  * AdminContext de requireAdmin()) y una única escritura, `admin_set_account_manager`, que solo ejecuta service_role, comprueba que
  * quien escribe es administrador activo, que el gestor es personal activo (admin o professional) y deja su fila de auditoría en la
  * misma transacción (`account_manager.set` / `.clear`, solo ids). El cliente lo lee con `entity_account_manager` (nombre y credencial).

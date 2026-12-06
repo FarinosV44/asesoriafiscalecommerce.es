@@ -1,5 +1,5 @@
 /**
- * Formularios de /admin/gestion/ (CONTROL-INCLUDED, D-078): módulo puro. Cada caso sale de un requisito: lo que llega del
+ * Formularios de /admin/gestion/ (CONTROL-INCLUDED, D-081): módulo puro. Cada caso sale de un requisito: lo que llega del
  * navegador no cuela un alcance fuera de la lista, un país mal escrito, una fecha imposible ni un cambio de estado sin motivo, y
  * `includes_app` es siempre un booleano explícito (una casilla sin marcar es «no», nunca «sin decir»).
  */

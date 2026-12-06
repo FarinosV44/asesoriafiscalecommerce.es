@@ -11,7 +11,7 @@ import { UPCOMING_DAYS } from "@/server/app/status-core";
 
 const TONE: Record<ThresholdState, PillTone> = { below: "ok", near: "warn", exceeded_current_year: "stop", exceeded_previous_year: "stop", not_applicable: "info" };
 
-/** Tarjetas de la vista de grupo (/app/grupo/, D-078): una por empresa, con su estado resumido. Solo lectura salvo «Abrir empresa». */
+/** Tarjetas de la vista de grupo (/app/grupo/, D-081): una por empresa, con su estado resumido. Solo lectura salvo «Abrir empresa». */
 export function OpenCompany({ id, name, lang }: { id: string; name: string; lang: PlatformLang }) {
   const c = groupCopy(lang);
   return (
