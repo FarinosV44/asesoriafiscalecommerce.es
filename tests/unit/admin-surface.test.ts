@@ -120,6 +120,10 @@ const USE_SERVER_REVIEWED = [
   // Empresas (D4): sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio; cada acción comprueba
   // pertenencia y rol de un entityId explícito (nunca la cookie) y escribe con la sesión de la persona bajo RLS, tras el limitador.
   "app/(plataforma)/app/entity-actions.ts",
+  // Registros por país (D5): mismo contrato que D4. Sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio;
+  // limitador propio antes de leer pertenencias; el rol (member o superior) se comprueba sobre un entityId explícito y se escribe con
+  // la sesión de la persona bajo RLS, GRANT por columna y disparadores (una fila de ECC no se toca desde aquí).
+  "app/(plataforma)/app/registration-actions.ts",
   // Calendario (D6): sesión verificada con 2FA y condiciones, limitador del titular, pertenencia y rol de un entityId explícito
   // (requireCalendarAccess), validación en el servicio y escritura con la sesión de la persona bajo RLS; sin administración ni service_role.
   "app/(plataforma)/app/(shell)/calendario/actions.ts",
