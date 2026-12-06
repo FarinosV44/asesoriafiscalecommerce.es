@@ -56,7 +56,7 @@ La versión vigente de las condiciones vive en dos sitios que deben cambiar a la
 3. Tras el despliegue, todos (también los usuarios existentes) vuelven a pasar por `/aceptar-condiciones/`. Mientras no aceptan pueden leer y exportar sus datos, pero no escribir.
 4. Reversión: aplicar `supabase/rollback/<migración>.down.sql` de la migración de versión y volver a desplegar el código anterior.
 
-La primera migración de condiciones (`20261206160000_terms.sql`) va después de todas las que crean tablas del cliente; las tablas nuevas en las que el cliente escriba necesitan su política `terms_required_*` (lo exige `tests/unit/terms-rls.test.ts`).
+La primera migración de condiciones (`20261206170000_terms.sql`) va después de todas las que crean tablas del cliente; las tablas nuevas en las que el cliente escriba necesitan su política `terms_required_*` (lo exige `tests/unit/terms-rls.test.ts`).
 
 ## Comprobar el despliegue
 1. Abre `https://<dominio>/api/health/`. No pide contraseña y solo devuelve booleanos. Debe dar `"ok": true` y `"missing": []`. Si algo falta, `missing` dice el **nombre** de la variable.

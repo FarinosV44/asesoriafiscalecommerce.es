@@ -1,5 +1,5 @@
 /**
- * LEGAL-2: aceptación de las condiciones y del encargo de tratamiento sobre PGlite (migración 20261206160000_terms.sql).
+ * LEGAL-2: aceptación de las condiciones y del encargo de tratamiento sobre PGlite (migración 20261206170000_terms.sql).
  * El alta no acepta nada (D-072: las casillas del formulario no cuentan; también la política de privacidad se acepta en
  * /aceptar-condiciones/), RPC accept_terms, historial de solo inserción y acotado, anulación al confirmar el correo, RLS (nadie
  * escribe la aceptación de otro, ni la propia a mano: ni fecha atrasada ni versión futura), subida de TERMS_VERSION y reversión.
@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
 import { createTestDb, migrationFiles, readSql, rollbackDir, root, type TestDb } from "./helpers/pglite";
 
-const MIGRATION = "20261206160000_terms";
+const MIGRATION = "20261206170000_terms";
 const A = "bbbbbbbb-0000-4000-8000-000000000001"; // alta con Google: perfil sin aceptación
 const B = "bbbbbbbb-0000-4000-8000-000000000002";
 const SIGNUP = "bbbbbbbb-0000-4000-8000-000000000003"; // alta con correo y todas las casillas marcadas en los metadatos

@@ -30,7 +30,7 @@
 -- aceptación), set_marketing_consent (retirar un consentimiento nunca se condiciona) y lo que no pasa por estas tablas (cerrar
 -- sesión, segundo factor y contraseña son de GoTrue; las solicitudes de exportación y supresión las atiende el servidor).
 --
--- Reversión: supabase/rollback/20261206160000_terms.down.sql (borra columnas, historial y políticas: los datos de aceptación se
+-- Reversión: supabase/rollback/20261206170000_terms.down.sql (borra columnas, historial y políticas: los datos de aceptación se
 -- pierden).
 -- =====================================================================
 

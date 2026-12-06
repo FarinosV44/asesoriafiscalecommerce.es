@@ -1,5 +1,5 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261206160000_terms.sql
+-- Reversión de supabase/migrations/20261206170000_terms.sql
 --
 -- Quita las políticas terms_required_*, app_private.terms_ok(), la RPC accept_terms, el historial terms_acceptances, las tres
 -- columnas de aceptación de profiles y la función de versión vigente; devuelve create_entity, delete_entity y open_client_case a la
