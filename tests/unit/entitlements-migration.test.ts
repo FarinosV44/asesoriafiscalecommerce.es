@@ -1029,15 +1029,22 @@ describe("reversión", () => {
     ).rows,
   });
 
+  // Migraciones posteriores que redefinen algo de esta (D9 redefine case_messages_client_limit, ronda final F1): se revierten ANTES,
+  // en orden inverso al de aplicación, como en producción. Las demás posteriores siguen aplicadas mientras se revierte esta.
+  const LATER_FIRST = ["20261207160000_services"];
+
   it("deja el esquema exactamente como sin esta migración y se puede volver a aplicar", async () => {
+    const isLater = (f: string) => LATER_FIRST.some((m) => f.includes(m));
     const base = await createTestDb({ migrate: false });
-    for (const f of migrationFiles().filter((f) => !f.includes(MIGRATION))) await base.db.exec(readSql(f));
+    for (const f of migrationFiles().filter((f) => !f.includes(MIGRATION) && !isLater(f))) await base.db.exec(readSql(f));
     const expected = await snapshot(base);
 
     const db = await createTestDb();
+    for (const m of [...LATER_FIRST].reverse()) await db.db.exec(readSql(path.join(rollbackDir, `${m}.down.sql`)));
     await db.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
     expect(await snapshot(db)).toEqual(expected);
     await db.db.exec(readSql(migrationFiles().find((f) => f.includes(MIGRATION))!));
+    for (const f of migrationFiles().filter(isLater)) await db.db.exec(readSql(f));
     expect(await snapshot(db)).toEqual(await snapshot(await createTestDb()));
   }, 120_000);
 

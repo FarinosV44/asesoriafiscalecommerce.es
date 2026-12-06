@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CountryStatusCard } from "@/components/app/CountryStatusCard";
 import { EstimateNote } from "@/components/app/EstimateNote";
+import { HomeServiceBlocks } from "@/components/app/services/HomeServiceBlocks";
 import { ThresholdCard } from "@/components/app/ThresholdCard";
 import { UpcomingCard } from "@/components/app/UpcomingCard";
 import { Alert, AppLink, Card, EmptyState, PageHeader } from "@/components/app/ui";
@@ -23,14 +24,15 @@ export const dynamic = "force-dynamic";
  * Inicio (unidad D5): estado por país (semáforo de D2 con texto e icono), plazos de los próximos 45 días, contador del umbral OSS y
  * los datos de la empresa activa y de la seguridad de la cuenta. Todo sale de `loadStatusView` (cliente de sesión, RLS) y de las
  * reglas de `src/rules/status.ts`; cada estimación lleva su `EstimateNote`. Sin perfil de cumplimiento completo no se calcula nada: se
- * pide completarlo en lugar de mostrar un estado vacío.
+ * pide completarlo en lugar de mostrar un estado vacío. Debajo de plazos y umbral, los bloques «Tareas» y «Tus encargos» de D9
+ * (`HomeServiceBlocks`, APP-DESIGN §1.2); el perfil incompleto ya lo pide la tarjeta de arriba, así que no se repite como tarea.
  */
 export default async function Page() {
   const lang = await platformLang();
   const c = appCopy(lang).home;
   const h = homeCopy(lang);
   const ctx = await requireEntity("/app/");
-  const { user, entity, canManage } = ctx;
+  const { supabase, user, entity, canManage } = ctx;
   const { view } = await loadStatusView(ctx, lang);
   const mfaOn = hasVerifiedTotp(user.factors);
   const rows: Array<[string, string]> = [
@@ -93,6 +95,8 @@ export default async function Page() {
         <UpcomingCard upcoming={view.upcoming} lang={lang} versions={view.versions} hasRegistrations={hasRegistrations} />
         <ThresholdCard threshold={view.threshold} lang={lang} />
       </div>
+
+      <HomeServiceBlocks lang={lang} supabase={supabase} userId={user.id} entityId={entity.id} canManage={canManage} profileMissing={false} />
 
       <div className="grid items-stretch gap-6 lg:grid-cols-2">
         <Card id="empresa" title={c.companyTitle} fill>

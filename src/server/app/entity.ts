@@ -93,10 +93,30 @@ export async function requireEntity(next: string, opts: { minRole?: EntityRole }
  * quien llama no distingue «no existe» de «no es tuya».
  */
 export async function requireEntityAccess(entityId: unknown, minRole: EntityRole = "viewer"): Promise<{ supabase: SupabaseClient; user: User; entity: EntityRef; role: EntityRole } | null> {
-  if (typeof entityId !== "string" || !UUID_RE.test(entityId)) return null;
+  const r = await requireEntityAccessLimited(entityId, minRole);
+  return r.ok ? r.access : null;
+}
+
+export type EntityAccess = { supabase: SupabaseClient; user: User; entity: EntityRef; role: EntityRole };
+
+/**
+ * Lo mismo que `requireEntityAccess`, con un limitador por persona que se consulta DESPUÉS de verificar la sesión (hace falta su id) y
+ * ANTES de leer las pertenencias: quien repite la acción no gasta lecturas de la base. `reason: "rate"` es el límite; `"denied"` agrupa
+ * sin sesión, empresa ajena o inexistente y rol insuficiente (quien llama no los distingue). Una acción que escribe datos de una empresa
+ * (unidad D9) usa esta variante; el contrato de `requireEntityAccess` no cambia.
+ */
+export async function requireEntityAccessLimited(
+  entityId: unknown,
+  minRole: EntityRole = "viewer",
+  allow: (userId: string) => boolean = () => true,
+): Promise<{ ok: true; access: EntityAccess } | { ok: false; reason: "rate" | "denied" }> {
+  if (typeof entityId !== "string" || !UUID_RE.test(entityId)) return { ok: false, reason: "denied" };
   const s = await verifiedAcceptedSession();
-  if (!s) return null;
-  return requireEntityAccessFor(s, entityId, minRole);
+  if (!s) return { ok: false, reason: "denied" };
+  if (!allow(s.user.id)) return { ok: false, reason: "rate" };
+  const entities = await listMyEntities(s.supabase as unknown as MembershipClient, s.user.id).catch(() => null);
+  const entity = entities?.find((e) => e.id === entityId.toLowerCase());
+  return entity && roleAtLeast(entity.role, minRole) ? { ok: true, access: { supabase: s.supabase, user: s.user, entity, role: entity.role } } : { ok: false, reason: "denied" };
 }
 
 /**

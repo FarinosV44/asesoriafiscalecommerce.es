@@ -130,6 +130,9 @@ const USE_SERVER_REVIEWED = [
   // limitador propio antes de leer pertenencias; el rol (member o superior) se comprueba sobre un entityId explícito y se escribe con
   // la sesión de la persona bajo RLS, GRANT por columna y disparadores (una fila de ECC no se toca desde aquí).
   "app/(plataforma)/app/registration-actions.ts",
+  // Servicios (D9): pedir un servicio y escribir en un expediente propio; origen, sesión con 2FA y condiciones, limitador antes de leer pertenencias,
+  // pertenencia y rol de un entityId explícito, sesión de la persona bajo RLS (sin service_role; el aviso al equipo va por el registro de envíos).
+  "app/(plataforma)/app/(shell)/servicios/actions.ts",
   // Calendario (D6): sesión verificada con 2FA y condiciones, limitador del titular, pertenencia y rol de un entityId explícito
   // (requireCalendarAccess), validación en el servicio y escritura con la sesión de la persona bajo RLS; sin administración ni service_role.
   "app/(plataforma)/app/(shell)/calendario/actions.ts",
