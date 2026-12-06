@@ -31,6 +31,8 @@ const mkUsers = async (...ids: string[]) => {
   await t.users(...ids);
   await t.db.query(`update auth.users set email_confirmed_at = now() where id = any($1::uuid[])`, [ids]);
   await t.db.query(`update public.profiles set privacy_accepted_at = now() where id = any($1::uuid[])`, [ids]);
+  // Confirmar el correo anula la aceptación anterior (LEGAL-2, «voided»): se vuelve a aceptar la versión vigente.
+  await t.acceptCurrent(...ids);
 };
 
 /** Empresa con owner, admin, member y viewer (insertados como propietario de la base: nadie más puede escribir en entity_members). */
@@ -631,9 +633,11 @@ describe("aceptar", () => {
     const i = await invite(c.owner, c.entity, emailOf(guest));
     await expect(accept(null, i.hash)).rejects.toThrow(/permission denied/);
     await expect(t.as(guest, "aal2", `select public.team_accept($1)`, [i.hash], { is_anonymous: true })).rejects.toThrow(/permission denied/);
-    await t.db.query(`update public.profiles set privacy_accepted_at = null where id = $1`, [guest]);
-    await expect(accept(guest, i.hash)).rejects.toThrow(/privacy_not_accepted/);
-    await t.db.query(`update public.profiles set privacy_accepted_at = now() where id = $1`, [guest]);
+    // Sin privacidad aceptada: con LEGAL-2, team_require_user exige terms_ok() (que incluye la privacidad) antes que el propio aviso.
+    const saved = await t.one<{ v: string }>(`select privacy_policy_version as v from public.profiles where id = $1`, [guest]);
+    await t.db.query(`update public.profiles set privacy_accepted_at = null, privacy_policy_version = null where id = $1`, [guest]);
+    await expect(accept(guest, i.hash)).rejects.toThrow(/terms_not_accepted|privacy_not_accepted/);
+    await t.db.query(`update public.profiles set privacy_accepted_at = now(), privacy_policy_version = $2 where id = $1`, [guest, saved.v]);
     await t.db.query(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified')`, [guest]);
     await expect(accept(guest, i.hash, "aal1")).rejects.toThrow(/permission denied/);
     expect((await accept(guest, i.hash, "aal2")).role).toBe("member");

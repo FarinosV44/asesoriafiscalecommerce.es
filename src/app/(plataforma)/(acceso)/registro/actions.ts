@@ -5,13 +5,13 @@ import { signUpWithEmailCore, type AccessResult } from "@/server/auth/email-acce
 
 /**
  * Alta con correo y contraseña, y «Reenviar el correo» (resend: true). Todo se valida en el servidor (no se confía en el
- * formulario): correo, contraseña, empresa, país, NIF-IVA y aceptación del aviso legal y la política de privacidad. El idioma
- * es el de la petición, no el del cuerpo. La respuesta no revela si el correo ya tenía cuenta.
+ * formulario): correo, contraseña, empresa, país y NIF-IVA. Sin aceptaciones (D-072): las condiciones, la declaración empresarial y
+ * la política se aceptan en /aceptar-condiciones/ al entrar. El idioma es el de la petición, no el del cuerpo. La respuesta no revela
+ * si el correo ya tenía cuenta.
  */
 export async function signUpWithEmail(input: {
   email: string;
   password: string;
-  consent: boolean;
   companyName: string;
   country: string;
   vatNumber?: string | null;

@@ -70,6 +70,13 @@ export interface FakeStripeOptions {
   subscriptions?: Record<string, Stripe.Subscription>;
   /** Reloj de la prueba: con él se valida `expires_at` como lo hace Stripe (entre 30 minutos y 24 horas desde ahora). */
   now?: () => Date;
+  /** Vista previa de factura (cambio de periodo): sobrescribe el total y las líneas por defecto. */
+  preview?: Record<string, unknown>;
+  /** Error que lanza `subscriptions.update` / `invoices.createPreview` (p. ej. un pago rechazado). */
+  failUpdate?: Error;
+  failPreview?: Error;
+  /** Funciones del portal que se sobrescriben en `billingPortal.configurations.retrieve` (p. ej. `{ subscription_cancel: { enabled: true } }`). */
+  portalFeatures?: Record<string, unknown>;
 }
 
 /** Error que Stripe devuelve al reutilizar una clave de idempotencia con otros parámetros (HTTP 400, `idempotency_error`). */
@@ -112,6 +119,7 @@ export function fakeStripe(opts: FakeStripeOptions = {}) {
   const subscriptions = { ...(opts.subscriptions ?? {}) };
   const sessionKeys = new Map<string, { params: string; response: Stripe.Checkout.Session }>();
   const customerKeys = new Map<string, { params: string; response: { id: string } }>();
+  const updateKeys = new Map<string, { params: string; response: Stripe.Subscription }>();
   let counter = 0;
   const customerOf = (s: { customer?: unknown }) => (typeof s.customer === "string" ? s.customer : (s.customer as { id?: string } | null | undefined)?.id);
   const stripe = {
@@ -161,7 +169,11 @@ export function fakeStripe(opts: FakeStripeOptions = {}) {
       },
     },
     paymentIntents: { retrieve: vi.fn(async (id: string) => ({ id, metadata: {} as Record<string, string> })) },
-    billingPortal: { sessions: { create: vi.fn(async (_p: unknown) => ({ url: "https://billing.stripe.com/p/session/test_1" })) } },
+    // Configuración del portal como la deja scripts/stripe-setup.mjs (sin baja, cambio de plan ni pausa); `opts.portalFeatures` la cambia.
+    billingPortal: {
+      sessions: { create: vi.fn(async (_p: unknown) => ({ url: "https://billing.stripe.com/p/session/test_1" })) },
+      configurations: { retrieve: vi.fn(async (id: string) => ({ id, features: { subscription_cancel: { enabled: false }, subscription_update: { enabled: false }, subscription_pause: { enabled: false }, ...(opts.portalFeatures ?? {}) } })) },
+    },
     subscriptions: {
       retrieve: vi.fn(async (id: string) => {
         const s = subscriptions[id];
@@ -171,6 +183,43 @@ export function fakeStripe(opts: FakeStripeOptions = {}) {
       list: vi.fn(async (p?: { customer?: string; status?: string }) => ({
         data: Object.values(subscriptions).filter((s) => (!p?.customer || customerOf(s) === p.customer) && (!p?.status || p.status === "all" || s.status === p.status)),
       })),
+      // Como Stripe: misma clave y mismos parámetros devuelven la PRIMERA respuesta sin volver a aplicar nada. Solo modela lo que usa
+      // PLANUI: la baja al final del periodo (que también fija `cancel_at`, como la API), la reactivación y el cambio de Price.
+      update: vi.fn(async (id: string, params: Record<string, unknown>, o?: { idempotencyKey?: string }) =>
+        idempotent(updateKeys, o?.idempotencyKey, { id, params }, () => {
+          const s = subscriptions[id] as unknown as Record<string, unknown> & { items: { data: Array<{ id?: string; current_period_end: number; price: unknown }> } };
+          if (!s) throw Object.assign(new Error("No such subscription"), { code: "resource_missing", statusCode: 404 });
+          if (opts.failUpdate) throw opts.failUpdate;
+          if (typeof params.cancel_at_period_end === "boolean") {
+            s.cancel_at_period_end = params.cancel_at_period_end;
+            s.cancel_at = params.cancel_at_period_end ? s.items.data[0]!.current_period_end : null;
+          }
+          // Como Stripe: poner `cancel_at` (fecha) deja `cancel_at_period_end` en falso.
+          if (typeof params.cancel_at === "number") {
+            s.cancel_at = params.cancel_at;
+            s.cancel_at_period_end = false;
+          }
+          // Metadatos: se fusionan con los que hay y un valor vacío borra la clave (también como Stripe).
+          if (params.metadata) {
+            const m: Record<string, string> = { ...((s.metadata as Record<string, string> | undefined) ?? {}) };
+            for (const [k, v] of Object.entries(params.metadata as Record<string, string>)) {
+              if (v === "") delete m[k];
+              else m[k] = v;
+            }
+            s.metadata = m;
+          }
+          if (params.cancellation_details) s.cancellation_details = params.cancellation_details;
+          const items = params.items as Array<{ price: string }> | undefined;
+          if (items?.[0]) s.items.data[0]!.price = priceObj({ id: items[0].price, ...(opts.price ?? {}) });
+          return s as unknown as Stripe.Subscription;
+        }),
+      ),
+    },
+    invoices: {
+      createPreview: vi.fn(async (_p: Record<string, unknown>) => {
+        if (opts.failPreview) throw opts.failPreview;
+        return { total: 28_000, total_excluding_tax: 23_141, lines: { data: [{ description: "Unused time on Control", amount: -1_000 }, { description: "Remaining time on Control", amount: 24_141 }] }, ...(opts.preview ?? {}) };
+      }),
     },
     events: { retrieve: vi.fn(async (id: string) => { throw Object.assign(new Error(`No such event ${id}`), { code: "resource_missing" }); }) },
   };

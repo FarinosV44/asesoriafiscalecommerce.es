@@ -12,7 +12,9 @@ export const dynamic = "force-dynamic";
  * Retorno de Supabase Auth: OAuth de Google y enlaces de correo (PKCE). Canjea el código, valida `next` (solo rutas
  * internas), respeta el segundo factor, copia los datos de empresa del alta al perfil y lleva a la incorporación a quien aún
  * no la ha hecho. No registra la URL ni el código; la respuesta no se cachea (el Referrer-Policy global del sitio ya limita
- * el Referer al origen). La aceptación de las condiciones no se registra aquí: la exige el layout de /app (/aceptar-condiciones/).
+ * el Referer al origen). La aceptación de las condiciones no se registra aquí: quien no tiene la versión vigente (alta con Google,
+ * inicio de sesión, subida de TERMS_VERSION) aterriza en /aceptar-condiciones/ (landAfterSession) y la guarda de servidor de /app
+ * (requireSessionUser) lo vuelve a exigir.
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);

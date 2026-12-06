@@ -24,7 +24,8 @@ export const dynamic = "force-dynamic";
  */
 export default async function Page() {
   const lang = await platformLang();
-  const { user, amr } = await requireSessionUser("/recuperar/nueva/");
+  // Recuperar la contraseña no entra en la plataforma: no exige la aceptación de las condiciones (la pide /app/ al entrar después).
+  const { user, amr } = await requireSessionUser("/recuperar/nueva/", { allowPendingTerms: true });
   if (!recentLinkSession(amr, Date.now())) redirect("/recuperar/");
   const c = authCopy(lang).newPassword;
   return (
