@@ -20,6 +20,17 @@ export const INVITATION_COOKIE_MAX_AGE_S = 2 * 60 * 60;
  */
 export const INVITATION_CONTINUE_PATH = "/invitacion/continuar/";
 
+/** Ruta a la que se limita la cookie: la de la invitación y la de continuar, nada más (la cookie no viaja a /app/ ni al resto del sitio). */
+export const INVITATION_COOKIE_PATH = INVITATION_ROUTE_PREFIX;
+
+/**
+ * Opciones de la cookie `ecc_invite`: httpOnly (el JavaScript de la página no la lee), SameSite=Lax, de vida corta (2 h), limitada a
+ * `/invitacion/` y `Secure` cuando el sitio va por https (todo despliegue real; en local con http no se puede).
+ */
+export function invitationCookieOptions(siteUrl: string = site.url) {
+  return { httpOnly: true, secure: siteUrl.startsWith("https://"), sameSite: "lax" as const, path: INVITATION_COOKIE_PATH, maxAge: INVITATION_COOKIE_MAX_AGE_S };
+}
+
 export const invitationPath = (token: string): string => `${INVITATION_ROUTE_PREFIX}${token}/`;
 
 /**

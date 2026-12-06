@@ -55,6 +55,25 @@ export function allowProfileUpdate(userId: string, now = Date.now()): boolean {
   return allow(`profile-update:${userId}`, 20, 60_000, now);
 }
 
+/** Acciones de usuarios de la empresa (invitar, revocar, cambiar rol, quitar, salir): 30 por minuto y titular. Va ANTES de leer pertenencias (docs/TEAM.md). */
+export function allowTeamAction(userId: string, now = Date.now()): boolean {
+  return allow(`team-action:${userId}`, 30, 60_000, now);
+}
+
+/** Aceptar una invitación (POST explícito): 10 por minuto y titular. Va antes de leer la cookie y de llamar a la base. */
+export function allowInvitationAccept(userId: string, now = Date.now()): boolean {
+  return allow(`invitation-accept:${userId}`, 10, 60_000, now);
+}
+
+/**
+ * Página pública de la invitación (lee con service_role antes de iniciar sesión): 30 por minuto y por IP (`limitIp`: null si la IP no
+ * es fiable, y entonces solo manda el tope global) y 600 por minuto en total. Va ANTES de la lectura de la base de datos.
+ */
+export function allowInvitationLookup(ip: string | null, now = Date.now()): boolean {
+  if (ip && !allow(`invitation-lookup:ip:${ip}`, 30, 60_000, now)) return false;
+  return allow("invitation-lookup:global", 600, 60_000, now);
+}
+
 /** Cambios de empresa activa (selector y lista): 60 por minuto y titular; protege las lecturas de pertenencia de quien repite la acción. */
 export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);

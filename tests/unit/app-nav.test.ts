@@ -39,8 +39,8 @@ describe("nav-config: contrato del menú", () => {
     for (const n of visibleNav()) expect(pageFor(n.href), `${n.id} (${n.href}) sin page.tsx`).not.toBeNull();
   });
 
-  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Empresas (D4), Ajustes y Seguridad", () => {
-    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "equipo", "ajustes", "seguridad"]);
+  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Empresas (D4), Usuarios (TEAM), Ajustes y Seguridad", () => {
+    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "equipo", "usuarios", "ajustes", "seguridad"]);
     expect(existsSync(path.join(APP_DIR, "bienvenida/page.tsx"))).toBe(true);
     expect(existsSync(path.join(APP_DIR, "(shell)/layout.tsx"))).toBe(true);
   });
@@ -83,6 +83,8 @@ describe("isNavActive", () => {
     expect(active("/app/ajustes/")).toEqual(["ajustes"]);
     expect(active("/app/ajustes")).toEqual(["ajustes"]);
     expect(active("/app/ajustes/empresa/")).toEqual(["ajustes"]);
+    expect(active("/app/ajustes/usuarios/")).toEqual(["usuarios"]);
+    expect(active("/app/equipo/nueva/")).toEqual(["equipo"]);
     expect(active("/app/seguridad/")).toEqual(["seguridad"]);
     expect(active("/app/ajustes/?x=1#a")).toEqual(["ajustes"]);
   });

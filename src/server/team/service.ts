@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { generateLinkToken, hashLinkToken, isWellFormedLinkToken, type LinkToken } from "@/lib/security/link-token";
 import { TeamError, teamErrorFrom } from "./errors";
+import { cleanUserText } from "./invite-email";
 import { invitationUrl } from "./links";
 import {
   inviteInputSchema,
@@ -173,9 +174,13 @@ export async function leaveEntity(deps: TeamDeps, entityId: string): Promise<boo
   return call<boolean>(deps, "team_leave", { p_entity: parseId(entityId, "entityId") });
 }
 
+/** Mismos recortes que el correo de la invitación (invite-email.ts). */
+export const LOOKUP_COMPANY_MAX = 80;
+export const LOOKUP_INVITER_MAX = 60;
+
 export interface PublicInvitation {
   legalName: string;
-  /** Nombre de perfil de quien envió el enlace (puede no tener). Texto de usuario: sanearlo (cleanUserText) antes de mostrarlo. */
+  /** Nombre de perfil de quien envió el enlace (puede no tener), ya saneado con cleanUserText (null si queda vacío). */
   inviterName: string | null;
   role: TeamRole;
   expiresAt: string;
@@ -195,7 +200,10 @@ export async function lookupInvitation(deps: TeamDeps, token: unknown): Promise<
     .object({ legal_name: z.string(), inviter_name: z.string().nullable(), role: roleSchema, expires_at: z.string(), status: z.enum(["pending", "accepted", "revoked", "expired"]) })
     .safeParse(r);
   if (!parsed.success) throw new TeamError("unavailable");
-  return { legalName: parsed.data.legal_name, inviterName: parsed.data.inviter_name, role: parsed.data.role, expiresAt: parsed.data.expires_at, status: parsed.data.status };
+  // La página es pública (antes de iniciar sesión) y los dos nombres los escribió un usuario: se sanean aquí, en la frontera, igual que en el
+  // correo (cleanUserText), para que ninguna pantalla reciba texto en bruto (sin «@», «://», «www.», direccionales ni invisibles).
+  const inviter = cleanUserText(parsed.data.inviter_name, LOOKUP_INVITER_MAX);
+  return { legalName: cleanUserText(parsed.data.legal_name, LOOKUP_COMPANY_MAX), inviterName: inviter === "" ? null : inviter, role: parsed.data.role, expiresAt: parsed.data.expires_at, status: parsed.data.status };
 }
 
 /** Barrido de caducidad (cron, cliente de service_role): devuelve cuántas pasó a «caducada». Idempotente. */

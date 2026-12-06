@@ -50,7 +50,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | D11 | Backoffice: empresas, encargos (alta y ciclo con conflicto, KYC, hoja de encargo, mandato), capacidades, pagos; migración `backoffice` | INT | L |
 | U8b | `/admin/planes/`: `plan_config`, cortesías, `enforce_limits`, desajustes y reprocesado | INT | M |
 | OFFERS | O1 (migración, `src/server/offers/*`, `src/lib/security/link-token.ts`) → O2 (admin y correo) ∥ O3 (página pública, checkout y webhook) | INT, D4, LEGAL | XL |
-| TEAM | `entity_invitations`, invitar, aceptar, roles, quitar, salir; `/invitacion/[token]/` | D4, `link-token.ts` | M–L |
+| TEAM | `entity_invitations`, invitar, aceptar, roles, quitar, salir; `/invitacion/[token]/` | D4, `link-token.ts` | M–L (backend y pantallas hechos en `team-ui`: `/app/ajustes/usuarios/` y `/invitacion/`; falta integrar, aplicar la migración y la segunda auditoría) |
 | IMPORTS | Informe de transacciones de IVA de Amazon y exportación de pedidos de Shopify por archivo (CSV), `stream-csv.ts`, `sales_aggregates` | D7 | L |
 | VATEST | `src/rules/vat-estimate.ts` con `VAT_ESTIMATE_VERSION` y pantalla | D7, IMPORTS | M |
 | EPR | `/app/epr/` y `epr_quantities` | D4 | M |
