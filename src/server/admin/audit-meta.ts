@@ -71,6 +71,9 @@ export const AUDIT_ACTIONS = [
   "offer.detail",
   "offer.anonymise",
   "offer.sub_cancel",
+  "offer.refund_requested",
+  "offer.sub_cancel_stripe",
+  "offer.session_expired",
   "offer.expire_sweep",
   "offer.purge",
 ] as const;

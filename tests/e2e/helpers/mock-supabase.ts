@@ -59,7 +59,10 @@ const subOf = (authorization: string | undefined): string | null => {
   }
 };
 
-export function startMockSupabase(port: number): Promise<http.Server> {
+/** Gancho opcional de un spec: atiende rutas propias (PostgREST rpc, tablas) con el cuerpo ya leído; devuelve true si respondió. */
+export type MockExtra = (req: http.IncomingMessage, url: URL, body: unknown, send: (status: number, body: unknown) => void) => boolean;
+
+export function startMockSupabase(port: number, extra?: MockExtra): Promise<http.Server> {
   const now = Date.now();
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
@@ -79,7 +82,19 @@ export function startMockSupabase(port: number): Promise<http.Server> {
       });
     }
     if (url.pathname === "/rest/v1/staff" && req.method === "GET") return send(200, person?.staff ? [person.staff] : []);
-    return send(404, { message: "mock: not handled" });
+    if (!extra) return send(404, { message: "mock: not handled" });
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      let body: unknown = null;
+      try {
+        body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null;
+      } catch {
+        /* cuerpo no JSON */
+      }
+      if (!extra(req, url, body, send)) send(404, { message: "mock: not handled" });
+    });
+    return undefined;
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);

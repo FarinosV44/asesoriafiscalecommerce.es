@@ -30,6 +30,7 @@ const leadActions = await import("@/app/admin/(panel)/actions");
 const caseActions = await import("@/app/admin/(panel)/expedientes/actions");
 const requestActions = await import("@/app/admin/(panel)/encargos/actions");
 const planActions = await import("@/app/admin/(panel)/planes/actions");
+const offerActions = await import("@/app/admin/(panel)/ofertas/actions");
 const exportRoute = await import("@/app/admin/(panel)/usuarios/export/route");
 const { saveLead } = await import("@/lib/leads/store");
 
@@ -70,6 +71,13 @@ const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
   ["retryEventsAction", () => planActions.retryEventsAction(form({ event_id: "evt_1Pabcdefghij" }))],
   ["resolveDiscrepancyAction", () => planActions.resolveDiscrepancyAction(form({ id: ID, resolution: "ignored", reason: "motivo" }))],
   ["discardEventAction", () => planActions.discardEventAction(form({ event_id: "evt_1Pabcdefghij", reason: "motivo" }))],
+  ["createOfferAction", () => offerActions.createOfferAction(null, form({ recipient_email: "ana@acme.test", title: "Oferta", billing_interval: "one_off", item_description: "Alta", item_quantity: "1", item_price: "900", validity_days: "30" }))],
+  ["updateOfferAction", () => offerActions.updateOfferAction(null, form({ id: ID, recipient_email: "ana@acme.test", title: "Oferta", billing_interval: "one_off", item_description: "Alta", item_quantity: "1", item_price: "900", validity_days: "30" }))],
+  ["sendOfferAction", () => offerActions.sendOfferAction(null, form({ id: ID, mode: "send", lang: "es" }))],
+  ["cancelOfferAction", () => offerActions.cancelOfferAction(form({ id: ID, reason: "motivo" }))],
+  ["declineOfferAction", () => offerActions.declineOfferAction(form({ id: ID, reason: "motivo" }))],
+  ["cancelOfferSubscriptionAction", () => offerActions.cancelOfferSubscriptionAction(form({ id: ID }))],
+  ["anonymiseOfferAction", () => offerActions.anonymiseOfferAction(form({ id: ID }))],
   ["GET /admin/usuarios/export/", async () => exportRoute.GET(new Request("https://ecc.test/admin/usuarios/export/", { headers: { "sec-fetch-site": "same-origin" } }))],
 ];
 
