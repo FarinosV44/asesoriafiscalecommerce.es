@@ -140,6 +140,7 @@ const EN = {
   },
   byQuarter: {
     title: "By quarter",
+    ossRows: "Only Destination rows can go in the Union OSS return.",
     lead: "The same figures by calendar quarter. Each row is one country and one regime. Only Destination rows can go in the Union OSS return.",
     caption: "VAT estimate by quarter and country",
     quarter: "Quarter",
@@ -292,6 +293,7 @@ const ES: Copy = {
   },
   byQuarter: {
     title: "Por trimestre",
+    ossRows: "Solo las filas de Destino pueden ir en la declaración del OSS de la Unión.",
     lead: "Las mismas cifras por trimestre natural. Cada fila es un país y un régimen. Solo las filas de Destino pueden ir en la declaración del OSS de la Unión.",
     caption: "Estimación de IVA por trimestre y país",
     quarter: "Trimestre",
