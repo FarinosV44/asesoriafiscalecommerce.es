@@ -56,10 +56,10 @@ describe("segundo factor exigido en la base de datos", () => {
     for (const table of ["profiles", "cases", "case_messages", "subscriptions", "usage_counters", "email_log"]) {
       expect(await t.as(MFA, "aal1", `select * from public.${table}`), table).toEqual([]);
     }
-    await expect(t.as(MFA, "aal1", `insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'x')`, [MFA])).rejects.toThrow();
+    await expect(t.as(MFA, "aal1", `insert into public.cases (client_id, entity_id, service_id, title) values ($1, $2, 'oss-registration', 'x')`, [MFA, entityOf[MFA]])).rejects.toThrow();
     expect(await t.as(MFA, "aal1", `update public.profiles set full_name = 'x' where id = $1 returning id`, [MFA])).toEqual([]);
     expect((await t.one<{ full_name: string | null }>(`select full_name from public.profiles where id = $1`, [MFA])).full_name).toBeNull();
-    await expect(t.as(MFA, "aal1", `select public.open_client_case($1, 'oss', 'x', 'y')`, [entityOf[MFA]])).rejects.toThrow();
+    await expect(t.as(MFA, "aal1", `select public.open_client_case($1, 'oss-registration', 'x', 'y')`, [entityOf[MFA]])).rejects.toThrow();
     expect(await t.as(MFA, "aal1", `select id from public.entities`)).toEqual([]);
   });
 
@@ -73,7 +73,7 @@ describe("segundo factor exigido en la base de datos", () => {
   it("con aal2 funciona con normalidad, y solo con lo propio", async () => {
     const rows = await t.as<{ client_id: string }>(MFA, "aal2", `select client_id from public.cases`);
     expect(rows.map((r) => r.client_id)).toEqual([MFA]);
-    await t.as(MFA, "aal2", `insert into public.cases (client_id, service_id, title) values ($1, 'oss', 'Segundo')`, [MFA]);
+    await t.as(MFA, "aal2", `insert into public.cases (client_id, entity_id, service_id, title) values ($1, $2, 'oss-registration', 'Segundo')`, [MFA, entityOf[MFA]]);
   });
 
   it("quien no tiene factor, o lo tiene sin verificar, sigue con aal1", async () => {

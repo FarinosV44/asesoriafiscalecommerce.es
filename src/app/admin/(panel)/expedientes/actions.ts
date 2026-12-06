@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { assignCase, markMessageEmailed, replyToCase, setCaseStatus } from "@/server/admin/cases";
-import { parseReplyBody, parseReplyStatus, parseSetStatus } from "@/server/admin/cases-query";
+import { parseReplyBody, parseReplyStatus, parseSetStatus, replyBodyResult } from "@/server/admin/cases-query";
 import { requireAdmin } from "@/server/admin/guard";
 import { isUuid } from "@/server/admin/query";
 import { assertSameOrigin } from "@/server/admin/request-guard";
@@ -26,7 +26,8 @@ export async function replyCaseAction(form: FormData): Promise<void> {
   const id = str(form.get("case_id"));
   if (!isUuid(id)) notFound();
   const body = parseReplyBody(form.get("body"));
-  if (!body.ok) back(id, "vacio");
+  // Cada motivo con su clave (vacía, caracteres no admitidos, demasiado larga): re-auditoría D9, I1.
+  if (!body.ok) back(id, replyBodyResult(form.get("body")) ?? "vacio");
   const raw = str(form.get("status"));
   const status = raw === "" ? null : parseReplyStatus(raw);
   if (raw !== "" && status === null) back(id, "estado");
