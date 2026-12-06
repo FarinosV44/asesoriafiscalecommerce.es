@@ -82,7 +82,7 @@ export function RegistrationForm({ lang, entityId, registrationId, initial }: { 
 
   return (
     <form noValidate onSubmit={submit} data-testid="registration-form" aria-label={registrationId ? c.form.editTitle : c.form.addTitle}>
-      <Card id="registro" title={registrationId ? c.form.editTitle : c.form.addTitle} description={c.form.lead}>
+      <Card id="registro" className="scroll-mt-20" title={registrationId ? c.form.editTitle : c.form.addTitle} description={c.form.lead}>
         <div className="max-w-3xl space-y-6">
           <div className="grid gap-5 sm:grid-cols-2">
             <SelectField label={c.form.kind} placeholder={c.form.kindPlaceholder} value={v.kind} onChange={setKind} options={REGISTRATION_KINDS.map((k) => ({ value: k, label: kindLabel[lang][k] }))} error={errors.kind} inputRef={ref("kind")} />

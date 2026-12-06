@@ -143,7 +143,8 @@ export function displayRegistrations(data: unknown, today: string, lang: Lang): 
       representative: r.representative,
       representativeName: strOrNull(r.representative_name),
       notes: strOrNull(r.notes),
-      editable: (r.managed_by === "client" || r.managed_by === "third_party") && (r.representative === "none" || r.representative === "third_party"),
+      // Editable solo si la base de datos dejará escribir: filas del cliente o de terceros y SIN encargo vinculado (RLS oculta lo demás). Sin la columna, no.
+      editable: (r.managed_by === "client" || r.managed_by === "third_party") && (r.representative === "none" || r.representative === "third_party") && r.engagement_id === null,
       expired: r.status === "granted" && validUntil !== null && validUntil < today,
     });
   }
@@ -296,4 +297,17 @@ export function statusForRoute(statuses: readonly CountryStatus[], param: string
   }
   code = normaliseCountry(code.toUpperCase());
   return statuses.find((s) => s.country === code);
+}
+
+export const REGISTRATIONS_PAGE_SIZE = 10;
+
+/** Una página de una lista (de 1 en adelante). Un número que no es entero positivo o que se pasa del final se lleva a la primera o la última página. */
+export function paginate<T>(rows: readonly T[], requested: unknown, size = REGISTRATIONS_PAGE_SIZE): { items: T[]; page: number; pages: number; from: number; to: number; total: number } {
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const n = typeof requested === "string" && /^\d{1,6}$/.test(requested) ? Number(requested) : 1;
+  const page = Math.min(Math.max(n, 1), pages);
+  const start = (page - 1) * size;
+  const items = rows.slice(start, start + size);
+  return { items, page, pages, from: total === 0 ? 0 : start + 1, to: start + items.length, total };
 }

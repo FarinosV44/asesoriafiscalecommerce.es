@@ -44,6 +44,7 @@ export interface HomeCopy {
     ofThreshold: (amount: string, threshold: string) => string;
     meterLabel: string;
     percent: (n: number) => string;
+    noSalesTitle: string;
     noSales: string;
     hasOss: string;
     salesCta: string;
@@ -71,7 +72,7 @@ const en: HomeCopy = {
       not_tracked: "Not tracked here",
     },
     noReasons: {
-      green: "Everything we can check for this country looks in order.",
+      green: "Nothing pending based on your data.",
       nothing_to_track: "Your answers do not point to any registration to follow in this country.",
       not_tracked: "We only track EU countries and the United Kingdom in the status.",
     },
@@ -102,7 +103,8 @@ const en: HomeCopy = {
     ofThreshold: (a, t) => `${a} of ${t}`,
     meterLabel: "Share of the €10,000 threshold reached this year",
     percent: (n) => `${n}% of the threshold`,
-    noSales: "No sales entered yet, so the counter is at zero.",
+    noSalesTitle: "No sales data yet",
+    noSales: "We have no distance sales on record for you, so we cannot tell where you stand against the €10,000 threshold. That is not the same as being below it.",
     hasOss: "You have an OSS registration on record, so this is for your information.",
     salesCta: "Enter your sales",
     lastYearLine: (a, y) => `${y}: ${a}`,
@@ -129,7 +131,7 @@ const es: HomeCopy = {
       not_tracked: "No lo seguimos aquí",
     },
     noReasons: {
-      green: "Todo lo que podemos comprobar de este país está en orden.",
+      green: "Sin pendientes según tus datos.",
       nothing_to_track: "Tus respuestas no indican ningún registro que seguir en este país.",
       not_tracked: "En el estado solo seguimos los países de la UE y el Reino Unido.",
     },
@@ -160,7 +162,8 @@ const es: HomeCopy = {
     ofThreshold: (a, t) => `${a} de ${t}`,
     meterLabel: "Parte del umbral de 10.000 € alcanzada este año",
     percent: (n) => `${n} % del umbral`,
-    noSales: "Aún no has introducido ventas, así que el contador está a cero.",
+    noSalesTitle: "Aún no hay datos de ventas",
+    noSales: "No tenemos ventas a distancia tuyas, así que no podemos decir cómo estás frente al umbral de 10.000 €. Eso no es lo mismo que estar por debajo.",
     hasOss: "Ya tienes un registro OSS, así que esto es solo informativo.",
     salesCta: "Introducir tus ventas",
     lastYearLine: (a, y) => `${y}: ${a}`,

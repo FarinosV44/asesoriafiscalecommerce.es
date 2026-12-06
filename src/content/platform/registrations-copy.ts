@@ -22,6 +22,7 @@ export interface RegistrationsCopy {
     filterApply: string;
     filterClear: string;
     filterNone: (country: string) => string;
+    pagination: { label: string; previous: string; next: string; range: (from: number, to: number, total: number) => string };
   };
   obligations: {
     title: string;
@@ -89,7 +90,7 @@ export interface RegistrationsCopy {
   };
   remove: { button: string; ask: string; confirm: string; cancel: string; removing: string };
   errors: Record<RegistrationErrorCode, string>;
-  server: { notFound: string; forbidden: string; notEditable: string; duplicate: string; limit: string };
+  server: { notFound: string; forbidden: string; notEditable: string; duplicate: string; limit: string; hasDocuments: string };
   detail: {
     status: string;
     reasons: string;
@@ -121,6 +122,7 @@ const en: RegistrationsCopy = {
     filterApply: "Filter",
     filterClear: "Clear filter",
     filterNone: (c) => `No registrations in ${c}.`,
+    pagination: { label: "Registrations pages", previous: "Previous", next: "Next", range: (a, b, t) => `${a} to ${b} of ${t}` },
   },
   obligations: {
     title: "What your answers point to",
@@ -209,9 +211,11 @@ const en: RegistrationsCopy = {
     stream_invalid: "Choose a product stream from the list.",
     stream_required: "Choose the product stream for an EPR registration.",
     identifier_length: "The number is too long: 64 characters at most.",
+    identifier_characters: "The number has characters that are not allowed. Use letters, digits, spaces and common separators on one line.",
     status_invalid: "Choose a status from the list.",
     reason_required: "Say briefly why this registration is not required.",
     reason_length: "The reason is too long: 300 characters at most.",
+    text_characters: "The text has characters that are not allowed. Use plain text.",
     date_invalid: "Enter a valid date.",
     dates_order: "The grant date cannot be earlier than the application date.",
     managed_by_invalid: "Choose who handles this registration.",
@@ -230,6 +234,7 @@ const en: RegistrationsCopy = {
     notEditable: "This registration is handled by ECC, or it no longer exists, so it cannot be changed here.",
     duplicate: "You already have this registration for that country. Edit the existing one instead.",
     limit: "This company has reached the maximum number of registrations (200).",
+    hasDocuments: "This registration has documents that ECC uploaded or that are kept as evidence, so it cannot be deleted here. Contact us if it must be removed.",
   },
   detail: {
     status: "Status",
@@ -262,6 +267,7 @@ const es: RegistrationsCopy = {
     filterApply: "Filtrar",
     filterClear: "Quitar el filtro",
     filterNone: (c) => `No hay registros en ${c}.`,
+    pagination: { label: "Páginas de registros", previous: "Anterior", next: "Siguiente", range: (a, b, t) => `${a} a ${b} de ${t}` },
   },
   obligations: {
     title: "Lo que indican tus respuestas",
@@ -350,9 +356,11 @@ const es: RegistrationsCopy = {
     stream_invalid: "Elige un flujo de producto de la lista.",
     stream_required: "Elige el flujo de producto de un registro EPR.",
     identifier_length: "El número es demasiado largo: 64 caracteres como máximo.",
+    identifier_characters: "El número tiene caracteres que no se admiten. Usa letras, cifras, espacios y separadores habituales en una sola línea.",
     status_invalid: "Elige un estado de la lista.",
     reason_required: "Explica brevemente por qué este registro no es necesario.",
     reason_length: "El motivo es demasiado largo: 300 caracteres como máximo.",
+    text_characters: "El texto tiene caracteres que no se admiten. Usa texto sencillo.",
     date_invalid: "Introduce una fecha válida.",
     dates_order: "La fecha de concesión no puede ser anterior a la de solicitud.",
     managed_by_invalid: "Elige quién lleva este registro.",
@@ -371,6 +379,7 @@ const es: RegistrationsCopy = {
     notEditable: "Este registro lo gestiona ECC o ya no existe, así que no se puede cambiar desde aquí.",
     duplicate: "Ya tienes este registro para ese país. Edita el que existe.",
     limit: "Esta empresa ha llegado al máximo de registros (200).",
+    hasDocuments: "Este registro tiene documentos que subió ECC o que se conservan como prueba, así que no se puede borrar desde aquí. Escríbenos si hay que eliminarlo.",
   },
   detail: {
     status: "Estado",

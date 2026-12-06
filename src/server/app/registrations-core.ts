@@ -17,14 +17,14 @@ import { roleAtLeast, UUID_RE, type EntityRole } from "./entity-core";
  *  - toda consulta filtra por `entity_id` además de por `id`.
  */
 
-export type RegistrationFailureCode = "sign_in" | "too_many" | "forbidden" | "not_found" | "not_editable" | "invalid" | "duplicate" | "limit" | "failed";
+export type RegistrationFailureCode = "sign_in" | "too_many" | "forbidden" | "not_found" | "not_editable" | "invalid" | "duplicate" | "limit" | "has_documents" | "failed";
 export type RegistrationFailure = { ok: false; code: RegistrationFailureCode; field?: RegistrationField; message: string };
 export type RegistrationResult = { ok: true } | RegistrationFailure;
 
 const fail = (code: RegistrationFailureCode, message: string, field?: RegistrationField): RegistrationFailure => ({ ok: false, code, message, field });
 
 /** Errores de PostgREST/Postgres que el formulario sabe explicar; el resto, «no se ha podido guardar». */
-export type RegistrationDbError = "duplicate" | "limit" | "denied" | "reserved_name" | "other";
+export type RegistrationDbError = "duplicate" | "limit" | "denied" | "reserved_name" | "has_documents" | "other";
 
 export function classifyRegistrationError(error: unknown): RegistrationDbError {
   const e = (error && typeof error === "object" ? error : {}) as { message?: unknown; code?: unknown };
@@ -32,6 +32,7 @@ export function classifyRegistrationError(error: unknown): RegistrationDbError {
   if (e.code === "23505" || /reg_unique|duplicate key/.test(msg)) return "duplicate";
   if (/hard_limit:country_registrations/.test(msg)) return "limit";
   if (/reg_names_not_ecc/.test(msg)) return "reserved_name";
+  if (/registration_has_evidence_documents/.test(msg)) return "has_documents";
   if (e.code === "42501" || /row-level security|permission denied|privacy_not_accepted/.test(msg)) return "denied";
   return "other";
 }
@@ -133,6 +134,11 @@ export async function deleteRegistrationCore(deps: SaveRegistrationDeps, raw: un
   } catch {
     error = true;
   }
-  if (error) return classifyRegistrationError(error) === "denied" ? fail("forbidden", rc.forbidden) : fail("failed", copy.server.failed);
+  if (error) {
+    const kind = classifyRegistrationError(error);
+    if (kind === "denied") return fail("forbidden", rc.forbidden);
+    if (kind === "has_documents") return fail("has_documents", rc.hasDocuments);
+    return fail("failed", copy.server.failed);
+  }
   return !Array.isArray(rows) || rows.length === 0 ? fail("not_editable", rc.notEditable) : { ok: true };
 }

@@ -7,6 +7,7 @@ import { SALES_ROUTE_READY } from "@/server/app/status-core";
 import { buttonClasses } from "@/components/ui/button";
 import { EstimateNote } from "./EstimateNote";
 import { AppLink } from "./ui/app-link";
+import { Alert } from "./ui/alert";
 import { Card } from "./ui/card";
 import { Pill, type PillTone } from "./ui/pill";
 
@@ -24,6 +25,27 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
   const applies = th.state !== "not_applicable";
   const pct = Math.max(0, Math.min(100, th.percent));
   const noSales = applies && th.currentYearCents === 0 && th.previousYearCents === 0;
+  // Sin ventas registradas (este año ni el anterior) no hay contador que enseñar: «por debajo del umbral» sería afirmar algo que no sabemos.
+  // Estado neutro, sin píldora de estado ni el mensaje del cálculo; la nota de estimación se mantiene.
+  if (noSales) {
+    return (
+      <Card id="umbral" title={c.title} description={c.lead} fill testId="threshold-card">
+        <div className="flex flex-1 flex-col gap-4">
+          <Alert live={false} tone="info" title={c.noSalesTitle} testId="threshold-no-data">
+            {c.noSales}
+          </Alert>
+          {SALES_ROUTE_READY && (
+            <div>
+              <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
+                {c.salesCta}
+              </AppLink>
+            </div>
+          )}
+          <EstimateNote lang={lang} versions={th.versions} kinds={["oss"]} className="mt-auto" />
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card id="umbral" title={c.title} description={c.lead} fill testId="threshold-card">
       <div className="flex flex-1 flex-col gap-4">
@@ -37,7 +59,7 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
             <p className="font-display text-[1.5rem] leading-tight font-semibold tabular-nums wrap-anywhere" data-testid="threshold-amount">
               {c.ofThreshold(formatEuros(th.currentYearCents, lang), formatEuros(th.thresholdCents, lang))}
             </p>
-            <div role="meter" aria-label={c.meterLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={c.percent(th.percent)} className="bg-cream-300 h-3 w-full overflow-hidden rounded-full">
+            <div role="meter" aria-label={c.meterLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={c.percent(th.percent)} className="bg-sand-300 ring-sand-500/60 h-3 w-full overflow-hidden rounded-full ring-1 ring-inset">
               <div className={`${BAR[th.state]} h-full rounded-full`} style={{ width: `${pct}%` }} />
             </div>
             <p className="text-ink-700 text-sm">
@@ -49,7 +71,6 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
         <p className="text-ink-900 wrap-anywhere" data-testid="threshold-message">
           {th.message}
         </p>
-        {noSales && <p className="text-ink-700 text-sm">{c.noSales}</p>}
         {th.warnings.length > 0 && (
           <ul className="text-ink-700 list-disc space-y-1 pl-5 text-sm">
             {th.warnings.map((w) => (

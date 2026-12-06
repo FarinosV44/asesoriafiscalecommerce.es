@@ -18,6 +18,7 @@ import {
   requirementState,
   statusForRoute,
   type StatusViewInput,
+  paginate,
 } from "@/server/app/status-core";
 import { profileOf, reg } from "./status-fixtures";
 
@@ -167,10 +168,16 @@ describe("requirementState y displayRegistrations", () => {
     expect(requirementState(entry(false, reg("DE", "vat", "granted", { valid_until: "2026-12-05" })), "2026-12-05")).toBe("representative_missing");
   });
 
-  const row = (over: Record<string, unknown> = {}) => ({ id: "r1", country: "DE", kind: "vat", stream: null, identifier: "DE1", status: "granted", not_required_reason: null, requested_on: null, granted_on: "2026-01-01", valid_until: "2026-06-30", deregistered_on: null, managed_by: "client", managed_by_name: null, representative: "none", representative_name: null, notes: null, ...over });
+  const row = (over: Record<string, unknown> = {}) => ({ id: "r1", country: "DE", kind: "vat", stream: null, identifier: "DE1", status: "granted", not_required_reason: null, requested_on: null, granted_on: "2026-01-01", valid_until: "2026-06-30", deregistered_on: null, managed_by: "client", managed_by_name: null, representative: "none", representative_name: null, notes: null, engagement_id: null, ...over });
   it("las filas que lleva o representa ECC no son editables; las del cliente y las de terceros, sí", () => {
     const out = displayRegistrations([row(), row({ id: "r2", kind: "oss_union", managed_by: "third_party", managed_by_name: "Acme" }), row({ id: "r3", kind: "eori", managed_by: "ecc" }), row({ id: "r4", kind: "ioss", representative: "ecc_collaborator" })], "2026-12-05", "en");
     expect(Object.fromEntries(out.map((r) => [r.id, r.editable]))).toEqual({ r1: true, r2: true, r3: false, r4: false });
+  });
+  it("una fila del cliente vinculada a un encargo (engagement_id) no es editable: la base de datos la bloquea; sin la columna, tampoco", () => {
+    const linked = "11111111-2222-4333-8444-555555555555";
+    const out = displayRegistrations([row({ id: "r1", engagement_id: linked }), row({ id: "r2", kind: "eori", engagement_id: undefined }), row({ id: "r3", kind: "ioss", engagement_id: null })], "2026-12-05", "en");
+    expect(Object.fromEntries(out.map((r) => [r.id, r.editable]))).toEqual({ r1: false, r2: false, r3: true });
+    expect(JSON.stringify(out)).not.toContain(linked);
   });
   it("marca la validez vencida solo en los concedidos y descarta lo malformado", () => {
     const out = displayRegistrations([row(), row({ id: "r2", kind: "eori", valid_until: "2027-01-01" }), row({ id: "r3", kind: "oss_union", status: "planned", valid_until: "2026-01-01" }), row({ id: "r4", managed_by: "x" }), row({ id: 5 })], "2026-12-05", "en");
@@ -180,6 +187,21 @@ describe("requirementState y displayRegistrations", () => {
     const out = displayRegistrations([row({ id: "b", country: "FR", kind: "epr", stream: "weee" }), row({ id: "a", country: "FR", kind: "epr", stream: "packaging" }), row({ id: "c", country: "DE", kind: "vat" })], "2026-12-05", "en");
     // Por el nombre en inglés: France antes que Germany; dentro de Francia, envases antes que RAEE.
     expect(out.map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("paginate", () => {
+  const rows = Array.from({ length: 23 }, (_, i) => i + 1);
+  it("diez por página, con el rango legible y el recuento total", () => {
+    expect(paginate(rows, "1")).toMatchObject({ page: 1, pages: 3, from: 1, to: 10, total: 23 });
+    expect(paginate(rows, "3")).toMatchObject({ page: 3, pages: 3, from: 21, to: 23, items: [21, 22, 23] });
+  });
+  it("lo que no es un entero positivo va a la primera página y un número pasado del final, a la última", () => {
+    for (const bad of [undefined, "", "0", "-1", "1.5", "abc", "1e3", ["2"], 2, null]) expect(paginate(rows, bad).page, String(bad)).toBe(1);
+    expect(paginate(rows, "999").page).toBe(3);
+  });
+  it("una lista vacía tiene una página y rango 0", () => {
+    expect(paginate([], "5")).toEqual({ items: [], page: 1, pages: 1, from: 0, to: 0, total: 0 });
   });
 });
 

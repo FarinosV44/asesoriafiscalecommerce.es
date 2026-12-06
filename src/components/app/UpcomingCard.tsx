@@ -22,7 +22,7 @@ export function UpcomingCard({ upcoming, lang, versions, hasRegistrations }: { u
     <Card id="plazos" title={c.title} description={c.lead} fill testId="upcoming-card">
       <div className="flex flex-1 flex-col gap-4">
         {upcoming.length === 0 ? (
-          <EmptyState icon="calendar" title={c.emptyTitle} className="py-6" action={hasRegistrations ? undefined : <AppLink href="/app/paises/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>{c.cta}</AppLink>}>
+          <EmptyState icon="calendar" title={c.emptyTitle} className="py-2" action={hasRegistrations ? undefined : <AppLink href="/app/paises/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>{c.cta}</AppLink>}>
             {c.emptyText}
           </EmptyState>
         ) : (

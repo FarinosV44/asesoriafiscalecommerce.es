@@ -31,7 +31,7 @@ export function CountryStatusCard({ status, lang }: { status: CountryStatus; lan
   const empty = key === "green" || key === "nothing_to_track" || key === "not_tracked" ? c.noReasons[key] : null;
   return (
     <li data-testid="country-card" data-country={status.country} data-light={status.light} className="border-sand-300 bg-cream-50 shadow-soft rounded-card flex h-full min-w-0 flex-col border p-5">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <div className="flex flex-col items-start gap-2">
         <h3 className="wrap-anywhere min-w-0 text-lg leading-snug font-semibold">{name}</h3>
         <Pill tone={TONE[key]} className="whitespace-normal">
           {c.light[key]}

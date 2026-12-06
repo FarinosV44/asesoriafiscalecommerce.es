@@ -150,8 +150,21 @@ describe("saveRegistrationCore: base de datos", () => {
     expect(classifyRegistrationError({ code: "23505", message: "x" })).toBe("duplicate");
     expect(classifyRegistrationError({ message: "reg_unique" })).toBe("duplicate");
     expect(classifyRegistrationError({ message: "hard_limit:country_registrations" })).toBe("limit");
+    expect(classifyRegistrationError({ code: "P0001", message: "registration_has_evidence_documents" })).toBe("has_documents");
     expect(classifyRegistrationError(null)).toBe("other");
     expect(classifyRegistrationError("x")).toBe("other");
+  });
+});
+
+describe("deleteRegistrationCore: documentos probatorios", () => {
+  it("un registro con documentos de ECC o probatorios (el disparador de la base de datos) se explica con un texto fijo, sin el mensaje de la base", async () => {
+    const { d } = deps({ remove: async () => ({ error: { code: "P0001", message: "registration_has_evidence_documents" }, data: null }) });
+    const r = await deleteRegistrationCore(d, { entityId: A, id: REG });
+    expect(r).toMatchObject({ ok: false, code: "has_documents" });
+    if (!r.ok) {
+      expect(r.message).toMatch(/documents that ECC uploaded or that are kept as evidence/);
+      expect(r.message).not.toMatch(/registration_has_evidence_documents/);
+    }
   });
 });
 

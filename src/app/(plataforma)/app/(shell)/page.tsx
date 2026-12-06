@@ -79,7 +79,7 @@ export default async function Page() {
               <EmptyState icon="globe" title={h.countries.noReasons.nothing_to_track} />
             </div>
           ) : (
-            <ul className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={h.countries.title}>
+            <ul className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3 sm:[&>li:last-child:nth-child(odd)]:col-span-2 xl:[&>li:last-child:nth-child(odd)]:col-span-1" aria-label={h.countries.title}>
               {view.statuses.map((s) => (
                 <CountryStatusCard key={s.country} status={s} lang={lang} />
               ))}

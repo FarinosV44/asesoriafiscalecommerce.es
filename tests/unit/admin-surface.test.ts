@@ -113,6 +113,10 @@ const USE_SERVER_REVIEWED = [
   // Empresas (D4): sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio; cada acción comprueba
   // pertenencia y rol de un entityId explícito (nunca la cookie) y escribe con la sesión de la persona bajo RLS, tras el limitador.
   "app/(plataforma)/app/entity-actions.ts",
+  // Registros por país (D5): mismo contrato que D4. Sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio;
+  // limitador propio antes de leer pertenencias; el rol (member o superior) se comprueba sobre un entityId explícito y se escribe con
+  // la sesión de la persona bajo RLS, GRANT por columna y disparadores (una fila de ECC no se toca desde aquí).
+  "app/(plataforma)/app/registration-actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
 ];

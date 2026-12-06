@@ -18,6 +18,7 @@ const { CountryStatusCard } = await import("@/components/app/CountryStatusCard")
 const { ThresholdCard } = await import("@/components/app/ThresholdCard");
 const { UpcomingCard } = await import("@/components/app/UpcomingCard");
 const { ObligationsCard } = await import("@/components/app/ObligationsCard");
+const { RegistrationsTable } = await import("@/components/app/RegistrationsTable");
 const { buildStatusView } = await import("@/server/app/status-core");
 const { profileOf } = await import("./status-fixtures");
 
@@ -50,6 +51,9 @@ describe("textos de D5 (Inicio y Países y registros)", () => {
         expect(t).not.toMatch(/\b(delve|seamless|leverage|robust)\b/i);
         expect(t).not.toMatch(/pending (legal )?review|pendiente de revisi[oó]n|approved|aprobad/i);
       }
+    });
+    it(`${name}: nunca afirma que todo está «en orden» (la aplicación no sabe lo que no ha comprobado: dice qué no hay pendiente según los datos)`, () => {
+      for (const t of [...strings(get("en")), ...strings(get("es"))]) expect(t).not.toMatch(/in order|en orden|all good|todo correcto|everything we can check/i);
     });
     it(`${name}: los dos idiomas no repiten el mismo texto (salvo cognados cortos)`, () => {
       const en = strings(get("en"));
@@ -144,6 +148,21 @@ describe("tarjetas de la pantalla", () => {
     expect(es).toContain("91 % del umbral");
   });
 
+  it("sin ventas registradas (ni este año ni el anterior) el umbral es un estado neutro: sin píldora, sin cifra, sin medidor ni mensaje de «por debajo»; la nota se mantiene", () => {
+    const none = buildStatusView({ entity: { country: "DE", vatNumber: null, createdAt: "" }, detail: { complianceProfile: {}, intraEuOperations: null, intrastatObliged: null }, registrations: [], sales: [], today: "2026-12-05", lang: "en" });
+    for (const lang of ["en", "es"] as const) {
+      const html = render(createElement(ThresholdCard, { threshold: { ...none.threshold, lang }, lang }));
+      expect(html).toContain('data-testid="threshold-no-data"');
+      expect(html).toContain(lang === "en" ? "No sales data yet" : "Aún no hay datos de ventas");
+      expect(html).not.toContain("rounded-pill");
+      expect(html).not.toContain("threshold-message");
+      expect(html).not.toContain("threshold-amount");
+      expect(html).not.toContain('role="meter"');
+      expect(html).not.toMatch(/Below the|Por debajo del umbral|0% of|0 % del/);
+      expect(html).toContain('data-testid="estimate-note"');
+    }
+  });
+
   it("una empresa de fuera de la UE ve que el umbral no aplica y no hay medidor", () => {
     const kr = buildStatusView({ entity: { country: "KR", vatNumber: null, createdAt: "" }, detail: { complianceProfile: {}, intraEuOperations: null, intrastatObliged: null }, registrations: [], today: "2026-12-05", lang: "en" });
     const html = render(createElement(ThresholdCard, { threshold: kr.threshold, lang: "en" }));
@@ -179,6 +198,32 @@ describe("tarjetas de la pantalla", () => {
     const noProfile = render(createElement(ObligationsCard, { statuses: [], today: view.today, versions: view.versions, lang: "es", profileComplete: false, canEdit: true, canManage: true }));
     expect(noProfile).toContain("Completa el perfil de la empresa");
     expect(noProfile).toMatch(/href="\/app\/ajustes\/empresa\/?#perfil"/);
+  });
+});
+
+describe("tabla de registros", () => {
+  const row = (over: Record<string, unknown>) => ({ id: "11111111-1111-4111-8111-111111111111", country: "FR", kind: "vat", stream: null, identifier: "FR1", status: "granted", notRequiredReason: null, requestedOn: null, grantedOn: null, validUntil: null, deregisteredOn: null, managedBy: "client", managedByName: null, representative: "none", representativeName: null, notes: null, editable: true, expired: false, ...over }) as unknown as Parameters<typeof RegistrationsTable>[0]["rows"][number];
+  const html = (rows: Array<ReturnType<typeof row>>, canEdit = true) => render(createElement(RegistrationsTable, { rows, lang: "en", entityId: "e", canEdit, empty: createElement("p", null, "vacío") }));
+  it("sin región con desplazamiento vertical y con tarjetas por debajo de 1536 px", () => {
+    const out = html([row({})]);
+    expect(out).toContain("max-h-none");
+    expect(out).not.toContain("max-h-[min(72vh");
+    expect(out).toContain("hidden 2xl:block");
+    expect(out).toContain("2xl:hidden");
+  });
+  it("las filas de ECC llevan una etiqueta corta en acciones y la explicación bajo quien las gestiona; sin acciones de edición", () => {
+    const out = html([row({ id: "22222222-2222-4222-8222-222222222222", managedBy: "ecc", representative: "ecc", editable: false })]);
+    expect(out).toContain('data-testid="locked-row"');
+    expect(out).toContain("Handled by ECC");
+    expect(out).toContain("You can see this registration but not change it");
+    expect(out).not.toContain("?edit=");
+    expect(out).not.toContain("Delete");
+  });
+  it("un viewer no ve la columna de acciones, pero la fila de ECC sigue explicada", () => {
+    const out = html([row({ managedBy: "ecc", representative: "ecc", editable: false })], false);
+    expect(out).not.toContain("Actions");
+    expect(out).not.toContain('data-testid="locked-row"');
+    expect(out).toContain("You can see this registration but not change it");
   });
 });
 

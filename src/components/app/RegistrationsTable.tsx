@@ -22,6 +22,7 @@ export function RegistrationsTable({ rows, lang, entityId, canEdit, empty }: { r
       key: "registration",
       header: `${c.columns.country} / ${c.columns.registration}`,
       primary: true,
+      className: "min-w-[14rem]",
       rowHeader: true,
       cell: (r) => (
         <div>
@@ -37,24 +38,9 @@ export function RegistrationsTable({ rows, lang, entityId, canEdit, empty }: { r
     },
     {
       key: "status",
-      header: c.columns.status,
-      cell: (r) => (
-        <div className="flex flex-wrap gap-1.5">
-          <Pill tone={STATUS_TONE[r.status]} className="whitespace-normal">
-            {registrationStatusLabel[lang][r.status]}
-          </Pill>
-          {r.expired && (
-            <Pill tone="stop" className="whitespace-normal">
-              {c.expired}
-            </Pill>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "dates",
-      header: c.columns.dates,
-      className: "whitespace-nowrap",
+      // Estado y fechas en una sola columna: con el menú lateral, la zona de contenido a 1536 px no da para una columna de fechas aparte.
+      header: `${c.columns.status} / ${c.columns.dates}`,
+      className: "w-px whitespace-nowrap",
       cell: (r) => {
         const items: Array<[string, string | null]> = [
           [c.dates.requested, r.requestedOn],
@@ -63,22 +49,33 @@ export function RegistrationsTable({ rows, lang, entityId, canEdit, empty }: { r
           [c.dates.deregistered, r.deregisteredOn],
         ];
         const shown = items.filter(([, d]) => d);
-        return shown.length === 0 ? (
-          <span className="text-ink-500">—</span>
-        ) : (
-          <ul className="space-y-0.5 text-sm">
-            {shown.map(([k, d]) => (
-              <li key={k}>
-                <span className="text-ink-700">{k}:</span> {formatDay(d!, lang)}
-              </li>
-            ))}
-          </ul>
+        return (
+          <div className="flex flex-col items-start gap-1.5">
+            <Pill tone={STATUS_TONE[r.status]} className="whitespace-nowrap">
+              {registrationStatusLabel[lang][r.status]}
+            </Pill>
+            {r.expired && (
+              <Pill tone="stop" className="whitespace-nowrap">
+                {c.expired}
+              </Pill>
+            )}
+            {shown.length > 0 && (
+              <ul className="space-y-0.5 text-sm">
+                {shown.map(([k, d]) => (
+                  <li key={k}>
+                    <span className="text-ink-700">{k}:</span> {formatDay(d!, lang)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         );
       },
     },
     {
       key: "managedBy",
       header: c.columns.managedBy,
+      className: "min-w-[14rem]",
       cell: (r) => (
         <div>
           <p>{r.managedBy === "client" ? c.managedBy.client : r.managedBy === "third_party" ? c.managedBy.third_party(r.managedByName ?? "") : r.managedBy === "ecc" ? c.managedBy.ecc : c.managedBy.ecc_collaborator(r.managedByName ?? "")}</p>
@@ -86,6 +83,7 @@ export function RegistrationsTable({ rows, lang, entityId, canEdit, empty }: { r
             <span className="text-ink-700">{c.columns.representative}: </span>
             {r.representative === "none" ? c.representative.none : r.representative === "ecc" ? c.representative.ecc : r.representative === "ecc_collaborator" ? c.representative.ecc_collaborator(r.representativeName ?? "") : c.representative.third_party(r.representativeName ?? "")}
           </p>
+          {!r.editable && <p className="text-ink-700 mt-2 text-sm">{c.lockedHelp}</p>}
         </div>
       ),
     },
@@ -94,6 +92,7 @@ export function RegistrationsTable({ rows, lang, entityId, canEdit, empty }: { r
     columns.push({
       key: "actions",
       header: c.columns.actions,
+      className: "w-px",
       cell: (r) =>
         r.editable ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
@@ -103,14 +102,13 @@ export function RegistrationsTable({ rows, lang, entityId, canEdit, empty }: { r
             <RegistrationDeleteButton lang={lang} entityId={entityId} id={r.id} label={label(r)} />
           </div>
         ) : (
-          <p className="text-ink-700 flex items-start gap-1.5 text-sm" data-testid="locked-row">
-            <AppIcon name="lock" className="mt-0.5 size-4" />
-            <span>
-              <strong className="font-semibold">{c.locked}.</strong> {c.lockedHelp}
-            </span>
+          <p className="text-ink-700 inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap" data-testid="locked-row">
+            <AppIcon name="lock" className="size-4" />
+            {c.locked}
           </p>
         ),
     });
   }
-  return <DataTable caption={c.caption} columns={columns} rows={rows} rowKey={(r) => r.id} empty={empty} minWidth="min-w-[52rem]" cardsBelow="xl" />;
+  // Sin región con desplazamiento interno (`max-h-none`): la página es la que se desplaza; por debajo de 1536 px, tarjetas.
+  return <DataTable caption={c.caption} columns={columns} rows={rows} rowKey={(r) => r.id} empty={empty} minWidth="min-w-[56rem]" maxHeight="max-h-none" cardsBelow="2xl" />;
 }

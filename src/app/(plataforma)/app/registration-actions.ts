@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { platformLang } from "@/lib/platform-i18n";
-import { allowProfileUpdate } from "@/server/auth/limiters";
+import { allowRegistrationWrite } from "@/server/auth/limiters";
 import { verifiedAcceptedSession } from "@/server/app/guard";
 import { listMyEntities, type MembershipClient } from "@/server/app/entity";
 import { deleteRegistrationCore, saveRegistrationCore, type RegistrationResult, type SaveRegistrationDeps } from "@/server/app/registrations-core";
@@ -15,13 +15,15 @@ import { deleteRegistrationCore, saveRegistrationCore, type RegistrationResult, 
 async function depsFor(): Promise<SaveRegistrationDeps> {
   const lang = await platformLang();
   const s = await verifiedAcceptedSession();
-  const entities = s ? await listMyEntities(s.supabase as unknown as MembershipClient, s.user.id).catch(() => null) : null;
   return {
     lang,
-    // Sin lista de empresas (error de lectura) no hay pertenencia que comprobar: se trata como sesión no válida.
-    signedIn: Boolean(s && entities),
-    allow: () => (s ? allowProfileUpdate(s.user.id) : true),
-    roleOf: async (id) => entities?.find((e) => e.id === id)?.role ?? null,
+    signedIn: Boolean(s),
+    allow: () => (s ? allowRegistrationWrite(s.user.id) : true),
+    // Las pertenencias se leen después del limitador (contrato de D4): solo cuando el núcleo pide el rol. Si la lectura falla, el núcleo contesta «failed».
+    roleOf: async (id) => {
+      const entities = await listMyEntities(s!.supabase as unknown as MembershipClient, s!.user.id);
+      return entities.find((e) => e.id === id)?.role ?? null;
+    },
     insert: async (entityId, row) => {
       const { error } = await s!.supabase.from("country_registrations").insert({ entity_id: entityId, ...row });
       return { error };

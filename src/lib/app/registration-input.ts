@@ -70,9 +70,11 @@ export type RegistrationErrorCode =
   | "stream_invalid"
   | "stream_required"
   | "identifier_length"
+  | "identifier_characters"
   | "status_invalid"
   | "reason_required"
   | "reason_length"
+  | "text_characters"
   | "date_invalid"
   | "dates_order"
   | "managed_by_invalid"
@@ -139,9 +141,15 @@ const FORBIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0xffa0, 0xffa0],
   [0xfff0, 0xfff8],
 ];
-const NAME_FORBIDDEN = {
-  test: (v: string): boolean => [...v].some((ch) => FORBIDDEN_RANGES.some(([a, b]) => ch.codePointAt(0)! >= a && ch.codePointAt(0)! <= b)),
-};
+const inRanges = (v: string, ranges: ReadonlyArray<readonly [number, number]>): boolean => [...v].some((ch) => ranges.some(([a, b]) => ch.codePointAt(0)! >= a && ch.codePointAt(0)! <= b));
+const NAME_FORBIDDEN = { test: (v: string): boolean => inRanges(v, FORBIDDEN_RANGES) };
+// Mismos rangos que los nombres (que ya incluyen los controles bidireccionales de aislamiento, U+2066 a U+2069) y las etiquetas
+// Unicode (U+E0000 a U+E0FFF), que no se ven pero viajan en el texto. Espejo de `reg_identifier_plain`.
+const IDENTIFIER_FORBIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [...FORBIDDEN_RANGES, [0x1bca0, 0x1bca3], [0x1d173, 0x1d17a], [0xe0000, 0xe0fff]];
+// Controles de dirección: lo mínimo para el texto libre (notas y motivo). Espejo de `reg_free_text_no_bidi`.
+const BIDI_RANGES: ReadonlyArray<readonly [number, number]> = [[0x61c, 0x61c], [0x200e, 0x200f], [0x202a, 0x202e], [0x2066, 0x2069]];
+// Controles C0 y DEL salvo tabulador, salto de línea y retorno (las notas pueden tener varias líneas).
+const CONTROL_EXCEPT_LINE_BREAKS: ReadonlyArray<readonly [number, number]> = [[0x00, 0x08], [0x0b, 0x0c], [0x0e, 0x1f], [0x7f, 0x7f], [0x85, 0x85], [0x2028, 0x2029]];
 
 /**
  * Primer filtro de los nombres reservados del despacho (la base de datos es la que decide, con una comprobación mucho más
@@ -189,6 +197,7 @@ export function validateRegistration(raw: unknown): RegistrationCheck {
 
   const identifierRaw = str(r.identifier).trim();
   if (identifierRaw.length > 64) return fail("identifier", "identifier_length");
+  if (inRanges(identifierRaw, IDENTIFIER_FORBIDDEN_RANGES)) return fail("identifier", "identifier_characters");
 
   const status = str(r.status);
   if (!has(REGISTRATION_STATUSES, status)) return fail("status", "status_invalid");
@@ -197,6 +206,7 @@ export function validateRegistration(raw: unknown): RegistrationCheck {
     const t = str(r.notRequiredReason).trim();
     if (t === "") return fail("notRequiredReason", "reason_required");
     if (t.length > 300) return fail("notRequiredReason", "reason_length");
+    if (inRanges(t, [...FORBIDDEN_RANGES, ...BIDI_RANGES])) return fail("notRequiredReason", "text_characters");
     reason = t;
   }
 
@@ -229,6 +239,7 @@ export function validateRegistration(raw: unknown): RegistrationCheck {
 
   const notesRaw = str(r.notes).trim();
   if (notesRaw.length > 1000) return fail("notes", "notes_length");
+  if (inRanges(notesRaw, [...CONTROL_EXCEPT_LINE_BREAKS, ...BIDI_RANGES])) return fail("notes", "text_characters");
 
   return {
     ok: true,

@@ -12,24 +12,28 @@ import { buildStatusView, customDeadlines, documentSnapshots, markSnapshots, oss
  * decir algo falso).
  */
 
-/** Columnas de `country_registrations` que pinta la pantalla (sin `engagement_id`: el cliente no ve encargos, §2.5). */
+/** Columnas de `country_registrations` que lee la pantalla. `engagement_id` solo decide si la fila es editable (nunca se pinta ni se envía al navegador: el cliente no ve encargos, §2.5). */
 export const REGISTRATION_COLUMNS =
-  "id,country,kind,stream,identifier,status,not_required_reason,requested_on,granted_on,valid_until,deregistered_on,managed_by,managed_by_name,representative,representative_name,notes,created_at";
+  "id,country,kind,stream,identifier,status,not_required_reason,requested_on,granted_on,valid_until,deregistered_on,managed_by,managed_by_name,representative,representative_name,notes,engagement_id,created_at";
 
 const PAGE = 1000;
 
 type Page = PromiseLike<{ data: unknown[] | null; error: unknown }>;
 
-/** Lee todas las páginas de una consulta ordenada de forma estable (un `db-max-rows` bajo cortaría una lectura única en silencio). */
-async function fetchAll(page: (from: number, to: number) => Page, max = 6000): Promise<unknown[]> {
+/**
+ * Lee todas las páginas de una consulta ordenada de forma estable. Un `db-max-rows` de PostgREST por debajo del tamaño de página
+ * devuelve páginas cortas que no son el final (F8 de APP-DESIGN §2.12): se avanza por las filas RECIBIDAS y se sigue hasta una
+ * página vacía. Al pasar el tope duro con filas por leer falla cerrado: calcular el estado con datos cortados sería decir algo falso.
+ */
+export async function fetchAll(page: (from: number, to: number) => Page, max = 6000): Promise<unknown[]> {
   const out: unknown[] = [];
-  for (let from = 0; from < max; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
+  for (;;) {
+    const { data, error } = await page(out.length, out.length + PAGE - 1);
     if (error) throw new Error("status_unavailable");
-    out.push(...(data ?? []));
-    if (!data || data.length < PAGE) break;
+    if (!data || data.length === 0) return out;
+    out.push(...data);
+    if (out.length > max) throw new Error("status_unavailable");
   }
-  return out;
 }
 
 export interface EntityData {

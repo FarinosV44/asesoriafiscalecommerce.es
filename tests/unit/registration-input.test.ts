@@ -129,6 +129,34 @@ describe("validateRegistration", () => {
     expect(looksReservedName("Aeccu")).toBe(false);
   });
 
+  const cp = (...n: number[]) => String.fromCodePoint(...n);
+  it("el identificador no admite controles, saltos de línea, invisibles ni controles bidireccionales (mismos rangos que los nombres)", () => {
+    for (const id of ["A\nB", "A\u0007B", "A\u0000B", `ES${cp(0x202e)}B1${cp(0x202c)}`, `A${cp(0x200b)}B`, `A${cp(0x2066)}B`, `A${cp(0xe0041)}B`, `A${cp(0x2028)}B`, `A${cp(0x00ad)}B`]) {
+      const r = bad({ identifier: id });
+      expect([r.field, r.code], JSON.stringify(id)).toEqual(["identifier", "identifier_characters"]);
+    }
+    for (const id of ["SE556677889901", "DK 12 34 56 78", "FR-12.345/6", "Ñandú 1", "  B12345678  "]) expect(validateRegistration(base({ identifier: id })).ok, id).toBe(true);
+  });
+
+  it("las notas no admiten controles bidireccionales ni de control (salvo saltos de línea); el motivo, ninguno", () => {
+    for (const n of [`a${cp(0x202e)}b`, `a${cp(0x2067)}b`, `a${cp(0x200f)}b`, `a${cp(0x061c)}b`, "a\u0007b"]) {
+      const r = bad({ notes: n });
+      expect([r.field, r.code], JSON.stringify(n)).toEqual(["notes", "text_characters"]);
+    }
+    expect(validateRegistration(base({ notes: "Línea uno\nLínea dos\r\nTres\tcon tabulador" })).ok).toBe(true);
+    for (const n of [`x${cp(0x202e)}y`, "x\ny", "x\u0007y", `x${cp(0x2066)}y`]) {
+      const r = bad({ status: "not_required", notRequiredReason: n });
+      expect([r.field, r.code], JSON.stringify(n)).toEqual(["notRequiredReason", "text_characters"]);
+    }
+    expect(validateRegistration(base({ status: "not_required", notRequiredReason: "Solo vende a empresas" })).ok).toBe(true);
+  });
+
+  it("OSS e IOSS solo con un Estado miembro; «EU» no es un país", () => {
+    for (const kind of ["oss_union", "oss_non_union", "ioss"]) expect(bad({ country: "US", kind }).code, kind).toBe("country_eu_only");
+    expect(bad({ country: "EU", kind: "vat" }).code).toBe("country_invalid");
+    expect(bad({ country: "EU", kind: "oss_union" }).code).toBe("country_invalid");
+  });
+
   it("entrada que no es un objeto o con tipos raros no rompe", () => {
     for (const raw of [null, undefined, 5, "x", [], { country: 5, kind: {} }]) expect(validateRegistration(raw).ok).toBe(false);
   });

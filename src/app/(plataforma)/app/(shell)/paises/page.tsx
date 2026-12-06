@@ -10,7 +10,7 @@ import { platformLang } from "@/lib/platform-i18n";
 import { countryLabel } from "@/rules/countries";
 import { UUID_RE } from "@/server/app/entity-core";
 import { requireEntity } from "@/server/app/entity";
-import { displayRegistrations } from "@/server/app/status-core";
+import { displayRegistrations, paginate } from "@/server/app/status-core";
 import { loadStatusView } from "@/server/app/status-data";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -47,7 +47,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const countriesWithRows = [...new Set(all.map((r) => r.country))];
   const filter = first(sp.filter);
   const activeFilter = filter && countriesWithRows.includes(filter) ? filter : undefined;
-  const rows = activeFilter ? all.filter((r) => r.country === activeFilter) : all;
+  const filtered = activeFilter ? all.filter((r) => r.country === activeFilter) : all;
+  const pageInfo = paginate(filtered, first(sp.p));
+  const formOpen = Boolean(editInput || showAdd);
+  const pageHref = (p: number) => `/app/paises/?${new URLSearchParams({ ...(activeFilter ? { filter: activeFilter } : {}), ...(p > 1 ? { p: String(p) } : {}) }).toString()}#registros`.replace("?#", "#");
 
   const empty = activeFilter ? (
     <EmptyState icon="globe" title={c.empty.filtered}>
@@ -58,7 +61,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       icon="globe"
       title={c.empty.title}
       action={
-        canEdit ? (
+        // Con el formulario abierto, la única acción principal es «Guardar».
+        canEdit && !formOpen ? (
           <AppLink href="/app/paises/?add=1#registro" className={buttonClasses({ className: "w-full sm:w-auto" })}>
             {c.page.add}
           </AppLink>
@@ -76,7 +80,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
         description={c.page.lead}
         actions={
           canEdit && (
-            <AppLink href="/app/paises/?add=1#registro" className={buttonClasses({ className: "w-full sm:w-auto" })}>
+            // Una sola acción principal por pantalla: con el formulario abierto, «Añadir» pasa a secundaria.
+            <AppLink href="/app/paises/?add=1#registro" className={buttonClasses({ variant: formOpen ? "ghost" : "primary", className: "w-full sm:w-auto" })}>
               {c.page.add}
             </AppLink>
           )
@@ -141,7 +146,26 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
           ) : undefined
         }
       >
-        <RegistrationsTable rows={rows} lang={lang} entityId={entity.id} canEdit={canEdit} empty={empty} />
+        <RegistrationsTable rows={pageInfo.items} lang={lang} entityId={entity.id} canEdit={canEdit} empty={empty} />
+        {pageInfo.pages > 1 && (
+          <nav aria-label={c.page.pagination.label} className="mt-4 flex flex-wrap items-center justify-between gap-3" data-testid="registrations-pagination">
+            <p className="text-ink-700 text-sm" aria-live="polite">
+              {c.page.pagination.range(pageInfo.from, pageInfo.to, pageInfo.total)}
+            </p>
+            <div className="flex gap-2">
+              {pageInfo.page > 1 ? (
+                <AppLink href={pageHref(pageInfo.page - 1)} rel="prev" className={buttonClasses({ variant: "ghost", size: "md" })}>
+                  {c.page.pagination.previous}
+                </AppLink>
+              ) : null}
+              {pageInfo.page < pageInfo.pages ? (
+                <AppLink href={pageHref(pageInfo.page + 1)} rel="next" className={buttonClasses({ variant: "ghost", size: "md" })}>
+                  {c.page.pagination.next}
+                </AppLink>
+              ) : null}
+            </div>
+          </nav>
+        )}
       </Card>
     </div>
   );

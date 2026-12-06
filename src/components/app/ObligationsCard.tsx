@@ -105,7 +105,7 @@ export function ObligationsCard({ statuses, today, versions, lang, profileComple
             </AppLink>
           )
         ) : (
-          <DataTable caption={c.caption} columns={columns} rows={rows} rowKey={(r) => r.key} minWidth="min-w-[44rem]" cardsBelow="xl" empty={<EmptyState icon="checklist" title={c.none} />} />
+          <DataTable caption={c.caption} columns={columns} rows={rows} rowKey={(r) => r.key} minWidth="min-w-[44rem]" cardsBelow="xl" maxHeight="max-h-none" empty={<EmptyState icon="checklist" title={c.none} />} />
         )}
         <EstimateNote lang={lang} versions={versions} kinds={["status"]} />
       </div>

@@ -47,7 +47,7 @@ export function RegistrationDeleteButton({ lang, entityId, id, label }: { lang: 
     );
   }
   return (
-    <div role="group" aria-label={c.remove.ask} className="space-y-2">
+    <div role="group" aria-label={c.remove.ask} className="min-w-[14rem] space-y-2">
       <p className="text-sm font-semibold">{c.remove.ask}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonClasses({ variant: "secondary", size: "md", className: "whitespace-nowrap" })} onClick={confirm} disabled={loading} aria-busy={loading} autoFocus>
