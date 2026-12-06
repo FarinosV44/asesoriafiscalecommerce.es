@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, Pager, ResultNotice } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { formatCents } from "@/lib/offers/money";
 import { fmtDate } from "@/server/admin/format";
@@ -50,14 +51,13 @@ export default async function AdminOffers({ searchParams }: Props) {
         <FilterField label="Correo, referencia o título" className="w-full sm:w-80">
           <input name="q" type="search" defaultValue={q} maxLength={100} autoComplete="off" className={inputClass} />
         </FilterField>
-        <FilterField label="Estado">
-          <select name="estado" defaultValue={status ?? ""} className={inputClass}>
-            <option value="">Todos</option>
-            {OFFER_STATUSES.map((s) => (
-              <option key={s} value={s}>{STATUS_LABEL[s]}</option>
-            ))}
-          </select>
-        </FilterField>
+        <PremiumSelect
+          name="estado"
+          label="Estado"
+          defaultValue={status ?? ""}
+          className="w-full sm:w-56"
+          options={[{ value: "", label: "Todos" }, ...OFFER_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))]}
+        />
         <button type="submit" className={buttonSecondary}>Filtrar</button>
         {status || q ? <Link href="/admin/ofertas/" className={buttonSecondary}>Limpiar</Link> : null}
       </form>

@@ -43,6 +43,11 @@ export interface AuthCopy {
     hidePassword: string;
     loading: string;
     chooseOption: string;
+    /** Marcador del buscador y aviso sin resultados de los selectores con muchas opciones. */
+    searchOptions: string;
+    noOptionsFound: string;
+    /** Aviso para lectores de pantalla al buscar en un selector; `{n}` es la cantidad de opciones. */
+    resultsAvailable: string;
     newTab: string;
     skipToContent: string;
     backToSite: string;
@@ -129,6 +134,9 @@ const en: AuthCopy = {
     hidePassword: "Hide password",
     loading: "One moment…",
     chooseOption: "Choose an option",
+    searchOptions: "Search…",
+    noOptionsFound: "No results",
+    resultsAvailable: "Results available: {n}",
     newTab: "(opens in a new tab)",
     skipToContent: "Skip to content",
     backToSite: "European Commerce Compliance home",
@@ -337,6 +345,9 @@ const es: AuthCopy = {
     hidePassword: "Ocultar contraseña",
     loading: "Un momento…",
     chooseOption: "Elige una opción",
+    searchOptions: "Buscar…",
+    noOptionsFound: "Sin resultados",
+    resultsAvailable: "Resultados disponibles: {n}",
     newTab: "(se abre en una pestaña nueva)",
     skipToContent: "Saltar al contenido",
     backToSite: "Inicio de European Commerce Compliance",

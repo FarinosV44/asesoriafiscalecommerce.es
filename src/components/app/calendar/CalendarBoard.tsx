@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { deleteOwnDeadline, markDeadline, setOwnDeadlineDone, type CalendarActionResult } from "@/app/(plataforma)/app/(shell)/calendario/actions";
-import { AppIcon, Card, EmptyState, Pill, type PillTone } from "@/components/app/ui";
+import { AppIcon, Card, EmptyState, Pill, PremiumSelect, type PillTone } from "@/components/app/ui";
 import { buttonClasses } from "@/components/ui/button";
 import { calendarCopy, type CalendarCopy } from "@/content/platform/calendar-copy";
 import { countryName } from "@/lib/auth/company";
@@ -128,19 +128,14 @@ export function CalendarBoard({ lang, entityId, userId, today, items, canEdit }:
             {viewBtn("list", c.toolbar.list)}
             {viewBtn("month", c.toolbar.month)}
           </div>
-          <div className="sm:w-56">
-            <label htmlFor={`${uid}-country`} className="form-label">
-              {c.toolbar.countryLabel}
-            </label>
-            <select id={`${uid}-country`} className="form-input" value={country} onChange={(e) => setCountry(e.target.value)} data-testid="country-filter">
-              <option value="">{c.toolbar.allCountries}</option>
-              {countries.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <PremiumSelect
+            className="sm:w-56"
+            label={c.toolbar.countryLabel}
+            value={country}
+            onChange={setCountry}
+            options={[{ value: "", label: c.toolbar.allCountries }, ...countries]}
+            testId="country-filter"
+          />
         </div>
         <label htmlFor={`${uid}-closed`} className="flex min-h-11 cursor-pointer items-center gap-3 text-[0.95rem]">
           <input id={`${uid}-closed`} type="checkbox" className="size-5 shrink-0 accent-ink-900" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} data-testid="show-closed" />

@@ -3,6 +3,7 @@ import type http from "node:http";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { offersMock } from "./helpers/mock-offers";
+import { expectMenuFits, expectSelected, openSelect, pickOption } from "./helpers/premium-select";
 import { sessionCookie, startMockSupabase } from "./helpers/mock-supabase";
 
 /**
@@ -121,6 +122,44 @@ for (const vp of VIEWPORTS) {
       await shot(page, "02-listado-vacio", vp);
     });
 
+    test("selectores del panel: el menú abierto cabe en la ventana con el tema del panel, el filtro sigue siendo un GET y la cuota cerrada no se elige", async ({ page }) => {
+      await open(page, "/admin/ofertas/", vp);
+      const status = page.getByLabel("Estado");
+      await openSelect(status);
+      await expectMenuFits(status);
+      // El menú se pinta dentro del tema del panel (.adm): radio de 6 px y no el de 20 px del kit de la plataforma.
+      const menu = page.locator(".app-menu");
+      expect(await menu.evaluate((el) => !!el.closest(".adm") && getComputedStyle(el).borderTopLeftRadius)).toBe("6px");
+      if (["390", "1280"].includes(vp.name)) {
+        await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
+        await page.screenshot({ path: path.join(SHOTS, `09-selector-filtro-${vp.name}.png`) });
+      }
+      await page.keyboard.press("Escape");
+      await pickOption(status, "paid");
+      await page.getByRole("button", { name: "Filtrar" }).click();
+      await expect(page).toHaveURL(/\/admin\/ofertas\/\?(?:.*&)?estado=paid(?:&|$)/);
+      await expectSelected(page.getByLabel("Estado"), "paid");
+      await checks(page, "filtro con el selector del panel", true);
+
+      await open(page, "/admin/ofertas/nueva/", vp);
+      const billing = page.getByLabel("Cobro");
+      await openSelect(billing);
+      await expectMenuFits(billing);
+      const closed = page.getByRole("option", { name: /cerrada por ahora/ });
+      await expect(closed.first()).toHaveAttribute("aria-disabled", "true");
+      if (["390", "1280"].includes(vp.name)) {
+        await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
+        await page.screenshot({ path: path.join(SHOTS, `10-selector-cobro-${vp.name}.png`) });
+      }
+      // Elegir una opción cerrada no hace nada: el menú sigue abierto y el valor es el mismo.
+      await closed.first().click({ force: true }); // aria-disabled: Playwright no la considera accionable, un clic real sí llega
+      await expect(billing.and(page.getByRole("combobox"))).toHaveAttribute("aria-expanded", "true");
+      await expectSelected(billing, "one_off");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("input[type=hidden][name=billing_interval]")).toHaveValue("one_off");
+      await checks(page, "nueva oferta con el selector del panel", true);
+    });
+
     test("nueva oferta: total en vivo, filas que se añaden y se quitan, cuotas bloqueadas, error sin perder lo escrito", async ({ page }) => {
       await open(page, "/admin/ofertas/nueva/", vp);
       await expect(page.getByRole("heading", { level: 1, name: "Nueva oferta" })).toBeVisible();
@@ -133,7 +172,9 @@ for (const vp of VIEWPORTS) {
       await page.getByLabel("Descripción de la partida 2").fill("Gestión");
       await page.getByLabel("Importe unitario (€, sin IVA)").nth(1).fill("0,10");
       await expect(page.locator("p[aria-live=polite]")).toContainText("2.469,10 €");
-      await expect(page.getByRole("option", { name: /Cuota mensual/ })).toBeDisabled();
+      await openSelect(page.getByLabel("Cobro"));
+      await expect(page.getByRole("option", { name: /Cuota mensual/ })).toHaveAttribute("aria-disabled", "true");
+      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /Quitar la partida 2/ }).click();
       await expect(page.locator("p[aria-live=polite]")).toContainText("2.469,00 €");
       await page.getByRole("button", { name: /Quitar la partida 2/ }).click(); // la fila vacía que sobraba: el formulario nace con dos

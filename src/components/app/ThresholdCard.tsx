@@ -56,21 +56,22 @@ export function ThresholdCard({
       <Card id="umbral" title={c.title} description={c.lead} fill testId="threshold-card">
         <div className="flex flex-1 flex-col gap-4">
           {/* M2 (TEAM-UI): el aviso «sin datos» se centra en vertical en el espacio libre (igual que el estado vacío de «Próximos plazos»).
-              Orden: aviso (con el de filas sin contar de D7), nota de estimación y enlace a Ventas (D7). */}
+              Orden: aviso (con el de filas sin contar de D7) y, pegado a él, el enlace a Ventas (D7); la nota de estimación queda sola al pie,
+              alineada con la de la tarjeta vecina (el enlace, debajo de la nota, la subía y rompía esa alineación). */}
           <div className="flex flex-1 flex-col justify-center gap-4" data-testid="threshold-no-data-slot">
             <Alert live={false} tone="info" title={c.noSalesTitle} testId="threshold-no-data">
               {c.noSales}
             </Alert>
             {uncountedNote}
+            {salesLink && (
+              <div>
+                <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
+                  {c.salesCta}
+                </AppLink>
+              </div>
+            )}
           </div>
           <EstimateNote lang={lang} versions={th.versions} kinds={["oss"]} />
-          {salesLink && (
-            <div>
-              <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
-                {c.salesCta}
-              </AppLink>
-            </div>
-          )}
         </div>
       </Card>
     );

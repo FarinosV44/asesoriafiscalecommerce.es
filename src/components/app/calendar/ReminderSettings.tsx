@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { saveReminders } from "@/app/(plataforma)/app/(shell)/calendario/actions";
-import { Card } from "@/components/app/ui";
+import { Card, PremiumSelect } from "@/components/app/ui";
 import { buttonClasses } from "@/components/ui/button";
 import { CheckField, FormAlert, SubmitButton } from "@/components/ui/form";
 import { ALERT_TOPICS, calendarCopy, REMINDER_DAYS, type AlertTopic } from "@/content/platform/calendar-copy";
@@ -18,7 +18,6 @@ export function ReminderSettings({ lang, entityId, email, initial, planAllowed }
   const c = calendarCopy(lang);
   const r = c.reminders;
   const router = useRouter();
-  const uid = useId();
   const [topics, setTopics] = useState<AlertTopic[]>(initial.topics);
   const [days, setDays] = useState<number>(initial.days ?? 7);
   const [loading, setLoading] = useState(false);
@@ -77,18 +76,14 @@ export function ReminderSettings({ lang, entityId, email, initial, planAllowed }
           )}
           {/* Los días y el botón comparten fila desde md; en móvil, uno bajo el otro (el botón, al final del formulario). */}
           <div className="mt-auto flex flex-col gap-4 pt-1 md:flex-row md:items-end md:justify-start md:gap-6">
-            <div className="md:w-72">
-              <label htmlFor={`${uid}-days`} className="form-label">
-                {r.daysLabel}
-              </label>
-              <select id={`${uid}-days`} className="form-input" value={days} onChange={(e) => (setDays(Number(e.target.value)), setSaved(false))} data-testid="reminder-days">
-                {REMINDER_DAYS.map((n) => (
-                  <option key={n} value={n}>
-                    {r.daysOption(n)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <PremiumSelect
+              className="md:w-72"
+              label={r.daysLabel}
+              value={String(days)}
+              onChange={(v) => (setDays(Number(v)), setSaved(false))}
+              options={REMINDER_DAYS.map((n) => ({ value: String(n), label: r.daysOption(n) }))}
+              testId="reminder-days"
+            />
             <SubmitButton loading={loading} loadingLabel={r.saving} variant="secondary" className="w-full md:w-auto">
               {r.save}
             </SubmitButton>
