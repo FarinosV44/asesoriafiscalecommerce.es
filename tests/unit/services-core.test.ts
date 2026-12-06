@@ -131,4 +131,10 @@ describe("mapDbError", () => {
     expect(mapDbError({})).toBe("unavailable");
     expect(mapDbError({ code: "22P05" })).toBe("invalid");
   });
+
+  it("los rechazos del catálogo y del tope de texto de la base (auditoría D9, hallazgo 3) llegan como códigos cerrados", () => {
+    expect(mapDbError({ code: "22023", message: "case_service_unknown" })).toBe("invalid");
+    expect(mapDbError({ code: "P0001", message: "case_service_ineligible" })).toBe("ineligible");
+    expect(mapDbError({ code: "23514", message: "case_message_too_long" })).toBe("invalid");
+  });
 });

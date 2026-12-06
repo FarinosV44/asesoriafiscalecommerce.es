@@ -33,6 +33,8 @@ export type CaseRow = z.infer<typeof CaseRow>;
 const CaseMessage = z.object({
   id: z.string(),
   from_staff: z.boolean(),
+  /** Lo fija la base al insertar (migración de D9): client, staff o system (aviso sin autor, como el traspaso al owner). */
+  author_kind: z.enum(["client", "staff", "system"]).optional(),
   author_id: z.string().nullable(),
   body: z.string(),
   created_at: z.string(),

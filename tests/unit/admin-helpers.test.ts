@@ -63,6 +63,14 @@ describe("expedientes: estados y respuesta", () => {
     expect(parseReplyBody("x".repeat(CASE_REPLY_MAX)).ok).toBe(true);
     expect(parseReplyBody("x".repeat(CASE_REPLY_MAX + 1)).ok).toBe(false);
   });
+
+  it("la respuesta aplica el criterio de los mensajes (auditoría D9, hallazgo 4): sin controles ni bidi, tope en caracteres", () => {
+    for (const bad of ["Importe\u200e 120 EUR", "linea1\u2028linea2", "a\u000cb", "ho\u202ela", "ho\ufeffla"]) {
+      expect(parseReplyBody(bad), JSON.stringify(bad)).toEqual({ ok: false, reason: "La respuesta tiene caracteres invisibles o de control que no se admiten. Quítalos (suelen venir al copiar de un correo o un PDF) y vuelve a enviarla." });
+    }
+    expect(parseReplyBody("hola\tmundo\n🙂")).toEqual({ ok: true, body: "hola\tmundo\n🙂" });
+    expect(parseReplyBody("🙂".repeat(CASE_REPLY_MAX)).ok).toBe(true);
+  });
 });
 
 describe("encargos: enlace de pago y nota", () => {

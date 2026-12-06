@@ -46,7 +46,7 @@ export function ReplyForm({ lang, entityId, caseId }: { lang: PlatformLang; enti
   }
 
   return (
-    <form className="max-w-3xl space-y-5" noValidate onSubmit={submit} data-testid="reply-form">
+    <form className="space-y-5" noValidate onSubmit={submit} data-testid="reply-form">
       <TextField label={c.replyLabel} multiline rows={5} value={body} onChange={(v) => { setBody(v); if (error) setError(null); }} error={error} hint={c.replyHint(CASE_BODY_MAX)} maxLength={CASE_BODY_MAX} inputRef={(el) => void (ref.current = el)} />
       {sent && (
         <Alert tone="success" testId="reply-sent">

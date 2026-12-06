@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getPage } from "@/content/registry";
 import { feesByIntent, feesByEsSlug, formatFee } from "@/content/fees";
 import { pricesByEsSlug } from "@/content/prices";
-import { AREA_ORDER, SERVICE_CATALOG, SERVICE_IDS, eligibleFor, feeOf, firstServiceForCode, isClosedPrice, priceView, resolveServiceParam, serviceById } from "@/content/service-catalog";
+import { AREA_ORDER, SERVICE_CATALOG, SERVICE_IDS, eligibleFor, feeOf, firstServiceForCode, isClosedPrice, perUnitWords, priceView, resolveServiceParam, serviceById } from "@/content/service-catalog";
 import { serviceOptions } from "@/content/catalog";
 
 const PROVIDER = { directo: "direct", colaborador: "collaborator", mixto: "mixed" } as const;
@@ -17,8 +17,11 @@ describe("catálogo de servicios de /app/servicios/ (D9)", () => {
     for (const s of SERVICE_CATALOG) {
       const fee = feeOf(s.price);
       expect(fee, s.id).toBeTruthy();
-      expect(priceView(s, "es").text, s.id).toBe(formatFee(fee!, "es"));
-      expect(priceView(s, "en").text, s.id).toBe(formatFee(fee!, "en"));
+      // Mismo importe que la fuente única; la periodicidad, con palabras como la cuota de los encargos («al año», «per year»).
+      expect(priceView(s, "es").text, s.id).toBe(perUnitWords(formatFee(fee!, "es"), "es"));
+      expect(priceView(s, "en").text, s.id).toBe(perUnitWords(formatFee(fee!, "en"), "en"));
+      expect(priceView(s, "es").text, s.id).not.toMatch(/\/(año|mes)/);
+      expect(priceView(s, "en").text, s.id).not.toMatch(/\/(year|month)/);
       expect(priceView(s, "es").text, s.id).toMatch(/IVA/);
       expect(priceView(s, "en").text, s.id).toMatch(/VAT/);
     }
@@ -28,6 +31,8 @@ describe("catálogo de servicios de /app/servicios/ (D9)", () => {
     const fixed = SERVICE_CATALOG.filter((s) => priceView(s, "es").kind === "fixed").map((s) => s.id);
     expect(fixed).toEqual(expect.arrayContaining(["oss-registration", "ioss-registration", "roi-registration", "eori-registration", "legal-consultation", "epr-packaging-registration", "epr-authorised-rep"]));
     for (const id of ["vat-registration", "fiscal-representation", "oss-returns", "gpsr-responsible-person", "legal-texts"]) expect(priceView(serviceById(id)!, "es").kind, id).toBe("quote");
+    expect(priceView(serviceById("gpsr-responsible-person")!, "es").text).toMatch(/ al año \+ IVA$/);
+    expect(priceView(serviceById("gpsr-responsible-person")!, "en").text).toMatch(/ per year \+ VAT$/);
     expect(isClosedPrice({ from: 10, unit: "once" })).toBe(true);
     expect(isClosedPrice({ from: 10, unit: "once", startingAt: true })).toBe(false);
     expect(isClosedPrice({ from: 10, to: 20, unit: "year" })).toBe(false);

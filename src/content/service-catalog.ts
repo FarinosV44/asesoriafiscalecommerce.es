@@ -107,10 +107,18 @@ export const isClosedPrice = (fee: Fee | null | undefined): fee is Fee => !!fee 
 
 export type PriceView = { kind: "fixed" | "quote"; text: string };
 
+/**
+ * Periodicidad con palabras en el área privada («… al año», «… per year»), igual que la cuota de los encargos
+ * (`services-copy.ts`, feeValue), en lugar del «/año» de las páginas públicas. El importe no cambia.
+ */
+export function perUnitWords(text: string, lang: "en" | "es"): string {
+  return lang === "es" ? text.replace(/\/(año|mes)\b/g, " al $1") : text.replace(/\/(year|month)\b/g, " per $1");
+}
+
 /** Texto del honorario, sin IVA («+ IVA» / «+ VAT» lo añade `formatFee`), y si es de precio cerrado o a presupuesto. */
 export function priceView(s: CatalogService, lang: "en" | "es"): PriceView {
   const fee = feeOf(s.price);
-  return { kind: isClosedPrice(fee) ? "fixed" : "quote", text: formatFee(fee ?? null, lang) };
+  return { kind: isClosedPrice(fee) ? "fixed" : "quote", text: perUnitWords(formatFee(fee ?? null, lang), lang) };
 }
 
 /** ¿Puede pedir este servicio una empresa establecida en `country` (ISO-2)? `eu27` lo decide quien llama (evita arrastrar las reglas aquí). */

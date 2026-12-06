@@ -66,7 +66,7 @@ export default async function AdminCase({ params, searchParams }: Props) {
               {c.messages.map((m) => (
                 <li key={m.id} className={`border p-3 text-sm ${m.from_staff ? "border-coral-100 bg-coral-50" : "border-sand-300 bg-white"}`}>
                   <p className="text-ink-500 mb-1 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-semibold">{m.from_staff ? "Despacho" : "Cliente"}</span>
+                    <span className="font-semibold">{m.author_kind === "system" ? "Aviso" : m.from_staff ? "Despacho" : "Cliente"}</span>
                     <time dateTime={m.created_at}>{fmtDateTime(m.created_at)}</time>
                     {m.from_staff && m.email_status === "pending" ? <Pill tone="danger">correo pendiente</Pill> : null}
                     {m.from_staff && m.email_status === "sent" ? <Pill tone="success">enviado {fmtDateTime(m.emailed_at)}</Pill> : null}

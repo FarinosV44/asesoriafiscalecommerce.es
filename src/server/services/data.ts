@@ -67,7 +67,7 @@ export async function loadThread(supabase: SupabaseClient, entityId: string, use
   if (c.error) return fail("thread");
   const view = c.data ? parseCase(c.data, userId) : null;
   if (!view) return null;
-  const m = await supabase.from("case_messages").select("id,author_id,body,created_at", { count: "exact" }).eq("case_id", view.id).order("created_at", { ascending: false }).limit(THREAD_LIMIT);
+  const m = await supabase.from("case_messages").select("id,author_id,author_kind,body,created_at", { count: "exact" }).eq("case_id", view.id).order("created_at", { ascending: false }).limit(THREAD_LIMIT);
   if (m.error) return fail("messages");
   const messages = (m.data ?? []).map((row) => parseMessage(row, userId)).filter((x): x is MessageView => x !== null).reverse();
   return { case: view, messages, hidden: Math.max(0, (m.count ?? messages.length) - messages.length) };

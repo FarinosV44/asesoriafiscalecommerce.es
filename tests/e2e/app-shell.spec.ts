@@ -66,7 +66,9 @@ interface SvcCase {
 interface SvcMessage {
   id: string;
   case_id: string;
-  author_id: string;
+  author_id: string | null;
+  /** Lo fija la base al insertar (D9): client, staff o system. */
+  author_kind: "client" | "staff" | "system";
   body: string;
   created_at: string;
 }
@@ -304,7 +306,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (p === "/rest/v1/case_messages" && req.method === "POST") {
     const b = await body(req);
     svc.inserted.push(b);
-    svc.messages.push({ id: `99999999-9999-4999-8999-${String(svc.messages.length + 1).padStart(12, "0")}`, case_id: String(b.case_id), author_id: String(b.author_id), body: String(b.body), created_at: new Date().toISOString() });
+    svc.messages.push({ id: `99999999-9999-4999-8999-${String(svc.messages.length + 1).padStart(12, "0")}`, case_id: String(b.case_id), author_id: String(b.author_id), author_kind: "client", body: String(b.body), created_at: new Date().toISOString() });
     return send(res, 201);
   }
   if (p === "/rest/v1/engagements" && req.method === "GET") {
@@ -319,7 +321,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const id = `77777777-7777-4777-8777-${String(svc.cases.length + 1).padStart(12, "0")}`;
     const now = new Date().toISOString();
     svc.cases.push({ id, entity_id: String(b.p_entity), client_id: USER_ID, service_id: String(b.p_service_id), title: String(b.p_title), status: "requested", created_at: now, updated_at: now });
-    svc.messages.push({ id: `88888888-8888-4888-8888-${String(svc.messages.length + 1).padStart(12, "0")}`, case_id: id, author_id: USER_ID, body: String(b.p_body), created_at: now });
+    svc.messages.push({ id: `88888888-8888-4888-8888-${String(svc.messages.length + 1).padStart(12, "0")}`, case_id: id, author_id: USER_ID, author_kind: "client", body: String(b.p_body), created_at: now });
     return send(res, 200, id);
   }
   if (p === "/rest/v1/rpc/entity_contacts" && req.method === "POST") return svc.failReads ? send(res, 500, { code: "XX000", message: "caída simulada" }) : send(res, 200, svc.contacts);
@@ -1553,7 +1555,14 @@ test.describe("servicios (D9)", () => {
     updated_at: `2026-12-02T10:${String(n % 60).padStart(2, "0")}:00Z`,
     ...over,
   });
-  const msg = (caseN: number, n: number, author: string, text: string): SvcMessage => ({ id: `22222222-2222-4222-8222-${String(caseN * 100 + n).padStart(12, "0")}`, case_id: kid(caseN), author_id: author, body: text, created_at: `2026-12-02T1${n}:00:00Z` });
+  const msg = (caseN: number, n: number, author: string | null, text: string, kind?: SvcMessage["author_kind"]): SvcMessage => ({
+    id: `22222222-2222-4222-8222-${String(caseN * 100 + n).padStart(12, "0")}`,
+    case_id: kid(caseN),
+    author_id: author,
+    author_kind: kind ?? (author === null ? "system" : author === USER_ID ? "client" : "staff"),
+    body: text,
+    created_at: `2026-12-02T1${n}:00:00Z`,
+  });
   const engagement = (n: number, over: Record<string, unknown> = {}) => ({
     id: `33333333-3333-4333-8333-${String(n).padStart(12, "0")}`,
     entity_id: ENTITY_A,
@@ -1576,7 +1585,7 @@ test.describe("servicios (D9)", () => {
   const data = (): Partial<SvcState> => ({
     cases: [kase(1), kase(2, { service_id: "general", title: "Consulta general", status: "waiting_client", updated_at: "2026-12-04T09:00:00Z" }), kase(3, { status: "closed" }), kase(4, { client_id: OTHER, status: "in_progress", service_id: "weee-registration", title: "Registro de aparatos eléctricos" })],
     messages: [msg(1, 1, USER_ID, "Vendemos desde Corea a Alemania y Francia."), msg(1, 2, OTHER, "Hola, lo revisamos hoy.\nTe escribimos con una propuesta."), msg(2, 1, OTHER, "Nos falta tu número de IVA.")],
-    engagements: [engagement(1), engagement(2, { status: "sent", reference: "ECC-E-2026-0002", mode: "mixed", collaborator_names: ["Fiscalis Partners SL"], recurring_fee_cents: null, recurring_unit: null, payment_link: "https://buy.stripe.com/test_abc123", includes_app: false })],
+    engagements: [engagement(1), engagement(2, { status: "sent", engagement_letter_signed_at: null, reference: "ECC-E-2026-0002", mode: "mixed", collaborator_names: ["Fiscalis Partners SL"], recurring_fee_cents: null, recurring_unit: null, payment_link: "https://buy.stripe.com/test_abc123", includes_app: false })],
     contacts: [{ display_name: "Persona de prueba", verified_credentials: "Credencial de prueba" }],
   });
   const many = (n: number) => Array.from({ length: n }, (_, i) => kase(i + 1, { updated_at: `2026-12-02T${String(Math.floor(i / 60) + 8).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}:00Z` }));
@@ -1739,6 +1748,31 @@ test.describe("servicios (D9)", () => {
     await expect(page.getByRole("link", { name: "Services and engagements" })).toHaveAttribute("href", "/app/servicios/");
   });
 
+  test("expediente traspasado al owner: los mensajes de quien lo abrió y el aviso se distinguen del equipo", async ({ page, context }) => {
+    const LEFT = "00000000-0000-4000-8000-0000000000b3";
+    await setup(context, {
+      svc: {
+        ...data(),
+        messages: [
+          msg(1, 1, LEFT, "Necesitamos el alta en OSS.", "client"),
+          msg(1, 2, OTHER, "Lo revisamos hoy."),
+          msg(1, 3, null, "Este expediente ha pasado al propietario de la empresa porque quien lo abrió ya no forma parte de ella."),
+          msg(1, 4, USER_ID, "Sigo yo con esto."),
+        ],
+      },
+    });
+    await gotoReady(page, `/app/servicios/expedientes/${kid(1)}/`);
+    const m = t(page, "message");
+    await expect(m).toHaveCount(4);
+    await expect(m.nth(0)).toHaveAttribute("data-from", "requester");
+    await expect(m.nth(0)).toContainText("Original requester");
+    await expect(m.nth(1)).toHaveAttribute("data-from", "team");
+    await expect(m.nth(2)).toHaveAttribute("data-from", "notice");
+    await expect(m.nth(2)).toContainText("Notice");
+    await expect(m.nth(2)).toContainText("This request was moved to the company owner because the person who opened it is no longer part of the company.");
+    await expect(m.nth(3)).toHaveAttribute("data-from", "you");
+  });
+
   test("responder: envía el texto recortado, avisa y enseña el mensaje; vacío o con caracteres de control no sale", async ({ page, context }) => {
     await setup(context, { svc: data() });
     await gotoReady(page, `/app/servicios/expedientes/${kid(1)}/`);
@@ -1790,7 +1824,7 @@ test.describe("servicios (D9)", () => {
     await expect(blocks).toBeVisible();
     await expect(blocks.getByRole("heading", { name: "Tasks" })).toBeVisible();
     await expect(blocks.getByRole("heading", { name: "Your engagements" })).toBeVisible();
-    await expect(t(page, "task").filter({ hasText: "Reply to ECC: Something else or not sure" })).toHaveCount(1);
+    await expect(t(page, "task").filter({ hasText: "Reply to ECC in your request “Something else or not sure”" })).toHaveCount(1);
     // Sin perfil de cumplimiento lo pide la tarjeta de D5 (`profile-prompt`); la lista de tareas no lo repite.
     await expect(t(page, "profile-prompt")).toBeVisible();
     await expect(t(page, "task").filter({ hasText: "Tell us where and how you sell" })).toHaveCount(0);

@@ -32,6 +32,8 @@ export function mapDbError(e: DbErrorLike): ServiceErrorCode {
   if (msg.includes("case_daily_limit")) return "daily_limit";
   if (msg.includes("message_rate_limit")) return "rate";
   if (msg.includes("terms_not_accepted")) return "terms";
+  // Espejo del catálogo en la base (migración 20261207160000_services.sql): servicio de un país que no se ofrece a esta empresa.
+  if (msg.includes("case_service_ineligible")) return "ineligible";
   if (code === "42501") return "forbidden";
   if (code === "23514" || code === "23502" || code.startsWith("22")) return "invalid";
   return "unavailable";

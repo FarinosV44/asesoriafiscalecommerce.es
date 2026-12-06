@@ -4,7 +4,7 @@
  */
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createTestDb, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
+import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
 const U = "d9000000-0000-4000-8000-000000000001";
 let t: TestDb;
@@ -68,4 +68,24 @@ describe("reversión", () => {
     const bt = (await db.one<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'case_messages_body_check'`)).d;
     expect(bt).not.toContain("btrim");
   }, 60_000);
+});
+
+describe("reversión de la ronda de seguridad (hallazgos 1 a 3) y del traspaso al owner", () => {
+  it("devuelve políticas, disparadores, columnas de case_messages, la ficha del panel y el límite de mensajes a como estaban sin esta migración", async () => {
+    const snapshot = async (db: TestDb) => ({
+      policies: (await db.db.query(`select tablename, policyname, cmd, permissive, roles::text as roles, qual, with_check from pg_policies where tablename in ('cases', 'case_messages') order by 1, 2`)).rows,
+      limit: (await db.one<{ s: string }>(`select replace(prosrc, chr(13), '') as s from pg_proc where proname = 'case_messages_client_limit'`)).s.trim(),
+      triggers: (await db.db.query(`select tgrelid::regclass::text as t, tgname from pg_trigger where not tgisinternal and tgrelid in ('public.cases'::regclass, 'public.case_messages'::regclass, 'public.entity_members'::regclass) order by 1, 2`)).rows,
+      columns: (await db.db.query(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'case_messages' order by 1`)).rows,
+      detail: (await db.one<{ s: string }>(`select replace(prosrc, chr(13), '') as s from pg_proc where proname = 'admin_case_detail'`)).s.trim(),
+      functions: (await db.db.query(`select proname from pg_proc where proname in ('client_service_catalog', 'is_eu27', 'cases_client_catalog', 'case_messages_client_length', 'case_messages_author_kind', 'entity_member_cases_to_owner') order by 1`)).rows,
+    });
+    const before = await createTestDb({ migrate: false });
+    for (const f of migrationFiles()) if (path.basename(f) !== "20261207160000_services.sql") await before.db.exec(readSql(f));
+    const reverted = await createTestDb();
+    await reverted.db.exec(readSql(path.join(rollbackDir, "20261207160000_services.down.sql")));
+    const [a, b] = [await snapshot(before), await snapshot(reverted)];
+    expect(b.functions).toEqual([]);
+    expect(b).toEqual(a);
+  }, 120_000);
 });

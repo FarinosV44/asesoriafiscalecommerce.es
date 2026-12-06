@@ -43,9 +43,22 @@ export function parseCase(row: unknown, userId: string): CaseView | null {
   return { id: id.toLowerCase(), serviceId, title: str(r.title, 200) ?? serviceId, status, own: r.client_id === userId, createdAt: created, updatedAt: updated };
 }
 
+/**
+ * Aviso sin autor que la base escribe en el hilo cuando un expediente abierto pasa al owner porque quien lo abrió sale de la empresa
+ * (migración 20261207160000_services.sql, decisión del propietario del 06/12/2026). Se guarda en español (lo lee el equipo en el panel);
+ * la pantalla lo enseña en el idioma de la persona. Una prueba comprueba que es el mismo texto que la migración.
+ */
+export const CASE_TRANSFER_NOTE = "Este expediente ha pasado al propietario de la empresa porque quien lo abrió ya no forma parte de ella.";
+
+/** Quién escribió: tú, el equipo de ECC, quien abrió la solicitud (si ya no eres tú: expediente traspasado) o un aviso del sistema. */
+export type MessageFrom = "you" | "team" | "requester" | "notice";
+
 export interface MessageView {
   id: string;
+  from: MessageFrom;
   fromYou: boolean;
+  /** Aviso conocido que la pantalla traduce; null si es otro aviso (se enseña su texto). */
+  notice: "transferred" | null;
   body: string;
   createdAt: string;
 }
@@ -57,7 +70,10 @@ export function parseMessage(row: unknown, userId: string): MessageView | null {
   const body = typeof r.body === "string" && r.body.length > 0 && r.body.length <= 10_000 ? r.body : null;
   const created = iso(r.created_at);
   if (!id || !body || !created) return null;
-  return { id, fromYou: r.author_id === userId, body, createdAt: created };
+  // `author_kind` lo fija la base al insertar. Sin él (respuesta sin la columna), lo que no es tuyo se toma por del equipo.
+  const from: MessageFrom = r.author_id === userId ? "you" : r.author_kind === "client" ? "requester" : r.author_kind === "system" ? "notice" : "team";
+  const notice = from === "notice" && body === CASE_TRANSFER_NOTE ? "transferred" : null;
+  return { id, from, fromYou: from === "you", notice, body, createdAt: created };
 }
 
 export interface EngagementView {
@@ -168,14 +184,17 @@ export function buildServiceTasks(input: { cases: readonly CaseView[]; engagemen
 export function formatDay(value: string, lang: "en" | "es"): string {
   const date = DAY_RE.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "es-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "short", year: "numeric" }).format(date);
+  return hardSpaces(new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "es-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "short", year: "numeric" }).format(date));
 }
+
+/** Espacios duros (U+00A0) en una fecha: «6 dic 2026» no se parte al final de una línea. */
+const hardSpaces = (s: string) => s.replace(/ /g, "\u00a0");
 
 /** Fecha y hora (Madrid) de un mensaje. */
 export function formatDateTime(value: string, lang: "en" | "es"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "es-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+  return hardSpaces(new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "es-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date));
 }
 
 /** Página `n` (desde 1) de una lista paginada en el servidor: acota valores raros de la URL. */

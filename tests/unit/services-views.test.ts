@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { servicesCopy } from "@/content/platform/services-copy";
-import { buildServiceTasks, engagementModeView, madridToday, pageParam, parseCase, parseEngagement, parseMessage, type TaskCopy } from "@/server/services/views";
+import { CASE_TRANSFER_NOTE, buildServiceTasks, engagementModeView, formatDateTime, formatDay, madridToday, pageParam, parseCase, parseEngagement, parseMessage, type TaskCopy } from "@/server/services/views";
 
 vi.mock("server-only", () => ({}));
 const { renderCaseOpenedEmail, teamRecipient, notifyTeamCaseOpened, caseOpenedDedupeKey } = await import("@/server/services/notify");
@@ -49,6 +51,27 @@ describe("parseCase y parseMessage", () => {
     expect(parseMessage({ ...row, author_id: "staff" }, U)).toMatchObject({ fromYou: false });
     expect(parseMessage({ ...row, body: "" }, U)).toBeNull();
     expect(parseMessage({ ...row, created_at: "ayer" }, U)).toBeNull();
+  });
+
+  it("mensajes de un expediente traspasado al owner: quién escribió sale de author_kind, no de client_id (decisión del 06/12/2026)", () => {
+    const row = { id: "m1", author_id: "otra", body: "Hola", created_at: "2026-12-01T10:00:00Z" };
+    expect(parseMessage({ ...row, author_id: U, author_kind: "client" }, U)).toMatchObject({ from: "you", fromYou: true });
+    expect(parseMessage({ ...row, author_kind: "staff" }, U)).toMatchObject({ from: "team", fromYou: false });
+    expect(parseMessage({ ...row, author_kind: "client" }, U)).toMatchObject({ from: "requester" });
+    expect(parseMessage({ ...row, author_id: null, author_kind: "system", body: CASE_TRANSFER_NOTE }, U)).toMatchObject({ from: "notice", notice: "transferred" });
+    expect(parseMessage({ ...row, author_id: null, author_kind: "system", body: "Otro aviso" }, U)).toMatchObject({ from: "notice", notice: null, body: "Otro aviso" });
+    // Sin la columna (respuesta antigua): como hasta ahora, lo que no es tuyo es del equipo.
+    expect(parseMessage(row, U)).toMatchObject({ from: "team" });
+  });
+
+  it("el aviso de traspaso es el mismo texto que escribe la migración", () => {
+    expect(readFileSync(path.join(process.cwd(), "supabase/migrations/20261207160000_services.sql"), "utf8")).toContain(`'${CASE_TRANSFER_NOTE}'`);
+  });
+
+  it("fechas con espacios duros: no se parten al final de una línea", () => {
+    expect(formatDay("2026-12-06", "es")).toBe("6\u00a0dic\u00a02026");
+    expect(formatDay("2026-12-06", "en")).toBe("6\u00a0Dec\u00a02026");
+    expect(formatDateTime("2026-12-02T11:00:00Z", "es")).not.toMatch(/ /);
   });
 });
 

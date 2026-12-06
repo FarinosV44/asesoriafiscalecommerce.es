@@ -8,7 +8,7 @@ import { platformLang } from "@/lib/platform-i18n";
 import { requireEntity } from "@/server/app/entity";
 import { isCaseId } from "@/server/services/core";
 import { loadThread } from "@/server/services/data";
-import { formatDateTime, formatDay } from "@/server/services/views";
+import { formatDateTime, formatDay, type MessageFrom } from "@/server/services/views";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: servicesCopy(await platformLang()).thread.titleFallback };
@@ -16,12 +16,21 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const dynamic = "force-dynamic";
 
+/** Mensajes a ancho completo de la tarjeta (centrada en la columna del área privada): ningún mensaje ni el formulario fijan su propio ancho. */
+const MESSAGE_TONE: Record<MessageFrom, string> = {
+  you: "border-sand-300 bg-cream-100",
+  team: "border-ink-700/25 bg-cream-50",
+  requester: "border-sand-300 bg-cream-50",
+  notice: "border-ink-700/25 border-dashed bg-transparent text-ink-700",
+};
+
 const TONE: Record<CaseStatus, PillTone> = { requested: "info", quoted: "info", accepted: "ok", in_progress: "info", waiting_client: "warn", closed: "neutral", cancelled: "neutral" };
 
 /**
  * Conversación de una solicitud (`case_messages`). Solo la abre quien la creó (la RLS ya impide leer los mensajes de un compañero; aquí
  * además se filtra por empresa activa y cliente, y cualquier otro caso es 404). Los mensajes son TEXTO PLANO: se pintan como texto de
- * React (escapado), con los saltos de línea conservados, nunca como HTML ni como texto con formato. El equipo se muestra como «Equipo de ECC» sin nombres.
+ * React (escapado), con los saltos de línea conservados, nunca como HTML ni como texto con formato. El equipo se muestra como «Equipo de ECC» sin nombres;
+ * en un expediente traspasado al owner, los mensajes de quien lo abrió salen como «Quien abrió la solicitud» y el aviso de traspaso, traducido.
  */
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
@@ -66,12 +75,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         ) : (
           <ol className="space-y-4" data-testid="message-list">
             {thread.messages.map((m) => (
-              <li key={m.id} className={`max-w-3xl rounded-card border p-4 ${m.fromYou ? "border-sand-300 bg-cream-100" : "border-ink-700/25 bg-cream-50"}`} data-testid="message" data-from={m.fromYou ? "you" : "team"}>
+              <li key={m.id} className={`rounded-card border p-4 ${MESSAGE_TONE[m.from]}`} data-testid="message" data-from={m.from}>
                 <p className="text-ink-700 flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-                  <span className="font-semibold">{m.fromYou ? c.thread.you : c.thread.team}</span>
+                  <span className="font-semibold">{c.thread[m.from]}</span>
                   <time dateTime={m.createdAt}>{c.thread.at(formatDateTime(m.createdAt, lang))}</time>
                 </p>
-                <p className="wrap-anywhere mt-2 whitespace-pre-wrap">{m.body}</p>
+                {m.notice === "transferred" ? <p className="mt-2">{c.thread.transferred}</p> : <p className="wrap-anywhere mt-2 whitespace-pre-wrap">{m.body}</p>}
               </li>
             ))}
           </ol>

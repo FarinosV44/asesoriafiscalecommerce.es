@@ -52,7 +52,7 @@ async function writableTables(db: TestDb) {
 
 /** Una inserción válida por tabla con privilegio de INSERT ($1 = empresa de SEEDED, $2 = SEEDED). */
 const INSERTS: Record<string, string> = {
-  cases: `insert into public.cases (client_id, entity_id, service_id, title) values ($2, $1, 'oss', 'Alta OSS')`,
+  cases: `insert into public.cases (client_id, entity_id, service_id, title) values ($2, $1, 'oss-registration', 'Alta OSS')`, // id del catálogo: la base lo exige desde D9
   case_messages: `insert into public.case_messages (case_id, author_id, body) select id, $2, 'hola' from public.cases where entity_id = $1 and status = 'requested' limit 1`,
   country_registrations: `insert into public.country_registrations (entity_id, country, kind, status, managed_by, representative) values ($1, 'IT', 'vat', 'planned', 'client', 'none')`,
   oss_sales: `insert into public.oss_sales (entity_id, year, month, destination_country, net_amount_cents) values ($1, 2026, 11, 'IT', 1000)`,

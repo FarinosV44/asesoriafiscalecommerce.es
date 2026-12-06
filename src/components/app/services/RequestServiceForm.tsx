@@ -82,7 +82,7 @@ export function RequestServiceForm({ lang, entityId, options, initial, canReques
       data-service={o.id}
       className={
         "border-sand-300 bg-cream-50 relative flex gap-3 rounded-card border p-4 transition-colors has-[:checked]:border-ink-900 has-[:checked]:bg-cream-100 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink-900 has-[:focus-visible]:ring-offset-2 " +
-        (o.eligible ? "hover:border-ink-700 cursor-pointer" : "opacity-80")
+        (o.eligible ? "hover:border-ink-700 cursor-pointer" : "")
       }
     >
       <input
@@ -103,7 +103,7 @@ export function RequestServiceForm({ lang, entityId, options, initial, canReques
   );
 
   return (
-    <form className="max-w-3xl space-y-8" noValidate onSubmit={submit} data-testid="request-service-form">
+    <form className="space-y-8" noValidate onSubmit={submit} data-testid="request-service-form">
       {!canRequest && (
         <Alert tone="info" testId="request-viewer">
           {c.viewerNotice}
@@ -127,15 +127,18 @@ export function RequestServiceForm({ lang, entityId, options, initial, canReques
                     eligible: o.eligible,
                     children: (
                       <>
-                        <span className="flex flex-col gap-x-4 gap-y-1 md:flex-row md:items-baseline md:justify-between">
-                          <span className="wrap-anywhere font-semibold">{o.title}</span>
-                          <span className="text-ink-900 text-sm font-semibold md:shrink-0 md:text-right">{o.priceText}</span>
+                        {/* Sin poder pedirlo, se atenúa lo del servicio, no el aviso de por qué (que se lee entero). */}
+                        <span className={o.eligible ? "block" : "block opacity-80"}>
+                          <span className="flex flex-col gap-x-4 gap-y-1 md:flex-row md:items-baseline md:justify-between">
+                            <span className="wrap-anywhere font-semibold">{o.title}</span>
+                            <span className="text-ink-900 text-sm font-semibold md:shrink-0 md:text-right">{o.priceText}</span>
+                          </span>
+                          <span className="mt-1 flex flex-wrap items-center gap-2">
+                            <Pill tone={o.priceKind === "fixed" ? "ok" : "neutral"}>{o.priceKind === "fixed" ? c.priceFixed : c.priceQuote}</Pill>
+                            <span className="text-ink-700 text-sm">{c.mode[o.mode]}</span>
+                          </span>
+                          {o.prior && <span className="text-ink-700 mt-2 block text-sm text-pretty">{c.prior}</span>}
                         </span>
-                        <span className="mt-1 flex flex-wrap items-center gap-2">
-                          <Pill tone={o.priceKind === "fixed" ? "ok" : "neutral"}>{o.priceKind === "fixed" ? c.priceFixed : c.priceQuote}</Pill>
-                          <span className="text-ink-700 text-sm">{c.mode[o.mode]}</span>
-                        </span>
-                        {o.prior && <span className="text-ink-700 mt-2 block text-sm text-pretty">{c.prior}</span>}
                         {!o.eligible && o.reason && (
                           <span className="text-ink-700 mt-2 block text-sm text-pretty">
                             <strong className="font-semibold">{c.notEligible}.</strong> {o.reason}

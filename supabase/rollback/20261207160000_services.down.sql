@@ -1,4 +1,77 @@
--- Reversión de 20261207160000_services.sql: vuelve a los checks de la cimentación (sin recorte ni caracteres) y quita `case_opened`
+-- Reversión de 20261207160000_services.sql, en orden inverso.
+-- 5. Traspaso al owner y autor de los mensajes. OJO: los expedientes ya traspasados NO vuelven a quien los abrió (su client_id queda
+--    con el owner; los avisos sin autor del hilo se conservan). La ficha del panel vuelve a la de 20261205120000_admin.sql.
+drop trigger if exists entity_members_cases_to_owner on public.entity_members;
+drop function if exists app_private.entity_member_cases_to_owner();
+create or replace function public.admin_case_detail(p_case uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v jsonb;
+begin
+  perform app_private.require_service_role();
+  select jsonb_build_object(
+    'id', c.id,
+    'title', c.title,
+    'status', c.status,
+    'service_id', c.service_id,
+    'client_id', c.client_id,
+    'client_email', u.email,
+    'client_name', p.full_name,
+    'company_name', p.company_name,
+    'assigned_to', c.assigned_to,
+    'assigned_name', st.display_name,
+    'created_at', c.created_at,
+    'updated_at', c.updated_at,
+    'messages', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', t.id, 'from_staff', t.author_id is distinct from c.client_id, 'author_id', t.author_id, 'body', t.body,
+               'created_at', t.created_at, 'email_status', t.email_status, 'emailed_at', t.emailed_at)
+             order by t.created_at, t.id)
+      from (select m.* from public.case_messages m where m.case_id = c.id order by m.created_at desc, m.id desc limit 500) t), '[]'::jsonb)
+  ) into v
+  from public.cases c
+  left join public.profiles p on p.id = c.client_id
+  left join auth.users u on u.id = c.client_id
+  left join public.staff st on st.user_id = c.assigned_to
+  where c.id = p_case;
+  return v;
+end $$;
+drop trigger if exists case_messages_author_kind on public.case_messages;
+drop function if exists app_private.case_messages_author_kind();
+alter table public.case_messages drop column if exists author_kind;
+
+-- 4. Catálogo, país y tope de texto.
+drop trigger if exists case_messages_client_length on public.case_messages;
+drop function if exists app_private.case_messages_client_length();
+drop trigger if exists cases_client_catalog on public.cases;
+drop function if exists app_private.cases_client_catalog();
+drop function if exists app_private.client_service_catalog();
+drop function if exists app_private.is_eu27(text);
+
+-- 3. Políticas: las de 20261203230000_app_domain.sql (cases_select, cases_insert_client) y 20261203220000_foundations.sql
+--    (messages_select, messages_insert). OJO: al revertir vuelve el hallazgo 1 de la auditoría de D9 (un miembro quitado o degradado
+--    sigue leyendo y escribiendo en sus expedientes).
+drop policy if exists cases_select on public.cases;
+create policy cases_select on public.cases for select to authenticated
+  using (client_id = auth.uid()
+      or (assigned_to = auth.uid() and app_private.is_assigned_staff(id))
+      or entity_id = any (array(select app_private.my_entity_ids('admin'))));
+drop policy if exists cases_insert_client on public.cases;
+create policy cases_insert_client on public.cases for insert to authenticated
+  with check (client_id = auth.uid() and status = 'requested' and assigned_to is null and engagement_id is null
+              and (entity_id is null or entity_id = any (array(select app_private.my_entity_ids('member')))));
+drop policy if exists messages_select on public.case_messages;
+create policy messages_select on public.case_messages for select to authenticated
+  using (app_private.is_assigned_staff(case_id)
+      or exists (select 1 from public.cases c where c.id = case_id and c.client_id = auth.uid()));
+drop policy if exists messages_insert on public.case_messages;
+create policy messages_insert on public.case_messages for insert to authenticated
+  with check (author_id = auth.uid() and (
+    app_private.is_assigned_staff(case_id)
+    or exists (select 1 from public.cases c where c.id = case_id and c.client_id = auth.uid() and c.status not in ('closed', 'cancelled'))));
+
+-- 1 y 2.
+-- vuelve a los checks de la cimentación (sin recorte ni caracteres) y quita `case_opened`
 -- del check de `email_log.kind`. Antes hay que borrar o cambiar las filas de email_log con kind = 'case_opened'.
 alter table public.cases drop constraint cases_title_check;
 alter table public.cases add constraint cases_title_check check (length(title) between 1 and 200);

@@ -8,6 +8,21 @@
 --    sustituyen los caracteres prohibidos por un espacio antes de añadir los checks.
 -- 2. `email_log.kind` admite `case_opened` (aviso al equipo de una solicitud nueva). Se AÑADE al check vigente leyendo su definición,
 --    en lugar de reescribir la lista: otras unidades amplían ese mismo check en sus migraciones y no hay que pisarlas.
+-- 3. Auditoría de seguridad de D9, hallazgo 1: la rama del AUTOR en `cases_select`, `messages_select` y `messages_insert` exige
+--    pertenencia VIGENTE a la empresa del expediente (cualquier rol para leer, `member` o superior para escribir). Antes bastaba
+--    `client_id = auth.uid()`: quien era quitado o degradado a visor seguía leyendo y escribiendo en sus expedientes por la Data API.
+--    El resto de cada política no cambia (personal asignado; owner y admin leen los expedientes de la empresa, no sus mensajes). Los
+--    expedientes antiguos SIN empresa (`entity_id is null`, de los cimientos) siguen siendo de su autor.
+--    Hallazgo 2: `cases_insert_client` exige empresa (`entity_id is not null`): ningún camino de la aplicación abre ya un expediente
+--    sin empresa (D9 usa `open_client_case(p_entity, …)`).
+-- 4. Hallazgo 3: lo que abre un cliente (RPC o Data API directa) se valida contra el ESPEJO del catálogo
+--    (`app_private.client_service_catalog()`, paridad con src/content/service-catalog.ts en tests/unit/services-catalog-sql.test.ts):
+--    servicio conocido, título del catálogo (el que manda el cliente se ignora) y elegibilidad por el país de la empresa (`ES` solo
+--    España; `EU` España u otro Estado de la UE, `app_private.is_eu27()`, espejo de src/rules/countries.ts). Y lo que ESCRIBE un
+--    cliente en `case_messages` tiene un tope de 4.000 caracteres (src/lib/app/case-text.ts, CASE_BODY_MAX); el personal, 10.000.
+-- 5. Decisión del propietario (06/12/2026): cuando alguien sale de una empresa, sus expedientes ABIERTOS de esa empresa pasan al
+--    owner, con un aviso sin autor en el hilo; `case_messages.author_kind` (client, staff, system) distingue quién escribió cada
+--    mensaje y la ficha del panel (`admin_case_detail`) lo usa para `from_staff`. La migración de TEAM no se toca.
 -- NO aplicada en ningún proyecto. Reversión: supabase/rollback/20261207160000_services.down.sql.
 
 update public.cases
@@ -42,3 +57,226 @@ begin
     execute format('alter table public.email_log add constraint email_log_kind_check %s', v_def);
   end if;
 end $$;
+
+-- =====================================================================
+-- 3. Pertenencia vigente en la rama del autor (auditoría D9, hallazgos 1 y 2)
+-- =====================================================================
+drop policy cases_select on public.cases;
+create policy cases_select on public.cases for select to authenticated
+  using ((client_id = auth.uid() and (entity_id is null or entity_id = any (array(select app_private.my_entity_ids('viewer')))))
+      or (assigned_to = auth.uid() and app_private.is_assigned_staff(id))
+      or entity_id = any (array(select app_private.my_entity_ids('admin'))));
+
+drop policy messages_select on public.case_messages;
+create policy messages_select on public.case_messages for select to authenticated
+  using (app_private.is_assigned_staff(case_id)
+      or exists (select 1 from public.cases c where c.id = case_id and c.client_id = auth.uid()
+                 and (c.entity_id is null or c.entity_id = any (array(select app_private.my_entity_ids('viewer'))))));
+
+drop policy messages_insert on public.case_messages;
+create policy messages_insert on public.case_messages for insert to authenticated
+  with check (author_id = auth.uid() and (
+    app_private.is_assigned_staff(case_id)
+    or exists (select 1 from public.cases c where c.id = case_id and c.client_id = auth.uid() and c.status not in ('closed', 'cancelled')
+               and (c.entity_id is null or c.entity_id = any (array(select app_private.my_entity_ids('member')))))));
+
+drop policy cases_insert_client on public.cases;
+create policy cases_insert_client on public.cases for insert to authenticated
+  with check (client_id = auth.uid() and status = 'requested' and assigned_to is null and engagement_id is null
+              and entity_id is not null and entity_id = any (array(select app_private.my_entity_ids('member'))));
+
+-- =====================================================================
+-- 4. Catálogo, título y país de lo que abre un cliente; tope de lo que escribe (auditoría D9, hallazgo 3)
+-- =====================================================================
+-- Espejo de SERVICE_CATALOG (id y título en español) más la consulta general; `established_in` repite `eligibility.establishedIn`.
+create or replace function app_private.client_service_catalog() returns table (id text, title text, established_in text)
+language sql immutable set search_path = pg_temp as $$
+  select v.id, v.title, v.established_in from (values
+    ('vat-registration', 'NIF y alta en IVA en otro país de la UE', null),
+    ('vat-returns', 'Declaraciones periódicas de IVA en ese país', null),
+    ('fiscal-representation', 'Representación fiscal en España: NIF y alta', null),
+    ('oss-registration', 'Alta en la ventanilla única OSS', null),
+    ('oss-returns', 'Declaración OSS trimestral (modelo 369)', null),
+    ('ioss-registration', 'Alta en IOSS', 'EU'),
+    ('roi-registration', 'Alta en el ROI (operador intracomunitario)', null),
+    ('ec-sales-list', 'Modelo 349', null),
+    ('intrastat-returns', 'Declaración Intrastat mensual', null),
+    ('eori-registration', 'Alta en el EORI', null),
+    ('epr-packaging-registration', 'Registro de productor de envases', null),
+    ('epr-packaging-returns', 'Declaraciones de envases', null),
+    ('epr-authorised-rep', 'Representante autorizado EPR de envases: alta y registro', null),
+    ('weee-registration', 'Inscripción en el Registro de aparatos eléctricos (RII-AEE)', 'ES'),
+    ('batteries-registration', 'Inscripción como productor de pilas y baterías', 'ES'),
+    ('textiles-registration', 'Análisis y registro como productor textil', null),
+    ('gpsr-responsible-person', 'Seguridad de productos (GPSR): persona responsable en la UE', null),
+    ('labelling-review', 'Revisión de etiquetado y marcado CE por línea de producto', null),
+    ('legal-consultation', 'Consulta jurídica con abogado (videollamada)', null),
+    ('legal-texts', 'Textos legales de tienda online', null),
+    ('contract-review', 'Revisión de un contrato con proveedor, agencia o marketplace', null),
+    ('vat-refund-360', 'Solicitud de devolución de IVA extranjero (modelo 360)', null),
+    ('general', 'Consulta general', null)
+  ) as v (id, title, established_in)
+$$;
+
+-- Los 27 Estados de la UE (src/rules/countries.ts, EU27; Grecia es GR como en reg_oss_eu_only).
+create or replace function app_private.is_eu27(p_country text) returns boolean
+language sql immutable set search_path = pg_temp as $$
+  select coalesce(p_country = any (array['AT','BE','BG','CY','CZ','DE','DK','EE','ES','FI','FR','GR','HR','HU','IE','IT','LT','LU',
+                                         'LV','MT','NL','PL','PT','RO','SE','SI','SK']), false)
+$$;
+
+-- Vale para cualquier alta del propio cliente (open_client_case es SECURITY INVOKER y la Data API directa pasa por aquí igual). Las
+-- altas del servidor o del personal (sin auth.uid() o para otro cliente) no se tocan. Corre antes que el límite diario (orden
+-- alfabético de los disparadores BEFORE): un servicio rechazado no gasta cupo. El país solo se mira si quien abre es miembro con
+-- escritura de la empresa (si no, la RLS lo rechaza después y aquí no se revela nada de una empresa ajena).
+create or replace function app_private.cases_client_catalog() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_title text;
+  v_where text;
+  v_country text;
+begin
+  if auth.uid() is null or new.client_id is distinct from auth.uid() then
+    return new;
+  end if;
+  select c.title, c.established_in into v_title, v_where from app_private.client_service_catalog() c where c.id = new.service_id;
+  if v_title is null then
+    raise exception 'case_service_unknown' using errcode = '22023';
+  end if;
+  new.title := v_title;
+  if v_where is not null and new.entity_id is not null then
+    select e.country_of_establishment into v_country
+      from public.entities e
+     where e.id = new.entity_id and e.id = any (array(select app_private.my_entity_ids('member')));
+    if v_country is not null and not (v_country = 'ES' or (v_where = 'EU' and app_private.is_eu27(v_country))) then
+      raise exception 'case_service_ineligible' using errcode = 'P0001';
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger cases_client_catalog before insert on public.cases
+  for each row execute function app_private.cases_client_catalog();
+
+
+-- Tope de 4.000 caracteres de lo que escribe un cliente (src/lib/app/case-text.ts, CASE_BODY_MAX). Disparador PROPIO en lugar de
+-- redefinir case_messages_client_limit (de los cimientos, y que otras unidades redefinen): corre antes que él (orden alfabético) y
+-- con el mismo criterio de quién cuenta como cliente; no toca a quien escribe con otro author_id (la RLS ya lo rechaza).
+create or replace function app_private.case_messages_client_length() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null or new.author_id is null or new.author_id is distinct from auth.uid()
+     or exists (select 1 from public.staff s where s.user_id = new.author_id) then
+    return new;
+  end if;
+  if length(new.body) > 4000 then
+    raise exception 'case_message_too_long' using errcode = '23514', hint = 'Como mucho 4.000 caracteres';
+  end if;
+  return new;
+end $$;
+create trigger case_messages_client_length before insert on public.case_messages
+  for each row execute function app_private.case_messages_client_length();
+
+-- =====================================================================
+-- 5. Quien sale de la empresa: sus expedientes abiertos pasan al owner (decisión del propietario, 06/12/2026, docs/DECISIONS.md)
+-- =====================================================================
+-- Quién escribió cada mensaje, fijado al insertarlo: `staff` (equipo de ECC), `client` (cliente) o `system` (aviso sin autor, como el
+-- traspaso). Hace falta porque un expediente traspasado tiene mensajes de un cliente que ya no es `client_id`: sin esta columna la
+-- pantalla del cliente y la ficha del panel los tomarían por mensajes del equipo. No la fija quien inserta (no está en el GRANT de
+-- columnas del cliente y el disparador la sobrescribe siempre). Filas previas: autor del personal o sin autor (personal con la cuenta
+-- borrada, como suponía la ficha del panel) = `staff`; el resto, `client`.
+alter table public.case_messages add column author_kind text not null default 'client'
+  check (author_kind in ('client', 'staff', 'system'));
+update public.case_messages m
+   set author_kind = 'staff'
+ where m.author_id is null or exists (select 1 from public.staff s where s.user_id = m.author_id);
+
+create or replace function app_private.case_messages_author_kind() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  new.author_kind := case
+    when new.author_id is null then 'system'
+    when exists (select 1 from public.staff s where s.user_id = new.author_id) then 'staff'
+    else 'client'
+  end;
+  return new;
+end $$;
+create trigger case_messages_author_kind before insert on public.case_messages
+  for each row execute function app_private.case_messages_author_kind();
+
+-- Traspaso al owner, en la MISMA transacción que borra la fila de entity_members (team_remove_member, team_leave o cualquier otro
+-- borrado de la fila): los expedientes de esa empresa abiertos (no cerrados ni cancelados) cuyo cliente era quien sale pasan a
+-- `client_id = owner`, y cada uno recibe un aviso sin autor en su hilo (sin nombres ni correos: solo qué pasó). El owner ve así el
+-- hilo entero (messages_select) y puede seguir escribiendo. NO se traspasa:
+--   * si quien sale es el propio owner, o la empresa no tiene owner (se quedan como están; quien sale ya no los ve: hallazgo 1);
+--   * si la fila desaparece porque se borra la empresa o la cuenta (cascada): la empresa con expedientes no se puede borrar
+--     (restrict) y el borrado de la cuenta sigue su propio camino;
+--   * si alguien pasa a visor: sigue leyendo y no escribe (hallazgo 1).
+-- Los expedientes cerrados o cancelados no cambian (siguen a nombre de quien los abrió, que ya no los ve).
+create or replace function app_private.entity_member_cases_to_owner() returns trigger
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_owner uuid;
+begin
+  if old.role = 'owner'
+     or not exists (select 1 from public.entities e where e.id = old.entity_id)
+     or not exists (select 1 from public.profiles p where p.id = old.user_id) then
+    return null;
+  end if;
+  select m.user_id into v_owner from public.entity_members m where m.entity_id = old.entity_id and m.role = 'owner';
+  if v_owner is null or v_owner = old.user_id then
+    return null;
+  end if;
+  with moved as (
+    update public.cases c
+       set client_id = v_owner
+     where c.entity_id = old.entity_id and c.client_id = old.user_id and c.status not in ('closed', 'cancelled')
+    returning c.id
+  )
+  insert into public.case_messages (case_id, author_id, body)
+  select moved.id, null,
+         'Este expediente ha pasado al propietario de la empresa porque quien lo abrió ya no forma parte de ella.'
+    from moved;
+  return null;
+end $$;
+create trigger entity_members_cases_to_owner after delete on public.entity_members
+  for each row execute function app_private.entity_member_cases_to_owner();
+
+-- Ficha del panel (20261205120000_admin.sql): `from_staff` sale de author_kind (antes, «el autor no es el cliente», que tras un
+-- traspaso marcaba como del equipo los mensajes del cliente anterior). Añade `author_kind` para distinguir el aviso del sistema.
+create or replace function public.admin_case_detail(p_case uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v jsonb;
+begin
+  perform app_private.require_service_role();
+  select jsonb_build_object(
+    'id', c.id,
+    'title', c.title,
+    'status', c.status,
+    'service_id', c.service_id,
+    'client_id', c.client_id,
+    'client_email', u.email,
+    'client_name', p.full_name,
+    'company_name', p.company_name,
+    'assigned_to', c.assigned_to,
+    'assigned_name', st.display_name,
+    'created_at', c.created_at,
+    'updated_at', c.updated_at,
+    'messages', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', t.id, 'from_staff', t.author_kind = 'staff', 'author_kind', t.author_kind, 'author_id', t.author_id, 'body', t.body,
+               'created_at', t.created_at, 'email_status', t.email_status, 'emailed_at', t.emailed_at)
+             order by t.created_at, t.id)
+      from (select m.* from public.case_messages m where m.case_id = c.id order by m.created_at desc, m.id desc limit 500) t), '[]'::jsonb)
+  ) into v
+  from public.cases c
+  left join public.profiles p on p.id = c.client_id
+  left join auth.users u on u.id = c.client_id
+  left join public.staff st on st.user_id = c.assigned_to
+  where c.id = p_case;
+  return v;
+end $$;
+
+revoke all on function app_private.client_service_catalog(), app_private.is_eu27(text), app_private.cases_client_catalog(),
+  app_private.case_messages_client_length(), app_private.case_messages_author_kind(), app_private.entity_member_cases_to_owner()
+  from public, anon, authenticated;

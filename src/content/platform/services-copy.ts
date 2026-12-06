@@ -96,6 +96,11 @@ export interface ServicesCopy {
     empty: string;
     you: string;
     team: string;
+    /** Quien abrió la solicitud cuando ya no eres tú (expediente traspasado al owner). */
+    requester: string;
+    notice: string;
+    /** Aviso de traspaso (CASE_TRANSFER_NOTE), en el idioma de la persona. */
+    transferred: string;
     at: (d: string) => string;
     older: (n: number) => string;
     replyLabel: string;
@@ -274,7 +279,7 @@ const en: ServicesCopy = {
     legendHint: "Prices exclude VAT, official fees, collective scheme contributions and third-party costs.",
     area: { vat: "VAT", oss: "OSS and IOSS", customs: "Intra-EU and imports", epr: "EPR registrations", product: "Product compliance", legal: "Legal", refund: "VAT refunds" },
     mode: { direct: "Provided directly by ECC", collaborator: "Provided with a collaborator we name in the quote", mixed: "Provided by ECC, with a named collaborator where the case needs one" },
-    prior: "Subject to acceptance of the engagement: we study your case, check identity and conflicts and agree a written mandate before starting. Our name is not used for you before that.",
+    prior: "Subject to acceptance of the engagement: we study your case, check identity and conflicts and agree a written mandate before starting. We do not act in your name before then.",
     priceFixed: "Fixed price",
     priceQuote: "Quote after review",
     priceNote: "Published fee",
@@ -304,6 +309,9 @@ const en: ServicesCopy = {
     empty: "There are no messages yet.",
     you: "You",
     team: "ECC team",
+    requester: "Original requester",
+    notice: "Notice",
+    transferred: "This request was moved to the company owner because the person who opened it is no longer part of the company.",
     at: (d) => d,
     older: (n) => `${n} older messages are not shown.`,
     replyLabel: "Your message",
@@ -335,7 +343,7 @@ const en: ServicesCopy = {
     viewServices: "See all services",
     requestService: "Request a service",
     openTask: "Open",
-    taskWaiting: (title) => `Reply to ECC: ${title}`,
+    taskWaiting: (title) => `Reply to ECC in your request “${title}”`,
     taskWaitingHint: "We are waiting for your answer in this request.",
     taskProposed: (ref) => `Review the proposed engagement ${ref}`,
     taskProposedHint: "It is not in force until it is accepted.",
@@ -429,7 +437,7 @@ const es: ServicesCopy = {
     legendHint: "Los importes no incluyen IVA, tasas oficiales, contribuciones a sistemas colectivos ni costes de terceros.",
     area: { vat: "IVA", oss: "OSS e IOSS", customs: "Intracomunitario e importaciones", epr: "Registros EPR", product: "Cumplimiento de producto", legal: "Jurídico", refund: "Devoluciones de IVA" },
     mode: { direct: "Lo presta ECC directamente", collaborator: "Se presta con un colaborador que nombramos en el presupuesto", mixed: "Lo presta ECC, con un colaborador nombrado cuando el caso lo necesita" },
-    prior: "Sujeto a la aceptación del encargo: estudiamos tu caso, comprobamos identidad y conflictos y acordamos un mandato por escrito antes de empezar. Nuestro nombre no se usa por ti antes de eso.",
+    prior: "Sujeto a la aceptación del encargo: estudiamos tu caso, comprobamos identidad y conflictos y acordamos un mandato por escrito antes de empezar. Hasta entonces no actuamos en tu nombre.",
     priceFixed: "Precio cerrado",
     priceQuote: "Presupuesto tras revisar",
     priceNote: "Honorario publicado",
@@ -459,6 +467,9 @@ const es: ServicesCopy = {
     empty: "Todavía no hay mensajes.",
     you: "Tú",
     team: "Equipo de ECC",
+    requester: "Quien abrió la solicitud",
+    notice: "Aviso",
+    transferred: "Este expediente ha pasado al propietario de la empresa porque quien lo abrió ya no forma parte de ella.",
     at: (d) => d,
     older: (n) => `No se muestran ${n} mensajes anteriores.`,
     replyLabel: "Tu mensaje",
@@ -490,7 +501,7 @@ const es: ServicesCopy = {
     viewServices: "Ver los servicios",
     requestService: "Pedir un servicio",
     openTask: "Abrir",
-    taskWaiting: (title) => `Responde a ECC: ${title}`,
+    taskWaiting: (title) => `Responde a ECC en tu solicitud «${title}»`,
     taskWaitingHint: "Estamos esperando tu respuesta en esta solicitud.",
     taskProposed: (ref) => `Revisa el encargo propuesto ${ref}`,
     taskProposedHint: "No está en vigor hasta que se acepte.",
