@@ -16,7 +16,7 @@ import { installDecodeGuard, PDF_REWRITE_LIMITS, rewritePdf, type PdfRewriteResu
 import { scanPdf } from "@/lib/documents/pdf-scan";
 import { inspectPdf, PDF_INSPECT_TIMEOUT_MS, pdfInspectTimeoutMs, runPdfWorker } from "@/server/documents/pdf-inspect";
 import { checkFile } from "@/server/documents/upload";
-import { buildClassicObjStmBomb, buildDuplicateKids, buildHostile, buildInherited, buildManyObjects, buildObjStmBomb, buildPages, buildResourcesAmplification, buildXRefStreamBomb } from "./helpers/pdf-hostile";
+import { buildClassicObjStmBomb, buildDuplicateKids, buildExpDag, buildHostile, buildInherited, buildManyObjects, buildObjStmBomb, buildPages, buildResourcesAmplification, buildXRefStreamBomb } from "./helpers/pdf-hostile";
 import { HIDDEN_GENS, POCS, buildHidden, buildNested, buildRecovery } from "./helpers/pdf-poc";
 
 // Cada revisión por el hilo carga la biblioteca (cientos de ms) y, con la suite en paralelo, bastante más.
@@ -233,6 +233,24 @@ describe("amplación por objetos directos compartidos (H1): se rechaza antes de 
     expect(r.reason).toBeUndefined();
     expect(r).toMatchObject(CLEAN);
     expect(r.output!.byteLength).toBeLessThan(400_000);
+  });
+});
+
+describe("contenedores directos compartidos (L-a): rechazo barato, sin cálculo exponencial", () => {
+  it.each([12, 22, 34])("cadena exponencial de %i niveles: shared_direct en menos de 500 ms, sin llamar a save()", async (levels) => {
+    const pdf = buildExpDag(levels, 1000);
+    expect(pdf.byteLength).toBeLessThan(20_000);
+    const t0 = Date.now();
+    const { r, saves } = await rewriteCountingSaves(pdf);
+    const ms = Date.now() - t0;
+    expect(r).toMatchObject({ uninspectable: true, detail: "shared_direct" });
+    expect(saves).toBe(0);
+    expect(ms).toBeLessThan(500);
+  });
+  it("lo legítimo no comparte contenedores directos: las fixtures y el /Resources heredado siguen limpios", async () => {
+    for (const f of FIXTURES) expect((await rewrite(fixture(f))).detail, f).toBeUndefined();
+    expect(await rewrite(buildResourcesAmplification(20, 500))).toMatchObject(CLEAN);
+    expect(await rewrite(buildInherited())).toMatchObject(CLEAN);
   });
 });
 

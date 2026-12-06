@@ -143,6 +143,29 @@ export function buildResourcesAmplification(pages: number, pad: number): Buffer 
   return assemble(objs);
 }
 
+/**
+ * Exponencial (L-a de la verificación de b846557): una cadena de nodos /Pages fuera del árbol, cada uno con un /Resources directo que
+ * lleva dos diccionarios /Type /Page directos cuyo /Parent es el nodo siguiente, y un diccionario /Type /Page directo en el flujo de
+ * contenido de la página real. El copiador los convierte en páginas y reparte los mismos contenedores directos entre ellas: el tamaño
+ * que calcula el escritor crece como 2^niveles aunque el archivo mida unos KB.
+ */
+export function buildExpDag(levels: number, leafPad: number): Buffer {
+  const node = (k: number) => 5 + k;
+  const data = "q Q";
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
+    `<< /X << /Type /Page /Parent ${node(0)} 0 R >> /Length ${data.length} >>
+stream
+${data}
+endstream`,
+  ];
+  for (let k = 0; k < levels; k++) objs.push(`<< /Type /Pages /Count 0 /Kids [] /Resources << /K1 << /Type /Page /Parent ${node(k + 1)} 0 R >> /K2 << /Type /Page /Parent ${node(k + 1)} 0 R >> >> >>`);
+  objs.push(`<< /Type /Pages /Count 0 /Kids [] /Resources << /Pad (${"A".repeat(leafPad)}) >> >>`);
+  return assemble(objs);
+}
+
 /** Variante: UNA página con /Resources directo y largo, listada `times` veces en /Kids. */
 export function buildDuplicateKids(times: number, pad: number): Buffer {
   const kids = Array.from({ length: times }, () => "3 0 R").join(" ");

@@ -230,6 +230,7 @@ export async function rewritePdf(
     // /Filespec, una /Annot o una acción peligrosa, se rechaza como activo.
     const octx = out.context;
     let remaining = 0;
+    let shared = false;
     const nameValue = (v: unknown): string | null => {
       const r = v instanceof PDFRef ? octx.lookup(v) : v;
       return r instanceof PDFName ? r.decodeText() : null;
@@ -256,7 +257,15 @@ export async function rewritePdf(
           }
           continue;
         }
-        if (o === null || typeof o !== "object" || seen.has(o)) continue;
+        if (o === null || typeof o !== "object") continue;
+        // Un contenedor DIRECTO (diccionario, array o flujo) alcanzado dos veces está compartido por identidad: el escritor lo cuenta
+        // y lo escribe una vez por sitio (y su tamaño es exponencial si se comparten niveles encadenados). Una salida legítima no los
+        // comparte (el /Resources heredado ya va por referencia), así que se rechaza. Nombres y números internados no cuentan.
+        const container = o instanceof PDFStream || o instanceof PDFDict || o instanceof PDFArray;
+        if (seen.has(o)) {
+          if (container) shared = true;
+          continue;
+        }
         seen.add(o);
         if (o instanceof PDFStream) visitDict(o.dict, stack, true);
         else if (o instanceof PDFDict) visitDict(o, stack, false);
@@ -272,6 +281,7 @@ export async function rewritePdf(
       false,
       reached,
     );
+    if (shared) return reject("shared_direct");
     if (remaining > 0) return { encrypted: false, active: true, uninspectable: false, detail: "rewrite_active" };
 
     // Tamaño de lo que se va a escribir, ANTES de pedir el búfer: el escritor reserva `new Uint8Array(size)` de una vez y cuenta un
