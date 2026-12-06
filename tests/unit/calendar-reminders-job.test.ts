@@ -321,6 +321,45 @@ describe("recordatorios de plazos: sin inanición, rotación y texto de usuario"
   });
 });
 
+describe("recordatorios de plazos: auditoría D6 (H2 e informativos)", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `cccccccc-cccc-4ccc-8ccc-${String(i + 1).padStart(12, "0")}`, title: `Plazo ${i + 1}`, due_on: "2027-01-30", country: null, done_at: null }));
+
+  it("un destinatario mal formado no tira a la empresa: los demás reciben su aviso y se anota el recuento", async () => {
+    const h = harness([source(E1, [recipient(U1, { lang: "fr" }), recipient(U2, { email: "otra@example.com" })])]);
+    expect(await h.job.run(h.ctx())).toEqual({ count: 1 });
+    expect(h.sent.map((m) => m.to)).toEqual(["otra@example.com"]);
+    expect(h.logs.join("\n")).toContain("skipped_recipients=1");
+  });
+
+  it("quien llegó al tope diario (suppressed) en una empresa no vuelve a reservar en las demás de la misma ejecución", async () => {
+    const h = harness([source(E1, [recipient(U1)], many(5)), source(E2, [recipient(U1), recipient(U2, { email: "otra@example.com" })], many(3))]);
+    const inner = h.deliverDeps.store!.claim;
+    h.deliverDeps.store!.claim = async (req) => (req.userId === U1 ? (h.claimCalls.push(req.dedupeKey), { id: "", outcome: "suppressed", attempts: 0, createdAt: new Date(NOW) }) : inner(req));
+    await h.job.run(h.ctx());
+    // U1: una sola llamada (la primera, en E1); en E2 no se le pide nada. U2 sí se atiende en E2.
+    expect(h.claimCalls.filter((k) => k.startsWith(`dl:${E1}:`))).toHaveLength(1);
+    expect(h.claimCalls.filter((k) => k.startsWith(`dl:${E2}:`))).toHaveLength(3); // solo las de U2
+    expect(h.sent.map((m) => m.to)).toEqual(["otra@example.com"]);
+  });
+
+  it("si la base falla a mitad de las reservas de una persona, lo ya reservado queda «failed», no rompe la ejecución y las demás personas se atienden", async () => {
+    const h = harness([source(E1, [recipient(U1), recipient(U2, { email: "otra@example.com" })], many(3))]);
+    const inner = h.deliverDeps.store!.claim;
+    let n = 0;
+    h.deliverDeps.store!.claim = async (req) => {
+      if (req.userId === U1 && ++n === 3) throw new Error("db down");
+      return inner(req);
+    };
+    const r = await h.job.run(h.ctx());
+    expect(r).toEqual({ count: 1 }); // U2 enviado
+    const failed = h.mem.finished.filter((f) => f[1] === "failed");
+    expect(failed).toHaveLength(2); // las dos que U1 había reservado antes del fallo
+    expect(h.logs.join("\n")).toContain("failed=1");
+    // Nada queda como «pending» sin cerrar para U1: las siguientes ejecuciones las reintentan.
+    for (const row of h.mem.rows.values()) expect(row.status === "pending").toBe(false);
+  });
+});
+
 describe("recordatorios de plazos: piezas puras", () => {
   const item = (over: Partial<CalendarItem>): CalendarItem => ({ id: "m-1", kind: "model", key: "oss-2026-4", date: "2027-01-31", title: "x", model: "OSS", period: "4T 2026", country: null, topic: "oss", state: "open", daysLeft: 3, ...over }) as CalendarItem;
   it("dueReminders: ventana inclusiva 0..días, solo abiertos y del tema pedido", () => {
@@ -332,16 +371,23 @@ describe("recordatorios de plazos: piezas puras", () => {
     expect(reminderDedupeKey(E1, { id: "custom-x", date: "2027-01-30" })).toBe(`dl:${E1}:custom-x:2027-01-30`);
     expect(reminderDedupeKey(E1, { id: "custom-x", date: "2027-02-02" })).not.toBe(reminderDedupeKey(E1, { id: "custom-x", date: "2027-01-30" }));
   });
-  it("parseSources valida destinatarios (idioma, días, correo) y descarta la empresa entera si alguno no vale", () => {
+  it("parseSources valida destinatario a destinatario: el que no vale se descarta y la empresa y los demás se conservan", () => {
     expect(parseSources(null)).toBeNull();
     const ok = parseSources([source(E1, [recipient(U1)])])!;
     expect(ok.sources).toHaveLength(1);
+    expect(ok.skippedRecipients).toBe(0);
     for (const bad of [{ lang: "fr" }, { prefs: [{ topic: "oss", days: 99 }] }, { prefs: [] }, { user_id: "x" }, { email: "" }]) {
-      const r = parseSources([source(E1, [recipient(U1, bad)])])!;
-      expect(r.sources, JSON.stringify(bad)).toHaveLength(0);
-      expect(r.skipped).toBe(1);
+      const r = parseSources([source(E1, [recipient(U1, bad), recipient(U2, { email: "otra@example.com" })])])!;
+      expect(r.sources, JSON.stringify(bad)).toHaveLength(1);
+      expect(r.sources[0]!.recipients.map((x) => x.user_id)).toEqual([U2]); // el bueno sigue
+      expect(r.skipped).toBe(0);
+      expect(r.skippedRecipients).toBe(1);
       expect(r.cursor).toBe(E1);
     }
+    // Lo que no es una lista de destinatarios sí descarta la empresa.
+    const r = parseSources([{ ...source(E1, []), recipients: "no" }])!;
+    expect(r.sources).toHaveLength(0);
+    expect(r.skipped).toBe(1);
   });
 });
 

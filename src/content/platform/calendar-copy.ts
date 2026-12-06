@@ -116,7 +116,7 @@ const en: CalendarCopy = {
   toolbar: { viewLabel: "View", list: "List", month: "Month", countryLabel: "Country", allCountries: "All countries", showClosed: "Show filed, not applicable and done", resultsLabel: (n) => (n === 1 ? "1 deadline" : `${n} deadlines`) },
   state: { open: "Upcoming", due_soon: "Due soon", overdue: "Not confirmed", filed: "Filed", not_applicable: "Not applicable", done: "Done" },
   rel: { today: "Today", tomorrow: "Tomorrow", inDays: (n) => `In ${n} days`, overdueDays: (n) => (n === 1 ? "1 day ago" : `${n} days ago`) },
-  item: { own: "Custom deadline", ownByYou: "Added by you", ownByMember: "Added by a member", ownBy: (name) => `Added by ${name}`, noCountry: "No country", modelLine: (model, period) => `${/^\d/.test(model) ? "Form " : ""}${model} · ${period}`, form: "Form" },
+  item: { own: "Custom deadline", ownByYou: "Added by you", ownByMember: "Added by a member", ownBy: (name) => `Added by ${name}`, noCountry: "No country", modelLine: (model, period) => `${/^\d/.test(model) ? "Form\u00A0" : ""}${model} · ${period}`, form: "Form" },
   actions: {
     markFiled: "Mark as filed",
     markNotApplicable: "Not applicable",
@@ -173,7 +173,7 @@ const en: CalendarCopy = {
   reminders: {
     title: "Email reminders",
     lead: "We email you before a deadline falls due. It is a reminder of the date we show here, not a notice from any tax authority.",
-    topics: { "303": "VAT return (Form 303)", "349": "Intra-EU operations (Form 349)", oss: "OSS return (Form 369)", ioss: "IOSS monthly return", intrastat: "Intrastat", "390": "Annual VAT summary (Form 390)", custom: "My own deadlines" },
+    topics: { "303": "VAT return (Form\u00A0303)", "349": "Intra-EU operations (Form\u00A0349)", oss: "OSS return (Form\u00A0369)", ioss: "IOSS monthly return", intrastat: "Intrastat", "390": "Annual VAT summary (Form\u00A0390)", custom: "My own deadlines" },
     topicsLegend: "Remind me about",
     daysLabel: "How many days before",
     daysOption: (n) => (n === 0 ? "On the day" : n === 1 ? "1 day before" : `${n} days before`),
@@ -265,7 +265,7 @@ const es: CalendarCopy = {
   toolbar: { viewLabel: "Vista", list: "Lista", month: "Mes", countryLabel: "País", allCountries: "Todos los países", showClosed: "Mostrar presentados, no aplicables y hechos", resultsLabel: (n) => (n === 1 ? "1 plazo" : `${n} plazos`) },
   state: { open: "Próximo", due_soon: "Vence pronto", overdue: "Sin confirmar", filed: "Presentado", not_applicable: "No aplica", done: "Hecho" },
   rel: { today: "Hoy", tomorrow: "Mañana", inDays: (n) => `En ${n} días`, overdueDays: (n) => (n === 1 ? "Hace 1 día" : `Hace ${n} días`) },
-  item: { own: "Plazo propio", ownByYou: "Añadido por ti", ownByMember: "Añadido por un miembro", ownBy: (name) => `Añadido por ${name}`, noCountry: "Sin país", modelLine: (model, period) => `${/^\d/.test(model) ? "Modelo " : ""}${model} · ${period}`, form: "Modelo" },
+  item: { own: "Plazo propio", ownByYou: "Añadido por ti", ownByMember: "Añadido por un miembro", ownBy: (name) => `Añadido por ${name}`, noCountry: "Sin país", modelLine: (model, period) => `${/^\d/.test(model) ? "Modelo\u00A0" : ""}${model} · ${period}`, form: "Modelo" },
   actions: {
     markFiled: "Marcar presentado",
     markNotApplicable: "No aplica",
@@ -322,7 +322,7 @@ const es: CalendarCopy = {
   reminders: {
     title: "Recordatorios por correo",
     lead: "Te escribimos antes de que venza un plazo. Es un recordatorio de la fecha que ves aquí, no un aviso de ninguna Administración.",
-    topics: { "303": "IVA trimestral (modelo 303)", "349": "Operaciones intracomunitarias (modelo 349)", oss: "Declaración OSS (modelo 369)", ioss: "Declaración mensual IOSS", intrastat: "Intrastat", "390": "Resumen anual del IVA (modelo 390)", custom: "Mis plazos propios" },
+    topics: { "303": "IVA trimestral (modelo\u00A0303)", "349": "Operaciones intracomunitarias (modelo\u00A0349)", oss: "Declaración OSS (modelo\u00A0369)", ioss: "Declaración mensual IOSS", intrastat: "Intrastat", "390": "Resumen anual del IVA (modelo\u00A0390)", custom: "Mis plazos propios" },
     topicsLegend: "Avísame de",
     daysLabel: "Cuántos días antes",
     daysOption: (n) => (n === 0 ? "El mismo día" : n === 1 ? "1 día antes" : `${n} días antes`),

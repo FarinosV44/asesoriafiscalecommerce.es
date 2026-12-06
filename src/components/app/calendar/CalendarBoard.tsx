@@ -20,8 +20,14 @@ const OPEN: readonly ItemState[] = ["open", "due_soon", "overdue"];
 const isOpenState = (s: ItemState) => OPEN.includes(s);
 const TONE: Record<ItemState, PillTone> = { open: "neutral", due_soon: "warn", overdue: "stop", filed: "ok", not_applicable: "neutral", done: "ok" };
 
-/** Acciones por plazo (mismo ancho, misma altura, alineadas): botones de 44 px que ocupan la fila en móvil. */
-const ACT = "w-full sm:whitespace-nowrap";
+/**
+ * Con dos columnas (xl), la última tarjeta de un grupo con número impar ocuparía media fila y dejaría el otro lado vacío: ocupa la fila entera y
+ * pone las acciones en línea tras el contenido (al pie, a la derecha del texto).
+ */
+const ORPHAN = "xl:[&:last-child:nth-child(odd)]:col-span-2 xl:[&:last-child:nth-child(odd)]:flex-row xl:[&:last-child:nth-child(odd)]:items-end xl:[&:last-child:nth-child(odd)]:gap-8";
+
+/** Acciones por plazo: botones de 44 px, a todo el ancho en móvil y del ancho de su texto desde sm, en línea tras el contenido. */
+const ACT = "w-full sm:w-auto sm:whitespace-nowrap";
 
 interface Status {
   ok: boolean;
@@ -85,7 +91,7 @@ export function CalendarBoard({ lang, entityId, userId, today, items, canEdit }:
   };
 
   const rows = (list: CalendarItem[]) => (
-    <ul className="space-y-3" data-testid="deadline-list">
+    <ul className="grid gap-3 xl:grid-cols-2" data-testid="deadline-list">
       {list.map((i) => (
         <ItemRow key={i.id} item={i} lang={lang} c={c} userId={userId} canEdit={canEdit} busy={busy === i.id} anyBusy={busy !== null} confirming={confirm === i.id} onConfirm={(on) => setConfirm(on ? i.id : null)} act={act} />
       ))}
@@ -175,11 +181,11 @@ export function CalendarBoard({ lang, entityId, userId, today, items, canEdit }:
           )
         ) : (
           <div className="space-y-6" data-testid="month-view">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2 sm:gap-3">
               <button type="button" onClick={() => goMonth(-1)} disabled={cursorIndex <= minMonth} aria-label={c.month.prev} className={buttonClasses({ variant: "ghost", className: "size-11 shrink-0 !px-0" })} data-testid="month-prev">
                 <AppIcon name="arrowLeft" className="size-5" />
               </button>
-              <h2 className="text-center text-lg font-semibold" data-testid="month-title">
+              <h2 className="min-w-0 text-center text-[0.9375rem] font-semibold whitespace-nowrap sm:text-lg" data-testid="month-title">
                 {cap(monthLabel)}
               </h2>
               <button type="button" onClick={() => goMonth(1)} disabled={cursorIndex >= maxMonth} aria-label={c.month.next} className={buttonClasses({ variant: "ghost", className: "size-11 shrink-0 !px-0" })} data-testid="month-next">
@@ -347,25 +353,24 @@ function ItemRow({ item, lang, c, userId, canEdit, busy, anyBusy, confirming, on
     }
   }
   return (
-    <li className="border-sand-300 bg-cream-50 min-w-0 rounded-card border p-4 sm:p-5" data-testid="deadline-item" data-state={item.state} data-kind={item.kind}>
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-        <div className="min-w-0">
-          <p className="text-ink-700 text-sm font-semibold">
-            <time dateTime={item.date}>{formatDay(item.date, lang)}</time>
-          </p>
-          <p className="wrap-anywhere mt-0.5 text-base leading-snug font-semibold sm:text-lg">{item.title}</p>
-          <p className="text-ink-700 wrap-anywhere mt-1 text-sm">
-            {meta}
-            {" · "}
-            {item.country ? countryName(item.country, lang) : c.item.noCountry}
-          </p>
-          <p className="mt-2.5 flex flex-wrap items-center gap-2">
-            <Pill tone={TONE[item.state]}>{c.state[item.state]}</Pill>
-            {open && <span className="text-ink-700 text-sm">{relativeLabel(item.daysLeft, c.rel)}</span>}
-          </p>
-        </div>
-        {actions && <div className="flex flex-col gap-2 sm:w-60 sm:shrink-0">{actions}</div>}
+    <li className={`border-sand-300 bg-cream-50 flex min-w-0 flex-col rounded-card border p-4 sm:p-5 ${ORPHAN}`} data-testid="deadline-item" data-state={item.state} data-kind={item.kind}>
+      <div className="min-w-0">
+        <p className="text-ink-700 text-sm font-semibold">
+          <time dateTime={item.date}>{formatDay(item.date, lang)}</time>
+        </p>
+        <p className="wrap-anywhere mt-0.5 text-base leading-snug font-semibold text-pretty sm:text-lg">{item.title}</p>
+        <p className="text-ink-700 wrap-anywhere mt-1 text-sm text-pretty">
+          {meta}
+          {" · "}
+          {item.country ? countryName(item.country, lang) : c.item.noCountry}
+        </p>
+        <p className="mt-2.5 flex flex-wrap items-center gap-2">
+          <Pill tone={TONE[item.state]}>{c.state[item.state]}</Pill>
+          {open && <span className="text-ink-700 text-sm">{relativeLabel(item.daysLeft, c.rel)}</span>}
+        </p>
       </div>
+      {/* Las acciones van tras el contenido, en línea y al pie de la tarjeta (con dos columnas las tarjetas de una fila miden lo mismo). */}
+      {actions && <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:flex-wrap xl:[li:last-child:nth-child(odd)_&]:pt-0">{actions}</div>}
     </li>
   );
 }

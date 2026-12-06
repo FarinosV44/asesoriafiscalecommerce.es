@@ -19,7 +19,8 @@ export interface FeedStatus {
 
 type Ask = "rotate" | "revoke" | null;
 
-const BTN = "w-full";
+/** Móvil: a todo el ancho; desde md, el ancho de su texto (la tarjeta ocupa toda la fila y un botón de 1000 px no aporta nada). */
+const BTN = "w-full md:w-auto";
 
 /**
  * Enlace .ics personal de la persona en esta empresa (unidad D6). El servidor guarda solo el resumen del secreto: la dirección
@@ -114,7 +115,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
             <p id={`${uid}-ask`} className="font-semibold">
               {ask === "rotate" ? c.rotateWarn : c.revokeWarn}
             </p>
-            <div className="mt-3 flex flex-col gap-2">
+            <div className="mt-3 flex flex-col gap-2 md:items-start">
               <button type="button" className={buttonClasses({ variant: "secondary", className: BTN })} disabled={busy} onClick={ask === "rotate" ? create : revoke} data-testid="feed-confirm-yes">
                 {busy ? calendarCopy(lang).actions.busy : ask === "rotate" ? c.confirmRotate : c.confirmRevoke}
               </button>
@@ -125,7 +126,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
           </div>
         )}
         {!ask && (
-          <div className="mt-auto flex flex-col gap-2 pt-2">
+          <div className="mt-auto flex flex-col gap-2 pt-2 md:items-start">
             {active ? (
               <>
                 <button type="button" className={buttonClasses({ variant: "secondary", size: "lg", className: BTN })} onClick={() => setAsk("rotate")} disabled={busy} data-testid="feed-rotate">

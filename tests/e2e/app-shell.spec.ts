@@ -1935,7 +1935,7 @@ test.describe("calendario (D6)", () => {
   // ── Maquetación: nada desborda, tarjetas de una fila de la misma altura, acciones alineadas al pie ──
   for (const lang of ["en", "es"] as const) {
     for (const width of [320, 375, 768, 1024, 1280, 1920]) {
-      test(`${lang} a ${width} px: lista, mes y enlace no desbordan; las herramientas forman dos columnas desde 768 px, sus botones quedan al pie y el enlace no se corta`, async ({ page, context }) => {
+      test(`${lang} a ${width} px: lista, mes y enlace no desbordan; alta y recordatorios en una fila desde 768 px, sin vacío dentro, con el enlace a todo el ancho debajo`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 900 });
         await setup(context, DE(), lang);
         const LONG_TITLE = "Renovación del poder de representación fiscal ante la administración tributaria de otro país";
@@ -1962,12 +1962,23 @@ test.describe("calendario (D6)", () => {
         // Los botones de acción quedan al pie de cada tarjeta, a la misma distancia del borde.
         expect(Math.max(add.actionGap!, rem.actionGap!, feed.actionGap!) - Math.min(add.actionGap!, rem.actionGap!, feed.actionGap!), `botones al pie @${width}`).toBeLessThanOrEqual(2);
         if (width >= 768) {
-          // Dos columnas: alta y enlace a la izquierda, recordatorios a la derecha ocupando las dos filas (sin tarjeta suelta ni huecos).
-          expect(add.left, `columna @${width}`).toBe(feed.left);
-          expect(rem.left, `columna @${width}`).toBeGreaterThan(add.right);
+          // Alta y recordatorios en una fila (mismo borde superior) y el enlace a todo el ancho debajo, sin tarjeta suelta.
           expect(Math.abs(add.top - rem.top), `arriba @${width}`).toBeLessThanOrEqual(1);
-          expect(Math.abs(feed.bottom - rem.bottom), `abajo @${width}`).toBeLessThanOrEqual(1);
-          expect(feed.top, `fila @${width}`).toBeGreaterThan(add.bottom);
+          expect(rem.left, `columna @${width}`).toBeGreaterThan(add.right);
+          expect(feed.left, `enlace a la izquierda @${width}`).toBe(add.left);
+          expect(Math.abs(feed.right - rem.right), `enlace a todo el ancho @${width}`).toBeLessThanOrEqual(1);
+          expect(feed.top, `fila @${width}`).toBeGreaterThan(Math.max(add.bottom, rem.bottom) - 1);
+          // Sin vacío dentro de ninguna: cada tarjeta mide lo suyo y el mayor hueco entre dos bloques de su formulario no pasa de 64 px.
+          for (const id of ["add-deadline-card", "reminders-card"]) {
+            const gap = await page.getByTestId(id).evaluate((e) => {
+              const form = e.querySelector("form")!;
+              const kids = [...form.children].filter((k) => k.getBoundingClientRect().height > 0);
+              let widest = 0;
+              for (let i = 1; i < kids.length; i++) widest = Math.max(widest, kids[i]!.getBoundingClientRect().top - kids[i - 1]!.getBoundingClientRect().bottom);
+              return Math.round(widest);
+            });
+            expect(gap, `vacío dentro de ${id} @${width}`).toBeLessThanOrEqual(64);
+          }
         } else {
           // Una columna: una debajo de otra, todas del ancho completo.
           expect(new Set([add.left, rem.left, feed.left]).size, `una columna @${width}`).toBe(1);
@@ -1990,22 +2001,56 @@ test.describe("calendario (D6)", () => {
     }
   }
 
-  test("las acciones de cada plazo están alineadas: mismo ancho y mismo borde derecho (1280 px)", async ({ page, context }) => {
+  test("las acciones de cada plazo van en línea tras el contenido: misma altura, borde izquierdo común y al pie de la tarjeta; la lista usa dos columnas a 1280 px", async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page, context);
     const rects = await page.getByTestId("deadline-item").evaluateAll((els) =>
       els.map((e) => {
         const b = [...e.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
         const item = e.getBoundingClientRect();
-        return { widths: b.map((x) => Math.round(x.width)), right: b.length ? Math.round(item.right - Math.max(...b.map((x) => x.right))) : null, heights: b.map((x) => Math.round(x.height)) };
+        return { left: Math.round(item.left), top: Math.round(item.top), width: Math.round(item.width), height: Math.round(item.height), btnLeft: b.length ? Math.round(Math.min(...b.map((x) => x.left)) - item.left) : null, below: b.length ? Math.round(item.bottom - Math.max(...b.map((x) => x.bottom))) : null, heights: b.map((x) => Math.round(x.height)) };
       }),
     );
     for (const r of rects) {
-      if (r.right === null) continue;
-      expect(new Set(r.widths).size, JSON.stringify(r)).toBe(1);
+      if (r.btnLeft === null) continue;
       expect(Math.min(...r.heights)).toBeGreaterThanOrEqual(44);
+      expect(Math.max(...r.heights) - Math.min(...r.heights)).toBeLessThanOrEqual(1);
     }
-    expect(new Set(rects.filter((r) => r.right !== null).map((r) => r.right)).size).toBe(1);
+    // Todos los botones empiezan en el mismo sitio dentro de su tarjeta y quedan al pie (relleno de la tarjeta).
+    // (La última tarjeta de un grupo impar ocupa la fila entera y pone las acciones en línea tras el texto: no entra en la comparación del borde izquierdo.)
+    const wide = Math.max(...rects.map((r) => r.width));
+    const half = rects.filter((r) => r.width < wide * 0.75);
+    expect(half.length).toBeGreaterThan(2);
+    expect(rects.some((r) => r.width === wide)).toBe(true);
+    expect(new Set(half.filter((r) => r.btnLeft !== null).map((r) => r.btnLeft)).size).toBe(1);
+    expect(new Set(rects.filter((r) => r.below !== null).map((r) => r.below)).size).toBe(1);
+    // Dos columnas desde xl: dos tarjetas de la misma fila comparten arriba y altura; ninguna ocupa casi todo el ancho de la lista.
+    const lefts = new Set(rects.map((r) => r.left));
+    expect(lefts.size).toBe(2);
+    const byTop = new Map<number, typeof rects>();
+    for (const r of rects) byTop.set(r.top, [...(byTop.get(r.top) ?? []), r]);
+    for (const row of byTop.values()) if (row.length === 2) expect(row[0]!.height).toBe(row[1]!.height);
+  });
+
+  test("el número del modelo no se separa de «Form»/«Modelo» y el título del mes cabe en una línea a 320 px", async ({ page, context }) => {
+    const nbsp = String.fromCharCode(0xa0);
+    for (const [lang, word] of [["en", "Form"], ["es", "Modelo"]] as const) {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await open(page, context, lang);
+      const metas = await page.locator("[data-testid=deadline-item][data-kind=model] p.text-ink-700.wrap-anywhere").allTextContents();
+      expect(metas.length).toBeGreaterThan(0);
+      for (const m of metas) {
+        expect(m).toContain(`${word}${nbsp}`);
+        expect(m).not.toContain(`${word} `); // sin espacio normal tras la palabra
+      }
+      await page.getByTestId("view-month").click();
+      for (let i = 0; i < 12; i++) {
+        const h = await page.getByTestId("month-title").evaluate((e) => ({ lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), over: e.scrollWidth - e.clientWidth }));
+        expect(h.lines, `mes en una línea @320 ${lang} ${i}`).toBe(1);
+        expect(h.over).toBeLessThanOrEqual(1);
+        await page.getByTestId("month-next").click();
+      }
+    }
   });
 
   for (const [lang, width] of [["en", 390], ["en", 1280], ["es", 390], ["es", 1280]] as const) {
@@ -2046,12 +2091,25 @@ test.describe("calendario (D6)", () => {
     const dir = "docs/screenshots/d6";
     const full = (name: string) => page.screenshot({ path: `${dir}/${name}.jpg`, type: "jpeg", quality: 72, fullPage: true });
     const shot = (loc: Locator, name: string) => loc.screenshot({ path: `${dir}/${name}.png` });
-    for (const [name, width, height] of [["320", 320, 700], ["390", 390, 844], ["768", 768, 1024], ["1280", 1280, 900]] as const) {
+    for (const [name, width, height] of [["320", 320, 700], ["390", 390, 844], ["768", 768, 1024], ["1024", 1024, 768], ["1280", 1280, 900], ["1920", 1920, 1080]] as const) {
       await page.setViewportSize({ width, height });
       for (const lang of ["en", "es"] as const) {
         await setup(context, DE(), lang);
         await gotoReady(page, "/app/calendario/");
         await full(`lista-${lang}-${name}`);
+        // Capturas del viewport tras desplazar: la cabecera fija no tapa lo que se ve (herramientas, notas, primer plazo al saltar a un ancla).
+        for (const [id, slug] of [["calendar-notes", "notas"], ["reminders-card", "recordatorios"], ["feed-card", "enlace-tarjeta"]] as const) {
+          await page.getByTestId(id).scrollIntoViewIfNeeded();
+          await page.evaluate(() => window.scrollBy(0, -16));
+          await page.screenshot({ path: `${dir}/viewport-${slug}-${lang}-${name}.png` });
+        }
+        // El salto «Ir a las herramientas»: el ancla queda por debajo de la cabecera fija (scroll-padding de la página).
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.locator('a[href="#herramientas"]').focus();
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: `${dir}/viewport-salto-herramientas-${lang}-${name}.png` });
+        await page.evaluate(() => window.scrollTo(0, 0));
         await page.getByTestId("show-closed").check();
         await page.getByTestId("view-month").click();
         let days = page.getByTestId("month-day");

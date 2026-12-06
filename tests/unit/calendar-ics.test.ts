@@ -71,6 +71,20 @@ describe("foldLine (líneas de 75 octetos como máximo)", () => {
   });
 });
 
+describe("nombre del calendario: marcas bidi e invisibles", () => {
+  const name = (calendarName: string) => (lines(feed([item()], { calendarName })).find((x) => x.startsWith("X-WR-CALNAME:")) ?? "").slice("X-WR-CALNAME:".length);
+  const cp = (...codes: number[]) => String.fromCodePoint(...codes); // sin caracteres invisibles en el fichero fuente
+  it("quita las marcas bidireccionales (U+202A-202E, U+2066-2069, U+200E/F, U+061C) y los caracteres invisibles", () => {
+    expect(name(`Acme${cp(0x202e)}GmbH${cp(0x202c)}`)).toBe("ECC · AcmeGmbH");
+    for (const c of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) expect(name(`Ac${cp(c)}me`), c.toString(16)).toBe("ECC · Acme");
+    for (const c of [0x200b, 0x2060, 0xfeff, 0x00ad, 0x200e, 0x200f, 0x061c, 0x180e, 0x3164, 0xe0041]) expect(name(`Ac${cp(c)}me GmbH`), c.toString(16)).toBe("ECC · Acme GmbH");
+  });
+  it("sigue conservando acentos, eñes, emoji y el texto normal", () => {
+    expect(name("Ñandú & Co., S.L.")).toContain("Ñandú & Co.");
+    expect(name(`Fiesta ${cp(0x1f680)}`)).toContain(cp(0x1f680));
+  });
+});
+
 describe("buildFeed", () => {
   const out = feed([item(), item({ id: "349-2026-4", key: "349-2026-4", model: "349", title: "Declaración de operaciones intracomunitarias", topic: "349", date: "2027-01-30", daysLeft: 20 })]);
 

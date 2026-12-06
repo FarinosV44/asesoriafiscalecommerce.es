@@ -56,15 +56,17 @@ export default async function Page() {
           <li>{notes.noFiling}</li>
         </ul>
       </Card>
-      {/* Una columna en móvil; desde md, dos: a la izquierda alta y enlace, a la derecha los recordatorios (la tarjeta alta) a la altura de las dos. */}
-      <div id="herramientas" className="grid gap-6 md:grid-cols-2" data-testid="calendar-tools">
-        <div className="grid min-w-0 md:col-start-1 md:row-start-1">
+      {/* Una columna en móvil. Desde md, dos: alta de plazo y recordatorios en una fila y el enlace .ics a todo el ancho debajo. Cada tarjeta mide lo
+          suyo (`items-start`): el alta tiene tres campos y los recordatorios siete casillas, y estirar la más baja dejaba un hueco de más de 150 px
+          dentro de ella (auditoría visual). Los temas de los recordatorios van en dos columnas desde xl para acortar la diferencia. */}
+      <div id="herramientas" className="grid items-start gap-6 md:grid-cols-2" data-testid="calendar-tools">
+        <div className="grid min-w-0">
           <AddDeadlineForm lang={lang} entityId={entity.id} canEdit={canEdit} />
         </div>
-        <div className="grid min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">
+        <div className="grid min-w-0">
           <ReminderSettings lang={lang} entityId={entity.id} email={user.email ?? ""} initial={{ topics: prefs.topics, days: prefs.days }} planAllowed={planAllowed} />
         </div>
-        <div className="grid min-w-0 md:col-start-1 md:row-start-2">
+        <div className="grid min-w-0 md:col-span-2">
           <FeedCard lang={lang} entityId={entity.id} status={feed} />
         </div>
       </div>

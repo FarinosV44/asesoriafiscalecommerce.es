@@ -19,7 +19,11 @@ export type ReminderRecipient = {
   /** Claves de aviso YA reservadas para esta persona y empresa (últimos 90 días, de `email_log`): la tarea no vuelve a reservarlas. */
   claimed: string[];
 };
-export type ReminderSource = CalendarBundle & { recipients: ReminderRecipient[] };
+export type ReminderSource = CalendarBundle & {
+  recipients: ReminderRecipient[];
+  /** Destinatarios de esta empresa descartados por no cumplir la forma esperada (solo para el recuento del registro). */
+  droppedRecipients: number;
+};
 
 const recipientSchema = z.object({
   user_id: z.uuid(),
@@ -33,27 +37,44 @@ const recipientSchema = z.object({
 /**
  * Valida la respuesta de `deadline_reminder_sources`. `cursor` es el id de la última empresa recibida (aunque esté mal formada: el
  * cursor avanza siempre, para que una fila corrupta no bloquee las siguientes), `skipped` cuenta las empresas descartadas.
- * `null` si la respuesta no es una lista.
+ * Los destinatarios se validan UNO A UNO: el que no cumple se descarta (`skippedRecipients`) y la empresa y los demás se conservan;
+ * así una persona con datos raros no deja sin aviso a todo su equipo. `null` si la respuesta no es una lista.
  */
-export function parseSources(raw: unknown): { sources: ReminderSource[]; skipped: number; skippedIds: Array<string | null>; cursor: string | null; received: number } | null {
+export function parseSources(raw: unknown): {
+  sources: ReminderSource[];
+  skipped: number;
+  skippedRecipients: number;
+  skippedIds: Array<string | null>;
+  cursor: string | null;
+  received: number;
+} | null {
   if (!Array.isArray(raw)) return null;
   const sources: ReminderSource[] = [];
   let skipped = 0;
+  let skippedRecipients = 0;
   const skippedIds: Array<string | null> = [];
   let cursor: string | null = null;
   for (const row of raw) {
     const id = (row as { entity?: { id?: unknown } } | null)?.entity?.id;
     if (typeof id === "string") cursor = id;
     const bundle = parseBundle(row);
-    const rec = z.array(recipientSchema).safeParse((row as { recipients?: unknown } | null)?.recipients);
-    if (!bundle || !rec.success) {
+    const rawRecipients = (row as { recipients?: unknown } | null)?.recipients;
+    if (!bundle || !Array.isArray(rawRecipients)) {
       skipped++;
       skippedIds.push(typeof id === "string" ? id : null);
       continue;
     }
-    sources.push({ ...bundle, recipients: rec.data });
+    const recipients: ReminderRecipient[] = [];
+    let dropped = 0;
+    for (const one of rawRecipients) {
+      const parsed = recipientSchema.safeParse(one);
+      if (parsed.success) recipients.push(parsed.data);
+      else dropped++;
+    }
+    skippedRecipients += dropped;
+    sources.push({ ...bundle, recipients, droppedRecipients: dropped });
   }
-  return { sources, skipped, skippedIds, cursor, received: raw.length };
+  return { sources, skipped, skippedRecipients, skippedIds, cursor, received: raw.length };
 }
 
 /** Plazos que tocan a quien tiene estas preferencias: abiertos, de un tema activo y con `0 <= días que faltan <= días de antelación`. */

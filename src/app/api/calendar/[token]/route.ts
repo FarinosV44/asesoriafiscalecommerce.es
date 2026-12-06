@@ -1,11 +1,15 @@
 import { site } from "@/content/site";
 import { limitIp } from "@/lib/client-ip";
 import { createServiceClient } from "@/lib/supabase/server";
-import { allowCalendarFeedFetch, allowCalendarFeedMiss, calendarFeedMissesExhausted } from "@/server/auth/limiters";
+import { allowCalendarFeedFetch, allowCalendarFeedMiss, allowCalendarFeedUnknownLookup, calendarFeedMissesExhausted } from "@/server/auth/limiters";
+import { createKnownHashes } from "@/server/calendar/feed-cache";
 import { respondFeed, type FeedDeps } from "@/server/calendar/feed";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** Memoria por proceso de los resúmenes que la base reconoció hace poco (decide el paso a la base, nunca sirve el archivo). */
+const KNOWN = createKnownHashes();
 
 /**
  * Enlace de calendario personal (.ics) de la unidad D6: `/api/calendar/<secreto>.ics?lang=en|es`. Ruta de SERVIDOR sin sesión: la
@@ -28,6 +32,8 @@ function deps(): FeedDeps {
     // Sin IP identificable (`limitIp` devuelve null) los fallos van a un cupo global más estricto (src/server/auth/limiters.ts).
     missesExhausted: (ip) => calendarFeedMissesExhausted(ip),
     recordMiss: (ip) => void allowCalendarFeedMiss(ip),
+    known: KNOWN,
+    allowUnknownLookup: () => allowCalendarFeedUnknownLookup(),
     log: (line) => console.error(line),
   };
 }

@@ -59,7 +59,7 @@ export function ReminderSettings({ lang, entityId, email, initial, planAllowed }
         <form className="flex flex-1 flex-col gap-4" noValidate onSubmit={submit} data-testid="reminders-form">
           <fieldset>
             <legend className="form-label">{r.topicsLegend}</legend>
-            <div>
+            <div className="xl:grid xl:grid-cols-2 xl:gap-x-4">
               {ALERT_TOPICS.map((t) => (
                 <CheckField key={t} label={r.topics[t]} checked={topics.includes(t)} onChange={(on) => toggle(t, on)} name={`topic-${t}`} />
               ))}

@@ -61,7 +61,12 @@ async function liveDeliver(): Promise<DeliverDeps> {
 }
 
 type Claimed = { id: string; item: ReminderEmailItem };
-type Outcome = { status: "sent" | "none" | "failed"; deferred: number };
+type Outcome = {
+  status: "sent" | "none" | "failed";
+  deferred: number;
+  /** La persona llegó al tope diario: no se le reserva nada más en esta ejecución, en ninguna empresa. */
+  suppressed?: true;
+};
 
 /** Etiqueta de quién añadió un plazo propio, ya neutralizada (nombre de otra persona = texto de usuario). null en los calculados. */
 function addedByLabel(it: ReturnType<typeof buildItems>[number], r: ReminderRecipient): string | null {
@@ -74,9 +79,11 @@ function addedByLabel(it: ReturnType<typeof buildItems>[number], r: ReminderReci
   return name ? copy.ownBy(name) : copy.ownByMember;
 }
 
-async function sendTo(deps: DeliverDeps, source: ReminderSource, r: ReminderRecipient, itemsFor: (lang: "en" | "es") => ReturnType<typeof buildItems>, baseUrl: string | undefined): Promise<Outcome> {
+async function sendTo(deps: DeliverDeps, source: ReminderSource, r: ReminderRecipient, itemsFor: (lang: "en" | "es") => ReturnType<typeof buildItems>, baseUrl: string | undefined, suppressedUsers: ReadonlySet<string>): Promise<Outcome> {
   const store = deps.store;
   if (!store || !isValidAddress(r.email.trim())) return { status: "none", deferred: 0 };
+  // El tope diario es por persona y tipo de correo, no por empresa: quien ya lo alcanzó en una empresa no reserva nada en las demás de esta ejecución.
+  if (suppressedUsers.has(r.user_id)) return { status: "none", deferred: 0 };
   // Lo ya reservado para esta persona llega en `claimed` y se descarta sin llamar a la base: el coste por persona lo marcan los
   // plazos NUEVOS, no los cientos de avisos ya enviados (una empresa con muchos plazos propios no puede agotar el presupuesto).
   const already = new Set(r.claimed);
@@ -86,39 +93,48 @@ async function sendTo(deps: DeliverDeps, source: ReminderSource, r: ReminderReci
     .sort((a, b) => a.daysLeft - b.daysLeft || (a.id < b.id ? -1 : 1));
   if (due.length === 0) return { status: "none", deferred: 0 };
   const claimed: Claimed[] = [];
+  const finish = (result: { status: "sent"; providerId: string } | { status: "failed" }) => Promise.all(claimed.map((c) => store.finish(c.id, result).catch(() => {})));
+  let suppressed = false;
   let attempts = 0;
   let deferred = 0;
-  for (const [i, it] of due.entries()) {
-    if (attempts >= PER_PERSON_CLAIMS) {
-      deferred = due.length - i;
-      break;
+  try {
+    for (const [i, it] of due.entries()) {
+      if (attempts >= PER_PERSON_CLAIMS) {
+        deferred = due.length - i;
+        break;
+      }
+      attempts++;
+      const c = await store.claim({ userId: r.user_id, kind: "deadline_reminder", dedupeKey: reminderDedupeKey(source.entity.id, it), dailyMax: CLAIM_DAILY_MAX });
+      if (c.outcome === "suppressed") {
+        // Tope diario de la persona: el resto no cabe hoy, no se sigue llamando (una llamada por plazo sería trabajo perdido).
+        deferred = due.length - i;
+        suppressed = true;
+        break;
+      }
+      if (c.outcome !== "claimed") continue; // ya avisado (otra ejecución a la vez): no se repite
+      const copy = calendarCopy(r.lang);
+      // Título, autor y modelo son texto de usuario: sin direcciones, controles ni invisibles, y sin URL que un cliente de correo enlace.
+      claimed.push({
+        id: c.id,
+        item: { date: it.date, title: cleanUserText(it.title, 120), detail: it.model && it.period ? copy.item.modelLine(it.model, it.period) : null, daysLeft: it.daysLeft, addedBy: addedByLabel(it, r) },
+      });
     }
-    attempts++;
-    const c = await store.claim({ userId: r.user_id, kind: "deadline_reminder", dedupeKey: reminderDedupeKey(source.entity.id, it), dailyMax: CLAIM_DAILY_MAX });
-    if (c.outcome === "suppressed") {
-      // Tope diario de la persona: el resto no cabe hoy, no se sigue llamando (una llamada por plazo sería trabajo perdido).
-      deferred = due.length - i;
-      break;
-    }
-    if (c.outcome !== "claimed") continue; // ya avisado (otra ejecución a la vez): no se repite
-    const copy = calendarCopy(r.lang);
-    // Título, autor y modelo son texto de usuario: sin direcciones, controles ni invisibles, y sin URL que un cliente de correo enlace.
-    claimed.push({
-      id: c.id,
-      item: { date: it.date, title: cleanUserText(it.title, 120), detail: it.model && it.period ? copy.item.modelLine(it.model, it.period) : null, daysLeft: it.daysLeft, addedBy: addedByLabel(it, r) },
-    });
+  } catch {
+    // La base de datos falló a mitad de las reservas: lo ya reservado de esta persona se anota como fallido (se reintenta) y se sigue con las demás.
+    await finish({ status: "failed" });
+    return { status: "failed", deferred, ...(suppressed ? { suppressed: true as const } : {}) };
   }
-  if (claimed.length === 0) return { status: "none", deferred };
-  const finish = (result: { status: "sent"; providerId: string } | { status: "failed" }) => Promise.all(claimed.map((c) => store.finish(c.id, result).catch(() => {})));
+  const flag = suppressed ? { suppressed: true as const } : {};
+  if (claimed.length === 0) return { status: "none", deferred, ...flag };
   try {
     const email = renderDeadlineReminderEmail({ name: cleanUserText(r.name, 80) || null, company: cleanUserText(source.entity.legal_name, 120), items: claimed.map((c) => c.item) }, { lang: r.lang, ...(baseUrl ? { baseUrl } : {}) });
     // Una clave de idempotencia por envío: si un reintento repite uno que Resend ya aceptó, no sale dos veces.
     const res = await deps.send({ to: r.email.trim(), subject: email.subject, html: email.html, text: email.text, kind: "deadline_reminder", idempotencyKey: `ecc-dl-${claimed[0]!.id}` });
     await finish(res.status === "sent" ? { status: "sent", providerId: res.id } : { status: "failed" });
-    return { status: res.status === "sent" ? "sent" : "failed", deferred };
+    return { status: res.status === "sent" ? "sent" : "failed", deferred, ...flag };
   } catch {
     await finish({ status: "failed" });
-    return { status: "failed", deferred };
+    return { status: "failed", deferred, ...flag };
   }
 }
 
@@ -144,8 +160,10 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
       let sent = 0;
       let failed = 0;
       let skipped = 0;
+      let skippedRecipients = 0; // personas con datos que no cumplen la forma esperada: se descartan solas, no su empresa
       let deferred = 0; // avisos que no han cabido hoy (tope por persona o diario): se retoman en la siguiente ejecución
       let people = 0;
+      const suppressedUsers = new Set<string>(); // personas que llegaron al tope diario en esta ejecución
       let stoppedEarly = false;
       outer: for (;;) {
         if (ctx.signal.aborted || ctx.now() - started > BUDGET_MS) {
@@ -162,6 +180,7 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
         for (const source of page.sources) {
           // Segunda vuelta: solo hasta el punto de partida (lo de más allá ya se trató en la primera).
           if (wrapped && source.entity.id > start) break outer;
+          skippedRecipients += source.droppedRecipients;
           const cache = new Map<"en" | "es", ReturnType<typeof buildItems>>();
           const itemsFor = (lang: "en" | "es") => cache.get(lang) ?? (cache.set(lang, buildItems(source, today, lang)), cache.get(lang)!);
           for (const r of source.recipients) {
@@ -170,8 +189,9 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
               break outer;
             }
             people++;
-            const out = await sendTo(live, source, r, itemsFor, deps.baseUrl);
+            const out = await sendTo(live, source, r, itemsFor, deps.baseUrl, suppressedUsers);
             deferred += out.deferred;
+            if (out.suppressed) suppressedUsers.add(r.user_id);
             if (out.status === "sent") sent++;
             else if (out.status === "failed") failed++;
           }
@@ -188,7 +208,7 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
         cursor = page.cursor;
       }
       // Solo contadores: ni correos ni nombres ni claves.
-      if (failed > 0 || skipped > 0 || stoppedEarly || deferred > 0) log(`[cron] deadline_reminders sent=${sent} failed=${failed} skipped_sources=${skipped} people=${people} deferred=${deferred} stopped_early=${stoppedEarly}`);
+      if (failed > 0 || skipped > 0 || skippedRecipients > 0 || stoppedEarly || deferred > 0) log(`[cron] deadline_reminders sent=${sent} failed=${failed} skipped_sources=${skipped} skipped_recipients=${skippedRecipients} people=${people} deferred=${deferred} stopped_early=${stoppedEarly}`);
       return { count: sent };
     },
   };

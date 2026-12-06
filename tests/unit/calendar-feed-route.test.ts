@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { feedLang, respondFeed, type FeedDeps } from "@/server/calendar/feed";
+import { createKnownHashes } from "@/server/calendar/feed-cache";
 import { generateFeedToken, hashFeedToken } from "@/server/calendar/feed-token";
 import { allowCalendarFeedChange, allowCalendarFeedFetch, allowCalendarFeedMiss, calendarFeedChangeMax, calendarFeedMissesExhausted } from "@/server/auth/limiters";
 
@@ -22,6 +23,8 @@ function deps(over: Partial<FeedDeps> = {}) {
     allowFetch: () => true,
     missesExhausted: () => false,
     recordMiss: (ip) => void misses.push(ip),
+    known: createKnownHashes(),
+    allowUnknownLookup: () => true,
     log: vi.fn(),
     ...over,
   };
@@ -79,16 +82,29 @@ describe("enlace .ics: respuesta", () => {
     expect(d.resolve).toHaveBeenCalledTimes(1); // el mal formado ni siquiera llega a la base
   });
 
-  it("una IP con los fallos agotados sigue recibiendo un secreto VÁLIDO; un secreto desconocido o mal formado recibe 429", async () => {
-    const a = deps({ missesExhausted: () => true });
+  it("una IP con los fallos agotados sigue recibiendo un secreto VÁLIDO que la base reconoció hace poco; uno desconocido o mal formado recibe 429 SIN tocar la base", async () => {
+    // Antes (d0d1661) esta prueba exigía 200 para cualquier secreto válido y 2 llamadas a la base: eso dejaba que una IP con los fallos
+    // agotados siguiera consultando la base con secretos aleatorios (auditoría D6, H1). Ahora el secreto debe haberse resuelto con
+    // éxito hace poco (memoria `known`); y aun así la base se consulta en cada descarga.
+    let exhausted = false;
+    const a = deps({ missesExhausted: () => exhausted });
+    expect((await respondFeed(req(), `${TOKEN}.ics`, "9.9.9.9", a.d)).status).toBe(200); // lo reconoce la base
+    exhausted = true;
     const ok = await respondFeed(req(), `${TOKEN}.ics`, "9.9.9.9", a.d);
     expect(ok.status).toBe(200); // Google Calendar y las redes compartidas no se quedan sin su calendario por los fallos de otros
     expect(a.misses).toEqual([]); // un acierto no cuenta como fallo
+    expect(a.d.resolve).toHaveBeenCalledTimes(2); // la base se consultó de nuevo: la memoria no sirve el archivo
     const unknown = await respondFeed(req(), `${generateFeedToken()}.ics`, "9.9.9.9", a.d);
     expect(unknown.status).toBe(429);
     expect(unknown.headers.get("retry-after")).toBe("3600");
     expect((await respondFeed(req(), "no-es-un-secreto.ics", "9.9.9.9", a.d)).status).toBe(429); // mal formado: ni llega a la base
-    expect(a.d.resolve).toHaveBeenCalledTimes(2);
+    expect(a.d.resolve).toHaveBeenCalledTimes(2); // el desconocido no llegó a la base
+  });
+
+  it("una IP con los fallos agotados y un secreto válido que la memoria no conoce (arranque en frío) recibe 429 sin tocar la base", async () => {
+    const a = deps({ missesExhausted: () => true });
+    expect((await respondFeed(req(), `${TOKEN}.ics`, "9.9.9.9", a.d)).status).toBe(429);
+    expect(a.d.resolve).not.toHaveBeenCalled();
   });
 
   it("el cupo del secreto solo se gasta en aciertos: los fallos no lo tocan y, agotado, un secreto válido recibe 429", async () => {
@@ -106,8 +122,11 @@ describe("enlace .ics: respuesta", () => {
   });
 
   it("sin IP identificable los fallos usan el cupo global (más estricto) y un acierto sigue sirviéndose", async () => {
-    const a = deps({ missesExhausted: (ip) => ip === null });
-    expect((await respondFeed(req(), `${TOKEN}.ics`, null, a.d)).status).toBe(200);
+    let exhausted = false;
+    const a = deps({ missesExhausted: (ip) => exhausted && ip === null });
+    expect((await respondFeed(req(), `${TOKEN}.ics`, null, a.d)).status).toBe(200); // la base lo reconoce
+    exhausted = true;
+    expect((await respondFeed(req(), `${TOKEN}.ics`, null, a.d)).status).toBe(200); // y sigue sirviéndose con el cupo global agotado
     expect((await respondFeed(req(), `${generateFeedToken()}.ics`, null, a.d)).status).toBe(429);
     expect(a.misses).toEqual([]);
     const b = deps();

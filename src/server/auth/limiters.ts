@@ -109,6 +109,17 @@ const CALENDAR_FEED_MISS_MAX_NO_IP = 20;
 const missKey = (ipKey: string | null) => (ipKey ? `calendar-feed-miss:${ipKey}` : "calendar-feed-miss-global:no-ip");
 const missMax = (ipKey: string | null) => (ipKey ? CALENDAR_FEED_MISS_MAX : CALENDAR_FEED_MISS_MAX_NO_IP);
 
+/**
+ * Búsquedas en la base de datos de resúmenes NO conocidos (la memoria de `src/server/calendar/feed-cache.ts` no los reconoce), por
+ * proceso y minuto, sea cual sea la IP: muchas IP, cada una dentro de su cupo, no pueden multiplicar la carga sobre
+ * `calendar_feed_resolve`. Los enlaces conocidos no gastan este cupo. Un enlace válido pero no visto hace poco (arranque en frío)
+ * recibe 429 con Retry-After corto mientras dura el exceso.
+ */
+export const CALENDAR_FEED_UNKNOWN_LOOKUPS_PER_MINUTE = 600;
+export function allowCalendarFeedUnknownLookup(now = Date.now()): boolean {
+  return allow("calendar-feed-unknown-lookup", CALENDAR_FEED_UNKNOWN_LOOKUPS_PER_MINUTE, 60_000, now);
+}
+
 /** ¿Agotó esta IP (o el cupo global sin IP) sus intentos fallidos? (solo consulta: no cuenta como uso). */
 export function calendarFeedMissesExhausted(ipKey: string | null, now = Date.now()): boolean {
   return exhausted(missKey(ipKey), missMax(ipKey), now);

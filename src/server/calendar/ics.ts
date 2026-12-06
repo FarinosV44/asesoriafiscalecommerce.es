@@ -22,6 +22,13 @@ const LINE_BREAKS = /\r\n|\r|\n|\u2028|\u2029|\u0085/g;
 // eslint-disable-next-line no-control-regex
 const CONTROLS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
+/**
+ * Marcas de dirección (U+202A-202E, U+2066-2069, U+200E/F, U+061C) y caracteres invisibles o de relleno: reordenan o esconden el
+ * nombre en la lista de calendarios. Los mismos rangos que `TITLE_FORBIDDEN` (items.ts) sin los controles C0, que ya quita `CONTROLS`;
+ * U+200C y U+200D se conservan (escrituras y emoji compuestos).
+ */
+const INVISIBLES = /[­͏؜ᅟᅠ឴឵᠋-᠏​‎‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￸\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]/gu;
+
 /** Valor TEXT de RFC 5545 §3.3.11. */
 export function icsEscape(text: string): string {
   return text
@@ -65,7 +72,7 @@ const nextDay = (iso: string) => {
 };
 const stampOf = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
 /** Nombre en una sola línea y de a lo sumo `MAX_NAME` caracteres (por puntos de código, sin partir un par sustituto). */
-const shortName = (s: string) => [...s.replace(LINE_BREAKS, " ").replace(CONTROLS, "").trim()].slice(0, MAX_NAME).join("");
+const shortName = (s: string) => [...s.replace(LINE_BREAKS, " ").replace(CONTROLS, "").replace(INVISIBLES, "").trim()].slice(0, MAX_NAME).join("");
 
 export interface FeedInput {
   /** Razón social de la empresa (se recorta y se escapa). */

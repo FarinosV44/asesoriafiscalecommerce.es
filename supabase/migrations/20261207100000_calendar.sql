@@ -161,7 +161,10 @@ begin
                  select coalesce(jsonb_agg(jsonb_build_object('user_id', r.user_id, 'email', r.email, 'name', r.full_name, 'lang', r.lang, 'prefs', r.prefs,
                                                     'claimed', coalesce((select jsonb_agg(l.dedupe_key) from (
                                                        select x.dedupe_key from public.email_log x
-                                                        where x.user_id = r.user_id and x.kind = 'deadline_reminder' and x.status <> 'failed'
+                                                        where x.user_id = r.user_id and x.kind = 'deadline_reminder'
+                                                          -- Lo que email_log_claim NO volvería a reservar: se excluye lo que reintentaría (fallido o colgado más de
+                                                          -- 15 minutos, con intentos libres). El 3 es EMAIL_LOG_MAX_ATTEMPTS (src/server/email/deliver.ts); lo ata una prueba.
+                                                          and not (x.attempts < 3 and (x.status = 'failed' or (x.status = 'pending' and x.updated_at < now() - interval '15 minutes')))
                                                           and x.created_at > now() - interval '90 days' and x.dedupe_key like 'dl:' || e.id::text || ':%'
                                                         order by x.created_at desc limit 500) l), '[]'::jsonb))
                                            order by r.user_id), '[]'::jsonb)
