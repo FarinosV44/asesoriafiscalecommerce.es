@@ -139,5 +139,6 @@ describe("política por ámbito", () => {
     expect(found.size).toBeGreaterThan(5);
     const unclassified = [...found].filter(([prefix]) => !scopePolicy(prefix).explicit).map(([p, f]) => `${p} (${path.relative(root, f)})`);
     expect(unclassified, "añade el ámbito a SCOPES en src/lib/leads/rate-limit.ts").toEqual([]);
-  });
+    // Recorre todo src/ con lecturas síncronas: aislada tarda menos de 1 s, pero con la batería completa en paralelo superó los 5 s por defecto.
+  }, 60_000);
 });
