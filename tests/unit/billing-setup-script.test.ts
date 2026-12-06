@@ -52,10 +52,17 @@ describe("scripts/stripe-setup.mjs", () => {
     expect(rest.replace(/[,.\s]|\band\b/g, ""), "funciones que no están en la tarjeta").toBe("");
   });
 
-  it("el portal no deja cambiar de plan ni pausar el cobro (A8) y solo cancela al final del periodo", () => {
+  it("el portal no deja cambiar de plan, pausar el cobro (A8) NI dar de baja (PLANUI: la baja es en la app; una cuota de oferta nunca se cancela desde el portal)", () => {
     expect(script).toMatch(/subscription_update: { enabled: false }/);
     expect(script).toMatch(/subscription_pause: { enabled: false }/);
-    expect(script).toContain('mode: "at_period_end"');
+    expect(script).toMatch(/subscription_cancel: { enabled: false }/);
+    expect(script).not.toMatch(/subscription_cancel: { enabled: true/);
+    expect(script).not.toContain('mode: "at_period_end"');
+    // Lo que sí ofrece: método de pago, facturas y datos de facturación; y vuelve a la página que solo lee.
+    expect(script).toMatch(/payment_method_update: { enabled: true }/);
+    expect(script).toMatch(/invoice_history: { enabled: true }/);
+    expect(script).toMatch(/customer_update: { enabled: true/);
+    expect(script).toContain("default_return_url: `${SITE}/app/suscripcion/?portal=1`");
   });
 
   it("no usa la cuenta, los prefijos ni la metadata de Asesoría Fiscal Digital", () => {

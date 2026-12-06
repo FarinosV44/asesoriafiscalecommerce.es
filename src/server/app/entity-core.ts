@@ -92,7 +92,8 @@ export function classifyEntityError(error: unknown): EntityDbError {
   const msg = typeof e.message === "string" ? e.message : "";
   if (/plan_limit:entities/.test(msg)) return "plan_limit";
   if (/hard_limit:entities/.test(msg)) return "hard_limit";
-  if (e.code === "42501" || /permission denied|privacy_not_accepted/.test(msg)) return "denied";
+  // terms_not_accepted: la base de datos exige la aceptación vigente de las condiciones (LEGAL-2); la guarda de /app ya la pide antes.
+  if (e.code === "42501" || /permission denied|privacy_not_accepted|terms_not_accepted/.test(msg)) return "denied";
   return "other";
 }
 

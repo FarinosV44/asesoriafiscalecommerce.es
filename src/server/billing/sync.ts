@@ -19,6 +19,8 @@ export interface ExpectedState {
   stripe_subscription_id: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  /** ISO del fin programado (`cancel_at`), el que sea; la pantalla enseña esta fecha cuando es posterior al fin del periodo. */
+  cancel_at: string | null;
   billing_interval: Interval | null;
 }
 
@@ -37,7 +39,10 @@ export function expectedState(sub: Stripe.Subscription): ExpectedState {
     status: ended ? "canceled" : status,
     stripe_subscription_id: ended ? null : sub.id,
     current_period_end: ended ? null : periodEnd,
-    cancel_at_period_end: ended ? false : Boolean(sub.cancel_at_period_end || sub.cancel_at),
+    // «Baja al final del periodo»: solo si el fin programado no pasa del periodo pagado. Un `cancel_at` posterior (fijado por el equipo)
+    // no lo es: el plan sigue renovándose hasta esa fecha, que se guarda en `cancel_at` y se enseña tal cual.
+    cancel_at_period_end: ended ? false : Boolean(sub.cancel_at_period_end || (sub.cancel_at != null && item?.current_period_end != null && sub.cancel_at <= item.current_period_end)),
+    cancel_at: ended || sub.cancel_at == null ? null : new Date(sub.cancel_at * 1000).toISOString(),
     billing_interval: ended ? null : interval,
   };
 }

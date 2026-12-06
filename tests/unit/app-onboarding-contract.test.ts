@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { TERMS_VERSION } from "@/content/site";
 import { ONBOARDING, resolveAuthCallback, type CallbackDeps, type CallbackSupabase } from "@/lib/auth/callback";
 import { SIGNUP_DEFAULT_NEXT } from "@/lib/auth/next";
 import { ONBOARDING_DONE, ONBOARDING_PATH } from "@/lib/auth/onboarding";
@@ -31,7 +32,7 @@ describe("contrato de la incorporación entre U4 y U6", () => {
   });
   it("el callback lleva a la incorporación mientras onboarding_step no sea ONBOARDING_DONE, y no después", async () => {
     const deps = (step: string): CallbackDeps => ({
-      supabase: { auth: { exchangeCodeForSession: async () => ({ error: null }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { onboarding_step: step } }) }) }) }) } as unknown as CallbackSupabase,
+      supabase: { auth: { exchangeCodeForSession: async () => ({ error: null }) }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { onboarding_step: step, privacy_accepted_at: "2026-12-05T00:00:00Z", terms_version: TERMS_VERSION, business_declared_at: "2026-12-05T00:00:00Z" } }) }) }) }) } as unknown as CallbackSupabase,
       sessionState: async () => ({ user: { id: "u1" }, blocked: false }) as never,
       syncProfile: async () => {},
     });

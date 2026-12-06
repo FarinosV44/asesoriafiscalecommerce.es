@@ -2,10 +2,12 @@ import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { hasCurrentAcceptance } from "@/lib/auth/terms";
 import { sessionMfaState } from "@/lib/supabase/mfa-session";
 import { createSessionClient } from "@/lib/supabase/server";
+import { readLegalProfile } from "@/server/auth/legal-profile";
 import { syncProfileFromSignup, type ProfileSyncClient } from "@/server/auth/profile-sync";
-import { requirePrivacyAccepted, requireSessionUser } from "@/server/session";
+import { requireSessionUser } from "@/server/session";
 import { isProfileComplete, loadProfile, onboardingUrl, type ProfileReadClient, type ProfileRow } from "./profile";
 
 /** Perfil del titular, una sola consulta por petición (layout y página lo piden a la vez). */
@@ -20,13 +22,12 @@ export interface AppUser {
 }
 
 /**
- * Marco del área privada (layout): sesión y segundo factor (`requireSessionUser`), condiciones aceptadas (`requirePrivacyAccepted`)
- * y perfil cargado. NO redirige a la incorporación: el layout no conoce la ruta pedida y perdería el destino; eso lo hace la guarda
+ * Marco del área privada (layout): sesión, segundo factor y aceptación vigente de las condiciones (LEGAL-2), todo en `requireSessionUser`
+ * (la ÚNICA guarda: versión == TERMS_VERSION, declaración empresarial y política; falla cerrado), y perfil cargado. NO redirige a la incorporación: el layout no conoce la ruta pedida y perdería el destino; eso lo hace la guarda
  * de cada página (`requireAppUser`), que sí lo sabe. Tampoco basta con el layout: no se vuelve a ejecutar al navegar entre pestañas.
  */
 export async function requireAppSession(next = "/app/"): Promise<AppUser> {
   const { supabase, user, amr, sessionId } = await requireSessionUser(next);
-  await requirePrivacyAccepted(supabase, user.id);
   const profile = await profileOf(supabase as unknown as ProfileReadClient, user.id);
   return { supabase, user, amr, sessionId, profile };
 }
@@ -55,13 +56,12 @@ export async function verifiedSession(): Promise<{ supabase: SupabaseClient; use
 }
 
 /**
- * `verifiedSession` y, además, las condiciones aceptadas, como exigen las páginas de /app/ (`requirePrivacyAccepted`): una acción de
- * servidor se puede invocar sin pasar por la página, así que no puede dar por buena una sesión que la página habría desviado a
- * /aceptar-condiciones/. Sin perfil se admite (igual que en la página: la incorporación lo resuelve). Null si no se cumple.
+ * `verifiedSession` y, además, la aceptación vigente de las condiciones (el mismo criterio que `requireSessionUser`: `hasCurrentAcceptance`):
+ * una acción de servidor se puede invocar sin pasar por la página, así que no puede dar por buena una sesión que la página habría
+ * desviado a /aceptar-condiciones/. FALLA CERRADO: sin perfil, con un error de lectura o con una versión que no es TERMS_VERSION → null.
  */
 export async function verifiedAcceptedSession(): Promise<{ supabase: SupabaseClient; user: User } | null> {
   const s = await verifiedSession();
   if (!s) return null;
-  const { data } = await s.supabase.from("profiles").select("privacy_accepted_at").eq("id", s.user.id).maybeSingle();
-  return data && !data.privacy_accepted_at ? null : s;
+  return hasCurrentAcceptance(await readLegalProfile(s.supabase, s.user.id)) ? s : null;
 }

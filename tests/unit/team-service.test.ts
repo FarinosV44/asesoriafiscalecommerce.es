@@ -72,6 +72,8 @@ const mkUsers = async (...ids: string[]) => {
   await t.users(...ids);
   await t.db.query(`update auth.users set email_confirmed_at = now() where id = any($1::uuid[])`, [ids]);
   await t.db.query(`update public.profiles set privacy_accepted_at = now() where id = any($1::uuid[])`, [ids]);
+  // Confirmar el correo anula la aceptación anterior (LEGAL-2, «voided»): se vuelve a aceptar la versión vigente.
+  await t.acceptCurrent(...ids);
 };
 const company = async (): Promise<Company> => {
   const c = { entity: "", owner: newId(), admin: newId(), member: newId(), viewer: newId() };
