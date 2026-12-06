@@ -3,7 +3,7 @@
  *  (a) copiar el secreto público de desarrollo a la variable de producción debe fallar cerrado (antes se aceptaba por longitud);
  *  (b) un servidor compilado (`isProduction`, src/content/site.ts, con NODE_ENV incrustado como production) no usa el secreto de desarrollo
  *      aunque `next start` respete un NODE_ENV=test o development de ejecución y no haya SITE_ENV;
- *  (c) en desarrollo y pruebas sigue funcionando sin configurar nada (y con el de desarrollo puesto a mano).
+ *  (c) en desarrollo y pruebas con un Supabase local sigue funcionando sin configurar nada (el de desarrollo puesto a mano en la variable se rechaza desde la ronda final).
  */
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";

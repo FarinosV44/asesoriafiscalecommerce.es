@@ -2093,6 +2093,8 @@ test.describe("usuarios de la empresa: pantalla del propietario", () => {
     const pablo = memberRow(page, "pablo@acme.example");
     await pablo.getByTestId("team-remove").click();
     await expect(pablo).toContainText("Remove pablo@acme.example from this company?");
+    // D-075: al quitar a alguien, sus solicitudes de servicio abiertas pasan al propietario, y la confirmación lo dice.
+    await expect(pablo.getByTestId("team-remove-cases-notice")).toHaveText("Their open service requests will pass to the company owner, who will be able to read them and reply.");
     await pablo.getByRole("button", { name: "Cancel" }).click();
     expect(teamCalls("team_remove_member")).toHaveLength(0);
     await pablo.getByTestId("team-remove").click();
@@ -2156,6 +2158,8 @@ test.describe("usuarios de la empresa: otros roles", () => {
       expect(await page.locator("main").innerText()).not.toMatch(/@acme\.example/);
       await page.getByTestId("team-leave-button").click();
       await expect(page.getByTestId("team-leave")).toContainText("Leave this company? You lose access straight away.");
+      // D-075: al salir, las solicitudes de servicio abiertas pasan al propietario, y la confirmación lo dice.
+      await expect(page.getByTestId("team-leave-cases-notice")).toHaveText("Your open service requests will pass to the company owner, who will be able to read them and reply.");
       await page.getByTestId("team-leave-yes").click();
       await expect(page).toHaveURL(/\/app\/equipo\/$/);
       await expect(page.locator("h1")).toHaveText("Companies");
@@ -2588,6 +2592,9 @@ test.describe("usuarios de la empresa: estados y avisos medidos", () => {
       await gotoReady(page, TEAM_URL);
       await page.getByTestId("team-leave-button").click();
       await expect(page.getByTestId("team-leave-yes")).toBeVisible();
+      await expect(page.getByTestId("team-leave-cases-notice")).toHaveText(
+        lang === "es" ? "Tus solicitudes de servicio abiertas pasarán al propietario de la empresa, que podrá leerlas y responder." : "Your open service requests will pass to the company owner, who will be able to read them and reply.",
+      );
       await measure("salir confirmar");
       await shot("salir-confirmar");
 
@@ -3855,6 +3862,39 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await gotoReady(page, "/app/");
     await expect(page.getByTestId("threshold-no-data")).toContainText("Aún no hay datos de ventas");
   });
+
+  // M2 (ronda corta de TEAM-UI): sin ventas, la tarjeta del umbral comparte fila con «Próximos plazos» y es más alta que su contenido. El aviso «sin datos»
+  // va centrado en vertical en el espacio libre y la nota de estimación queda al pie, alineada con la de la tarjeta vecina: ningún hueco vertical grande
+  // dentro de la tarjeta (entre el encabezado y el aviso, ni entre el aviso y la nota) ni un bloque vacío al pie.
+  for (const width of [1024, 1280, 1920]) {
+    test(`Inicio sin ventas a ${width}: la tarjeta del umbral no deja huecos verticales grandes (aviso centrado, nota al pie alineada con la vecina)`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await setup(context, withProfile("owner"));
+      await gotoReady(page, "/app/");
+      const card = page.getByTestId("threshold-card");
+      await expect(card.getByTestId("threshold-no-data")).toBeVisible();
+      const m = await page.evaluate(() => {
+        const r = (el: Element | null) => (el ? el.getBoundingClientRect() : null);
+        const card = document.querySelector('[data-testid="threshold-card"]')!;
+        const head = card.firstElementChild!; // encabezado de la tarjeta
+        const alert = card.querySelector('[data-testid="threshold-no-data"]');
+        const note = card.querySelector('[data-testid="estimate-note"]');
+        const other = document.querySelector('[data-testid="upcoming-card"] [data-testid="estimate-note"]');
+        const c = r(card)!, h = r(head)!, a = r(alert)!, n = r(note)!, o = r(other);
+        const style = getComputedStyle(card);
+        return { cardH: c.height, aboveAlert: a.top - h.bottom, belowAlert: n.top - a.bottom, belowNote: c.bottom - n.bottom - parseFloat(style.borderBottomWidth), noteBottom: n.bottom, otherNoteBottom: o ? o.bottom : null, padding: 24 };
+      });
+      // Ningún hueco vertical grande: lo que sobra se reparte a partes iguales sobre y bajo el aviso, y cada parte queda por debajo del 26 % de la altura de la tarjeta (el hueco único anterior era del 46 %).
+      expect(m.aboveAlert).toBeGreaterThanOrEqual(0);
+      expect(m.aboveAlert).toBeLessThan(m.cardH * 0.26); // antes: un solo hueco de ~375 px (46 % de la tarjeta) al pie
+      expect(m.belowAlert).toBeLessThan(m.cardH * 0.26);
+      expect(Math.abs(m.aboveAlert - 16 - (m.belowAlert - 16))).toBeLessThanOrEqual(2); // 16 px = el `gap-4` entre bloques
+      // La nota queda al pie de la tarjeta (solo su relleno inferior) y alineada con la de «Próximos plazos».
+      expect(m.belowNote).toBeLessThanOrEqual(m.padding + 2);
+      expect(m.otherNoteBottom).not.toBeNull();
+      expect(Math.abs(m.noteBottom - m.otherNoteBottom!)).toBeLessThanOrEqual(2);
+    });
+  }
 
   test("Inicio sin el perfil contestado: pide completarlo (solo a quien puede) y no inventa estados", async ({ page, context }) => {
     await page.setViewportSize({ width: 1600, height: 900 });

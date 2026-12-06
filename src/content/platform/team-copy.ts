@@ -37,7 +37,7 @@ export interface TeamCopy {
     emailInvalid: string;
     fullDisabled: string;
   };
-  members: { title: string; empty: string; joined: (date: string) => string; email: string; noName: string; saveRole: string; saving: string; roleFor: (name: string) => string; remove: string; removeConfirm: (name: string) => string; removeYes: string; cancel: string };
+  members: { title: string; empty: string; joined: (date: string) => string; email: string; noName: string; saveRole: string; saving: string; roleFor: (name: string) => string; remove: string; removeConfirm: (name: string) => string; removeCasesNotice: string; removeYes: string; cancel: string };
   invitations: {
     title: string;
     lead: string;
@@ -69,7 +69,7 @@ export interface TeamCopy {
     unknownTarget: string;
     unknownInvitation: string;
   };
-  leave: { title: string; lead: string; button: string; confirm: string; confirmYes: string; cancel: string; ownerNote: string };
+  leave: { title: string; lead: string; button: string; confirm: string; casesNotice: string; confirmYes: string; cancel: string; ownerNote: string };
   notices: {
     sent: (email: string) => string;
     resent: (email: string) => string;
@@ -166,6 +166,7 @@ const en: TeamCopy = {
     roleFor: (name) => `Role for ${name}`,
     remove: "Remove from company",
     removeConfirm: (name) => `Remove ${name} from this company? They lose access straight away and their seat is freed.`,
+    removeCasesNotice: "Their open service requests will pass to the company owner, who will be able to read them and reply.",
     removeYes: "Yes, remove",
     cancel: "Cancel",
   },
@@ -213,6 +214,7 @@ const en: TeamCopy = {
     lead: "You lose access to its data. To come back you need a new invitation.",
     button: "Leave company",
     confirm: "Leave this company? You lose access straight away.",
+    casesNotice: "Your open service requests will pass to the company owner, who will be able to read them and reply.",
     confirmYes: "Yes, leave",
     cancel: "Cancel",
     ownerNote: "You are the owner, so you cannot leave. To hand the company over to someone else, contact us.",
@@ -335,6 +337,7 @@ const es: TeamCopy = {
     roleFor: (name) => `Rol de ${name}`,
     remove: "Quitar de la empresa",
     removeConfirm: (name) => `¿Quitar a ${name} de esta empresa? Pierde el acceso al instante y se libera su plaza.`,
+    removeCasesNotice: "Sus solicitudes de servicio abiertas pasarán al propietario de la empresa, que podrá leerlas y responder.",
     removeYes: "Sí, quitar",
     cancel: "Cancelar",
   },
@@ -382,6 +385,7 @@ const es: TeamCopy = {
     lead: "Pierdes el acceso a sus datos. Para volver necesitas una invitación nueva.",
     button: "Salir de la empresa",
     confirm: "¿Salir de esta empresa? Pierdes el acceso al instante.",
+    casesNotice: "Tus solicitudes de servicio abiertas pasarán al propietario de la empresa, que podrá leerlas y responder.",
     confirmYes: "Sí, salir",
     cancel: "Cancelar",
     ownerNote: "Eres el titular, así que no puedes salir. Para traspasar la empresa a otra persona, escríbenos.",

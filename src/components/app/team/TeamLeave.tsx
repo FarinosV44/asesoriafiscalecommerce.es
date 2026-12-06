@@ -52,6 +52,9 @@ export function TeamLeave({ lang, entityId, myRole, plansHref }: { lang: Platfor
         {confirming ? (
           <div role="group" aria-label={c.leave.button} className="space-y-3">
             <p>{c.leave.confirm}</p>
+            <p className="text-ink-700 text-sm" data-testid="team-leave-cases-notice">
+              {c.leave.casesNotice}
+            </p>
             <div className="flex flex-col gap-3 sm:flex-row">
               <button type="button" className={buttonClasses({ variant: "secondary", className: "w-full sm:w-auto" })} disabled={busy} onClick={leave} data-testid="team-leave-yes">
                 {c.leave.confirmYes}

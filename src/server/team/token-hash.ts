@@ -29,19 +29,24 @@ let devWarned = false;
  * Supabase local (`isLocalSupabaseUrl`, src/lib/security/local-supabase.ts). Es el mismo criterio de host que
  * `mfaRequired` (que solo se relaja con una base local) y añade la condición `!isProduction` y el modo «test». Con un Supabase remoto no hay secreto de desarrollo ni en development: sin un secreto real
  * FALLA CERRADO, porque el de desarrollo está en el repositorio y quien lo lea podría calcular la huella de un token elegido por él.
- * Por eso tampoco se acepta, en ningún entorno, un secreto configurado que tras `trim()` sea el de desarrollo o lo contenga (copiarlo a
- * la variable, con o sin salto de línea, espacios o CRLF, no debe «funcionar»). Se registra UNA vez que falta o no vale (sin el valor) y,
+ * Por eso tampoco se acepta, en ningún entorno, un secreto configurado que tras `trim()` sea el de desarrollo, un fragmento o prefijo suyo o lo contenga, sin
+ * distinguir mayúsculas (copiarlo a la variable, con o sin salto de línea, espacios o CRLF, no debe «funcionar»), ni uno con menos de 32 caracteres tras `trim()`. Se registra UNA vez que falta o no vale (sin el valor) y,
  * con `console.warn`, UNA vez por proceso que se usa el secreto de desarrollo.
  */
 function secretFrom(env: NodeJS.ProcessEnv): string {
   const configured = env[TEAM_INVITE_SECRET_ENV];
   const devOnly = (env.NODE_ENV === "development" || env.NODE_ENV === "test") && env.SITE_ENV !== "production" && !isProduction && isLocalSupabaseUrl(env.NEXT_PUBLIC_SUPABASE_URL);
-  const isPublicDevSecret = configured !== undefined && configured.trim().includes(DEV_SECRET);
-  if (configured && configured.length >= MIN_SECRET_LENGTH && !isPublicDevSecret) return configured;
+  // La longitud mínima se mide sobre el valor recortado (40 espacios o «abc» más 29 espacios no son un secreto de 32 caracteres), pero la clave
+  // del HMAC es el valor en bruto, tal cual está configurado. El secreto público (o un fragmento o prefijo suyo, o un valor que lo contenga) se
+  // detecta sin distinguir mayúsculas.
+  const trimmed = configured === undefined ? "" : configured.trim();
+  const folded = trimmed.toLowerCase();
+  const isPublicDevSecret = folded.length > 0 && (folded.includes(DEV_SECRET.toLowerCase()) || DEV_SECRET.toLowerCase().includes(folded));
+  if (configured && trimmed.length >= MIN_SECRET_LENGTH && !isPublicDevSecret) return configured;
   if (devOnly && !configured) {
     if (!devWarned) {
       devWarned = true;
-      console.warn(`[team] ${TEAM_INVITE_SECRET_ENV} no está configurado: se usa el secreto de DESARROLLO del repositorio (solo valido con Supabase local; nunca en un entorno real).`);
+      console.warn(`[team] ${TEAM_INVITE_SECRET_ENV} no está configurado: se usa el secreto de DESARROLLO del repositorio (solo válido con Supabase local; nunca en un entorno real).`);
     }
     return DEV_SECRET;
   }

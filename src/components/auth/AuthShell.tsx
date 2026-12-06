@@ -19,7 +19,7 @@ export function AuthShell({ lang, title, lead, children, footer, testId, spaciou
         {/* M1 (ronda final): el contenido va centrado en vertical en el panel (a 1280 px el formulario de registro es mucho más alto que el texto y
             quedaban ~700 px de panel oscuro vacío bajo los puntos). Dos huecos iguales (`flex-1`, con el mismo margen negativo hasta el borde) lo
             centran; el de abajo lleva la marca de agua, recortada en su propio hueco y por tanto nunca sobre el texto. */}
-        <div aria-hidden className="pointer-events-none -mt-10 mb-6 min-h-0 flex-1" />
+        <div aria-hidden className="pointer-events-none -mt-10 mb-6 min-h-4 flex-1" />
         <div>
           <p className="text-coral-500 text-sm font-semibold tracking-[0.14em] uppercase">{c.kicker}</p>
           <p className="font-display mt-4 text-3xl leading-tight font-semibold">{c.headline}</p>
@@ -34,8 +34,8 @@ export function AuthShell({ lang, title, lead, children, footer, testId, spaciou
             ))}
           </ul>
         </div>
-        {/* El recorte de la marca de agua va en su capa (no en el panel): el hueco que sobra bajo el texto, hasta los bordes del panel. Con `min-h-0` y sin hueco no se ve nada. */}
-        <div aria-hidden className="pointer-events-none relative -mx-10 -mb-10 mt-6 min-h-0 flex-1 overflow-hidden rounded-bl-[1.5rem]">
+        {/* El recorte de la marca de agua va en su capa (no en el panel): el hueco que sobra bajo el texto, hasta los bordes del panel. Con `min-h-4` (16 px) el margen mínimo bajo el texto sigue siendo 40 px cuando el texto es alto. */}
+        <div aria-hidden className="pointer-events-none relative -mx-10 -mb-10 mt-6 min-h-4 flex-1 overflow-hidden rounded-bl-[1.5rem]">
           <Logo variant="mark" tone="negative" className="absolute -right-16 -bottom-10 h-52 opacity-[0.08]" title="" />
         </div>
       </aside>

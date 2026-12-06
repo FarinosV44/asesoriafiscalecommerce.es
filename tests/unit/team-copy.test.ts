@@ -29,6 +29,14 @@ describe("team-copy (TEAM)", () => {
     for (const t of [...en, ...es]) expect(t.trim().length).toBeGreaterThan(0);
     expect(en.filter((t, i) => t === es[i] && t.length > 4)).toEqual([]);
   });
+  it("D-075: las confirmaciones de salir y de quitar avisan de que las solicitudes de servicio abiertas pasan al propietario, en los dos idiomas", () => {
+    const en = teamCopy("en");
+    const es = teamCopy("es");
+    expect(en.leave.casesNotice).toBe("Your open service requests will pass to the company owner, who will be able to read them and reply.");
+    expect(en.members.removeCasesNotice).toBe("Their open service requests will pass to the company owner, who will be able to read them and reply.");
+    expect(es.leave.casesNotice).toBe("Tus solicitudes de servicio abiertas pasarán al propietario de la empresa, que podrá leerlas y responder.");
+    expect(es.members.removeCasesNotice).toBe("Sus solicitudes de servicio abiertas pasarán al propietario de la empresa, que podrá leerlas y responder.");
+  });
   it("sin «próximamente» ni «coming soon» (D-069), sin muletillas de IA ni guiones largos", () => {
     for (const t of [...strings(teamCopy("en")), ...strings(teamCopy("es"))]) {
       expect(t).not.toMatch(/pr[oó]ximamente|coming soon|muy pronto|soon available|not available yet|todavía no (está|se puede) disponible/i);

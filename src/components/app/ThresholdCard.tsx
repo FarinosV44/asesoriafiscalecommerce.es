@@ -31,14 +31,16 @@ export function ThresholdCard({ threshold: th, lang }: { threshold: ThresholdSta
     return (
       <Card id="umbral" title={c.title} description={c.lead} fill testId="threshold-card">
         <div className="flex flex-1 flex-col gap-4">
-          <Alert live={false} tone="info" title={c.noSalesTitle} testId="threshold-no-data">
-            {c.noSales}
-          </Alert>
-          {/* M2: la nota de estimación va justo bajo el aviso (antes, con `mt-auto`, quedaba al pie con un hueco enorme en medio); solo el enlace
-              a Ventas se ancla al pie de la tarjeta, para no romper la igualdad de altura con «Próximos plazos». */}
+          {/* M2: el aviso «sin datos» se centra en vertical en el espacio libre (igual que el estado vacío de «Próximos plazos») y la nota de
+              estimación queda anclada al pie, alineada con la de la tarjeta vecina. Orden: aviso, nota, enlace (la rama d7 añade el enlace). */}
+          <div className="flex flex-1 flex-col justify-center" data-testid="threshold-no-data-slot">
+            <Alert live={false} tone="info" title={c.noSalesTitle} testId="threshold-no-data">
+              {c.noSales}
+            </Alert>
+          </div>
           <EstimateNote lang={lang} versions={th.versions} kinds={["oss"]} />
           {SALES_ROUTE_READY && (
-            <div className="mt-auto">
+            <div>
               <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
                 {c.salesCta}
               </AppLink>

@@ -90,6 +90,9 @@ function MemberRow({ lang, c, entityId, myRole, member, onNotice }: { lang: Plat
           {confirming ? (
             <div role="group" aria-label={c.members.remove} className="flex flex-col gap-3">
               <p className="text-ink-900 max-w-md text-left text-sm">{c.members.removeConfirm(name)}</p>
+              <p className="text-ink-700 max-w-md text-left text-sm" data-testid="team-remove-cases-notice">
+                {c.members.removeCasesNotice}
+              </p>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <button type="button" className={buttonClasses({ variant: "secondary", className: ROW_BUTTON })} disabled={busy !== null} onClick={remove} data-testid="team-remove-yes">
                   {c.members.removeYes}

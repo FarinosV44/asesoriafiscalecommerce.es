@@ -80,7 +80,8 @@ export async function verifiedAcceptedSession(): Promise<AcceptedSession | null>
   const s = await verifiedSession();
   if (!s) return null;
   if (!hasCurrentAcceptance(await readLegalProfile(s.supabase, s.user.id))) return null;
-  const accepted = s as AcceptedSession;
+  // Congelada ANTES de marcarla: nadie puede cambiar `user` ni `supabase` de una sesión ya marcada (la identidad con la que una acción lee las pertenencias).
+  const accepted = Object.freeze(s) as AcceptedSession;
   issuedAcceptedSessions.add(accepted);
   return accepted;
 }

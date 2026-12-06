@@ -52,6 +52,22 @@ describe("I1: la marca de sesión se comprueba en ejecución", () => {
     const v = (await verifiedSession())!;
     await expect(requireEntityAccessFor(v as unknown as Accepted, ENTITY)).rejects.toThrow(/accepted_session_required/);
   });
+  it("la sesión emitida está congelada: no se puede cambiar el usuario ni el cliente de una sesión ya marcada", async () => {
+    const s = (await verifiedAcceptedSession())! as { supabase: unknown; user: { id: string } };
+    expect(Object.isFrozen(s)).toBe(true);
+    expect(() => {
+      s.user = { id: "otro" };
+    }).toThrow(TypeError);
+    expect(() => Object.assign(s, { supabase: {} })).toThrow(TypeError);
+    expect(() => {
+      (s as Record<string, unknown>).extra = 1;
+    }).toThrow(TypeError);
+    expect(s.user.id).toBe("u1");
+    expect(s.supabase).toBe(supabase);
+    // Sigue marcada y sigue sirviendo a la guarda.
+    expect(isAcceptedSession(s)).toBe(true);
+    expect((await requireEntityAccessFor(s as Accepted, ENTITY, "owner"))?.entity.id).toBe(ENTITY);
+  });
   it("valores que no son objetos se rechazan", () => {
     for (const x of [null, undefined, "x", 1, true]) expect(isAcceptedSession(x)).toBe(false);
   });

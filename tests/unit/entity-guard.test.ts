@@ -53,7 +53,7 @@ vi.mock("@/server/app/guard", () => ({
     return appUser;
   },
   verifiedAcceptedSession: async () => (h.session ? { supabase, user: appUser.user } : null),
-  // La marca de ejecución la prueban tests/unit/accepted-session-brand.test.ts y app-guard.test.ts con la guarda real.
+  // La marca de ejecución (y que la sesión emitida está congelada) la prueba tests/unit/accepted-session-runtime.test.ts con la guarda real.
   isAcceptedSession: () => true,
 }));
 
