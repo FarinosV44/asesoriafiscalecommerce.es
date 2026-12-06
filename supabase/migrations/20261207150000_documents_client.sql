@@ -6,7 +6,7 @@
 -- las políticas restrictivas de D1 («sin INSERT ni DELETE de cliente» en storage.objects) quedan intactas. Por eso sha256,
 -- size_bytes y verified_at son hechos comprobados por el servidor y la base de datos los contrasta con el objeto escrito.
 --
--- Número: esta migración se renumeró a 20261207090000 (después de 20261206170000_terms, ya aplicada en el proyecto de ECC): usa
+-- Número: esta migración se renumeró a 20261207150000 (después de 20261206170000_terms, ya aplicada en el proyecto de ECC): usa
 -- app_private.terms_ok() y current_terms_version() de esa migración, y no toca `documents_title_check` de text_caps (el CHECK de
 -- título seguro es otra restricción, `documents_title_safe`).
 --
@@ -39,7 +39,7 @@
 --      con la clave de servicio, después de leer la fila con la sesión de la persona (RLS decide si el documento existe para ella).
 --      Las políticas restrictivas del bucket quedan: nada de lo que otra migración añada de forma permisiva abre este bucket.
 --
--- Reversión: supabase/rollback/20261207090000_documents_client.down.sql. Depende de D1; no toca sus tablas.
+-- Reversión: supabase/rollback/20261207150000_documents_client.down.sql. Depende de D1; no toca sus tablas.
 
 -- =====================================================================
 -- 1. Alta de la fila (solo servidor)

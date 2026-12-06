@@ -55,7 +55,7 @@ Tamaños: S < 0,5 día, M ≈ 1, L ≈ 2, XL > 3 días de agente.
 | VATEST | `src/rules/vat-estimate.ts` con `VAT_ESTIMATE_VERSION` y pantalla | D7, IMPORTS | M |
 | EPR | `/app/epr/` y `epr_quantities` | D4 | M |
 | GPSR | `/app/productos/` y `products`; prohibido afirmar conformidad | D4 | M |
-| D8 | Documentos (subida, descarga, borrado), portado de AFD sin OCR. **Hecho en la rama `d8` (05/12/2026, revisado tras la auditoría de seguridad el 06/12/2026 y tras su segunda ronda H1 a H7 el 07/12/2026; migración renumerada a `20261207090000`, sin integrar; docs/APP-DESIGN.md §1.6, D-074)** | D4 | M |
+| D8 | Documentos (subida, descarga, borrado), portado de AFD sin OCR. **Hecho en la rama `d8` (05/12/2026, revisado tras la auditoría de seguridad el 06/12/2026 y tras su segunda ronda H1 a H7 el 07/12/2026; migración renumerada a `20261207150000`, sin integrar; docs/APP-DESIGN.md §1.6, D-074)** | D4 | M |
 | CRON-docs | **Barrido de objetos huérfanos de `entity-documents`** con clave de servicio: objetos del bucket sin fila en `documents` de más de una hora (quedan si el servidor cae entre escribir el objeto y dar de alta la fila). **Pendiente**; se añade a la tarea programada de CRON, con la salida sin datos personales | D8, CRON | S |
 | REPORTS | `/app/informes/`, ficha imprimible, CSV con protección de fórmulas | D5, D6, D7, VATEST, EPR, GPSR | M |
 | U10 | Exportar y borrar la cuenta (portado de AFD); cancela suscripciones vivas. **Con D8: barrer el prefijo `<entity_id>/` del bucket `entity-documents` (también `delete_entity`), no solo los objetos con fila** | todas las migraciones | L |
