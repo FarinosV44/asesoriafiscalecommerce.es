@@ -37,6 +37,8 @@ export const AUDIT_ACTIONS = [
   "requests.list",
   "request.view",
   "advisory.update",
+  "engagements.list",
+  "engagement.view",
   "content.view",
   "seo.view",
   "settings.view",

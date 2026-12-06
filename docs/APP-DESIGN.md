@@ -635,6 +635,15 @@ Pantalla `/app/productos/`, rama `gpsr-ui`, sin migraciones. Reutiliza el backen
 
 **Límites deliberados.** La página no dice nunca que un producto sea conforme, seguro ni certificado; no calcula importes ni nombra colaboradores. Textos pendientes de revisión jurídica (LEGAL-REVIEW). **Pruebas.** Unidad: `products-ui-input`, `-actions`, `-guards`, `-render`; E2E `tests/e2e/productos.spec.ts` (dos modos como EPR); capturas en `docs/screenshots/gpsr/`.
 
+### 2.16 Control incluido en el encargo (unidad CONTROL-INCLUDED, 06/12/2026, D-078)
+Sin migración. El plan Control por encargo (decisión E3, D-065) se resuelve donde ya se resolvía: `app_private.account_entitlement(owner)` (SQL) y `resolveEntitlements` (`src/content/plan-limits.ts`) toman el mayor de suscripción al corriente, excepción vigente y Control si `app_private.account_has_app_engagement(owner)`: un encargo con `status = 'active'`, `includes_app` y la fecha de hoy en Madrid dentro de `[starts_on, ends_on]` en cualquier empresa del propietario. Los disparadores de topes y guardas, `my_entitlements` / `entity_entitlements` y las pantallas (`featureAccess`) leen ese mismo plan, así que no pueden discrepar. Suspender, terminar, vencer o quitar `includes_app` devuelve la cuenta a su plan propio; los datos no se borran (D-073: solo se cierran las altas de lo que el plan propio no incluye).
+
+**Quién lo fija.** El personal, en `/admin/gestion/` (lista con filtro por estado, alta en borrador, ficha `/admin/gestion/[id]/`): casilla «Incluye la app (plan Control)» en el alta y en la ficha (siempre booleano explícito: `admin_engagement_create` lo exige y un encargo puntual no debe darlo por defecto), hitos (conflicto, KYC, hoja de encargo, mandato; marcar fija la hora, desmarcar la borra), fechas de inicio y fin y cambio de estado con motivo de cierre. Las escrituras son `admin_engagement_create`, `_update` y `_transition` (solo service_role, administrador activo, auditoría en la misma transacción); las lecturas, un `select` de service_role tras `requireAdmin()`. Los rechazos de la base (aceptación incompleta, mandato, capacidad, registros gestionados) vuelven como claves cerradas con aviso propio. Las ofertas (O2) no crean encargos y no llevan la casilla.
+
+**Cliente.** `/app/plan/`: con `source = 'engagement'` la tarjeta del plan dice que Control está incluido mientras el encargo siga activo y que, al terminar, la cuenta vuelve a su plan y conserva los datos; la tarjeta de Control muestra «Control incluido en tu encargo» en lugar del botón de compra. `/app/servicios/` ya mostraba «app incluida» en cada encargo vigente.
+
+**Servicios de Empresa a presupuesto.** `empresa.multinational` y `empresa.contact` cuentan como construidos (como `empresa.integrations`): varios países por empresa (`/app/paises/`) y varias empresas (`/app/equipo/`) los soporta la plataforma, y el interlocutor dedicado es el personal asignado a los encargos de la empresa («Tu contacto», `entity_contacts`).
+
 ---
 
 ## 3. Planes y acceso por plan
