@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { buildOfferCheckout, OFFER_METADATA_KEY, OFFER_RECURRING_PORTAL_READY, OfferCheckoutError, type OfferForCheckout } from "@/server/offers/checkout-params";
+import { buildOfferCheckout, buildOfferCheckoutWithPortal, OFFER_METADATA_KEY, OFFER_RECURRING_PORTAL_READY, OfferCheckoutError, type OfferForCheckout } from "@/server/offers/checkout-params";
 import { checkoutWindow } from "@/server/billing/checkout";
 
 const ID = "d0000000-0000-4000-8000-000000000001";
@@ -23,7 +23,8 @@ const offer = (extra: Partial<OfferForCheckout> = {}): OfferForCheckout => ({
   ...extra,
 });
 const submitMessage = (p: { custom_text?: { submit?: unknown } }) => (p.custom_text?.submit as { message?: string } | undefined)?.message ?? "";
-const input = (o: OfferForCheckout = offer(), extra: object = {}) => ({ offer: o, portalWithoutCancel: true, userId: USER, customer: "cus_123", locale: "es" as const, now: NOW, previousSessionId: null, ...extra });
+const portalOpen = (i: Parameters<typeof buildOfferCheckout>[0]) => buildOfferCheckoutWithPortal(i, true);
+const input = (o: OfferForCheckout = offer(), extra: object = {}) => ({ offer: o, userId: USER, customer: "cus_123", locale: "es" as const, now: NOW, previousSessionId: null, ...extra });
 
 describe("buildOfferCheckout: pago único", () => {
   const { params, idempotencyKey } = buildOfferCheckout(input());
@@ -76,7 +77,7 @@ describe("buildOfferCheckout: recurrente", () => {
   ];
   for (const [interval, recurring] of cases) {
     it(`${interval}: modo subscription con price_data recurrente ${recurring.interval_count} ${recurring.interval}`, () => {
-      const { params } = buildOfferCheckout(input(offer({ billing_interval: interval })));
+      const { params } = portalOpen(input(offer({ billing_interval: interval })));
       expect(params.mode).toBe("subscription");
       for (const l of params.line_items ?? []) expect(l.price_data).toMatchObject({ currency: "eur", tax_behavior: "exclusive", recurring });
       expect(params).not.toHaveProperty("payment_intent_data");
@@ -85,7 +86,7 @@ describe("buildOfferCheckout: recurrente", () => {
     });
   }
   it("la suscripción lleva ecc_offer_id (el webhook enruta por ella), sin ecc_plan, y avisa de que solo se cancela a través de ECC", () => {
-    const { params } = buildOfferCheckout(input(offer({ billing_interval: "year" }), { locale: "en" }));
+    const { params } = portalOpen(input(offer({ billing_interval: "year" }), { locale: "en" }));
     expect(params.subscription_data?.metadata?.[OFFER_METADATA_KEY]).toBe(ID);
     expect(params.metadata?.[OFFER_METADATA_KEY]).toBe(ID);
     expect(JSON.stringify(params)).not.toContain("ecc_plan");
@@ -93,7 +94,7 @@ describe("buildOfferCheckout: recurrente", () => {
     expect(params.locale).toBe("en");
   });
   it("misma clave de idempotencia para pago único y recurrente de la misma oferta (la oferta fija el modo)", () => {
-    expect(buildOfferCheckout(input(offer({ billing_interval: "month" }))).idempotencyKey).toBe(buildOfferCheckout(input()).idempotencyKey);
+    expect(portalOpen(input(offer({ billing_interval: "month" }))).idempotencyKey).toBe(buildOfferCheckout(input()).idempotencyKey);
   });
 });
 
@@ -148,23 +149,38 @@ describe("buildOfferCheckout: validaciones (nunca se cobra un importe que no cua
 });
 
 describe("cuotas recurrentes: solo con el portal de Stripe sin baja de suscripción (R3-4)", () => {
-  const withoutFlag = (o: OfferForCheckout) => {
-    const { portalWithoutCancel: _ignored, ...rest } = input(o) as Record<string, unknown>;
-    return rest as unknown as Parameters<typeof buildOfferCheckout>[0];
-  };
-
-  it("por defecto sigue la constante OFFER_RECURRING_PORTAL_READY: sin ella, mensual, trimestral y anual se rechazan y el pago único no", () => {
+  it("la entrada de producción no tiene forma de saltarse la puerta: sigue la constante OFFER_RECURRING_PORTAL_READY (mensual, trimestral y anual se rechazan sin ella; el pago único no)", () => {
     for (const interval of ["month", "quarter", "year"] as const) {
-      const run = () => buildOfferCheckout(withoutFlag(offer({ billing_interval: interval })));
+      const run = () => buildOfferCheckout(input(offer({ billing_interval: interval })));
       if (OFFER_RECURRING_PORTAL_READY) expect(run).not.toThrow();
       else expect(run).toThrow(expect.objectContaining({ code: "portal" }));
     }
-    expect(() => buildOfferCheckout(withoutFlag(offer()))).not.toThrow();
+    expect(() => buildOfferCheckout(input(offer()))).not.toThrow();
   });
 
-  it("un valor explícito manda sobre la constante (falso rechaza, verdadero deja pasar)", () => {
-    expect(() => buildOfferCheckout(input(offer({ billing_interval: "month" }), { portalWithoutCancel: false }))).toThrow(OfferCheckoutError);
-    expect(buildOfferCheckout(input(offer({ billing_interval: "month" }), { portalWithoutCancel: true })).params.mode).toBe("subscription");
+  it("un campo suelto en la entrada (el antiguo portalWithoutCancel) no abre la puerta", () => {
+    const run = () => buildOfferCheckout(input(offer({ billing_interval: "month" }), { portalWithoutCancel: true }));
+    if (OFFER_RECURRING_PORTAL_READY) expect(run).not.toThrow();
+    else expect(run).toThrow(expect.objectContaining({ code: "portal" }));
+  });
+
+  it("el seam de pruebas manda sobre la constante (falso rechaza, verdadero deja pasar)", () => {
+    expect(() => buildOfferCheckoutWithPortal(input(offer({ billing_interval: "month" })), false)).toThrow(OfferCheckoutError);
+    expect(buildOfferCheckoutWithPortal(input(offer({ billing_interval: "month" })), true).params.mode).toBe("subscription");
+  });
+
+  it("el seam solo lo usan las pruebas: ningún fichero de src/ lo llama ni lo importa", () => {
+    const srcDir = path.resolve(import.meta.dirname, "../../src");
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(ts|tsx)$/.test(e.name) && !p.endsWith(path.join("offers", "checkout-params.ts")) && readFileSync(p, "utf8").includes("buildOfferCheckoutWithPortal")) hits.push(p);
+      }
+    };
+    walk(srcDir);
+    expect(hits).toEqual([]);
   });
 
   it("la constante solo puede ser verdadera si scripts/stripe-setup.mjs desactiva subscription_cancel en el portal", () => {

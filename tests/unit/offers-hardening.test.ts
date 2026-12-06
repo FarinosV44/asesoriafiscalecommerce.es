@@ -123,7 +123,12 @@ describe("F1: la devolución se liga al PaymentIntent de la oferta y es total", 
 
   it("oferta recurrente: el PaymentIntent de la primera factura se enlaza después (una sola vez) y entonces la devolución total la cierra", async () => {
     const r = await acceptedWithSession({ billing_interval: "month" });
-    await svc(`select public.offer_mark_paid($1, $2, 'sub_REC1', null, 90000, 'eur', $3, 'paid')`, [r.id, r.session, CLIENT]);
+    await svc(`select public.offer_mark_paid($1, $2, 'sub_REC1', 'pi_INV1', 90000, 'eur', $3, 'paid')`, [r.id, r.session, CLIENT]);
+    // offer_mark_paid ya exige el PaymentIntent (O2): este estado (pagada sin PaymentIntent) solo existe en filas anteriores a esa
+    // migración; se reproduce con el propietario para seguir probando el vínculo de respaldo.
+    await t.db.exec(`set session_replication_role = replica`);
+    await t.db.query(`update public.offers set stripe_payment_intent_id = null where id = $1`, [r.id]);
+    await t.db.exec(`reset session_replication_role`);
     expect(await err(refund(r.id, "pi_INV2", "re_INV0"))).toMatch(/offer_not_refundable/); // aún sin enlazar: reintentar
     const bind = async (sub: string, pi: string) => (await svc<{ r: boolean }>(`select public.offer_bind_payment_intent($1, $2, $3) as r`, [r.id, sub, pi]))[0]!.r;
     expect(await err(bind("sub_OTRA", "pi_INV2"))).toMatch(/offer_invalid_data/); // la suscripción no es la de la oferta

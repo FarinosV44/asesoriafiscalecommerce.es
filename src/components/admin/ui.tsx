@@ -87,7 +87,7 @@ export function Panel({
   );
 }
 
-export type Tone = "neutral" | "coral" | "danger" | "warning" | "success";
+export type Tone = "neutral" | "coral" | "danger" | "warning" | "success" | "info";
 
 const toneMark: Record<Tone, string> = {
   neutral: "",
@@ -95,6 +95,7 @@ const toneMark: Record<Tone, string> = {
   danger: "before:bg-danger-700",
   warning: "before:bg-warning-700",
   success: "",
+  info: "",
 };
 
 /**
@@ -204,6 +205,7 @@ const pill: Record<Tone, string> = {
   danger: "bg-[#f5e1df] text-danger-700 border-[#e6bdb9]",
   warning: "bg-[#f5ebd8] text-warning-700 border-[#e4d0a8]",
   success: "bg-[#e4f0e8] text-success-700 border-[#bcd9c6]",
+  info: "bg-[#e6eef7] text-[#1d4569] border-[#bdd0e4]",
 };
 
 export function Pill({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {

@@ -112,6 +112,7 @@ const USE_SERVER_REVIEWED = [
   "app/admin/(panel)/encargos/actions.ts",
   "app/admin/(panel)/expedientes/actions.ts",
   "app/admin/(panel)/planes/actions.ts", // U8b: límites por plan, cortesías, interruptor de límites, comprobación en seco y reprocesado de eventos
+  "app/admin/(panel)/ofertas/actions.ts", // OFFERS O2: crear, editar, enviar, cancelar, rechazar y anonimizar ofertas; todo por src/server/offers/service.ts
   // Área privada (U6), revisadas en cuatro rondas de seguridad: usuario y segundo factor de la sesión (requireAppSession), sin
   // administración ni cliente de servicio; los enlaces de contraseña reservan el envío antes de generarse (G2).
   "app/(plataforma)/app/(shell)/seguridad/actions.ts",
@@ -119,6 +120,10 @@ const USE_SERVER_REVIEWED = [
   // Empresas (D4): sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio; cada acción comprueba
   // pertenencia y rol de un entityId explícito (nunca la cookie) y escribe con la sesión de la persona bajo RLS, tras el limitador.
   "app/(plataforma)/app/entity-actions.ts",
+  // Registros por país (D5): mismo contrato que D4. Sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio;
+  // limitador propio antes de leer pertenencias; el rol (member o superior) se comprueba sobre un entityId explícito y se escribe con
+  // la sesión de la persona bajo RLS, GRANT por columna y disparadores (una fila de ECC no se toca desde aquí).
+  "app/(plataforma)/app/registration-actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
   // Usuarios de la empresa (TEAM UI): cada acción comprueba el origen (assertSameOrigin), la sesión verificada, el limitador ANTES de leer

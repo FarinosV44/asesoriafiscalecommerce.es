@@ -40,13 +40,13 @@ export function RadioGroup({ legend, options, value, onChange, hint, cards = fal
     <fieldset className="min-w-0" aria-describedby={hint ? hintId : undefined}>
       <legend className="form-label">{legend}</legend>
       {hint && (
-        <p id={hintId} className="form-hint mb-2">
+        <p id={hintId} className="form-hint mb-3">
           {hint}
         </p>
       )}
       {/* `cards` (N3): cada opción es una tarjeta del mismo alto que las demás de su fila (grid con items-stretch y label h-full); la elegida
           lleva borde y aro de tinta (no solo el color del círculo) y el foco de teclado se ve en la tarjeta entera. */}
-      <div className={cards ? (options.length === 3 ? "grid items-stretch gap-3 sm:grid-cols-3 lg:grid-cols-1 lg:auto-rows-fr" : "grid items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-1 lg:auto-rows-fr") : options.length === 3 ? "grid gap-x-6 sm:grid-cols-3" : "grid gap-x-6 sm:grid-cols-2"}>
+      <div className={cards ? (options.length === 3 ? "grid items-stretch gap-3 sm:grid-cols-3 lg:grid-cols-1 lg:auto-rows-fr" : "grid items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-1 lg:auto-rows-fr") : options.length === 3 ? "grid gap-x-6 pt-1 sm:grid-cols-3" : "grid gap-x-6 pt-1 sm:grid-cols-2"}>
         {options.map((o) => (
           <label
             key={o.value}
