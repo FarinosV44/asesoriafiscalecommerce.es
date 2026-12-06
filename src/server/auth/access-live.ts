@@ -53,6 +53,14 @@ export async function liveAccessDeps(): Promise<AccessDeps> {
       };
     },
     allow: (scope, key) => allowAccess(scope, key),
+    // Recuento persistente (email_log) de los correos de acceso de la cuenta de esa dirección en las últimas 24 h: sobrevive a reinicios.
+    // Solo con modo Resend (service role). Un fallo devuelve null y el núcleo sigue (los límites en memoria y el global lo acotan).
+    sentToday: service
+      ? async (kind, email) => {
+          const { data, error } = await service.rpc("auth_access_sends_today", { p_email: email, p_kind: kind });
+          return error || typeof data !== "number" ? null : data;
+        }
+      : undefined,
     // Sin IP identificable (red interna, cadena de proxies distinta): el límite pasa a ser por correo y más estricto.
     ip: limitIp(h) ?? "unknown",
     siteUrl: site.url,

@@ -89,7 +89,7 @@ export function DataTable<T>({
             {rows.map((r) => (
               <tr key={rowKey(r)} className={cn("group hover:bg-cream-200/50", rowClassName?.(r))}>
                 {columns.map((c) => {
-                  const cls = cn("border-cream-200 px-4 py-3 align-top group-last:border-b-0 border-b", c.align === "right" ? "text-right whitespace-nowrap tabular-nums" : "wrap-anywhere", c.className);
+                  const cls = cn("border-cream-200 px-4 py-3 group-last:border-b-0 border-b", /\balign-(?:top|middle|bottom|baseline)\b/.test(c.className ?? "") ? undefined : "align-top", c.align === "right" ? "text-right whitespace-nowrap tabular-nums" : "wrap-anywhere", c.className);
                   return c.rowHeader ? (
                     <th key={c.key} scope="row" className={cn(cls, "font-normal")}>
                       {c.cell(r)}

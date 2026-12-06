@@ -33,7 +33,7 @@ function CheckGroup({ legend, options, value, onChange, error, required }: { leg
 }
 
 /** Pregunta de una sola respuesta (`fieldset` con botones de opción), para «sí o no» y para el tramo de venta a distancia. */
-export function RadioGroup({ legend, options, value, onChange, hint }: { legend: string; options: ProfileLabels["markets"]; value: string; onChange: (v: string) => void; hint?: string }) {
+export function RadioGroup({ legend, options, value, onChange, hint, cards = false }: { legend: string; options: ProfileLabels["markets"]; value: string; onChange: (v: string) => void; hint?: string; cards?: boolean }) {
   const name = useId();
   const hintId = useId();
   return (
@@ -44,10 +44,19 @@ export function RadioGroup({ legend, options, value, onChange, hint }: { legend:
           {hint}
         </p>
       )}
-      <div className={options.length === 3 ? "grid gap-x-6 pt-1 sm:grid-cols-3" : "grid gap-x-6 pt-1 sm:grid-cols-2"}>
+      {/* `cards` (N3): cada opción es una tarjeta del mismo alto que las demás de su fila (grid con items-stretch y label h-full); la elegida
+          lleva borde y aro de tinta (no solo el color del círculo) y el foco de teclado se ve en la tarjeta entera. */}
+      <div className={cards ? (options.length === 3 ? "grid items-stretch gap-3 sm:grid-cols-3 lg:grid-cols-1 lg:auto-rows-fr" : "grid items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-1 lg:auto-rows-fr") : options.length === 3 ? "grid gap-x-6 pt-1 sm:grid-cols-3" : "grid gap-x-6 pt-1 sm:grid-cols-2"}>
         {options.map((o) => (
-          <label key={o.value} className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg py-2 text-[0.95rem]">
-            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="accent-ink-900 mt-0.5 size-5 shrink-0" />
+          <label
+            key={o.value}
+            className={
+              cards
+                ? "rounded-card border-sand-500 bg-cream-50 has-[:checked]:border-ink-900 has-[:checked]:ring-ink-900 has-[:checked]:bg-cream-100 has-[:focus-visible]:outline-ink-900 flex h-full min-h-[44px] cursor-pointer items-center gap-3 border p-4 text-[0.95rem] has-[:checked]:ring-1 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2"
+                : "flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg py-2 text-[0.95rem]"
+            }
+          >
+            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className={cards ? "accent-ink-900 size-5 shrink-0" : "accent-ink-900 mt-0.5 size-5 shrink-0"} />
             <span>{o.label}</span>
           </label>
         ))}

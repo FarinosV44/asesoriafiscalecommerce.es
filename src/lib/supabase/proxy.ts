@@ -4,6 +4,7 @@ import { decideAdminAccess } from "@/server/admin/access";
 import { loadAdminFacts } from "@/server/admin/facts";
 import { supabaseConfig } from "./config";
 import { supabaseCookieOptions } from "./cookie-options";
+import { dropDuplicateInvitationCookies } from "@/server/team/links";
 import { sessionMfaState } from "./mfa-session";
 
 /**
@@ -30,8 +31,14 @@ const ADMIN_MFA_NEXT = "/admin/";
  * tampoco se revela qué rutas /admin/... existen); la guarda (requireAdmin) hace lo mismo como segunda capa. La guarda sigue
  * llamándose en cada página, acción y handler (esto es solo la primera barrera y la igualdad de las respuestas).
  */
-export async function privateAreaProxy(request: NextRequest, opts: { redirectAnonymous?: boolean } = {}): Promise<NextResponse> {
+export async function privateAreaProxy(request: NextRequest, opts: { redirectAnonymous?: boolean; refreshOnly?: boolean } = {}): Promise<NextResponse> {
   const redirectAnonymous = opts.redirectAnonymous ?? true;
+  // L1 (TEAM-UI): ANTES de cualquier refresco (que reescribe la cabecera Cookie desde un Map y colapsa duplicados), se quitan las cookies de
+  // invitación repetidas de la petición: la página y la acción las verán como «no encontrada» y no la última, que puede ser una plantada.
+  dropDuplicateInvitationCookies(request);
+  // refreshOnly (/invitacion/continuar/): solo refresca las cookies de la sesión si la hay; ni redirige, ni 404, ni lee staff, ni exige el
+  // segundo factor (la página lo trata ella: con un TOTP pendiente va al desafío). Un anónimo pasa tal cual.
+  if (opts.refreshOnly) return refreshSessionOnly(request);
   const config = supabaseConfig();
   const redirectTo = (path: string, search: string) => {
     const url = new URL(request.url);
@@ -85,6 +92,27 @@ export async function privateAreaProxy(request: NextRequest, opts: { redirectAno
       return out;
     }
   }
+  return privateHeaders(response);
+}
+
+async function refreshSessionOnly(request: NextRequest): Promise<NextResponse> {
+  const config = supabaseConfig();
+  let response = NextResponse.next({ request });
+  if (!config) return privateHeaders(response);
+  const supabase = createServerClient(config.url, config.anonKey, {
+    cookieOptions: supabaseCookieOptions(),
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (toSet, headers) => {
+        toSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        Object.entries(headers ?? {}).forEach(([k, v]) => response.headers.set(k, v));
+      },
+    },
+  });
+  // Un fallo de red del refresco no puede romper la página: queda como anónimo y la página decide.
+  await sessionMfaState(supabase).catch(() => null);
   return privateHeaders(response);
 }
 

@@ -1,8 +1,10 @@
 import "server-only";
 import { z } from "zod";
-import { generateLinkToken, hashLinkToken, isWellFormedLinkToken, type LinkToken } from "@/lib/security/link-token";
+import { isWellFormedLinkToken, type LinkToken } from "@/lib/security/link-token";
 import { TeamError, teamErrorFrom } from "./errors";
+import { cleanUserText } from "./invite-email";
 import { invitationUrl } from "./links";
+import { newTeamToken, teamTokenHash } from "./token-hash";
 import {
   inviteInputSchema,
   TEAM_ROLES,
@@ -89,7 +91,7 @@ export async function inviteMember(deps: TeamDeps, input: InviteInput): Promise<
   const parsed = inviteInputSchema.safeParse(input);
   if (!parsed.success) throw new TeamError("invalid", parsed.error.issues[0]?.path.join(".") || undefined);
   const { entityId, email, role } = parsed.data;
-  const { token, hash } = (deps.newToken ?? generateLinkToken)();
+  const { token, hash } = (deps.newToken ?? newTeamToken)();
   const r = await call<Record<string, unknown>>(deps, "team_invite", { p_entity: entityId, p_email: email, p_role: role, p_token_hash: hash });
   const invitationId = z.uuid().safeParse(r?.id);
   const expiresAt = z.string().safeParse(r?.expires_at);
@@ -144,13 +146,13 @@ export interface Accepted {
 }
 
 /**
- * Acepta por token. El token se hashea aquí y solo viaja su sha256. La base exige que el correo VERIFICADO de la cuenta coincida con
+ * Acepta por token. El token se hashea aquí (HMAC-SHA256 con el secreto del servidor, `teamTokenHash`) y solo viaja esa huella. La base exige que el correo VERIFICADO de la cuenta coincida con
  * el invitado (minúsculas y recorte, igualdad exacta), que no esté caducada ni usada, y vuelve a comprobar las plazas. Un token mal
  * formado responde igual que uno desconocido, sin tocar la base de datos.
  */
 export async function acceptInvitation(deps: TeamDeps, token: unknown): Promise<Accepted> {
   if (!isWellFormedLinkToken(token)) throw new TeamError("invitation_not_found");
-  const r = await call<Record<string, unknown>>(deps, "team_accept", { p_token_hash: hashLinkToken(token) });
+  const r = await call<Record<string, unknown>>(deps, "team_accept", { p_token_hash: teamTokenHash(token) });
   const parsed = z.object({ entity_id: z.uuid(), legal_name: z.string(), role: z.enum(["owner", "admin", "member", "viewer"]), already_member: z.boolean() }).safeParse(r);
   if (!parsed.success) throw new TeamError("unavailable");
   return { entityId: parsed.data.entity_id, legalName: parsed.data.legal_name, role: parsed.data.role, alreadyMember: parsed.data.already_member };
@@ -173,9 +175,13 @@ export async function leaveEntity(deps: TeamDeps, entityId: string): Promise<boo
   return call<boolean>(deps, "team_leave", { p_entity: parseId(entityId, "entityId") });
 }
 
+/** Mismos recortes que el correo de la invitación (invite-email.ts). */
+export const LOOKUP_COMPANY_MAX = 80;
+export const LOOKUP_INVITER_MAX = 60;
+
 export interface PublicInvitation {
   legalName: string;
-  /** Nombre de perfil de quien envió el enlace (puede no tener). Texto de usuario: sanearlo (cleanUserText) antes de mostrarlo. */
+  /** Nombre de perfil de quien envió el enlace (puede no tener), ya saneado con cleanUserText (null si queda vacío). */
   inviterName: string | null;
   role: TeamRole;
   expiresAt: string;
@@ -189,13 +195,16 @@ export interface PublicInvitation {
  */
 export async function lookupInvitation(deps: TeamDeps, token: unknown): Promise<PublicInvitation | null> {
   if (!isWellFormedLinkToken(token)) return null;
-  const r = await call<Record<string, unknown> | null>(deps, "team_invitation_lookup", { p_token_hash: hashLinkToken(token), p_now: clock(deps) });
+  const r = await call<Record<string, unknown> | null>(deps, "team_invitation_lookup", { p_token_hash: teamTokenHash(token), p_now: clock(deps) });
   if (r === null || r === undefined) return null;
   const parsed = z
     .object({ legal_name: z.string(), inviter_name: z.string().nullable(), role: roleSchema, expires_at: z.string(), status: z.enum(["pending", "accepted", "revoked", "expired"]) })
     .safeParse(r);
   if (!parsed.success) throw new TeamError("unavailable");
-  return { legalName: parsed.data.legal_name, inviterName: parsed.data.inviter_name, role: parsed.data.role, expiresAt: parsed.data.expires_at, status: parsed.data.status };
+  // La página es pública (antes de iniciar sesión) y los dos nombres los escribió un usuario: se sanean aquí, en la frontera, igual que en el
+  // correo (cleanUserText), para que ninguna pantalla reciba texto en bruto (sin «@», «://», «www.», direccionales ni invisibles).
+  const inviter = cleanUserText(parsed.data.inviter_name, LOOKUP_INVITER_MAX);
+  return { legalName: cleanUserText(parsed.data.legal_name, LOOKUP_COMPANY_MAX), inviterName: inviter === "" ? null : inviter, role: parsed.data.role, expiresAt: parsed.data.expires_at, status: parsed.data.status };
 }
 
 /** Barrido de caducidad (cron, cliente de service_role): devuelve cuántas pasó a «caducada». Idempotente. */

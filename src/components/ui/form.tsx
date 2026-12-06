@@ -23,7 +23,7 @@ export interface TextFieldProps {
   hint?: ReactNode;
   type?: "text" | "email" | "password" | "tel" | "date";
   autoComplete?: string;
-  inputMode?: "text" | "email" | "numeric" | "tel";
+  inputMode?: "text" | "email" | "numeric" | "decimal" | "tel";
   required?: boolean;
   /** Muestra «(opcional)» junto a la etiqueta. */
   optional?: boolean;
@@ -201,8 +201,8 @@ export function FormSuccess({ title, children, action }: { title: string; childr
   );
 }
 
-/** `variant`: primary (coral) es la acción principal de la pantalla; en una pantalla con varios formularios, el resto va en secondary. */
-export function SubmitButton({ loading, children, loadingLabel, variant, className = "w-full" }: { loading: boolean; children: ReactNode; loadingLabel?: string; variant?: "primary" | "secondary"; /** Ancho y alineación del botón; por defecto, ancho completo. */ className?: string }) {
+/** `variant`: primary (coral) es la acción principal de la pantalla; en una pantalla con varios formularios, el resto va en secondary o ghost. */
+export function SubmitButton({ loading, children, loadingLabel, variant, className = "w-full" }: { loading: boolean; children: ReactNode; loadingLabel?: string; variant?: "primary" | "secondary" | "ghost"; /** Ancho y alineación del botón; por defecto, ancho completo. */ className?: string }) {
   const labels = useFormLabels();
   return (
     // onMouseDown: el botón no roba el foco al campo, para que el error de «blur» no desplace el botón justo antes del clic.
