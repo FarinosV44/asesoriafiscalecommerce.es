@@ -95,19 +95,30 @@ export function allowCalendarFeedFetch(tokenHash: string, now = Date.now()): boo
 }
 
 /**
- * Intentos con un secreto desconocido o mal formado, por IP (IPv6 agrupado por /64, como en `src/lib/client-ip.ts`): 30 por hora.
- * Frena el sondeo del espacio de secretos. Sin IP identificable (`null`) todos los fallos comparten UN cupo global, más estricto
- * (20 por hora): no hay un límite por IP que aplicar, pero tampoco se deja el sondeo libre. Un secreto VÁLIDO se sirve siempre (el
- * cupo de fallos solo decide entre 404 y 429 para los que fallan).
+ * Intentos con un secreto BIEN FORMADO que la base de datos no reconoció, por IP (IPv6 agrupado por /64, como en
+ * `src/lib/client-ip.ts`): 30 por hora. Frena el sondeo del espacio de secretos. Un secreto VÁLIDO y conocido se sirve siempre
+ * (el cupo solo decide entre 404 y 429 para los que fallan). Sin IP identificable (`null`) NO se aplica este cubo: esas búsquedas
+ * ya las limitan el cupo global y el tope en vuelo, y un cubo compartido por todos los anónimos dejaría sin servicio a todo el mundo.
  */
 export function allowCalendarFeedMiss(ipKey: string | null, now = Date.now()): boolean {
-  return allow(missKey(ipKey), missMax(ipKey), 60 * 60_000, now);
+  if (ipKey === null) return true;
+  return allow(missKey(ipKey), CALENDAR_FEED_MISS_MAX, 60 * 60_000, now);
+}
+
+/**
+ * Peticiones MAL FORMADAS (no son un secreto: ni llegan a la base), en un cubo aparte del anterior: 30 por IP y hora, o 20 por hora
+ * globales sin IP. Así el ruido de formato no gasta el cupo de las búsquedas bien formadas ni las bloquea (auditoría D6, L1).
+ */
+export function allowCalendarFeedMalformed(ipKey: string | null, now = Date.now()): boolean {
+  return allow(malformedKey(ipKey), malformedMax(ipKey), 60 * 60_000, now);
 }
 
 const CALENDAR_FEED_MISS_MAX = 30;
-const CALENDAR_FEED_MISS_MAX_NO_IP = 20;
-const missKey = (ipKey: string | null) => (ipKey ? `calendar-feed-miss:${ipKey}` : "calendar-feed-miss-global:no-ip");
-const missMax = (ipKey: string | null) => (ipKey ? CALENDAR_FEED_MISS_MAX : CALENDAR_FEED_MISS_MAX_NO_IP);
+const CALENDAR_FEED_MALFORMED_MAX = 30;
+const CALENDAR_FEED_MALFORMED_MAX_NO_IP = 20;
+const missKey = (ipKey: string) => `calendar-feed-miss:${ipKey}`;
+const malformedKey = (ipKey: string | null) => (ipKey ? `calendar-feed-malformed:${ipKey}` : "calendar-feed-malformed-global:no-ip");
+const malformedMax = (ipKey: string | null) => (ipKey ? CALENDAR_FEED_MALFORMED_MAX : CALENDAR_FEED_MALFORMED_MAX_NO_IP);
 
 /**
  * Búsquedas en la base de datos de resúmenes NO conocidos (la memoria de `src/server/calendar/feed-cache.ts` no los reconoce), por
@@ -120,7 +131,34 @@ export function allowCalendarFeedUnknownLookup(now = Date.now()): boolean {
   return allow("calendar-feed-unknown-lookup", CALENDAR_FEED_UNKNOWN_LOOKUPS_PER_MINUTE, 60_000, now);
 }
 
-/** ¿Agotó esta IP (o el cupo global sin IP) sus intentos fallidos? (solo consulta: no cuenta como uso). */
+/**
+ * Búsquedas frías EN VUELO por IP (clave `ip ?? "no-ip"`). El cupo de fallos por hora solo se anota cuando la base responde: sin
+ * este tope, una ráfaga concurrente de una sola IP pasa toda antes de que se anote ninguna y agota el cupo global para todos
+ * (auditoría D6, M1). Se toma ANTES de esperar a la base y se libera en `finally`; devuelve `null` si la IP ya tiene el máximo.
+ */
+export const CALENDAR_FEED_COLD_INFLIGHT_PER_IP = 3;
+const coldInflight = new Map<string, number>();
+export function acquireCalendarFeedColdLookup(ipKey: string | null): (() => void) | null {
+  const key = ipKey ?? "no-ip";
+  const n = coldInflight.get(key) ?? 0;
+  if (n >= CALENDAR_FEED_COLD_INFLIGHT_PER_IP) return null;
+  coldInflight.set(key, n + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (coldInflight.get(key) ?? 1) - 1;
+    if (left <= 0) coldInflight.delete(key);
+    else coldInflight.set(key, left);
+  };
+}
+
+/** ¿Agotó esta IP sus intentos fallidos con secretos bien formados? Sin IP, nunca (solo consulta: no cuenta como uso). */
 export function calendarFeedMissesExhausted(ipKey: string | null, now = Date.now()): boolean {
-  return exhausted(missKey(ipKey), missMax(ipKey), now);
+  return ipKey === null ? false : exhausted(missKey(ipKey), CALENDAR_FEED_MISS_MAX, now);
+}
+
+/** ¿Agotó esta IP (o el cupo global sin IP) sus peticiones mal formadas? (solo consulta: no cuenta como uso). */
+export function calendarFeedMalformedExhausted(ipKey: string | null, now = Date.now()): boolean {
+  return exhausted(malformedKey(ipKey), malformedMax(ipKey), now);
 }

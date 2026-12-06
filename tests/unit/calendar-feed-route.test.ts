@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { feedLang, respondFeed, type FeedDeps } from "@/server/calendar/feed";
 import { createKnownHashes } from "@/server/calendar/feed-cache";
 import { generateFeedToken, hashFeedToken } from "@/server/calendar/feed-token";
-import { allowCalendarFeedChange, allowCalendarFeedFetch, allowCalendarFeedMiss, calendarFeedChangeMax, calendarFeedMissesExhausted } from "@/server/auth/limiters";
+import { allowCalendarFeedChange, allowCalendarFeedFetch, allowCalendarFeedMalformed, allowCalendarFeedMiss, calendarFeedMalformedExhausted, calendarFeedChangeMax, calendarFeedMissesExhausted } from "@/server/auth/limiters";
 
 const E = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
 const TOKEN = generateFeedToken();
@@ -16,6 +16,7 @@ const bundle = (over: Record<string, unknown> = {}) => ({
 
 function deps(over: Partial<FeedDeps> = {}) {
   const misses: Array<string | null> = [];
+  const malformed: Array<string | null> = [];
   const d: FeedDeps = {
     resolve: vi.fn(async (h: string) => (h === hashFeedToken(TOKEN) ? bundle() : null)),
     now: () => new Date("2027-01-20T10:00:00Z"),
@@ -25,10 +26,13 @@ function deps(over: Partial<FeedDeps> = {}) {
     recordMiss: (ip) => void misses.push(ip),
     known: createKnownHashes(),
     allowUnknownLookup: () => true,
+    malformedExhausted: () => false,
+    recordMalformed: (ip) => void malformed.push(ip),
+    acquireColdLookup: () => () => {},
     log: vi.fn(),
     ...over,
   };
-  return { d, misses };
+  return { d, misses, malformed };
 }
 const req = (url = "https://x.test/api/calendar/t.ics", method = "GET") => new Request(url, { method });
 
@@ -69,8 +73,8 @@ describe("enlace .ics: respuesta", () => {
     expect(await r.text()).toBe("");
   });
 
-  it("un secreto desconocido, desactivado o mal formado responde el mismo 404 sin cuerpo informativo y anota el fallo de la IP", async () => {
-    const { d, misses } = deps();
+  it("un secreto desconocido, desactivado o mal formado responde el mismo 404 sin cuerpo informativo y anota el fallo en su cubo (bien formado: fallos; mal formado: cubo aparte)", async () => {
+    const { d, misses, malformed: malformedLog } = deps();
     const unknown = await respondFeed(req(), `${generateFeedToken()}.ics`, "9.9.9.9", d);
     const malformed = await respondFeed(req(), "no-es-un-secreto.ics", "9.9.9.9", d);
     const empty = await respondFeed(req(), "", "9.9.9.9", d);
@@ -78,7 +82,8 @@ describe("enlace .ics: respuesta", () => {
       expect(r.status).toBe(404);
       expect(await r.text()).toBe("Not found\n");
     }
-    expect(misses).toEqual(["9.9.9.9", "9.9.9.9", "9.9.9.9"]);
+    expect(misses).toEqual(["9.9.9.9"]);
+    expect(malformedLog).toEqual(["9.9.9.9", "9.9.9.9"]);
     expect(d.resolve).toHaveBeenCalledTimes(1); // el mal formado ni siquiera llega a la base
   });
 
@@ -97,7 +102,8 @@ describe("enlace .ics: respuesta", () => {
     const unknown = await respondFeed(req(), `${generateFeedToken()}.ics`, "9.9.9.9", a.d);
     expect(unknown.status).toBe(429);
     expect(unknown.headers.get("retry-after")).toBe("3600");
-    expect((await respondFeed(req(), "no-es-un-secreto.ics", "9.9.9.9", a.d)).status).toBe(429); // mal formado: ni llega a la base
+    // Mal formado: ni llega a la base y tiene su cubo aparte (L1): los fallos bien formados agotados no lo bloquean.
+    expect((await respondFeed(req(), "no-es-un-secreto.ics", "9.9.9.9", a.d)).status).toBe(404);
     expect(a.d.resolve).toHaveBeenCalledTimes(2); // el desconocido no llegó a la base
   });
 
@@ -121,17 +127,18 @@ describe("enlace .ics: respuesta", () => {
     expect(await r.text()).not.toContain("BEGIN:VCALENDAR");
   });
 
-  it("sin IP identificable los fallos usan el cupo global (más estricto) y un acierto sigue sirviéndose", async () => {
-    let exhausted = false;
-    const a = deps({ missesExhausted: (ip) => exhausted && ip === null });
+  it("sin IP identificable las bien formadas no usan el cubo de fallos (las limita el cupo global) y las mal formadas, un cubo global propio", async () => {
+    const a = deps({ missesExhausted: () => true, malformedExhausted: (ip) => ip === null });
     expect((await respondFeed(req(), `${TOKEN}.ics`, null, a.d)).status).toBe(200); // la base lo reconoce
-    exhausted = true;
-    expect((await respondFeed(req(), `${TOKEN}.ics`, null, a.d)).status).toBe(200); // y sigue sirviéndose con el cupo global agotado
-    expect((await respondFeed(req(), `${generateFeedToken()}.ics`, null, a.d)).status).toBe(429);
+    expect((await respondFeed(req(), `${TOKEN}.ics`, null, a.d)).status).toBe(200);
+    expect((await respondFeed(req(), `${generateFeedToken()}.ics`, null, a.d)).status).toBe(404); // desconocido: no se consulta el cubo de fallos
     expect(a.misses).toEqual([]);
+    expect((await respondFeed(req(), "x.ics", null, a.d)).status).toBe(429); // mal formado: cubo global sin IP agotado
     const b = deps();
     await respondFeed(req(), `${generateFeedToken()}.ics`, null, b.d);
-    expect(b.misses).toEqual([null]);
+    expect(b.misses).toEqual([]);
+    await respondFeed(req(), "x.ics", null, b.d);
+    expect(b.malformed).toEqual([null]);
   });
 
   it("si la base de datos falla o devuelve algo con otra forma, 503 sin detalle y sin publicar nada", async () => {
@@ -178,12 +185,14 @@ describe("enlace .ics: límites en memoria", () => {
     expect(calendarFeedChangeMax(env({ RATE_LIMIT_CALENDAR_FEED_PER_HOUR: "-3" }))).toBe(10);
   });
 
-  it("sin IP los fallos comparten un cupo global de 20 por hora, aparte de los cupos por IP", () => {
+  it("sin IP las mal formadas comparten un cupo global de 20 por hora, aparte de los cupos por IP; los fallos bien formados no tienen cubo sin IP", () => {
     const now = Date.now() + 10 * 3_600_000; // ventana propia de esta prueba
+    expect(calendarFeedMalformedExhausted(null, now)).toBe(false);
+    for (let i = 0; i < 20; i++) allowCalendarFeedMalformed(null, now);
+    expect(calendarFeedMalformedExhausted(null, now)).toBe(true);
+    expect(calendarFeedMalformedExhausted("203.0.113.250", now)).toBe(false);
+    for (let i = 0; i < 50; i++) allowCalendarFeedMiss(null, now);
     expect(calendarFeedMissesExhausted(null, now)).toBe(false);
-    for (let i = 0; i < 20; i++) allowCalendarFeedMiss(null, now);
-    expect(calendarFeedMissesExhausted(null, now)).toBe(true);
-    expect(calendarFeedMissesExhausted("203.0.113.250", now)).toBe(false);
   });
 
   it("las descargas se cuentan por resumen y los fallos por IP (30 por hora)", () => {

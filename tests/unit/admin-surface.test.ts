@@ -58,10 +58,10 @@ const SERVICE_CLIENT_ALLOWED = [
   // /admin ni de server/admin: usa service_role solo para las purgas del registro de correo y de solicitudes y la concesión.
   "app/api/cron/housekeeping/route.ts",
   // Calendario (D6): enlace .ics personal. Ruta de SERVIDOR sin sesión: el secreto de 256 bits del enlace es la autorización (solo se
-  // guarda su resumen SHA-256, revocable y sustituible desde el calendario). Un secreto mal formado ni toca la base de datos;
+  // guarda su resumen SHA-256, revocable y sustituible desde el calendario). Un secreto mal formado ni toca la base de datos (cubo propio, 30/h por IP, que no bloquea a las bien formadas);
   // service_role solo llama a `calendar_feed_resolve(hash)`, que devuelve los datos de UNA empresa (la del enlace) y null para
-  // cualquier otro caso (404 uniforme). Un secreto válido se sirve siempre (cupo por resumen, contado solo en aciertos); los fallos
-  // cuentan contra la IP (o un cupo global sin IP); salida sin datos de otras empresas y sin caché (no-store).
+  // cualquier otro caso (404 uniforme). Un secreto válido y conocido (memoria de 7 días) se sirve siempre (cupo por resumen, contado solo en aciertos); los
+  // fallos con secretos bien formados cuentan contra la IP (sin IP no hay cubo: los limitan el cupo global y 3 búsquedas frías en vuelo por IP); salida sin datos de otras empresas y sin caché (no-store).
   "app/api/calendar/[token]/route.ts",
   // Cobro (U7), revisadas en la fusión con U8 tras tres auditorías de seguridad de U7. Rutas de SERVIDOR sin sesión de visitante:
   // el webhook solo actúa tras verificar la firma de Stripe (constructEvent) con el cuerpo crudo y tope de 512 KB; la conciliación

@@ -27,7 +27,7 @@ const CONTROLS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
  * nombre en la lista de calendarios. Los mismos rangos que `TITLE_FORBIDDEN` (items.ts) sin los controles C0, que ya quita `CONTROLS`;
  * U+200C y U+200D se conservan (escrituras y emoji compuestos).
  */
-const INVISIBLES = /[­͏؜ᅟᅠ឴឵᠋-᠏​‎‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￸\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]/gu;
+const INVISIBLES = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]/gu;
 
 /** Valor TEXT de RFC 5545 §3.3.11. */
 export function icsEscape(text: string): string {

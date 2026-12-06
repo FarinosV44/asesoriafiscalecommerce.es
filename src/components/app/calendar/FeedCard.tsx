@@ -86,7 +86,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
               {c.urlLabel}
             </label>
             {/* Un campo de varias líneas: la dirección (unos 90 caracteres) se parte en vez de cortarse dentro de una sola línea. */}
-            <textarea id={`${uid}-url`} ref={inputRef} readOnly rows={3} spellCheck={false} className="form-input min-h-24 resize-none font-mono text-sm break-all [field-sizing:content]" value={url} onFocus={(e) => e.currentTarget.select()} data-testid="feed-url" />
+            <textarea id={`${uid}-url`} ref={inputRef} readOnly rows={2} spellCheck={false} className="form-input min-h-24 resize-none font-mono text-sm break-all [field-sizing:content] md:min-h-0" value={url} onFocus={(e) => e.currentTarget.select()} data-testid="feed-url" />
             <p className="form-hint">{c.onceNote}</p>
             <p className="form-hint">{c.howTo}</p>
             <div className="mt-3">
@@ -115,7 +115,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
             <p id={`${uid}-ask`} className="font-semibold">
               {ask === "rotate" ? c.rotateWarn : c.revokeWarn}
             </p>
-            <div className="mt-3 flex flex-col gap-2 md:items-start">
+            <div className="mt-3 flex flex-col gap-2 md:flex-row md:items-center">
               <button type="button" className={buttonClasses({ variant: "secondary", className: BTN })} disabled={busy} onClick={ask === "rotate" ? create : revoke} data-testid="feed-confirm-yes">
                 {busy ? calendarCopy(lang).actions.busy : ask === "rotate" ? c.confirmRotate : c.confirmRevoke}
               </button>
@@ -126,7 +126,7 @@ export function FeedCard({ lang, entityId, status }: { lang: PlatformLang; entit
           </div>
         )}
         {!ask && (
-          <div className="mt-auto flex flex-col gap-2 pt-2 md:items-start">
+          <div className="mt-auto flex flex-col gap-2 pt-2 md:flex-row md:items-center">
             {active ? (
               <>
                 <button type="button" className={buttonClasses({ variant: "secondary", size: "lg", className: BTN })} onClick={() => setAsk("rotate")} disabled={busy} data-testid="feed-rotate">

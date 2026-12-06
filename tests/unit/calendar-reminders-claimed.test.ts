@@ -45,12 +45,23 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("deadline_reminder_sources.claimed sigue la regla de reintento de email_log_claim", () => {
-  it("el tope de intentos de la base de datos y el que pide el servidor es el mismo número", () => {
-    const sql = readFileSync(migrationFiles().find((f) => f.endsWith("20261207100000_calendar.sql"))!, "utf8");
-    const foundations = readFileSync(migrationFiles().find((f) => f.endsWith("20261203220000_foundations.sql"))!, "utf8");
-    expect(sql).toContain(`x.attempts < ${EMAIL_LOG_MAX_ATTEMPTS}`);
-    expect(foundations).toContain(`p_max_attempts integer default ${EMAIL_LOG_MAX_ATTEMPTS}`);
-    expect(foundations).toContain("v_row.attempts < p_max_attempts");
+  it("el tope de intentos y la espera de las reservas colgadas de la base de datos (su ÚLTIMA definición) coinciden con los del servidor y con la lista claimed", () => {
+    // La definición vigente de email_log_claim es la de la ÚLTIMA migración que la crea o la sustituye, no la de foundations.
+    const defs = migrationFiles()
+      .map((f) => ({ f, sql: readFileSync(f, "utf8") }))
+      .filter(({ sql }) => /create (or replace )?function public\.email_log_claim\(/i.test(sql));
+    expect(defs.length).toBeGreaterThan(0);
+    const last = defs[defs.length - 1]!;
+    const start = last.sql.search(/create (or replace )?function public\.email_log_claim\(/i);
+    const rest = last.sql.slice(start + 1);
+    const next = rest.search(/create (or replace )?function /i);
+    const body = next < 0 ? rest : rest.slice(0, next);
+    expect(body).toContain(`p_max_attempts integer default ${EMAIL_LOG_MAX_ATTEMPTS}`);
+    expect(body).toContain("v_row.attempts < p_max_attempts");
+    expect(body).toContain("v_row.status = 'failed' or (v_row.status = 'pending' and v_row.updated_at < now() - interval '15 minutes')");
+    const cal = readFileSync(migrationFiles().find((f) => f.endsWith("20261207100000_calendar.sql"))!, "utf8");
+    expect(cal).toContain(`x.attempts < ${EMAIL_LOG_MAX_ATTEMPTS}`);
+    expect(cal).toContain("x.status = 'pending' and x.updated_at < now() - interval '15 minutes'");
     expect(readFileSync(path.join(process.cwd(), "src/server/email/deliver.ts"), "utf8")).toContain("p_max_attempts: EMAIL_LOG_MAX_ATTEMPTS");
   });
 
@@ -79,6 +90,35 @@ describe("deadline_reminder_sources.claimed sigue la regla de reintento de email
     expect(await claim(exhausted)).toBe("duplicate");
     expect(await claim(recent)).toBe("duplicate");
     expect(await claim(sent)).toBe("duplicate");
+  });
+});
+
+describe("claimed frente a email_log_claim en los bordes (intentos 2 y 3, 14 y 16 minutos, suprimido, fallido con 0, enviado)", () => {
+  it("cada estado de borde cae en el mismo lado en claimed y en email_log_claim", async () => {
+    const E2 = await entity("Edge GmbH");
+    const ekey = (n: number) => key(E2, n, `2027-01-2${n % 10}`);
+    const rows: Array<[number, string, number, string]> = [
+      [21, "failed", 2, "0 minutes"], // reintentable (2 < 3)
+      [22, "pending", 3, "2 hours"], // colgado pero agotado
+      [23, "suppressed", 0, "0 minutes"], // fila suprimida
+      [24, "failed", 0, "0 minutes"], // fallido con 0 intentos
+      [25, "pending", 1, "14 minutes"], // colgado reciente (aún no)
+      [26, "pending", 1, "16 minutes"], // colgado (ya sí)
+      [27, "failed", 3, "0 minutes"], // fallido agotado
+      [28, "sent", 1, "3 hours"], // enviado
+    ];
+    for (const [n, status, attempts, off] of rows) {
+      await addDeadline(E2, n, `2027-01-2${n % 10}`);
+      await t.db.query(`insert into public.email_log (user_id, kind, dedupe_key, status, attempts, updated_at) values ($1, 'deadline_reminder', $2, $3, $4, now() - $5::interval)`, [OWNER, ekey(n), status, attempts, off]);
+    }
+    const claimed = new Set(await sources(E2));
+    const mismatches: string[] = [];
+    for (const [n, status, attempts, off] of rows) {
+      const outcome = await claim(ekey(n));
+      const expectInClaimed = outcome !== "claimed"; // lo que email_log_claim no volvería a reservar
+      if (claimed.has(ekey(n)) !== expectInClaimed) mismatches.push(`${status}/${attempts}/${off}: claim=${outcome} inClaimed=${claimed.has(ekey(n))}`);
+    }
+    expect(mismatches).toEqual([]);
   });
 });
 

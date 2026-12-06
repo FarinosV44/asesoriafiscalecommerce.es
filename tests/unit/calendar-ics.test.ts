@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildFeed, foldLine, icsEscape } from "@/server/calendar/ics";
 import { feedUrl, generateFeedToken, hashFeedToken, parseFeedPathToken } from "@/server/calendar/feed-token";
@@ -212,5 +214,34 @@ describe("token del enlace", () => {
     const t = "T".repeat(43);
     expect(feedUrl("https://asesoriafiscalecommerce.es/", t, "es")).toBe(`https://asesoriafiscalecommerce.es/api/calendar/${t}.ics?lang=es`);
     expect(feedUrl("https://asesoriafiscalecommerce.es", t, "en")).toBe(`https://asesoriafiscalecommerce.es/api/calendar/${t}.ics?lang=en`);
+  });
+});
+
+describe("el código fuente del calendario no lleva caracteres invisibles o bidi en crudo (auditoría D6, I1)", () => {
+  // La clase se escribe con escapes: este fichero tampoco puede llevarlos en crudo. Mismos rangos que TITLE_FORBIDDEN sin los C0.
+  const RAW = /[\u007F\u0085\u2028\u2029\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]/u;
+  const dirs = ["src/server/calendar", "src/server/cron/jobs"];
+  const files = dirs.flatMap((d) => readdirSync(path.join(process.cwd(), d)).filter((f) => f.endsWith(".ts")).map((f) => path.join(d, f)));
+
+  it("hay ficheros que revisar", () => {
+    expect(files.length).toBeGreaterThan(5);
+    expect(files).toContain(path.join("src/server/calendar", "ics.ts"));
+  });
+
+  it("ningún fichero de calendario ni de tareas lleva uno en el texto fuente (se escriben como escapes unicode)", () => {
+    const offenders: string[] = [];
+    for (const f of files) {
+      const lines = readFileSync(path.join(process.cwd(), f), "utf8").split(/\r?\n/);
+      lines.forEach((l, i) => {
+        const m = RAW.exec(l);
+        if (m) offenders.push(`${f}:${i + 1} U+${m[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`);
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("la prueba detecta un invisible en crudo (no pasa en falso)", () => {
+    expect(RAW.test(`const x = "a${String.fromCodePoint(0x202e)}b";`)).toBe(true);
+    expect(RAW.test(String.raw`const x = "a\u202Eb";`)).toBe(false);
   });
 });

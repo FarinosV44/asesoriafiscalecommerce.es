@@ -50,7 +50,7 @@ export function ReminderSettings({ lang, entityId, email, initial, planAllowed }
           <p className="font-semibold">{r.planTitle}</p>
           <p className="text-ink-700">{r.planText}</p>
           <div className="mt-auto pt-3">
-            <a href={lang === "en" ? "/en/plans/" : "/planes/"} className={buttonClasses({ variant: "secondary", className: "w-full sm:w-auto" })}>
+            <a href={lang === "en" ? "/en/plans/" : "/planes/"} className={buttonClasses({ variant: "secondary", className: "w-full md:w-auto" })}>
               {r.planCta}
             </a>
           </div>
@@ -59,24 +59,12 @@ export function ReminderSettings({ lang, entityId, email, initial, planAllowed }
         <form className="flex flex-1 flex-col gap-4" noValidate onSubmit={submit} data-testid="reminders-form">
           <fieldset>
             <legend className="form-label">{r.topicsLegend}</legend>
-            <div className="xl:grid xl:grid-cols-2 xl:gap-x-4">
+            <div className="md:grid md:grid-cols-2 md:gap-x-4">
               {ALERT_TOPICS.map((t) => (
                 <CheckField key={t} label={r.topics[t]} checked={topics.includes(t)} onChange={(on) => toggle(t, on)} name={`topic-${t}`} />
               ))}
             </div>
           </fieldset>
-          <div>
-            <label htmlFor={`${uid}-days`} className="form-label">
-              {r.daysLabel}
-            </label>
-            <select id={`${uid}-days`} className="form-input" value={days} onChange={(e) => (setDays(Number(e.target.value)), setSaved(false))} data-testid="reminder-days">
-              {REMINDER_DAYS.map((n) => (
-                <option key={n} value={n}>
-                  {r.daysOption(n)}
-                </option>
-              ))}
-            </select>
-          </div>
           <p className="text-ink-700 text-sm">
             {r.emailLine(email)} {r.langLine(lang === "en" ? "English" : "español")}
           </p>
@@ -87,8 +75,21 @@ export function ReminderSettings({ lang, entityId, email, initial, planAllowed }
               {r.saved}
             </p>
           )}
-          <div className="mt-auto pt-1">
-            <SubmitButton loading={loading} loadingLabel={r.saving} variant="secondary">
+          {/* Los días y el botón comparten fila desde md; en móvil, uno bajo el otro (el botón, al final del formulario). */}
+          <div className="mt-auto flex flex-col gap-4 pt-1 md:flex-row md:items-end md:justify-between">
+            <div className="md:w-72">
+              <label htmlFor={`${uid}-days`} className="form-label">
+                {r.daysLabel}
+              </label>
+              <select id={`${uid}-days`} className="form-input" value={days} onChange={(e) => (setDays(Number(e.target.value)), setSaved(false))} data-testid="reminder-days">
+                {REMINDER_DAYS.map((n) => (
+                  <option key={n} value={n}>
+                    {r.daysOption(n)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <SubmitButton loading={loading} loadingLabel={r.saving} variant="secondary" className="w-full md:w-auto">
               {r.save}
             </SubmitButton>
           </div>

@@ -36,6 +36,8 @@ const CLAIM_DAILY_MAX = 50; // el máximo que admite email_log_claim
  * persona está acotado aunque tenga cientos de plazos propios: lo que no cabe se aviso en la siguiente ejecución (más cerca de su fecha).
  */
 const PER_PERSON_CLAIMS = 25;
+/** Errores de reserva seguidos (de personas distintas) tras los cuales la tarea falla con `db_error` en lugar de responder 200. */
+export const CLAIM_ERROR_STREAK_MAX = 3;
 
 /**
  * Punto de partida del recorrido, distinto cada día (resumen del día como uuid): si una ejecución se queda sin presupuesto, la de
@@ -62,7 +64,10 @@ async function liveDeliver(): Promise<DeliverDeps> {
 
 type Claimed = { id: string; item: ReminderEmailItem };
 type Outcome = {
-  status: "sent" | "none" | "failed";
+  /** `claim_error`: la base de datos falló al reservar (no es un fallo de envío); se cuenta aparte y, repetido, hace fallar la tarea. */
+  status: "sent" | "none" | "failed" | "claim_error";
+  /** Al menos una reserva se completó sin error en esta persona (la base respondió): corta la racha de errores de reserva. */
+  claimedOk?: true;
   deferred: number;
   /** La persona llegó al tope diario: no se le reserva nada más en esta ejecución, en ninguna empresa. */
   suppressed?: true;
@@ -95,6 +100,7 @@ async function sendTo(deps: DeliverDeps, source: ReminderSource, r: ReminderReci
   const claimed: Claimed[] = [];
   const finish = (result: { status: "sent"; providerId: string } | { status: "failed" }) => Promise.all(claimed.map((c) => store.finish(c.id, result).catch(() => {})));
   let suppressed = false;
+  let claimResponded = false;
   let attempts = 0;
   let deferred = 0;
   try {
@@ -105,6 +111,7 @@ async function sendTo(deps: DeliverDeps, source: ReminderSource, r: ReminderReci
       }
       attempts++;
       const c = await store.claim({ userId: r.user_id, kind: "deadline_reminder", dedupeKey: reminderDedupeKey(source.entity.id, it), dailyMax: CLAIM_DAILY_MAX });
+      claimResponded = true;
       if (c.outcome === "suppressed") {
         // Tope diario de la persona: el resto no cabe hoy, no se sigue llamando (una llamada por plazo sería trabajo perdido).
         deferred = due.length - i;
@@ -122,9 +129,9 @@ async function sendTo(deps: DeliverDeps, source: ReminderSource, r: ReminderReci
   } catch {
     // La base de datos falló a mitad de las reservas: lo ya reservado de esta persona se anota como fallido (se reintenta) y se sigue con las demás.
     await finish({ status: "failed" });
-    return { status: "failed", deferred, ...(suppressed ? { suppressed: true as const } : {}) };
+    return { status: "claim_error", deferred, ...(suppressed ? { suppressed: true as const } : {}) };
   }
-  const flag = suppressed ? { suppressed: true as const } : {};
+  const flag = { ...(suppressed ? { suppressed: true as const } : {}), ...(claimResponded ? { claimedOk: true as const } : {}) };
   if (claimed.length === 0) return { status: "none", deferred, ...flag };
   try {
     const email = renderDeadlineReminderEmail({ name: cleanUserText(r.name, 80) || null, company: cleanUserText(source.entity.legal_name, 120), items: claimed.map((c) => c.item) }, { lang: r.lang, ...(baseUrl ? { baseUrl } : {}) });
@@ -159,6 +166,8 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
       let cursor: string | null = start;
       let sent = 0;
       let failed = 0;
+      let claimErrors = 0; // errores de la base de datos al reservar (no son fallos de envío)
+      let claimErrorStreak = 0; // seguidos, sin ninguna reserva correcta entre medias
       let skipped = 0;
       let skippedRecipients = 0; // personas con datos que no cumplen la forma esperada: se descartan solas, no su empresa
       let deferred = 0; // avisos que no han cabido hoy (tope por persona o diario): se retoman en la siguiente ejecución
@@ -192,6 +201,15 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
             const out = await sendTo(live, source, r, itemsFor, deps.baseUrl, suppressedUsers);
             deferred += out.deferred;
             if (out.suppressed) suppressedUsers.add(r.user_id);
+            if (out.status === "claim_error") {
+              claimErrors++;
+              // Lo ya reservado de esta persona se cerró como «failed» dentro de sendTo. Si la base falla siempre (función rota, permiso,
+              // caída), seguir solo gastaría el presupuesto: se corta y la ejecución sale como error, no como 200 con ceros.
+              if (++claimErrorStreak >= CLAIM_ERROR_STREAK_MAX) {
+                log(`[cron] deadline_reminders sent=${sent} failed=${failed} claim_errors=${claimErrors} people=${people} aborted=claim_errors`);
+                throw new CronJobError("db_error");
+              }
+            } else if (out.claimedOk) claimErrorStreak = 0;
             if (out.status === "sent") sent++;
             else if (out.status === "failed") failed++;
           }
@@ -208,7 +226,7 @@ export function makeDeadlineRemindersJob(deps: Partial<ReminderJobDeps> = {}): C
         cursor = page.cursor;
       }
       // Solo contadores: ni correos ni nombres ni claves.
-      if (failed > 0 || skipped > 0 || skippedRecipients > 0 || stoppedEarly || deferred > 0) log(`[cron] deadline_reminders sent=${sent} failed=${failed} skipped_sources=${skipped} skipped_recipients=${skippedRecipients} people=${people} deferred=${deferred} stopped_early=${stoppedEarly}`);
+      if (failed > 0 || claimErrors > 0 || skipped > 0 || skippedRecipients > 0 || stoppedEarly || deferred > 0) log(`[cron] deadline_reminders sent=${sent} failed=${failed} claim_errors=${claimErrors} skipped_sources=${skipped} skipped_recipients=${skippedRecipients} people=${people} deferred=${deferred} stopped_early=${stoppedEarly}`);
       return { count: sent };
     },
   };

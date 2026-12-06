@@ -24,7 +24,7 @@ const TONE: Record<ItemState, PillTone> = { open: "neutral", due_soon: "warn", o
  * Con dos columnas (xl), la última tarjeta de un grupo con número impar ocuparía media fila y dejaría el otro lado vacío: ocupa la fila entera y
  * pone las acciones en línea tras el contenido (al pie, a la derecha del texto).
  */
-const ORPHAN = "xl:[&:last-child:nth-child(odd)]:col-span-2 xl:[&:last-child:nth-child(odd)]:flex-row xl:[&:last-child:nth-child(odd)]:items-end xl:[&:last-child:nth-child(odd)]:gap-8";
+const ORPHAN = "xl:[&:last-child:nth-child(odd)]:col-span-2";
 
 /** Acciones por plazo: botones de 44 px, a todo el ancho en móvil y del ancho de su texto desde sm, en línea tras el contenido. */
 const ACT = "w-full sm:w-auto sm:whitespace-nowrap";
@@ -370,7 +370,7 @@ function ItemRow({ item, lang, c, userId, canEdit, busy, anyBusy, confirming, on
         </p>
       </div>
       {/* Las acciones van tras el contenido, en línea y al pie de la tarjeta (con dos columnas las tarjetas de una fila miden lo mismo). */}
-      {actions && <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:flex-wrap xl:[li:last-child:nth-child(odd)_&]:pt-0">{actions}</div>}
+      {actions && <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:flex-wrap">{actions}</div>}
     </li>
   );
 }

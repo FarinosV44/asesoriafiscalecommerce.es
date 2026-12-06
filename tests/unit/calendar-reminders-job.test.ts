@@ -354,9 +354,57 @@ describe("recordatorios de plazos: auditoría D6 (H2 e informativos)", () => {
     expect(r).toEqual({ count: 1 }); // U2 enviado
     const failed = h.mem.finished.filter((f) => f[1] === "failed");
     expect(failed).toHaveLength(2); // las dos que U1 había reservado antes del fallo
-    expect(h.logs.join("\n")).toContain("failed=1");
+    expect(h.logs.join("\n")).toContain("claim_errors=1"); // se cuenta aparte de los fallos de envío
+    expect(h.logs.join("\n")).toContain("failed=0");
     // Nada queda como «pending» sin cerrar para U1: las siguientes ejecuciones las reintentan.
     for (const row of h.mem.rows.values()) expect(row.status === "pending").toBe(false);
+  });
+});
+
+describe("recordatorios de plazos: la base de datos falla siempre al reservar (auditoría D6, L3)", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `cccccccc-cccc-4ccc-8ccc-${String(i + 1).padStart(12, "0")}`, title: `Plazo ${i + 1}`, due_on: "2027-01-30", country: null, done_at: null }));
+  const UX = (n: number) => `bbbbbbbb-bbbb-4bbb-8bbb-0000000001${String(n).padStart(2, "0")}`;
+  const people = (n: number) => Array.from({ length: n }, (_, i) => recipient(UX(i + 1), { email: `p${i + 1}@example.com` }));
+
+  it("tras 3 errores de reserva seguidos la tarea lanza db_error (no responde 200 con ceros) y cierra lo reservado como failed", async () => {
+    const h = harness([source(E1, people(6), many(3))]);
+    const inner = h.deliverDeps.store!.claim;
+    let calls = 0;
+    h.deliverDeps.store!.claim = async (req) => {
+      calls++;
+      // Cada persona reserva dos bien y falla la tercera: lo reservado hay que cerrarlo.
+      if (calls % 3 === 0) throw new Error("email_log_claim");
+      return inner(req);
+    };
+    await expect(h.job.run(h.ctx())).rejects.toMatchObject({ name: "CronJobError", code: "db_error" });
+    expect(calls).toBe(9); // tres personas y se para: no se sigue gastando el presupuesto
+    expect(h.sent).toHaveLength(0);
+    expect(h.logs.join("\n")).toContain("claim_errors=3");
+    for (const row of h.mem.rows.values()) expect(row.status === "pending").toBe(false);
+    expect(h.mem.finished.filter((f) => f[1] === "failed")).toHaveLength(6);
+  });
+
+  it("con la reserva rota siempre, la ejecución del mantenimiento sale como error y no como 200 con ceros", async () => {
+    const h = harness([source(E1, people(6), many(2))]);
+    h.deliverDeps.store!.claim = async () => {
+      throw new Error("email_log_claim");
+    };
+    const res = await runHousekeeping([h.job], { db: h.ctx().db!, now: () => NOW }, (l) => h.logs.push(l));
+    console.log("resultado del mantenimiento", JSON.stringify(res));
+    expect(JSON.stringify(res)).toContain("db_error");
+  });
+
+  it("errores aislados no cortan: una reserva correcta entre medias reinicia la racha", async () => {
+    const h = harness([source(E1, people(5), many(1))]);
+    const inner = h.deliverDeps.store!.claim;
+    const bad = new Set([UX(1), UX(3), UX(4)]); // 1 mal, 2 bien, 3 y 4 mal (racha de 2), 5 bien
+    h.deliverDeps.store!.claim = async (req) => {
+      if (bad.has(req.userId)) throw new Error("db down");
+      return inner(req);
+    };
+    const r = await h.job.run(h.ctx());
+    expect(r).toEqual({ count: 2 });
+    expect(h.logs.join("\n")).toContain("claim_errors=3");
   });
 });
 

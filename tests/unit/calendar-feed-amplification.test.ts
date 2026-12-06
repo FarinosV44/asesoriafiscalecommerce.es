@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { respondFeed, type FeedDeps } from "@/server/calendar/feed";
 import { createKnownHashes, FEED_KNOWN_MAX, FEED_KNOWN_TTL_MS } from "@/server/calendar/feed-cache";
 import { generateFeedToken, hashFeedToken } from "@/server/calendar/feed-token";
-import { allowCalendarFeedFetch, allowCalendarFeedMiss, allowCalendarFeedUnknownLookup, calendarFeedMissesExhausted, CALENDAR_FEED_UNKNOWN_LOOKUPS_PER_MINUTE } from "@/server/auth/limiters";
+import { acquireCalendarFeedColdLookup, allowCalendarFeedMalformed, calendarFeedMalformedExhausted, allowCalendarFeedFetch, allowCalendarFeedMiss, allowCalendarFeedUnknownLookup, calendarFeedMissesExhausted, CALENDAR_FEED_UNKNOWN_LOOKUPS_PER_MINUTE } from "@/server/auth/limiters";
 
 const E = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
 const bundle = () => ({
@@ -31,6 +31,9 @@ function live(epoch: number, resolve: FeedDeps["resolve"]) {
     recordMiss: (ip) => void allowCalendarFeedMiss(ip, clock.t),
     known: createKnownHashes({ now: () => clock.t }),
     allowUnknownLookup: () => allowCalendarFeedUnknownLookup(clock.t),
+    malformedExhausted: (ip) => calendarFeedMalformedExhausted(ip, clock.t),
+    recordMalformed: (ip) => void allowCalendarFeedMalformed(ip, clock.t),
+    acquireColdLookup: (ip) => acquireCalendarFeedColdLookup(ip),
   };
   return { deps, calls, clock };
 }

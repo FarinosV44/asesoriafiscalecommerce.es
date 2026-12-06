@@ -76,6 +76,7 @@ export function AddDeadlineForm({ lang, entityId, canEdit }: { lang: PlatformLan
       ) : (
         <form className="flex flex-1 flex-col gap-5" noValidate onSubmit={submit} data-testid="add-deadline-form">
           <TextField label={c.titleLabel} hint={c.titleHint} value={title} onChange={(v) => (setTitle(v), setAdded(false), errors.title && !checkTitle(v) && setErrors((x) => ({ ...x, title: null })))} onBlur={() => title && setErrors((x) => ({ ...x, title: checkTitle(title) }))} error={errors.title} maxLength={TITLE_MAX + 40} inputRef={ref("title")} />
+          <div className="grid gap-5 md:grid-cols-2 md:items-start">
           <div>
             <label htmlFor="deadline-date" className="form-label">
               {c.date}
@@ -91,6 +92,7 @@ export function AddDeadlineForm({ lang, entityId, canEdit }: { lang: PlatformLan
             )}
           </div>
           <SelectField label={c.country} optional placeholder={c.countryNone} value={country} onChange={(v) => (setCountry(v), setAdded(false))} options={countryOptions(lang)} error={errors.country} inputRef={ref("country")} />
+          </div>
           {failed && <FormAlert>{failed}</FormAlert>}
           {added && (
             <p role="status" className="text-success-700 font-semibold" data-testid="add-deadline-ok">
@@ -98,7 +100,7 @@ export function AddDeadlineForm({ lang, entityId, canEdit }: { lang: PlatformLan
             </p>
           )}
           <div className="mt-auto pt-1">
-            <SubmitButton loading={loading} loadingLabel={c.saving}>
+            <SubmitButton loading={loading} loadingLabel={c.saving} className="w-full md:w-auto">
               {c.submit}
             </SubmitButton>
           </div>

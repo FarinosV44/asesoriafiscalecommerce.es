@@ -8,7 +8,7 @@
  * así que un atacante no puede llenarla con secretos inventados.
  */
 export const FEED_KNOWN_MAX = 5000;
-export const FEED_KNOWN_TTL_MS = 60 * 60_000;
+export const FEED_KNOWN_TTL_MS = 7 * 24 * 60 * 60_000;
 
 export interface KnownHashes {
   /** ¿Lo reconoció la base hace menos del TTL? Consultar mantiene vivo el elemento frente al desalojo, pero no alarga su caducidad. */
