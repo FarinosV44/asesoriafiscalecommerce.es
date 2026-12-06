@@ -10,7 +10,8 @@ import { AppLink } from "../ui/app-link";
 import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
 import { Pill, type PillTone } from "../ui/pill";
-import { StatCard, StatGrid } from "../ui/stat-card";
+import { PremiumSelect } from "../ui/premium-select";
+import { StatCard } from "../ui/stat-card";
 
 const STATE_TONE: Record<EprRegistrationState, PillTone> = { missing: "warn", planned: "warn", in_progress: "warn", granted: "ok", expired: "stop", suspended: "stop", deregistered: "info", not_required: "info" };
 
@@ -24,17 +25,20 @@ export function EprStats({ summary, lang }: { summary: EprSummary; lang: Platfor
   const granted = summary.rows.filter((r) => r.registration.state === "granted").length;
   const missing = summary.rows.reduce((n, r) => n + r.missingPeriods.length, 0);
   return (
-    <StatGrid columns={3} label={c.label}>
+    // Tres cifras: una fila desde `sm` (con StatGrid la tercera quedaba sola a 768 px).
+    <dl aria-label={c.label} className="grid gap-3 sm:grid-cols-3">
       <StatCard label={c.pairs} value={summary.rows.length} hint={c.pairsHint} />
       <StatCard label={c.granted} value={granted} hint={c.grantedHint(granted, summary.rows.length)} tone={granted > 0 ? "success" : "neutral"} />
       <StatCard label={c.missing} value={missing} hint={c.missingHint} tone={missing > 0 ? "warning" : "neutral"} />
-    </StatGrid>
+    </dl>
   );
 }
 
 /** Selector de frecuencia de declaración por fila (GET: el parámetro no se guarda, solo cambia el cálculo de periodos). */
 function PeriodicityForm({ rows, chosen, lang }: { rows: readonly EprStreamSummary[]; chosen: Readonly<Record<string, EprPeriodicity>>; lang: PlatformLang }) {
-  const c = eprCopy(lang).obligations;
+  const all = eprCopy(lang);
+  const c = all.obligations;
+  const select = all.select;
   const tracked = rows.filter((r) => r.periods.length > 0 && /^[A-Z]{2}$/.test(r.country));
   if (!tracked.some((r) => r.periodicityAssumed) && Object.keys(chosen).length === 0) return null;
   return (
@@ -47,19 +51,21 @@ function PeriodicityForm({ rows, chosen, lang }: { rows: readonly EprStreamSumma
             const id = `per-${rowId(r)}`;
             const current = chosen[pairKey(r)] ?? (r.periodicityAssumed ? "" : r.periodicity);
             return (
-              <div key={rowId(r)} className="min-w-0">
-                <label htmlFor={id} className="form-label">
-                  {rowName(r)}
-                </label>
-                <select id={id} name="per" defaultValue={current ? periodicityParam(r.country, r.stream, current as EprPeriodicity) : ""} className="form-input">
-                  {r.periodicityAssumed && <option value="">{c.periodicity.assume}</option>}
-                  {(["annual", "quarterly", "monthly"] as const).map((p) => (
-                    <option key={p} value={periodicityParam(r.country, r.stream, p)}>
-                      {c.frequencyValue[p]}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <PremiumSelect
+                key={rowId(r)}
+                id={id}
+                name="per"
+                label={rowName(r)}
+                defaultValue={current ? periodicityParam(r.country, r.stream, current as EprPeriodicity) : ""}
+                options={[
+                  ...(r.periodicityAssumed ? [{ value: "", label: c.periodicity.assume }] : []),
+                  ...(["annual", "quarterly", "monthly"] as const).map((p) => ({ value: periodicityParam(r.country, r.stream, p), label: c.frequencyValue[p] })),
+                ]}
+                placeholder={select.placeholder}
+                searchPlaceholder={select.searchPlaceholder}
+                noResultsLabel={select.noResults}
+                testId={id}
+              />
             );
           })}
         </div>
@@ -88,7 +94,7 @@ function RowCard({ row, lang }: { row: EprStreamSummary; lang: PlatformLang }) {
           </Pill>
           {row.registration.validUntil && <span className="text-ink-700 text-sm">{c.validUntil(formatDay(row.registration.validUntil, lang))}</span>}
         </div>
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
           {row.expected && row.expectedLevel && (
             <div>
               <dt className="text-ink-700">{c.basedOn}</dt>
@@ -102,7 +108,7 @@ function RowCard({ row, lang }: { row: EprStreamSummary; lang: PlatformLang }) {
               {row.periodicityAssumed && <span className="text-ink-700 font-normal"> ({c.assumed})</span>}
             </dd>
           </div>
-          <div className="sm:col-span-2">
+          <div className="col-span-full">
             <dt className="text-ink-700">{c.totals}</dt>
             <dd>
               {row.totals.length === 0 ? (
@@ -120,7 +126,7 @@ function RowCard({ row, lang }: { row: EprStreamSummary; lang: PlatformLang }) {
             </dd>
           </div>
           {row.periods.length > 0 && (
-            <div className="sm:col-span-2">
+            <div className="col-span-full">
               <dt className="text-ink-700">{c.missing}</dt>
               <dd>
                 {row.missingPeriods.length === 0 ? (
@@ -183,7 +189,7 @@ export function EprObligations({ summary, profileComplete, lang, canManage, chos
             {c.obligations.noneText}
           </EmptyState>
         ) : (
-          <ul className="grid items-stretch gap-4 lg:grid-cols-2 lg:[&>li:last-child:nth-child(odd)]:col-span-2" aria-label={c.obligations.caption}>
+          <ul className="grid items-stretch gap-4 xl:grid-cols-2 xl:[&>li:last-child:nth-child(odd)]:col-span-2" aria-label={c.obligations.caption}>
             {summary.rows.map((r) => (
               <li key={rowId(r)} className="flex min-w-0 flex-col">
                 <RowCard row={r} lang={lang} />

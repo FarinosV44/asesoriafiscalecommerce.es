@@ -26,16 +26,17 @@ export function EprSpain({ lang, entityId, today, quantities, canManage }: { lan
   const label = (q: EprQuantityRow) => `${q.year} ${periods.get(q.period) ?? q.period}`;
   const material = (q: EprQuantityRow) => (isMaterial(q.category) ? c.spain.materials[q.category] : q.category);
 
+  // `align-middle`: el botón «Quitar» es más alto que el texto y, con `align-top`, las celdas quedaban desalineadas con él (L2).
   const columns: Column<EprQuantityRow>[] = [
-    { key: "period", header: c.quantities.columns.period, primary: true, rowHeader: true, className: "whitespace-nowrap", cell: (q) => label(q) },
-    { key: "material", header: c.quantities.columns.material, cell: (q) => material(q) },
-    { key: "kilos", header: c.quantities.columns.kilos, align: "right", cell: (q) => formatQuantity(q.quantity, lang) },
+    { key: "period", header: c.quantities.columns.period, primary: true, rowHeader: true, className: "align-middle whitespace-nowrap", cell: (q) => label(q) },
+    { key: "material", header: c.quantities.columns.material, className: "align-middle", cell: (q) => material(q) },
+    { key: "kilos", header: c.quantities.columns.kilos, align: "right", className: "align-middle", cell: (q) => formatQuantity(q.quantity, lang) },
   ];
   if (canManage) {
     columns.push({
       key: "actions",
       header: c.quantities.columns.actions,
-      className: "w-px",
+      className: "w-px align-middle",
       cell: (q) => <EprRemoveButton lang={lang} entityId={entityId} id={q.id} material={material(q)} period={label(q)} />,
     });
   }

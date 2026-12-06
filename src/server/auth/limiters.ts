@@ -61,7 +61,12 @@ export function allowRegistrationWrite(userId: string, now = Date.now()): boolea
   return allow(`registration-write:${userId}`, 60, 60_000, now);
 }
 
-/** Cantidades de EPR (altas por material y borrados de `/app/epr/`): 60 por minuto y titular, aparte de los registros. */
+/**
+ * Cantidades de EPR (`/app/epr/`): 60 ENVÍOS por minuto y titular, aparte de los registros. Un envío de «Guardar cantidades» lleva
+ * hasta 6 materiales (una escritura cada uno), así que el techo real son 360 filas por minuto y titular; un borrado cuenta como un
+ * envío. Se cuenta por envío y no por línea porque el limitador se consulta una vez, antes de leer la pertenencia (el coste que
+ * protege), y la base de datos ya limita por sí sola las filas por empresa y las altas por plan.
+ */
 export function allowEprWrite(userId: string, now = Date.now()): boolean {
   return allow(`epr-write:${userId}`, 60, 60_000, now);
 }

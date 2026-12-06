@@ -6,6 +6,7 @@ import { todayInMadrid } from "@/rules/today";
 import { listMyEntities, type MembershipClient } from "@/server/app/entity";
 import { verifiedAcceptedSession } from "@/server/app/guard";
 import { allowEprWrite } from "@/server/auth/limiters";
+import { assertSameOrigin } from "@/server/request-origin";
 import { featureAccess, loadEntityEntitlements } from "@/server/billing/entitlements";
 import { removeQuantityCore, saveMaterialsCore, type EprActionDeps, type EprRemoveResult, type EprSaveResult } from "@/server/epr/actions-core";
 import { supabaseEprRepo } from "@/server/epr/supabase-repo";
@@ -21,10 +22,10 @@ async function depsFor(): Promise<EprActionDeps> {
   const s = await verifiedAcceptedSession();
   if (!s) {
     // Sin sesión el núcleo contesta «sign_in» antes de usar nada de lo demás.
-    const unused = async (): Promise<never> => {
+    const noSession = (): never => {
       throw new Error("no_session");
     };
-    return { lang, signedIn: false, allow: () => true, roleOf: unused, planAllowsEpr: unused, epr: unused as never };
+    return { lang, signedIn: false, allow: () => true, roleOf: async () => noSession(), planAllowsEpr: async () => noSession(), epr: () => noSession() };
   }
   return {
     lang,
@@ -39,6 +40,7 @@ async function depsFor(): Promise<EprActionDeps> {
 
 /** Guarda los kilos por material de España de un año y un periodo de la empresa `entityId`. */
 export async function saveEprMaterials(input: { entityId: string; year: number; period: string; items: Array<{ category: string; quantity: string | number }> }): Promise<EprSaveResult> {
+  await assertSameOrigin();
   const result = await saveMaterialsCore(await depsFor(), input);
   if (result.ok || result.saved > 0) revalidatePath("/app/epr", "page");
   return result;
@@ -46,6 +48,7 @@ export async function saveEprMaterials(input: { entityId: string; year: number; 
 
 /** Quita una cantidad de la empresa `entityId`. */
 export async function removeEprQuantity(input: { entityId: string; id: string }): Promise<EprRemoveResult> {
+  await assertSameOrigin();
   const result = await removeQuantityCore(await depsFor(), input);
   if (result.ok) revalidatePath("/app/epr", "page");
   return result;

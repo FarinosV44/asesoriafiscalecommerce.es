@@ -85,7 +85,9 @@ describe("EprObligations y EprStats", () => {
     // La frecuencia supuesta se dice como supuesta y hay formulario para elegir otra; el resto de filas sin registro ni cantidades no lo lleva.
     expect(html).toContain('data-testid="epr-periodicity-form"');
     expect(html).toContain('name="per"');
-    expect(html).toContain('value="ES-packaging-quarterly"');
+    // El selector es un combobox: sus opciones solo existen con el menú abierto (lo cubre el E2E); aquí, el valor que viaja.
+    expect(html).toContain('role="combobox"');
+    expect(html).toMatch(/<input type="hidden" name="per" value=""\/?>/);
     expect(html).not.toContain('value="FR-batteries');
     expect(text).toContain(lang === "en" ? "assumed" : "supuesta");
     // Los pasos genéricos del resumen salen tal cual, sin importes.
@@ -107,7 +109,9 @@ describe("EprObligations y EprStats", () => {
   it("la frecuencia elegida en la dirección queda seleccionada y los periodos se calculan con ella", () => {
     const summary = summariseEpr({ registrations: [reg("ES", "packaging")], quantities: [], periodicity: { "ES|packaging": "quarterly" }, today: "2026-12-06", lang: "en" });
     const html = render(createElement(EprObligations, { summary, profileComplete: true, lang: "en", canManage: true, chosen: { "ES|packaging": "quarterly" } }));
-    expect(html).toMatch(/<option value="ES-packaging-quarterly" selected/);
+    expect(html).toMatch(/<input type="hidden" name="per" value="ES-packaging-quarterly"\/?>/);
+    expect(html).toContain('role="combobox"');
+    expect(html).not.toContain("<select");
     expect(html).toContain("2025 Q1");
   });
 
@@ -192,5 +196,67 @@ describe("EprHelp y navegación", () => {
     expect(n).toMatchObject({ href: "/app/epr/", group: "cumplimiento" });
     expect(n!.label.en.trim()).not.toBe("");
     expect(n!.label.es.trim()).not.toBe("");
+  });
+});
+
+describe("textos revisados tras la auditoría (B2, B3, I7, I8) y rejillas (M1, M2, L4)", () => {
+  const flat = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(flat) : []);
+
+  it("B2: RAEE y pilas no prometen un colaborador que no hay registrado", () => {
+    for (const lang of PLATFORM_LANGS) {
+      const t = eprCopy(lang).help.other.text;
+      expect(t, lang).not.toMatch(/collaborator|colaborador/i);
+      expect(t, lang).toMatch(lang === "en" ? /Tell us your case and we will say whether we can help you and how/ : /Cuéntanos tu caso y te diremos si podemos ayudarte y cómo/);
+    }
+  });
+
+  it("B3: el texto de la frecuencia no dice que no se conozca la de RAEE en España (trimestral, art. 8 RD 110/2015)", () => {
+    for (const lang of PLATFORM_LANGS) {
+      const t = eprCopy(lang).obligations.periodicity.hint;
+      expect(t, lang).not.toMatch(/does not know|no conoce/i);
+      expect(t, lang).toMatch(lang === "en" ? /Spain.*WEEE.*quarterly.*110\/2015/ : /España.*RAEE.*trimestre.*110\/2015/);
+    }
+  });
+
+  it("I8: la oferta no repite el texto del plan ni dice que Control añade los números de registro; la etiqueta del nivel no repite su valor", () => {
+    for (const lang of PLATFORM_LANGS) {
+      const up = eprCopy(lang).upsell;
+      const html = strip(render(createElement(EprUpsell, { lang })));
+      const limit = planLimitText("epr", lang);
+      expect(html.split(limit).length - 1, lang).toBe(1);
+      expect(up.title.toLowerCase(), lang).not.toContain("control plan");
+      expect(up.title.toLowerCase(), lang).not.toContain("plan control");
+      expect(up.text, lang).not.toMatch(/adds[^.]*registration numbers|añade[^.]*números de registro/i);
+      expect(eprCopy(lang).obligations.basedOn.toLowerCase(), lang).not.toMatch(/according to your data|según tus datos/);
+    }
+  });
+
+  it("I7: no quedan textos sin uso (cada hoja del catálogo se lee en algún componente o acción)", () => {
+    for (const lang of PLATFORM_LANGS) {
+      const c = eprCopy(lang);
+      expect(c.page).not.toHaveProperty("saved");
+      expect(c.page).not.toHaveProperty("removed");
+      expect(c.errors).not.toHaveProperty("unit");
+      expect(flat(c).length).toBeGreaterThan(40);
+    }
+  });
+
+  it("M1: las tres cifras caben en una fila desde `sm` (sin la tercera sola a 768 px)", () => {
+    const html = render(createElement(EprStats, { summary: summaryOf("en"), lang: "en" }));
+    expect(html).toMatch(/class="[^"]*\bsm:grid-cols-3\b/);
+    expect(html).not.toMatch(/sm:grid-cols-2/);
+  });
+
+  it("M2: las tarjetas por país y flujo van a dos columnas solo desde `xl` (a 1024 px, una columna)", () => {
+    const html = render(createElement(EprObligations, { summary: summaryOf("en"), profileComplete: true, lang: "en", canManage: true, chosen: {} }));
+    expect(html).toMatch(/<ul class="[^"]*\bxl:grid-cols-2\b/);
+    expect(html).not.toMatch(/\blg:grid-cols-2\b/);
+    expect(html).toMatch(/xl:\[&amp;(?:&gt;|>)li:last-child:nth-child\(odd\)\]:col-span-2/);
+  });
+
+  it("L4: la ayuda se reparte en tres columnas desde `lg` (no `md`)", () => {
+    const html = render(createElement(EprHelp, { lang: "en" }));
+    expect(html).toMatch(/<ul class="[^"]*\blg:grid-cols-3\b/);
+    expect(html).not.toMatch(/\bmd:grid-cols-3\b/);
   });
 });

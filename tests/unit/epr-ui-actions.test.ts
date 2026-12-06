@@ -39,7 +39,7 @@ class Repo implements EprRepo {
     this.rows = this.rows.filter((x) => !(x.id === id && x.entity_id === entityId));
     return this.rows.length < n;
   }
-  async listQuantities() {
+  async listQuantities(_entityId?: string, _filter?: { year?: number }) {
     this.calls.push("list");
     return this.rows;
   }
@@ -185,13 +185,13 @@ describe("saveMaterialsCore: validación y escritura", () => {
     expect(repo.rows[0]).toMatchObject({ country: "ES", stream: "packaging", unit: "kg" });
   });
 
-  it("un año completo choca con un trimestre guardado: overlap, con el recuento de lo ya guardado", async () => {
+  it("un año completo choca con un trimestre guardado: overlap en el material que choca y NADA escrito (antes guardaba la primera línea)", async () => {
     const { deps, repo } = mk();
     expect(await saveMaterialsCore(deps, save([{ category: "glass", quantity: "5" }], { period: "Q1" }))).toEqual({ ok: true, saved: 1 });
     const r = await saveMaterialsCore(deps, save([{ category: "paper", quantity: "5" }, { category: "glass", quantity: "6" }]));
-    expect(r).toMatchObject({ ok: false, code: "overlap", saved: 1 });
+    expect(r).toMatchObject({ ok: false, code: "overlap", field: "glass", saved: 0 });
     expect(r.ok ? "" : r.message).toMatch(/overlaps/);
-    expect(repo.rows.filter((x) => x.period === "Y")).toHaveLength(1);
+    expect(repo.rows.filter((x) => x.period === "Y")).toHaveLength(0);
   });
 
   it("topes de la base de datos: limit; un fallo cualquiera: failed (el mensaje original no sale)", async () => {
@@ -229,13 +229,143 @@ describe("removeQuantityCore", () => {
     }
   });
 
-  it("quita la fila de esa empresa; repetir no falla; un id mal formado es invalid", async () => {
+  it("quita la fila de esa empresa; repetir no falla; un id mal formado es not_found", async () => {
     const { deps, repo } = mk();
     await saveMaterialsCore(deps, save([{ category: "paper", quantity: "3" }]));
     const id = repo.rows[0]!.id;
     expect(await removeQuantityCore(deps, { entityId: E1, id })).toEqual({ ok: true });
     expect(repo.rows).toHaveLength(0);
     expect(await removeQuantityCore(deps, { entityId: E1, id })).toEqual({ ok: true });
-    expect(await removeQuantityCore(deps, { entityId: E1, id: "x" })).toMatchObject({ ok: false, code: "invalid" });
+    expect(await removeQuantityCore(deps, { entityId: E1, id: "x" })).toMatchObject({ ok: false, code: "not_found" });
+  });
+});
+
+describe("saveMaterialsCore: todo o nada comprobable antes de escribir, y recuento claro si falla a mitad (auditoría M1)", () => {
+  const three = [{ category: "paper", quantity: "10" }, { category: "plastic", quantity: "20" }, { category: "glass", quantity: "30" }];
+
+  it("un solape con lo guardado a mitad del lote rechaza el lote ENTERO, sin escribir ninguna línea, y señala el material", async () => {
+    const { deps, repo } = mk();
+    expect(await saveMaterialsCore(deps, save([{ category: "glass", quantity: "5" }], { period: "Q1" }))).toEqual({ ok: true, saved: 1 });
+    const before = repo.rows.map((r) => ({ ...r }));
+    repo.calls.length = 0;
+    const r = await saveMaterialsCore(deps, save(three));
+    expect(r).toMatchObject({ ok: false, code: "overlap", field: "glass", saved: 0 });
+    expect(r.ok ? "" : r.message).toMatch(/overlaps/);
+    expect(repo.calls.filter((c) => c === "insert" || c === "update")).toEqual([]);
+    expect(repo.rows).toEqual(before);
+  });
+
+  it("el solape se calcula por meses como el disparador: un trimestre choca con uno de sus meses y con el año, no con otro trimestre", async () => {
+    const { deps, repo } = mk();
+    await saveMaterialsCore(deps, save([{ category: "paper", quantity: "1" }], { period: "M02" }));
+    expect(await saveMaterialsCore(deps, save([{ category: "paper", quantity: "1" }], { period: "Q1" }))).toMatchObject({ ok: false, code: "overlap", field: "paper", saved: 0 });
+    expect(await saveMaterialsCore(deps, save([{ category: "paper", quantity: "1" }], { period: "Q2" }))).toEqual({ ok: true, saved: 1 });
+    expect(await saveMaterialsCore(deps, save([{ category: "paper", quantity: "1" }], { period: "Y" }))).toMatchObject({ ok: false, code: "overlap", field: "paper" });
+    // Otro material, otro año y el mismo periodo (se actualiza) no son solape.
+    expect(await saveMaterialsCore(deps, save([{ category: "glass", quantity: "1" }], { period: "Y" }))).toEqual({ ok: true, saved: 1 });
+    expect(await saveMaterialsCore(deps, save([{ category: "paper", quantity: "2" }], { period: "Q2" }))).toEqual({ ok: true, saved: 1 });
+    expect(await saveMaterialsCore(deps, save([{ category: "paper", quantity: "1" }], { period: "Y", year: 2025 }))).toEqual({ ok: true, saved: 1 });
+    expect(repo.rows).toHaveLength(4);
+  });
+
+  it("solo mira España y envases del año pedido (la lectura se limita a ese año) y falla cerrado si no puede leer", async () => {
+    const { deps, repo } = mk();
+    const seen: unknown[] = [];
+    const list = repo.listQuantities.bind(repo);
+    repo.listQuantities = async (entityId: string, filter?: { year?: number }) => (seen.push([entityId, filter]), list(entityId, filter));
+    expect(await saveMaterialsCore(deps, save([{ category: "paper", quantity: "1" }]))).toEqual({ ok: true, saved: 1 });
+    expect(seen).toEqual([[E1, { year: 2026 }]]);
+    repo.rows.push({ id: "00000000-0000-4000-8000-0000000000aa", entity_id: E1, country: "FR", stream: "weee", category: "paper", year: 2026, period: "Q1", unit: "units", quantity: 3 } as never);
+    expect(await saveMaterialsCore(deps, save([{ category: "plastic", quantity: "1" }], { period: "Q1" }))).toEqual({ ok: true, saved: 1 });
+    repo.listQuantities = async () => {
+      throw new Error("lectura caída");
+    };
+    const calls = repo.calls.length;
+    expect(await saveMaterialsCore(deps, save([{ category: "metal", quantity: "1" }]))).toMatchObject({ ok: false, code: "failed", saved: 0 });
+    expect(repo.calls.slice(calls).filter((c) => c === "insert" || c === "update")).toEqual([]);
+  });
+
+  it("el tope de filas a mitad del lote: señala el material que falló y dice cuántas se guardaron y la causa", async () => {
+    for (const lang of ["en", "es"] as const) {
+      const { deps, repo } = mk({ lang });
+      const insert = repo.insertQuantity.bind(repo);
+      let n = 0;
+      repo.insertQuantity = async (row) => {
+        if (++n === 3) throw new DbError("P0001", "hard_limit:epr_quantities");
+        return insert(row);
+      };
+      const r = await saveMaterialsCore(deps, save(three));
+      expect(r).toMatchObject({ ok: false, code: "limit", field: "glass", saved: 2 });
+      const msg = r.ok ? "" : r.message;
+      expect(msg).toMatch(/\b2\b/);
+      expect(msg).toContain(lang === "en" ? "maximum number of quantities" : "máximo de cantidades");
+      expect(repo.rows.map((x) => x.category)).toEqual(["paper", "plastic"]);
+    }
+  });
+
+  it("un solape que aparece durante la escritura (carrera) también señala el material y cuenta lo guardado", async () => {
+    const { deps, repo } = mk();
+    const insert = repo.insertQuantity.bind(repo);
+    let n = 0;
+    repo.insertQuantity = async (row) => {
+      if (++n === 2) throw new DbError("P0001", "epr_period_overlap");
+      return insert(row);
+    };
+    const r = await saveMaterialsCore(deps, save(three));
+    expect(r).toMatchObject({ ok: false, code: "overlap", field: "plastic", saved: 1 });
+    expect(r.ok ? "" : r.message).toMatch(/Saved 1 of 3/);
+  });
+
+  it("sin nada guardado antes del fallo, el mensaje es el de la causa (sin recuento)", async () => {
+    const { deps, repo } = mk();
+    repo.failOn = { op: "insert", error: new DbError("P0001", "hard_limit:epr_quantities") };
+    const r = await saveMaterialsCore(deps, save(three));
+    expect(r).toMatchObject({ ok: false, code: "limit", field: "paper", saved: 0 });
+    expect(r.ok ? "" : r.message).toMatch(/^You have reached the maximum/);
+  });
+});
+
+describe("textos de error (I1, I10, I11)", () => {
+  const ID = "22222222-2222-4222-8222-222222222222";
+  it("I1: borrar con un id mal formado es not_found (no habla de números ni de decimales)", async () => {
+    const { deps, repo } = mk();
+    for (const id of ["x", "", 5, undefined, null, "22222222-2222-4222-8222-22222222222"]) {
+      const r = await removeQuantityCore(deps, { entityId: E1, id });
+      expect(r, String(id)).toMatchObject({ ok: false, code: "not_found" });
+      expect(r.ok ? "" : r.message).not.toMatch(/decimal/i);
+    }
+    expect(repo.calls).toEqual([]);
+  });
+
+  it("I10: el error de número dice que no se aceptan separadores de miles, en inglés y en español", async () => {
+    const en = await saveMaterialsCore(mk().deps, save([{ category: "paper", quantity: "abc" }]));
+    expect(en.ok ? "" : en.message).toMatch(/thousands separators/);
+    const es = await saveMaterialsCore(mk({ lang: "es" }).deps, save([{ category: "paper", quantity: "abc" }]));
+    expect(es.ok ? "" : es.message).toMatch(/separador de miles/);
+  });
+
+  it("I11: quitar sin el derecho del plan no dice «Upgrade to add quantities» ni «para añadir cantidades»", async () => {
+    for (const lang of ["en", "es"] as const) {
+      const { deps, repo } = mk({ lang, planAllowsEpr: async () => false });
+      const r = await removeQuantityCore(deps, { entityId: E1, id: ID });
+      expect(r).toMatchObject({ ok: false, code: "plan" });
+      const msg = r.ok ? "" : r.message;
+      expect(msg).not.toMatch(/add quantities|añadir cantidades/i);
+      expect(msg).toMatch(lang === "en" ? /Control plan/ : /plan Control/);
+      expect(repo.calls).toEqual([]);
+    }
+    // Guardar sí conserva el texto del plan.
+    const s = await saveMaterialsCore(mk({ planAllowsEpr: async () => false }).deps, save([{ category: "paper", quantity: "1" }]));
+    expect(s.ok ? "" : s.message).toMatch(/add quantities/);
+  });
+
+  it("I11: un plan_limit que llega de la base al quitar usa el texto de quitar", async () => {
+    const { deps, repo } = mk();
+    repo.deleteQuantity = async () => {
+      throw new DbError("P0001", "plan_limit:epr");
+    };
+    const r = await removeQuantityCore(deps, { entityId: E1, id: ID });
+    expect(r).toMatchObject({ ok: false, code: "plan" });
+    expect(r.ok ? "" : r.message).not.toMatch(/add quantities/);
   });
 });

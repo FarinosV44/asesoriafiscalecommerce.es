@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { saveEprMaterials } from "@/app/(plataforma)/app/epr-actions";
 import { AppLink } from "@/components/app/ui/app-link";
+import { PremiumSelect } from "@/components/app/ui/premium-select";
 import { buttonClasses } from "@/components/ui/button";
 import { FormAlert, SubmitButton, TextField } from "@/components/ui/form";
 import { authCopy } from "@/content/platform/auth-copy";
@@ -21,30 +22,6 @@ const EMPTY: Fields = Object.fromEntries(MATERIALS.map((m) => [m, { text: "" }])
 function savedField(n: number, lang: PlatformLang): QuantityField {
   const text = String(n).replace(".", lang === "es" ? "," : ".");
   return looksAmbiguous(text) ? { text, decimal: true } : { text };
-}
-
-/** Selector nativo sin opción vacía (año y periodo siempre tienen valor). */
-function PlainSelect({ label, value, onChange, options, hint }: { label: string; value: string; onChange: (v: string) => void; options: Array<{ value: string; label: string }>; hint?: string }) {
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id} className="form-label">
-        {label}
-      </label>
-      <select id={id} className="form-input" value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={hint ? `${id}-hint` : undefined}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      {hint && (
-        <p id={`${id}-hint`} className="form-hint">
-          {hint}
-        </p>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -127,12 +104,15 @@ export function EprMaterialsForm({ lang, entityId, years, saved }: { lang: Platf
         setAsk(m);
         return focusField(m);
       }
-      if (m) {
+      // Si ya se guardaron líneas, la pantalla se actualiza y el aviso dice cuántas y por qué paró; el material que falló se enfoca.
+      if (r.saved > 0) router.refresh();
+      if (m && r.saved === 0 && r.code !== "plan") {
         setErrors({ [m]: r.message });
         return focusField(m);
       }
-      if (r.saved > 0) router.refresh();
-      return setFailed({ message: r.message, plan: r.code === "plan" });
+      setFailed({ message: r.message, plan: r.code === "plan" });
+      if (m) focusField(m);
+      return;
     }
     setDone(c.spain.savedCount(r.saved));
     router.refresh();
@@ -152,7 +132,7 @@ export function EprMaterialsForm({ lang, entityId, years, saved }: { lang: Platf
     <form noValidate onSubmit={submit} data-testid="epr-materials-form" aria-label={c.spain.title}>
       <div className="max-w-3xl space-y-6">
         <div className="grid gap-5 sm:grid-cols-2">
-          <PlainSelect
+          <PremiumSelect
             label={c.spain.year}
             value={year}
             onChange={(v) => {
@@ -160,8 +140,12 @@ export function EprMaterialsForm({ lang, entityId, years, saved }: { lang: Platf
               reset();
             }}
             options={years.map((y) => ({ value: String(y), label: String(y) }))}
+            placeholder={c.select.placeholder}
+            searchPlaceholder={c.select.searchPlaceholder}
+            noResultsLabel={c.select.noResults}
+            testId="epr-year"
           />
-          <PlainSelect
+          <PremiumSelect
             label={c.spain.period}
             value={period}
             onChange={(v) => {
@@ -170,6 +154,10 @@ export function EprMaterialsForm({ lang, entityId, years, saved }: { lang: Platf
             }}
             options={periodChoices(lang).map((p) => ({ value: p.value, label: p.label }))}
             hint={c.spain.periodHint}
+            placeholder={c.select.placeholder}
+            searchPlaceholder={c.select.searchPlaceholder}
+            noResultsLabel={c.select.noResults}
+            testId="epr-period"
           />
         </div>
         <fieldset className="min-w-0">

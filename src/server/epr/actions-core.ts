@@ -3,8 +3,9 @@ import { authCopy } from "@/content/platform/auth-copy";
 import { eprCopy } from "@/content/platform/epr-copy";
 import { isMaterial, SPAIN } from "@/lib/app/epr-input";
 import type { PlatformLang } from "@/lib/platform-lang";
+import { periodMonths, type EprPeriod } from "@/rules/epr-summary";
 import { roleAtLeast, UUID_RE, type EntityRole } from "@/server/app/entity-core";
-import { deleteEprQuantity, saveEprQuantity, type EprDeps } from "./service";
+import { deleteEprQuantity, saveEprQuantity, type EprDeps, type EprQuantityRow } from "./service";
 import { parseSaveQuantity } from "./validate";
 
 /**
@@ -49,8 +50,13 @@ const fail = (code: EprActionCode, message: string, extra: Partial<Pick<EprActio
 
 const asRecord = (raw: unknown): Record<string, unknown> => (raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {});
 
+/** Texto del derecho de plan según lo que se intenta: guardar enseña «cambia de plan para añadir»; quitar no (I11). */
+type Intent = "save" | "remove";
+const planFailure = (deps: EprActionDeps, intent: Intent, saved = 0): EprActionFailure =>
+  fail("plan", intent === "remove" ? eprCopy(deps.lang).errors.planRemove : planLimitText("epr", deps.lang), { saved });
+
 /** Comprobaciones comunes. Devuelve el id de la empresa o el fallo. */
-async function guard(deps: EprActionDeps, raw: Record<string, unknown>): Promise<{ entityId: string } | EprActionFailure> {
+async function guard(deps: EprActionDeps, raw: Record<string, unknown>, intent: Intent): Promise<{ entityId: string } | EprActionFailure> {
   const c = eprCopy(deps.lang);
   const server = authCopy(deps.lang).server;
   if (!deps.signedIn) return fail("sign_in", server.signInAgain);
@@ -66,44 +72,60 @@ async function guard(deps: EprActionDeps, raw: Record<string, unknown>): Promise
   if (!role) return fail("not_found", c.errors.notFound);
   if (!roleAtLeast(role, "admin")) return fail("forbidden", c.errors.forbidden);
   try {
-    if (!(await deps.planAllowsEpr(entityId))) return fail("plan", planLimitText("epr", deps.lang));
+    if (!(await deps.planAllowsEpr(entityId))) return planFailure(deps, intent);
   } catch {
     // Sin poder leer el plan se aplica Gratis: falla cerrado respecto a lo de pago.
-    return fail("plan", planLimitText("epr", deps.lang));
+    return planFailure(deps, intent);
   }
   return { entityId };
 }
 
-/** Un error de dominio de los servicios → mensaje de la pantalla. */
-function serviceFailure(lang: PlatformLang, r: { error: string; detail?: string; fields?: string[] }, saved: number): EprActionFailure {
+/**
+ * Un error de dominio de los servicios → fallo de la pantalla. `field` es el material de la línea que falló (para enfocarlo). Si ya
+ * se guardaron líneas (`saved > 0`), el mensaje dice cuántas de cuántas y la causa: guardar es una escritura por línea, no una
+ * transacción (el todo o nada real exige una RPC transaccional, pendiente en docs/APP-DESIGN.md).
+ */
+function serviceFailure(lang: PlatformLang, intent: Intent, r: { error: string; detail?: string }, ctx: { saved: number; total: number; field?: string }): EprActionFailure {
   const c = eprCopy(lang);
   const server = authCopy(lang).server;
+  let code: EprActionCode;
+  let cause: string;
   switch (r.error) {
     case "forbidden":
-      return fail("forbidden", c.errors.forbidden, { saved });
+      [code, cause] = ["forbidden", c.errors.forbidden];
+      break;
     case "not_found":
-      return fail("not_found", c.errors.notFound, { saved });
+      [code, cause] = ["not_found", c.errors.notFound];
+      break;
     case "plan_limit":
-      return fail("plan", planLimitText("epr", lang), { saved });
+      [code, cause] = ["plan", intent === "remove" ? c.errors.planRemove : planLimitText("epr", lang)];
+      break;
     case "limit":
-      return fail("limit", c.errors.limit, { saved });
+      [code, cause] = ["limit", c.errors.limit];
+      break;
     case "conflict":
-      return r.detail === "period_overlap" ? fail("overlap", c.errors.overlap, { saved }) : fail("failed", server.failed, { saved });
+      [code, cause] = r.detail === "period_overlap" ? ["overlap", c.errors.overlap] : ["failed", server.failed];
+      break;
     case "invalid":
-      return fail("invalid", c.errors.invalid, { saved, ...(r.fields?.[0] ? { field: r.fields[0] } : {}) });
+      [code, cause] = ["invalid", c.errors.invalid];
+      break;
     default:
-      return fail("failed", saved > 0 ? c.errors.partial(saved) : server.failed, { saved });
+      [code, cause] = ["failed", server.failed];
   }
+  const message = ctx.saved > 0 ? c.errors.partial(ctx.saved, ctx.total, cause) : cause;
+  return fail(code, message, { saved: ctx.saved, ...(ctx.field ? { field: ctx.field } : {}) });
 }
 
 /**
- * Guarda los kilos por material de España (envases, siempre en kilos) de un año y un periodo. Primero valida TODAS las líneas (una
- * mala no deja a medias a las demás) y después escribe una a una; cada una es idempotente por clave, así que repetir es seguro. Se
- * detiene en el primer fallo e informa de cuántas guardó.
+ * Guarda los kilos por material de España (envases, siempre en kilos) de un año y un periodo. Antes de escribir nada
+ * valida TODAS las líneas y comprueba que ninguna solape con un periodo ya guardado (misma regla por meses que el disparador de la
+ * base de datos): si algo falla, se rechaza el lote entero sin escribir. Después escribe línea a línea (idempotente por clave, repetir
+ * es seguro); un fallo a mitad (tope de filas, carrera con otro solape, plan) se detiene, señala el material y dice cuántas guardó.
+ * No es una transacción: el todo o nada real exige una RPC (pendiente).
  */
 export async function saveMaterialsCore(deps: EprActionDeps, raw: unknown): Promise<EprSaveResult> {
   const input = asRecord(raw);
-  const g = await guard(deps, input);
+  const g = await guard(deps, input, "save");
   if ("ok" in g) return g;
   const c = eprCopy(deps.lang);
   const items = Array.isArray(input.items) ? input.items : [];
@@ -111,6 +133,8 @@ export async function saveMaterialsCore(deps: EprActionDeps, raw: unknown): Prom
 
   const seen = new Set<string>();
   const rows: Array<Record<string, unknown>> = [];
+  let year = 0;
+  let period: EprPeriod = "Y";
   for (const it of items) {
     const item = asRecord(it);
     if (!isMaterial(item.category) || seen.has(item.category)) return fail("invalid", c.errors.invalid, { field: typeof item.category === "string" ? item.category : undefined });
@@ -119,12 +143,31 @@ export async function saveMaterialsCore(deps: EprActionDeps, raw: unknown): Prom
     const checked = parseSaveQuantity(row);
     if (!checked.ok) return fail("invalid", c.errors.invalid, { field: checked.fields.includes("quantity") ? item.category : checked.fields[0], ambiguous: checked.detail === "ambiguous_separator" });
     rows.push(row);
+    year = checked.value.year;
+    period = checked.value.period as EprPeriod;
+  }
+
+  // Solapes con lo ya guardado de ese año, antes de escribir ninguna línea (M1 de la auditoría).
+  let existing: EprQuantityRow[];
+  try {
+    existing = await deps.epr().repo.listQuantities(g.entityId, { year });
+  } catch {
+    return fail("failed", authCopy(deps.lang).server.failed);
+  }
+  const [from, to] = periodMonths(period);
+  for (const row of rows) {
+    const clash = existing.some((q) => {
+      if (q.country !== SPAIN || q.stream !== "packaging" || q.category !== row.category || q.year !== year || q.period === period) return false;
+      const [qf, qt] = periodMonths(q.period as EprPeriod);
+      return qf <= to && from <= qt;
+    });
+    if (clash) return fail("overlap", c.errors.overlap, { field: row.category as string });
   }
 
   let saved = 0;
   for (const row of rows) {
     const r = await saveEprQuantity(deps.epr(), row);
-    if (!r.ok) return serviceFailure(deps.lang, r, saved);
+    if (!r.ok) return serviceFailure(deps.lang, "save", r, { saved, total: rows.length, field: row.category as string });
     saved += 1;
   }
   return { ok: true, saved };
@@ -133,8 +176,10 @@ export async function saveMaterialsCore(deps: EprActionDeps, raw: unknown): Prom
 /** Quita una cantidad de la empresa. Repetirlo no falla. */
 export async function removeQuantityCore(deps: EprActionDeps, raw: unknown): Promise<EprRemoveResult> {
   const input = asRecord(raw);
-  const g = await guard(deps, input);
+  const g = await guard(deps, input, "remove");
   if ("ok" in g) return g;
+  // Un id mal formado no se distingue de uno que no existe (I1): nada que ver con el formato de las cantidades.
+  if (typeof input.id !== "string" || !UUID_RE.test(input.id)) return fail("not_found", eprCopy(deps.lang).errors.notFound);
   const r = await deleteEprQuantity(deps.epr(), { entityId: g.entityId, id: input.id });
-  return r.ok ? { ok: true } : serviceFailure(deps.lang, r, 0);
+  return r.ok ? { ok: true } : serviceFailure(deps.lang, "remove", r, { saved: 0, total: 0 });
 }

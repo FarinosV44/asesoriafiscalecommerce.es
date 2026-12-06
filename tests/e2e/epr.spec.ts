@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 /**
  * EPR (interfaz): /app/epr/ con sesión. Como app-shell.spec.ts y plan.spec.ts, no hay Supabase real: el spec levanta un Supabase
@@ -40,6 +40,9 @@ interface Mock {
   eprReads: number;
   writes: Array<{ op: "insert" | "update" | "delete"; body?: Row; id?: string }>;
   seq: number;
+  /** Si es > 0, el alta número N (1 = la primera) falla con el tope de filas, para probar un guardado a medias. */
+  limitAtInsert: number;
+  inserts: number;
 }
 
 const PROFILE = { markets: ["ES", "FR"], stockMarkets: ["ES"], channels: ["amazon_fba"], crossBorderB2C: "none", importsLowValue: false, products: ["general", "electronics"], ownBrand: false, manufacturerOutsideEU: false };
@@ -77,7 +80,7 @@ const FIXTURE = {
   ],
 };
 
-const mock: Mock = { role: "owner", plan: "control", profile: {}, entityProfile: PROFILE, registrations: [], quantities: [], eprReads: 0, writes: [], seq: 0 };
+const mock: Mock = { role: "owner", plan: "control", profile: {}, entityProfile: PROFILE, registrations: [], quantities: [], eprReads: 0, writes: [], seq: 0, limitAtInsert: 0, inserts: 0 };
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 function jwt(): string {
@@ -109,6 +112,8 @@ function reset(over: { role?: string; plan?: "free" | "control"; registrations?:
   mock.eprReads = 0;
   mock.writes = [];
   mock.seq = 0;
+  mock.limitAtInsert = 0;
+  mock.inserts = 0;
 }
 
 async function body(req: IncomingMessage): Promise<Row> {
@@ -171,6 +176,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       // RLS: solo owner y admin escriben; para el resto, el error de la política (nunca otro).
       if (!canWriteEpr() || b.entity_id !== ENTITY) return err(res, 403, "42501", 'new row violates row-level security policy for table "epr_quantities"');
       if (mock.plan === "free") return err(res, 400, "P0001", "plan_limit:epr");
+      if (mock.limitAtInsert > 0 && ++mock.inserts >= mock.limitAtInsert) return err(res, 400, "P0001", "hard_limit:epr_quantities");
       const same = (r: Row) => ["entity_id", "country", "stream", "category", "year", "period"].every((k) => r[k] === b[k]);
       if (mock.quantities.some(same)) return err(res, 409, "23505", 'duplicate key value violates unique constraint "epr_q_unique"');
       const overlap = mock.quantities.some((r) => r.entity_id === b.entity_id && r.country === b.country && r.stream === b.stream && r.category === b.category && r.year === b.year && months(String(r.period)).some((m) => months(String(b.period)).includes(m)));
@@ -226,6 +232,12 @@ async function gotoReady(page: Page, url: string) {
   return res;
 }
 
+/** Elige una opción de un PremiumSelect (combobox): clic en el selector y clic en la opción de la lista flotante. */
+async function choose(page: Page, scope: Locator, name: RegExp, option: string) {
+  await scope.getByRole("combobox", { name }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 const overflow = (page: Page) => page.evaluate(() => ({ vw: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"];
 
@@ -257,7 +269,7 @@ test.describe("EPR (interfaz): pantalla", () => {
     await expect(rows).toHaveCount(5);
     const es = rows.filter({ hasText: "Spain: Packaging" });
     await expect(es).toContainText("Granted");
-    await expect(es).toContainText("According to your data");
+    await expect(es).toContainText("Applies according to your data");
     await expect(es).toContainText(`${YEAR - 1}: 1,484.5 kg`);
     await expect(rows.filter({ hasText: "France: Packaging" })).toContainText("No registration entered");
     await expect(rows.filter({ hasText: "Germany: Electrical" })).toContainText("Applied for or in progress");
@@ -291,7 +303,7 @@ test.describe("EPR (interfaz): pantalla", () => {
     await setup(context);
     await gotoReady(page, "/app/epr/");
     const form = page.getByTestId("epr-materials-form");
-    await form.getByLabel("Year").selectOption(String(YEAR));
+    await choose(page, form, /^Year/, String(YEAR));
     await form.getByLabel("Paper and cardboard (kg)").fill("1200,5");
     await form.getByLabel("Plastic (kg)").fill("0");
     await form.getByRole("button", { name: "Save quantities" }).click();
@@ -316,7 +328,7 @@ test.describe("EPR (interfaz): pantalla", () => {
     await setup(context);
     await gotoReady(page, "/app/epr/");
     const form = page.getByTestId("epr-materials-form");
-    await form.getByLabel("Year").selectOption(String(YEAR - 1));
+    await choose(page, form, /^Year/, String(YEAR - 1));
     await expect(form.getByLabel("Paper and cardboard (kg)")).toHaveValue("1234.5");
     await expect(form.getByLabel("Glass (kg)")).toHaveValue("250");
     await expect(form.getByLabel("Metal (kg)")).toHaveValue("");
@@ -363,16 +375,39 @@ test.describe("EPR (interfaz): pantalla", () => {
     expect(mock.writes).toEqual([]);
   });
 
-  test("un año completo no se mezcla con sus trimestres: aviso claro y nada a medias", async ({ page, context }) => {
+  test("un año completo no se mezcla con sus trimestres: se rechaza el lote entero, el aviso señala el material y no se escribe NADA", async ({ page, context }) => {
     await setup(context, { quantities: [quantity({ id: "00000000-0000-4000-8000-000000000301", category: "glass", year: YEAR, period: "Q1", quantity: 5 })] });
     await gotoReady(page, "/app/epr/");
     const form = page.getByTestId("epr-materials-form");
-    await form.getByLabel("Year").selectOption(String(YEAR));
+    await choose(page, form, /^Year/, String(YEAR));
     await form.getByLabel("Paper and cardboard (kg)").fill("10");
     await form.getByLabel("Glass (kg)").fill("20");
     await form.getByRole("button", { name: "Save quantities" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "overlaps this one" })).toBeVisible();
-    expect(mock.quantities.filter((q) => q.period === "Y")).toHaveLength(1);
+    await expect(form.getByText("overlaps this one")).toBeVisible();
+    await expect(form.getByLabel("Glass (kg)")).toBeFocused();
+    await expect(form.getByLabel("Glass (kg)")).toHaveAttribute("aria-invalid", "true");
+    // Papel va antes que vidrio en el lote y es válido: aun así no se guarda (la comprobación es previa a la primera escritura).
+    expect(mock.quantities.filter((q) => q.period === "Y")).toHaveLength(0);
+    expect(mock.writes).toEqual([]);
+  });
+
+  test("el tope de filas a mitad del lote: se guardan las anteriores, el aviso dice cuántas y por qué, y se enfoca el material que falló", async ({ page, context }) => {
+    await setup(context, { quantities: [] });
+    mock.limitAtInsert = 3;
+    await gotoReady(page, "/app/epr/");
+    const form = page.getByTestId("epr-materials-form");
+    await choose(page, form, /^Year/, String(YEAR));
+    await form.getByLabel("Paper and cardboard (kg)").fill("10");
+    await form.getByLabel("Plastic (kg)").fill("20");
+    await form.getByLabel("Glass (kg)").fill("30");
+    await form.getByRole("button", { name: "Save quantities" }).click();
+    const alert = form.getByRole("alert").filter({ hasText: "Saved 2 of 3 quantities" });
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText("maximum number of quantities");
+    await expect(form.getByLabel("Glass (kg)")).toBeFocused();
+    expect(mock.writes.map((w) => w.body?.category)).toEqual(["paper", "plastic"]);
+    // La lista ya muestra lo guardado (la pantalla se refresca).
+    await expect(page.getByTestId("epr-quantities")).toContainText("Plastic");
   });
 
   test("quitar una cantidad pide confirmación y borra solo esa fila", async ({ page, context }) => {
@@ -399,7 +434,8 @@ test.describe("EPR (interfaz): pantalla", () => {
     await expect(row).toContainText("Annual");
     const form = page.getByTestId("epr-periodicity-form");
     await expect(form).toBeVisible();
-    await form.getByLabel("Spain: Packaging").selectOption({ label: "Quarterly" });
+    await choose(page, form, /^Spain: Packaging/, "Quarterly");
+    await expect(form.locator('input[type="hidden"][name="per"][value="ES-packaging-quarterly"]')).toHaveCount(1);
     await form.getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/per=ES-packaging-quarterly/);
     await expect(page.getByTestId("epr-row").filter({ hasText: "Spain: Packaging" }).getByTestId("epr-missing")).toContainText(`${YEAR} Q1`);
@@ -439,6 +475,33 @@ test.describe("EPR (interfaz): pantalla", () => {
 
 // ── Maquetación y accesibilidad ────────────────────────────────────────────────────────────────────────────────────────────────
 test.describe("EPR (interfaz): maquetación", () => {
+  // La confirmación de «Quitar» cabe en su sitio (sin desbordes ni botones fuera de la tarjeta) a 390 y 768 px, en los dos idiomas.
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [390, 768]) {
+      test(`la confirmación de «Quitar» no desborda ni se sale de su tarjeta (${lang}, ${width} px)${SHOTS ? " + captura" : ""}`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await setup(context, {}, lang);
+        await gotoReady(page, "/app/epr/");
+        const list = page.getByTestId("epr-quantities");
+        await list.getByRole("button", { name: lang === "en" ? /^Remove / : /^Quitar / }).first().click();
+        const ask = list.getByRole("group", { name: lang === "en" ? "Remove this quantity?" : "¿Quitar esta cantidad?" });
+        await expect(ask).toBeVisible();
+        await expect(ask.getByRole("button")).toHaveCount(2);
+        const o = await overflow(page);
+        expect(o.scrollWidth, `${lang} @${width}`).toBeLessThanOrEqual(o.vw);
+        const out = await page.evaluate(() => {
+          const card = document.querySelector('[data-testid="epr-quantities"]')!.getBoundingClientRect();
+          return [...document.querySelectorAll('[data-testid="epr-quantities"] [role="group"] button')].filter((b) => b.getBoundingClientRect().right > card.right + 1 || b.getBoundingClientRect().left < card.left - 1).length;
+        });
+        expect(out, "botones dentro de la tarjeta").toBe(0);
+        if (SHOTS) {
+          await list.scrollIntoViewIfNeeded();
+          await list.screenshot({ path: `docs/screenshots/epr/epr-quitar-confirmar-${lang}-${width}.png` });
+        }
+      });
+    }
+  }
+
   for (const lang of ["en", "es"] as const) {
     for (const width of [320, 390, 768, 1024, 1280, 1920]) {
       test(`sin desbordes, con tarjetas de igual altura y sin errores de consola (${lang}, ${width} px)${SHOTS ? " + captura" : ""}`, async ({ page, context }) => {
@@ -464,11 +527,60 @@ test.describe("EPR (interfaz): maquetación", () => {
         const byTop = new Map<number, number[]>();
         for (const b of boxes) byTop.set(b.top, [...(byTop.get(b.top) ?? []), b.height]);
         for (const [top, hs] of byTop) if (hs.length > 1) expect(Math.max(...hs) - Math.min(...hs), `fila a ${top}px`).toBeLessThanOrEqual(1);
-        if (width >= 1024) expect(byTop.size, "dos columnas desde 1024 px").toBeLessThan(boxes.length);
-        // Cada tarjeta, centrada y con el mismo ancho que sus hermanas.
-        if (width < 1024) expect(new Set(boxes.map((b) => b.width)).size).toBe(1);
+        // Dos columnas desde 1280 px (xl); por debajo, una sola, todas del mismo ancho.
+        if (width >= 1280) expect(byTop.size, "dos columnas desde 1280 px").toBeLessThan(boxes.length);
+        if (width < 1280) expect(new Set(boxes.map((b) => b.width)).size, "una columna").toBe(1);
+        // Las tres cifras de arriba: en una fila desde 640 px (sin la tercera sola) y apiladas por debajo.
+        const stats = await page.getByLabel(lang === "en" ? "EPR summary" : "Resumen de EPR").locator("> div").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), height: Math.round(r.height), width: Math.round(r.width) })));
+        expect(stats).toHaveLength(3);
+        expect(new Set(stats.map((b) => b.top)).size, "cifras en una fila").toBe(width >= 640 ? 1 : 3);
+        expect(new Set(stats.map((b) => b.height)).size, "cifras de igual altura").toBe(width >= 640 ? 1 : new Set(stats.map((b) => b.height)).size);
+        // La ayuda: tres columnas desde 1024 px.
+        const help = await page.getByTestId("epr-help").locator("ul > li").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+        expect(new Set(help).size, "ayuda").toBe(width >= 1024 ? 1 : 3);
         if (SHOTS) await page.screenshot({ path: `docs/screenshots/epr/epr-${lang}-${width}.png`, fullPage: true });
         expect(problems, `${lang} @${width}`).toEqual([]);
+      });
+    }
+  }
+
+  // Los selectores de año, periodo y frecuencia son PremiumSelect: el menú flotante no se recorta ni desborda y se maneja con teclado.
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [390, 768]) {
+      test(`el menú del selector de periodo cabe en pantalla y se maneja con teclado (${lang}, ${width} px)${SHOTS ? " + captura" : ""}`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await setup(context, {}, lang);
+        await gotoReady(page, "/app/epr/");
+        const form = page.getByTestId("epr-materials-form");
+        const period = form.getByRole("combobox", { name: lang === "en" ? /^Period/ : /^Periodo/ });
+        await period.scrollIntoViewIfNeeded();
+        await period.click();
+        const menu = page.getByTestId("epr-period-menu");
+        await expect(menu).toBeVisible();
+        await expect(menu.getByRole("option")).toHaveCount(17);
+        const box = (await menu.boundingBox())!;
+        expect(box.x, "menú dentro por la izquierda").toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, "menú dentro por la derecha").toBeLessThanOrEqual(width);
+        expect(box.y, "menú dentro por arriba").toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height, "menú dentro por abajo").toBeLessThanOrEqual(800);
+        const o = await overflow(page);
+        expect(o.scrollWidth).toBeLessThanOrEqual(o.vw);
+        if (SHOTS) await page.waitForTimeout(400); // fin de la animación de apertura
+        if (SHOTS) await page.screenshot({ path: `docs/screenshots/epr/epr-selector-abierto-${lang}-${width}.png` });
+        // Teclado: el buscador filtra, Intro elige y el foco vuelve al selector.
+        await page.keyboard.type("Q3");
+        await expect(menu.getByRole("option")).toHaveCount(1);
+        await page.keyboard.press("Enter");
+        await expect(menu).toHaveCount(0);
+        await expect(period).toBeFocused();
+        await expect(period).toContainText("Q3");
+        await expect(period).toHaveAttribute("data-value", "Q3");
+        // Esc cierra sin cambiar.
+        await period.press("Enter");
+        await expect(menu).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+        await expect(period).toContainText("Q3");
       });
     }
   }
@@ -527,7 +639,7 @@ test.describe("EPR (interfaz): plan", () => {
     await gotoReady(page, "/app/epr/");
     await expect(page.getByTestId("epr-row").first()).toBeVisible();
     const form = page.getByTestId("epr-materials-form");
-    await form.getByLabel("Year").selectOption(String(YEAR));
+    await choose(page, form, /^Year/, String(YEAR));
     await form.getByLabel("Paper and cardboard (kg)").fill("10");
     // La cuenta baja de plan con la pantalla ya abierta: ocultar el botón no sería una comprobación.
     mock.plan = "free";
