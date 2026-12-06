@@ -20,7 +20,7 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "control.import": true, // IMPORT-UI: /app/ventas/ con CSV genérico, informe de transacciones de IVA de Amazon y exportación de Shopify (función csv_marketplaces)
   "control.vat-estimate": true, // VATEST: /app/iva/ con estimateVat y guarda de plan estimacion_iva
   "control.epr-gpsr": true, // EPR en /app/epr/ y GPSR en /app/productos/ (integrados en feat/plataforma)
-  "control.reports": false,
+  "control.reports": true, // REPORTS: /app/informes/ (ficha imprimible y CSV por informe) con guarda de plan ficha_exportable
   "control.seats": true, // TEAM-UI: /app/ajustes/usuarios/ con plazas del plan (3 en Control)
   // Gestión (software + servicios)
   "gestion.control-included": false,

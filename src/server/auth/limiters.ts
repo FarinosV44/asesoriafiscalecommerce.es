@@ -142,6 +142,14 @@ export function allowSalesUpload(userId: string, now = Date.now()): boolean {
   return allow(`sales-upload:${userId}`, 10, 60_000, now);
 }
 
+/**
+ * Descargas de informes en CSV (unidad REPORTS, `/app/informes/csv/`): 20 por minuto y titular. Cada descarga lee las tablas de la empresa
+ * con la sesión de la persona; el limitador se consulta después de verificar la sesión y ANTES de leer la pertenencia.
+ */
+export function allowReportExport(userId: string, now = Date.now()): boolean {
+  return allow(`report-export:${userId}`, 20, 60_000, now);
+}
+
 /** Solicitudes de servicio de `/app/servicios/` (unidad D9): 6 por minuto y titular, además del tope diario de la base de datos. */
 export function allowServiceRequest(userId: string, now = Date.now()): boolean {
   return allow(`service-request:${userId}`, 6, 60_000, now);
