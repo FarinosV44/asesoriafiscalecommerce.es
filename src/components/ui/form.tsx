@@ -38,7 +38,7 @@ export interface TextFieldProps {
   hint?: ReactNode;
   type?: "text" | "email" | "password" | "tel" | "date";
   autoComplete?: string;
-  inputMode?: "text" | "email" | "numeric" | "tel";
+  inputMode?: "text" | "email" | "numeric" | "decimal" | "tel";
   required?: boolean;
   /** Muestra «(opcional)» junto a la etiqueta. */
   optional?: boolean;

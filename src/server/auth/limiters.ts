@@ -60,6 +60,11 @@ export function allowRegistrationWrite(userId: string, now = Date.now()): boolea
   return allow(`registration-write:${userId}`, 60, 60_000, now);
 }
 
+/** Cantidades de EPR (altas por material y borrados de `/app/epr/`): 60 por minuto y titular, aparte de los registros. */
+export function allowEprWrite(userId: string, now = Date.now()): boolean {
+  return allow(`epr-write:${userId}`, 60, 60_000, now);
+}
+
 /** Cambios de empresa activa (selector y lista): 60 por minuto y titular; protege las lecturas de pertenencia de quien repite la acción. */
 export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);

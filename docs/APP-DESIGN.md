@@ -612,6 +612,19 @@ Los valores marcados **[Supuesto]** están en el código desde U7 (§3.1) pero e
 
 **Pendiente o no verificado**: concurrencia con dos conexiones (PGlite tiene una; el razonamiento está en la cabecera de la migración); D10 debe comprobar `avisos_correo` también al ENVIAR (las preferencias de una cuenta que baja de plan se conservan); IMPORTS v2: `sales_aggregates` debe colgar de `sales_imports` (cuya alta ya vigila la guarda) o llevar su propia guarda, y cualquier UPDATE futuro de `sales_imports.source` necesita guarda; decisión del propietario sobre reescribir filas antiguas tras bajar de plan (D-073: hoy no se puede; si lo permite, se retira `plan_identity_guard`); aplicar la migración en Supabase real.
 
+### 2.14 Control EPR: interfaz (unidad EPR (interfaz), 06/12/2026)
+Pantalla `/app/epr/`, rama `epr-ui`, sin migraciones. Reutiliza el backend de §2.12 (`src/server/epr/*`, `epr_quantities`) y los derechos de §2.13.
+
+**Acceso.** `requireEntity("/app/epr/")`; después `featureAccess(await loadEntityEntitlements(...), "epr")`. Sin derecho se pinta `EprUpsell` (texto de `planLimitText("epr")`, enlace `plansHref`, enlace a Países y registros) y se vuelve antes de leer nada: ni una consulta a `epr_quantities`. Con el cobro cerrado todo está abierto. Escribir exige owner o admin (RLS); un member o viewer lee, sin formulario ni «Quitar».
+
+**Bloques.** (1) cifras; (2) «Por país y flujo»: una tarjeta por país y flujo que señalan las respuestas del perfil o donde hay registro o cantidades, con estado, nivel esperado, frecuencia (supuesta o elegida con `?per=<PAÍS>-<flujo>-<frecuencia>`, nunca guardada), totales por año y unidad, periodos cerrados sin cifras y próximos pasos; (3) «España: kilos por material» (papel y cartón, plástico, vidrio, metal, madera, compuesto; año y periodo Y, Q1 a Q4 o M01 a M12; solo se envía lo cambiado; vacío conserva lo guardado; 0 es una cifra); (4) cantidades guardadas; (5) números de registro, con `RegistrationsTable` (editar y borrar en `/app/paises/`); (6) «Qué hace ECC y qué no» (LEGAL-MATRIX, D-029); (7) `EstimateNote` y la versión `EPR_SUMMARY_VERSION`.
+
+**Acciones.** `saveEprMaterials` y `removeEprQuantity` (`src/app/(plataforma)/app/epr-actions.ts`) delegan en `src/server/epr/actions-core.ts`, con dependencias inyectadas. Orden de guardas: sesión verificada y condiciones aceptadas, `allowEprWrite` (60 por minuto y titular), UUID de empresa, rol owner o admin, derecho `epr`; solo después se crean los servicios. Se validan todas las líneas antes de guardar la primera. Errores: `plan` (con el texto de `planLimitText` y enlace a planes), `overlap` (un año no se mezcla con sus trimestres), `limit`, `invalid` y el caso de «1,234», que no se adivina y se pregunta (`ambiguous_separator`).
+
+**Límites deliberados.** La página no presenta nada ante MITECO ni ante un sistema colectivo (SCRAP), no calcula tasas ni contribuciones y no afirma que la empresa cumpla. Otros países y flujos no tienen formulario de cantidades porque el repositorio no tiene una lista de categorías verificada. La frecuencia de declaración de cada país no se conoce: se deduce o se elige para revisar. Los textos (`src/content/platform/epr-copy.ts`, inglés y español) están pendientes de revisión jurídica.
+
+**Pruebas.** Unidad: `epr-ui-input`, `epr-ui-actions`, `epr-ui-render`, `epr-ui-guards`; E2E `tests/e2e/epr.spec.ts` con Supabase simulado (dos modos: cobro cerrado y `E2E_BILLING_OPEN=1`); capturas en `docs/screenshots/epr/`.
+
 ---
 
 ## 3. Planes y acceso por plan
