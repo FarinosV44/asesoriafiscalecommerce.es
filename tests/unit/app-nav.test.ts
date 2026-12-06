@@ -39,8 +39,8 @@ describe("nav-config: contrato del menú", () => {
     for (const n of visibleNav()) expect(pageFor(n.href), `${n.id} (${n.href}) sin page.tsx`).not.toBeNull();
   });
 
-  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Países y registros (D5), EPR, Plan y facturas (PLANUI), Empresas (D4), Ajustes y Seguridad", () => {
-    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "paises", "epr", "plan", "equipo", "ajustes", "seguridad"]);
+  it("el marco de /app/ y la incorporación existen; las pestañas son Inicio, Países y registros (D5), EPR, Calendario (D6), Servicios (D9), Plan y facturas (PLANUI), Empresas (D4), Ajustes y Seguridad", () => {
+    expect(visibleNav().map((n) => n.id)).toEqual(["inicio", "paises", "epr", "calendario", "servicios", "plan", "equipo", "ajustes", "seguridad"]);
     expect(existsSync(path.join(APP_DIR, "bienvenida/page.tsx"))).toBe(true);
     expect(existsSync(path.join(APP_DIR, "(shell)/layout.tsx"))).toBe(true);
   });
@@ -59,18 +59,19 @@ describe("nav-config: contrato del menú", () => {
   });
 
   it("añadir una pestaña es añadir una línea: aparece en su grupo y respeta el orden del array", () => {
-    const extra: AppNavItem = { id: "servicios", href: "/app/servicios/", label: { en: "Services", es: "Servicios" }, icon: "briefcase", group: "gestion" };
+    const extra: AppNavItem = { id: "extra", href: "/app/extra/", label: { en: "Extra", es: "Extra" }, icon: "briefcase", group: "gestion" };
     const nav = [...APP_NAV, extra];
     const groups = navByGroup(nav);
     expect(groups.map((g) => g.group.id)).toEqual(["resumen", "cumplimiento", "gestion", "cuenta"]);
-    expect(groups[2]!.items.map((n) => n.id)).toEqual(["servicios"]);
+    expect(groups[1]!.items.map((n) => n.id)).toEqual(["paises", "calendario"]);
+    expect(groups[2]!.items.map((n) => n.id)).toEqual(["servicios", "extra"]);
     // Una entrada con `enabled: false` no sale aunque esté en la lista.
     expect(visibleNav([...nav, { ...extra, id: "x", href: "/app/x/", enabled: false }]).some((n) => n.id === "x")).toBe(false);
   });
 
   it("los grupos salen en el orden de APP_NAV_GROUPS y sin grupos vacíos", () => {
     const groups = navByGroup();
-    expect(groups.map((g) => g.group.id)).toEqual(["resumen", "cumplimiento", "cuenta"]);
+    expect(groups.map((g) => g.group.id)).toEqual(["resumen", "cumplimiento", "gestion", "cuenta"]);
     expect(groups[0]!.group.label).toBeNull();
     expect(groups.every((g) => g.items.length > 0)).toBe(true);
   });
@@ -86,6 +87,7 @@ describe("isNavActive", () => {
     expect(active("/app/ajustes")).toEqual(["ajustes"]);
     expect(active("/app/ajustes/empresa/")).toEqual(["ajustes"]);
     expect(active("/app/seguridad/")).toEqual(["seguridad"]);
+    expect(active("/app/calendario/")).toEqual(["calendario"]);
     expect(active("/app/ajustes/?x=1#a")).toEqual(["ajustes"]);
   });
 

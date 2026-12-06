@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const { parseCursor, encodeCursor, parsePlan, parseSearch, parseStatus, isUuid, listHref } = await import("@/server/admin/query");
-const { parseCaseStatus, parseReplyBody, parseReplyStatus, parseSetStatus, CASE_REPLY_MAX } = await import("@/server/admin/cases-query");
+const { parseCaseStatus, parseReplyBody, parseReplyStatus, parseSetStatus, replyBodyResult, CASE_REPLY_MAX } = await import("@/server/admin/cases-query");
 const { parseAdminNote, parsePaymentLink, parseRequestStatus } = await import("@/server/admin/advisory-query");
 const { csvText, EXPORT_MAX_ROWS, usersCsv } = await import("@/server/admin/users-csv");
 const { sanitizeAuditMeta, AUDIT_ACTIONS } = await import("@/server/admin/audit-meta");
@@ -62,6 +62,22 @@ describe("expedientes: estados y respuesta", () => {
     expect(parseReplyBody(undefined).ok).toBe(false);
     expect(parseReplyBody("x".repeat(CASE_REPLY_MAX)).ok).toBe(true);
     expect(parseReplyBody("x".repeat(CASE_REPLY_MAX + 1)).ok).toBe(false);
+  });
+
+  it("la respuesta aplica el criterio de los mensajes (auditoría D9, hallazgo 4): sin controles ni bidi, tope en caracteres", () => {
+    for (const bad of ["Importe\u200e 120 EUR", "linea1\u2028linea2", "a\u000cb", "ho\u202ela", "ho\ufeffla"]) {
+      expect(parseReplyBody(bad), JSON.stringify(bad)).toEqual({ ok: false, reason: "La respuesta tiene caracteres invisibles o de control que no se admiten. Quítalos (suelen venir al copiar de un correo o un PDF) y vuelve a enviarla." });
+    }
+    expect(parseReplyBody("hola\tmundo\n🙂")).toEqual({ ok: true, body: "hola\tmundo\n🙂" });
+    expect(parseReplyBody("🙂".repeat(CASE_REPLY_MAX)).ok).toBe(true);
+  });
+
+  it("la respuesta rechazada vuelve al panel con su propio motivo, no con «Escribe una respuesta» (re-auditoría D9, I1)", () => {
+    expect(replyBodyResult("ho‮la")).toBe("caracteres");
+    expect(replyBodyResult("x".repeat(CASE_REPLY_MAX + 1))).toBe("largo");
+    expect(replyBodyResult("   ")).toBe("vacio");
+    expect(replyBodyResult(undefined)).toBe("vacio");
+    expect(replyBodyResult("hola")).toBeNull();
   });
 });
 
