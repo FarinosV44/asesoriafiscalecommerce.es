@@ -42,7 +42,7 @@ export type FeatureId =
   | "diagnostico" | "registros" | "calendario" | "oss_manual" | "documentos"
   | "ficha_exportable" | "csv_generico" | "avisos_correo"
   | "csv_marketplaces" | "estimacion_iva" | "epr" | "productos"
-  | "api_privada";
+  | "api_privada" | "grupo";
 
 export const FEATURE_MIN_PLAN: Readonly<Record<FeatureId, PlanId>> = {
   diagnostico: "free",
@@ -58,6 +58,7 @@ export const FEATURE_MIN_PLAN: Readonly<Record<FeatureId, PlanId>> = {
   epr: "control",
   productos: "control",
   api_privada: "empresa",
+  grupo: "empresa",
 };
 
 /**
@@ -85,6 +86,14 @@ export const isPlanId = (v: unknown): v is PlanId => typeof v === "string" && (P
 /** ¿Este plan incluye la función? Con `enforced` falso (cobro apagado) siempre sí. */
 export function planAllows(plan: PlanId, feature: FeatureId, enforced = true): boolean {
   return !enforced || rank(plan) >= rank(FEATURE_MIN_PLAN[feature]);
+}
+
+/**
+ * ¿La cuenta está de verdad en el plan Empresa? Con el cobro apagado (`enforced` falso) los derechos son los de Empresa para todos
+ * (`OPEN_ENTITLEMENTS`), así que no cuenta: el gestor de cuenta y la vista de grupo son de quien tiene Empresa, no de quien lo ve abierto.
+ */
+export function onEmpresaPlan(ent: { plan: PlanId; enforced: boolean }): boolean {
+  return ent.enforced && ent.plan === "empresa";
 }
 
 /** ¿Este límite numérico se ha alcanzado? `null` = sin límite. */

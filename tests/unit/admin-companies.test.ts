@@ -21,6 +21,7 @@ const { default: Gestion } = await import("@/app/admin/(panel)/gestion/page");
 const { default: Engagement } = await import("@/app/admin/(panel)/gestion/[id]/page");
 const { default: AdminUser } = await import("@/app/admin/(panel)/usuarios/[id]/page");
 const { searchCompanies } = await import("@/server/admin/companies");
+const { setAccountManager } = await import("@/server/admin/account-managers");
 
 const OWNER = "22222222-2222-4222-8222-222222222222";
 const E1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -35,12 +36,17 @@ const text = async (el: unknown) => {
 };
 const userRow = (over: object = {}) => ({ id: OWNER, email: "ana@nordlicht.example", full_name: "Ana Nord", company_name: "Nordlicht", country_of_establishment: "DE", created_at: "2026-11-01T10:00:00Z", last_sign_in_at: null, plan: "free", status: "none", cases: 0, ...over });
 const detail = (over: object = {}) => ({ ...userRow(), email_confirmed_at: "2026-11-01T10:00:00Z", has_vat_number: false, onboarding_step: "done", marketing_consent_at: null, privacy_accepted_at: null, privacy_policy_version: null, subscription: null, cases_total: 0, cases_open: 0, ...over });
+const STAFF1 = "55555555-5555-4555-8555-555555555551";
+const STAFF2 = "55555555-5555-4555-8555-555555555552";
 const entity = (id: string, legal_name: string) => ({ id, legal_name, country_of_establishment: "DE", billing_owner_id: OWNER });
 
 beforeEach(() => {
   h = harness(ADMIN_OK);
   h.db
     .on("admin_user_detail", () => detail())
+    .on("admin_empresa_without_manager", () => [{ entity_id: E3, legal_name: "Otra SL", billing_owner_id: OWNER }])
+    .seed("staff", [{ user_id: STAFF1, display_name: "Marta Gestora", role: "professional", active: true }, { user_id: STAFF2, display_name: "Soporte Uno", role: "support", active: true }])
+    .seed("entity_account_managers", [{ entity_id: E1, staff_user_id: STAFF1 }])
     .on("admin_list_users", (args) => (String(args.p_search).includes("ana@") ? [userRow()] : []))
     .seed("entities", [entity(E1, "Nordlicht GmbH"), entity(E2, "Nordlicht Handels 100% GmbH"), entity(E3, "Otra SL")])
     .seed("entity_members", [{ user_id: OWNER, role: "owner", entities: entity(E1, "Nordlicht GmbH") }, { user_id: OWNER, role: "admin", entities: entity(E3, "Otra SL") }])
@@ -55,6 +61,39 @@ describe("ficha del usuario: empresas con el enlace al alta", () => {
     expect(html).toContain("propietario");
     expect(html).toContain(`/admin/gestion/?entity=${E1}#nuevo`);
     expect(html).toContain(`/admin/gestion/?entity=${E3}#nuevo`);
+  });
+});
+
+describe("gestor de cuenta del plan Empresa (D-078)", () => {
+  it("la ficha del usuario ofrece el selector por empresa propia con el gestor actual marcado, solo con personal admin o profesional", async () => {
+    const html = await text(await AdminUser({ params: Promise.resolve({ id: OWNER }), searchParams: Promise.resolve({ r: "gestor-ok" }) }));
+    expect(html).toContain("Gestor de cuenta asignado.");
+    expect(html).toContain("Marta Gestora");
+    expect(html).not.toContain("Soporte Uno");
+    expect(html).toContain("Sin gestor");
+    expect(html).toMatch(new RegExp(`<option value="${STAFF1}" selected`));
+    expect(html).toContain("Guardar gestor");
+  });
+
+  it("el panel de gestión avisa de las empresas Empresa sin gestor con el enlace a la ficha del propietario", async () => {
+    const html = await text(await Gestion({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain("sin gestor de cuenta");
+    expect(html).toContain("Otra SL");
+    expect(html).toContain(`/admin/usuarios/${OWNER}`);
+    h.db.on("admin_empresa_without_manager", () => []);
+    expect(await text(await Gestion({ searchParams: Promise.resolve({}) }))).not.toContain("sin gestor de cuenta");
+  });
+
+  it("setAccountManager: ids que no son uuid no llegan a la base; false de la función es «empresa»; el error de personal se distingue", async () => {
+    const admin = { db: h.createServiceClient() as never, user: { id: OWNER, email: "admin@example.test" } } as never;
+    const before = h.db.calls.length;
+    expect(await setAccountManager(admin, "no-uuid", null)).toEqual({ ok: false, reason: "error" });
+    expect(await setAccountManager(admin, E1, "no-uuid")).toEqual({ ok: false, reason: "error" });
+    expect(h.db.calls.length).toBe(before);
+    h.db.on("admin_set_account_manager", () => false);
+    expect(await setAccountManager(admin, E1, STAFF1)).toEqual({ ok: false, reason: "empresa" });
+    h.db.on("admin_set_account_manager", () => true);
+    expect(await setAccountManager(admin, E1, null)).toEqual({ ok: true });
   });
 });
 

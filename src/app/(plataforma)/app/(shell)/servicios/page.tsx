@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { AccountManagerCard } from "@/components/app/services/AccountManagerCard";
 import { EngagementList } from "@/components/app/services/EngagementList";
 import { Alert, AppIcon, AppLink, Card, EmptyState, PageHeader, Pill, type PillTone } from "@/components/app/ui";
 import { buttonClasses } from "@/components/ui/button";
 import { servicesCopy, type CaseStatus } from "@/content/platform/services-copy";
+import { onEmpresaPlan } from "@/content/plan-limits";
 import { resolveServiceParam, serviceById } from "@/content/service-catalog";
 import { platformLang } from "@/lib/platform-i18n";
 import { requireEntity } from "@/server/app/entity";
-import { loadCasesPage, loadContacts, loadEngagements } from "@/server/services/data";
+import { loadEntityEntitlements } from "@/server/billing/entitlements";
+import { loadAccountManager, loadCasesPage, loadContacts, loadEngagements } from "@/server/services/data";
 import { formatDay } from "@/server/services/views";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -37,6 +40,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     loadCasesPage(supabase, entity.id, user.id, sp.pagina),
     loadContacts(supabase, entity.id),
   ]);
+  // Plan Empresa (derechos del propietario de facturación): su gestor de cuenta, siempre. Los demás planes siguen con «Tu contacto». Si no se
+  // puede leer el plan, se queda en «Tu contacto» (falla cerrado respecto a lo de pago).
+  const empresa = await loadEntityEntitlements(supabase, entity.id).then(onEmpresaPlan, () => false);
+  const manager = empresa ? await loadAccountManager(supabase, entity.id) : null;
   const pago = first(sp.pago);
   const o = c.overview;
   const href = (page: number) => `/app/servicios/${page > 1 ? `?pagina=${page}` : ""}`;
@@ -140,6 +147,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         )}
       </Card>
 
+      {empresa && <AccountManagerCard lang={lang} manager={manager} canRequest={canEdit} />}
+
+      {(!empresa || contacts.length > 0) && (
       <Card id="contacto" title={o.contact.title} description={o.contact.lead}>
         {contacts.length === 0 ? (
           <p className="text-ink-700" data-testid="contact-empty">
@@ -160,6 +170,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           </ul>
         )}
       </Card>
+      )}
     </div>
   );
 }

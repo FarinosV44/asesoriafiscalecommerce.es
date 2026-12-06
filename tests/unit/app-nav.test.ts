@@ -45,6 +45,19 @@ describe("nav-config: contrato del menú", () => {
     expect(existsSync(path.join(APP_DIR, "(shell)/layout.tsx"))).toBe(true);
   });
 
+  it("la vista de grupo (D-078) solo sale con `hasGroup` (dos o más empresas propias o plan Empresa), en el grupo Resumen y con su página", () => {
+    const grupo = APP_NAV.find((n) => n.id === "grupo");
+    expect(grupo).toBeDefined();
+    expect(grupo!.requiresGroup).toBe(true);
+    expect(grupo!.group).toBe("resumen");
+    expect(pageFor("/app/grupo/")).not.toBeNull();
+    expect(visibleNav().some((n) => n.id === "grupo")).toBe(false);
+    expect(visibleNav(APP_NAV, { scopes: [], hasGroup: false }).some((n) => n.id === "grupo")).toBe(false);
+    expect(visibleNav(APP_NAV, { scopes: [], hasGroup: true }).some((n) => n.id === "grupo")).toBe(true);
+    expect(navByGroup(APP_NAV, { scopes: [], hasGroup: true })[0]!.items.map((n) => n.id)).toEqual(["inicio", "grupo"]);
+    expect(isNavActive(grupo!, "/app/grupo/")).toBe(true);
+  });
+
   it("la pestaña Plan y facturas (PLANUI) está habilitada, visible en el grupo Cuenta y con sus tres páginas", () => {
     const plan = APP_NAV.find((n) => n.id === "plan");
     expect(plan).toBeDefined();

@@ -29,10 +29,10 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "gestion.registrations": true,
   "gestion.representation": true,
   // Empresa
-  "empresa.multinational": false, // decisión del propietario pendiente: qué significa construido para esta función
+  "empresa.multinational": true, // D-078 (propietario): vista de grupo /app/grupo/ para el propietario de todas sus empresas, solo con el plan Empresa
   "empresa.multi-company": true, // D4: /app/equipo/ y /app/equipo/nueva/ con tope de empresas por plan
   "empresa.integrations": true,
-  "empresa.contact": false, // decisión del propietario pendiente: qué significa construido para esta función
+  "empresa.contact": true, // D-078 (propietario): gestor de cuenta dedicado asignado por el personal (entity_account_managers), siempre visible con el plan Empresa
   "empresa.quote": true,
   // Módulos de la portada (pestañas del área privada)
   "module.paises": true, // D5: /app/paises/

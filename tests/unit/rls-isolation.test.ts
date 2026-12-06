@@ -50,7 +50,7 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   calendar_feed_tokens: () => [`select user_id from public.calendar_feed_tokens where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
-const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events"];
+const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events", "entity_account_managers"];
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -78,6 +78,8 @@ beforeAll(async () => {
   entityA = (await t.one<{ id: string }>(`insert into public.entities (billing_owner_id, legal_name, country_of_establishment) values ($1, 'Acme GmbH', 'DE') returning id`, [A])).id;
   await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [entityA, A]);
   await t.db.query(`insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-0001', '{oss-returns}', 'direct')`, [entityA]);
+  // Gestor de cuenta (D-078): tabla solo de servidor; el cliente la alcanza solo por entity_account_manager (account-manager-migration.test.ts).
+  await t.db.query(`insert into public.entity_account_managers (entity_id, staff_user_id, assigned_by) values ($1, $2, $3)`, [entityA, S1, ADMIN]);
   await t.db.query(`insert into public.country_registrations (entity_id, country, kind) values ($1, 'DE', 'vat')`, [entityA]);
   await t.db.query(`insert into public.deadline_marks (entity_id, deadline_key, state, calendar_version) values ($1, 'oss-2026-1', 'filed', '2026.11-c3')`, [entityA]);
   await t.db.query(`insert into public.custom_deadlines (entity_id, due_on, title) values ($1, '2026-12-31', 'Renovar poder')`, [entityA]);

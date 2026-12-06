@@ -1,19 +1,23 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { setAccountManagerAction } from "@/app/admin/(panel)/gestion/actions";
 import { AdminShell } from "@/components/admin/shell";
-import { DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
+import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
+import { buttonSecondary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
+import { listManagerChoices, managersOf } from "@/server/admin/account-managers";
 import { logAdmin } from "@/server/admin/audit";
 import { listUserCompanies } from "@/server/admin/companies";
 import { getUserDetail } from "@/server/admin/data";
+import { RESULT_MESSAGES } from "@/server/admin/engagements-form";
 import { fmtDate, fmtDateTime } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 import { isUuid, PLAN_LABEL, STATUS_LABEL } from "@/server/admin/query";
 
 export const generateMetadata = adminMetadata("Usuario");
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ r?: string }> };
 
-export default async function AdminUser({ params }: Props) {
+export default async function AdminUser({ params, searchParams }: Props) {
   await connection();
   const admin = await requireAdmin();
   const { id } = await params;
@@ -22,6 +26,9 @@ export default async function AdminUser({ params }: Props) {
   if (!u) notFound();
   await logAdmin(admin, "user.view", `/admin/usuarios/${u.id}/`, { targetId: u.id });
   const companies = await listUserCompanies(admin, u.id);
+  const { r } = (await searchParams) ?? {};
+  const owned = companies.filter((c) => c.ownerId === u.id);
+  const [choices, managers] = await Promise.all([owned.length > 0 ? listManagerChoices(admin) : Promise.resolve([]), managersOf(admin, owned.map((c) => c.id))]);
   const sub = u.subscription;
   const effective = sub && (sub.status === "active" || sub.status === "trialing") ? sub.plan : "free";
 
@@ -38,6 +45,7 @@ export default async function AdminUser({ params }: Props) {
           </>
         }
       />
+      <ResultNotice result={r} messages={RESULT_MESSAGES} />
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel title="Cuenta y empresa" description="Metadatos de la cuenta. El NIF-IVA no se muestra: solo si consta.">
           <DefinitionList
@@ -85,6 +93,21 @@ export default async function AdminUser({ params }: Props) {
                     <p className="text-ink-500 font-mono text-xs [overflow-wrap:anywhere]">{c.id}</p>
                     {c.ownerId !== u.id ? <p className="text-ink-500 text-xs [overflow-wrap:anywhere]">Cuenta propietaria: {c.ownerEmail ?? "sin correo"}</p> : null}
                     <a className="text-coral-700 mt-1 inline-block font-semibold hover:underline" href={`/admin/gestion/?entity=${c.id}#nuevo`}>Crear encargo de gestión</a>
+                    {c.ownerId === u.id ? (
+                      <form action={setAccountManagerAction} className="mt-2 flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="entity_id" value={c.id} />
+                        <input type="hidden" name="from_user" value={u.id} />
+                        <FilterField label="Gestor de cuenta (plan Empresa)" className="w-full sm:w-64">
+                          <select name="staff_id" defaultValue={managers.get(c.id) ?? ""} className={inputClass}>
+                            <option value="">Sin gestor</option>
+                            {choices.map((s) => (
+                              <option key={s.userId} value={s.userId}>{s.name} ({s.role === "admin" ? "administración" : "profesional"})</option>
+                            ))}
+                          </select>
+                        </FilterField>
+                        <button type="submit" className={buttonSecondary}>Guardar gestor</button>
+                      </form>
+                    ) : null}
                   </li>
                 ))}
               </ul>

@@ -66,6 +66,7 @@ const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
   ["createEngagementAction", () => engagementActions.createEngagementAction(form({ entity_id: ID, scopes: "oss-returns", mode: "direct", countries: "DE", collaborator_names: "" }))],
   ["updateEngagementAction", () => engagementActions.updateEngagementAction(form({ id: ID, includes_app: "on", starts_on: "", ends_on: "" }))],
   ["transitionEngagementAction", () => engagementActions.transitionEngagementAction(form({ id: ID, to: "suspended" }))],
+  ["setAccountManagerAction", () => engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG }))],
   ["savePlanLimitsAction", () => planActions.savePlanLimitsAction(form({ plan: "control", limit_entities: "3" }))],
   ["resetPlanLimitsAction", () => planActions.resetPlanLimitsAction(form({ plan: "control" }))],
   ["saveOverrideAction", () => planActions.saveOverrideAction(form({ email: "ana@example.org", plan_override: "control", note: "piloto", expires: "2999-01-01" }))],
@@ -195,6 +196,29 @@ describe("el administrador sí llega a la base (el arnés no rechaza todo)", () 
     const d = await digestOf(engagementActions.transitionEngagementAction(form({ id: ID, to: "active" })));
     expect(d).toContain("r=transicion");
     expect(d).not.toContain("ana@example.com");
+  });
+
+  it("gestor de cuenta (D-078): llega a admin_set_account_manager con la identidad del administrador; vacío lo quita; los datos malos no llegan a la base y los errores no filtran el mensaje", async () => {
+    const ADMIN_ID = "00000000-0000-4000-8000-0000000000aa";
+    h.db.on("admin_set_account_manager", () => true);
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG, from_user: MSG })))).toContain(`/admin/usuarios/${MSG}/?r=gestor-ok`);
+    expect(h.db.calls[0]).toEqual({ rpc: "admin_set_account_manager", args: { p_admin: ADMIN_ID, p_admin_email: "admin@example.test", p_entity: ID, p_staff: MSG } });
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: "" })))).toContain("/admin/gestion/?r=gestor-quitado");
+    expect(h.db.calls[1].args).toMatchObject({ p_staff: null });
+    const before = h.db.calls.length;
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: "no-uuid", staff_id: MSG })))).toContain("r=empresa");
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: "no-uuid" })))).toContain("r=gestor-personal");
+    expect(h.db.calls.length).toBe(before);
+    h.db.on("admin_set_account_manager", () => { throw new Error("account_manager_not_staff ana@example.com"); });
+    const notStaff = await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG })));
+    expect(notStaff).toContain("r=gestor-personal");
+    expect(notStaff).not.toContain("ana@example.com");
+    h.db.on("admin_set_account_manager", () => { throw new Error("boom ana@example.com"); });
+    const bad = await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG })));
+    expect(bad).toContain("r=gestor-error");
+    expect(bad).not.toContain("ana@example.com");
+    h.db.on("admin_set_account_manager", () => false);
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG })))).toContain("r=empresa");
   });
 
   it("asignar a quien ya lo tiene (la función devuelve false) redirige a «sin cambio», no a «asignado»", async () => {

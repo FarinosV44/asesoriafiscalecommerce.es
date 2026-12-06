@@ -6,6 +6,7 @@ import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { servicesCopy } from "@/content/platform/services-copy";
 import { logAdmin } from "@/server/admin/audit";
+import { listUnmanagedEmpresa } from "@/server/admin/account-managers";
 import { getCompany, searchCompanies } from "@/server/admin/companies";
 import { listEngagements } from "@/server/admin/engagements";
 import { ENGAGEMENT_MODES, ENGAGEMENT_MODE_LABEL, ENGAGEMENT_SCOPES, ENGAGEMENT_STATUSES, ENGAGEMENT_STATUS_LABEL, RESULT_MESSAGES, parseCompanyQuery, parseStatus } from "@/server/admin/engagements-form";
@@ -25,7 +26,7 @@ export default async function AdminManagement({ searchParams }: Props) {
   const status = parseStatus(Array.isArray(sp.estado) ? sp.estado[0] : sp.estado);
   const r = Array.isArray(sp.r) ? sp.r[0] : sp.r;
   await logAdmin(admin, "engagements.list", "/admin/gestion/", { meta: { status } });
-  const rows = await listEngagements(admin, { status });
+  const [rows, unmanaged] = await Promise.all([listEngagements(admin, { status }), listUnmanagedEmpresa(admin)]);
   const scopes = servicesCopy("es").scopes;
   // Empresa preseleccionada (?entity=, desde la ficha del usuario o desde la búsqueda) y búsqueda de empresas (?q=).
   const entityParam = Array.isArray(sp.entity) ? sp.entity[0] : sp.entity;
@@ -87,6 +88,19 @@ export default async function AdminManagement({ searchParams }: Props) {
           </div>
         )}
       </Panel>
+
+      {unmanaged.length > 0 ? (
+        <Panel className="mt-5" id="sin-gestor" title={`${unmanaged.length}${unmanaged.length === 50 ? "+" : ""} empresas del plan Empresa sin gestor de cuenta`} description="Su cliente ve «Te asignaremos tu gestor de cuenta en un día laborable». Asígnalo en la ficha del usuario propietario.">
+          <ul className="grid gap-2 text-sm" data-testid="unmanaged">
+            {unmanaged.map((c) => (
+              <li key={c.entityId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{c.legalName}</span>
+                <Link href={`/admin/usuarios/${c.ownerId}/`} className={tableLink}>Asignar gestor</Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
 
       <Panel id="buscar-empresa" className="mt-5" title="Buscar empresa" description="Por nombre legal, o por correo o nombre del propietario de la cuenta (mínimo 3 caracteres, hasta 10 resultados). También puedes llegar desde la ficha de un usuario.">
         <form method="get" action="/admin/gestion/#buscar-empresa" role="search" aria-label="Buscar empresa" className="flex flex-wrap items-end gap-2">

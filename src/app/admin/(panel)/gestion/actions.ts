@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
+import { setAccountManager } from "@/server/admin/account-managers";
 import { createEngagement, transitionEngagement, updateEngagement } from "@/server/admin/engagements";
 import { parseCreateForm, parseEditForm, parseTransitionForm } from "@/server/admin/engagements-form";
 import { requireAdmin } from "@/server/admin/guard";
@@ -41,6 +42,25 @@ export async function updateEngagementAction(form: FormData): Promise<void> {
   const res = await updateEngagement(admin, id, parsed.value);
   if (!res.ok) back(path, res.reason);
   back(path, "ok");
+}
+
+/**
+ * Asigna o quita el gestor de cuenta de una empresa (plan Empresa, D-078). `staff_id` vacío quita el gestor; `from_user` (uuid, opcional)
+ * es la ficha de usuario desde la que se envió y adonde se vuelve.
+ */
+export async function setAccountManagerAction(form: FormData): Promise<void> {
+  await assertSameOrigin();
+  const admin = await requireAdmin();
+  const entity = form.get("entity_id");
+  const staff = form.get("staff_id");
+  const from = form.get("from_user");
+  const path = typeof from === "string" && isUuid(from) ? `/admin/usuarios/${from}/` : "/admin/gestion/";
+  if (typeof entity !== "string" || !isUuid(entity)) back(path, "empresa");
+  const staffId = typeof staff === "string" && staff !== "" ? staff : null;
+  if (staffId !== null && !isUuid(staffId)) back(path, "gestor-personal");
+  const res = await setAccountManager(admin, entity as string, staffId);
+  if (!res.ok) back(path, res.reason === "empresa" ? "empresa" : res.reason === "personal" ? "gestor-personal" : "gestor-error");
+  back(path, staffId ? "gestor-ok" : "gestor-quitado");
 }
 
 export async function transitionEngagementAction(form: FormData): Promise<void> {
