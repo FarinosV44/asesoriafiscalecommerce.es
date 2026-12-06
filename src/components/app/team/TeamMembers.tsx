@@ -5,12 +5,13 @@ import { changeUserRole, removeUser } from "@/app/(plataforma)/app/(shell)/ajust
 import { Card, EmptyState, Pill } from "@/components/app/ui";
 import { buttonClasses } from "@/components/ui/button";
 import { teamCopy, type TeamCopy } from "@/content/platform/team-copy";
-import { canChangeMember, formatTeamDate, grantableRoles } from "@/lib/app/team-ui";
+import { canChangeMember, displayName, formatTeamDate, grantableRoles, memberLabel } from "@/lib/app/team-ui";
 import type { PlatformLang } from "@/lib/platform-lang";
 import type { MemberRole, TeamMember, TeamRole } from "@/server/team/schema";
 import { failureNotice, NoticeBox, type Notice } from "./notice";
 
-const ROW_BUTTON = "w-full sm:w-auto";
+// En fila (2xl) los botones no se parten en dos líneas; apilados ocupan todo el ancho y sí pueden partirse.
+const ROW_BUTTON = "w-full sm:w-auto sm:whitespace-nowrap";
 
 /**
  * Miembros de la empresa. Todos ven nombre y rol; owner y admin ven además el correo y los controles (cambiar el rol, quitar). Los
@@ -42,7 +43,7 @@ export function TeamMembers({ lang, entityId, myRole, members, plansHref }: { la
 }
 
 function MemberRow({ lang, c, entityId, myRole, member, onNotice }: { lang: PlatformLang; c: TeamCopy; entityId: string; myRole: MemberRole; member: TeamMember; onNotice: (n: Notice | null) => void }) {
-  const name = member.fullName?.trim() || member.email || c.members.noName;
+  const name = memberLabel(member, c.members.noName);
   const manageable = canChangeMember(myRole, member);
   const roles = grantableRoles(myRole);
   const [role, setRole] = useState<TeamRole | "">(member.role === "owner" ? "" : member.role);
@@ -72,8 +73,8 @@ function MemberRow({ lang, c, entityId, myRole, member, onNotice }: { lang: Plat
   }
 
   return (
-    <li className="flex flex-col gap-4 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8" data-testid="team-member" data-user={member.userId}>
-      <div className="min-w-0">
+    <li className="flex flex-col gap-4 py-4 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-8" data-testid="team-member" data-user={member.userId}>
+      <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="wrap-anywhere font-semibold" data-testid="team-member-name">
             {name}
@@ -81,14 +82,14 @@ function MemberRow({ lang, c, entityId, myRole, member, onNotice }: { lang: Plat
           {member.isMe && <Pill tone="info">{c.you}</Pill>}
           <Pill tone={member.role === "owner" ? "ok" : "neutral"}>{c.role[member.role]}</Pill>
         </p>
-        {member.email && member.fullName?.trim() && <p className="text-ink-700 wrap-anywhere text-sm">{member.email}</p>}
+        {member.email && displayName(member.fullName) && <p className="text-ink-700 wrap-anywhere text-sm">{displayName(member.email)}</p>}
         <p className="text-ink-700 text-sm">{c.members.joined(formatTeamDate(member.joinedAt, lang))}</p>
       </div>
       {manageable && (
-        <div className="flex min-w-0 flex-col gap-3 lg:items-end">
+        <div className="flex shrink-0 flex-col gap-3 2xl:items-end">
           {confirming ? (
-            <div role="group" aria-label={c.members.remove} className="flex flex-col gap-3 lg:items-end">
-              <p className="text-ink-900 max-w-md text-sm lg:text-right">{c.members.removeConfirm(name)}</p>
+            <div role="group" aria-label={c.members.remove} className="flex flex-col gap-3 2xl:items-end">
+              <p className="text-ink-900 max-w-md text-sm 2xl:text-right">{c.members.removeConfirm(name)}</p>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <button type="button" className={buttonClasses({ variant: "secondary", className: ROW_BUTTON })} disabled={busy !== null} onClick={remove} data-testid="team-remove-yes">
                   {c.members.removeYes}

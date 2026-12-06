@@ -6,7 +6,7 @@ import { TeamInviteForm } from "@/components/app/team/TeamInviteForm";
 import { TeamLeave } from "@/components/app/team/TeamLeave";
 import { TeamMembers } from "@/components/app/team/TeamMembers";
 import { teamCopy } from "@/content/platform/team-copy";
-import { canManageTeam } from "@/lib/app/team-ui";
+import { canManageTeam, memberLabel } from "@/lib/app/team-ui";
 import { platformLang } from "@/lib/platform-i18n";
 import { plansHref } from "@/lib/platform";
 import { requireEntity } from "@/server/app/entity";
@@ -44,7 +44,7 @@ export default async function Page() {
   }
   const manage = canManageTeam(listing.myRole);
   const plans = plansHref(lang);
-  const inviterNames = Object.fromEntries(listing.members.map((m) => [m.userId, m.fullName?.trim() || m.email || c.members.noName]));
+  const inviterNames = Object.fromEntries(listing.members.map((m) => [m.userId, memberLabel(m, c.members.noName)]));
   return (
     <div className="space-y-6">
       {header}

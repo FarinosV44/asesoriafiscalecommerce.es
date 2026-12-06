@@ -1,6 +1,6 @@
 import { Card } from "@/components/app/ui";
 import { teamCopy } from "@/content/platform/team-copy";
-import { actorKey, formatTeamDate } from "@/lib/app/team-ui";
+import { actorKey, formatTeamDate, memberLabel } from "@/lib/app/team-ui";
 import type { PlatformLang } from "@/lib/platform-lang";
 import type { TeamEvent, TeamInvitation, TeamMember } from "@/server/team/schema";
 
@@ -14,7 +14,7 @@ const VISIBLE = 10;
  */
 export function TeamActivity({ lang, events, members, invitations }: { lang: PlatformLang; events: TeamEvent[]; members: TeamMember[]; invitations: TeamInvitation[] }) {
   const c = teamCopy(lang);
-  const names = new Map(members.map((m) => [m.userId, m.fullName?.trim() || m.email || c.members.noName]));
+  const names = new Map(members.map((m) => [m.userId, memberLabel(m, c.members.noName)]));
   const hints = new Map(invitations.map((i) => [i.id, i.emailHint]));
   const line = (e: TeamEvent) => {
     const a = actorKey(e.actorId, names);

@@ -6,12 +6,13 @@ import { Card, EmptyState, Pill, type PillTone } from "@/components/app/ui";
 import { buttonClasses } from "@/components/ui/button";
 import { TextField } from "@/components/ui/form";
 import { teamCopy, type TeamCopy } from "@/content/platform/team-copy";
-import { canResend, emailMatchesHint, formatTeamDate } from "@/lib/app/team-ui";
+import { canResend, canRevoke, emailMatchesHint, formatTeamDate } from "@/lib/app/team-ui";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { normaliseInviteEmail, type MemberRole, type TeamInvitation } from "@/server/team/schema";
 import { deliveryNotice, failureNotice, NoticeBox, type Notice } from "./notice";
 
-const ROW_BUTTON = "w-full sm:w-auto";
+// En fila (2xl) los botones no se parten en dos líneas; apilados ocupan todo el ancho y sí pueden partirse.
+const ROW_BUTTON = "w-full sm:w-auto sm:whitespace-nowrap";
 const TONE: Record<TeamInvitation["status"], PillTone> = { pending: "warn", accepted: "ok", revoked: "neutral", expired: "stop" };
 
 /**
@@ -77,8 +78,8 @@ function InvitationRow({ lang, c, entityId, myRole, invitation: i, inviterName, 
 
   return (
     <li className="py-4" data-testid="team-invitation" data-status={i.status}>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
+      <div className="flex flex-col gap-4 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-8">
+        <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="wrap-anywhere font-semibold" data-testid="team-invitation-hint">
               {i.emailHint}
@@ -91,14 +92,14 @@ function InvitationRow({ lang, c, entityId, myRole, invitation: i, inviterName, 
           {inviterName && <p className="text-ink-700 wrap-anywhere text-sm">{c.invitations.invitedBy(inviterName)}</p>}
         </div>
         {open && mode === "idle" && (
-          <div className="flex flex-col gap-3 sm:flex-row lg:justify-end">
+          <div className="flex shrink-0 flex-col gap-3 sm:flex-row 2xl:justify-end">
             {canResend(myRole, i.role) && (
               <button type="button" className={buttonClasses({ variant: "ghost", className: ROW_BUTTON })} onClick={() => setMode("resend")} data-testid="team-resend">
                 {c.invitations.resend}
                 <span className="sr-only"> {i.emailHint}</span>
               </button>
             )}
-            {i.status === "pending" && (
+            {i.status === "pending" && canRevoke(myRole, i.role) && (
               <button type="button" className={buttonClasses({ variant: "ghost", className: ROW_BUTTON })} onClick={() => setMode("revoke")} data-testid="team-revoke">
                 {c.invitations.revoke}
                 <span className="sr-only"> {i.emailHint}</span>
@@ -122,13 +123,13 @@ function InvitationRow({ lang, c, entityId, myRole, invitation: i, inviterName, 
       )}
       {mode === "resend" && (
         <form className="bg-cream-100 border-sand-300 mt-4 max-w-xl space-y-4 rounded-card border p-4" noValidate onSubmit={resend} aria-label={c.invitations.resendFor(i.emailHint)} data-testid="team-resend-form">
-          <p className="text-ink-700 text-sm">{c.invitations.resendLead(i.emailHint)}</p>
+          <p className="text-ink-700 text-pretty text-sm">{c.invitations.resendLead(i.emailHint)}</p>
           <TextField label={c.invitations.resendEmail} type="email" autoComplete="off" value={email} onChange={(v) => (setEmail(v), error && setError(null))} error={error} maxLength={254} />
-          <div className="flex flex-col gap-3">
-            <button type="submit" className={buttonClasses({ variant: "secondary", size: "lg", className: "w-full" })} disabled={busy} aria-busy={busy}>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button type="submit" className={buttonClasses({ variant: "secondary", className: ROW_BUTTON })} disabled={busy} aria-busy={busy}>
               {busy ? c.invite.sending : c.invitations.resendSubmit}
             </button>
-            <button type="button" className={buttonClasses({ variant: "ghost", size: "lg", className: "w-full" })} disabled={busy} onClick={() => (setMode("idle"), setError(null), setEmail(""))}>
+            <button type="button" className={buttonClasses({ variant: "ghost", className: ROW_BUTTON })} disabled={busy} onClick={() => (setMode("idle"), setError(null), setEmail(""))}>
               {c.invitations.cancel}
             </button>
           </div>

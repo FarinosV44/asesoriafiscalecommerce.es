@@ -90,6 +90,8 @@ export interface TeamCopy {
     titleGeneric: string;
     lead: (company: string, inviter: string | null) => string;
     company: string;
+    /** Si el nombre de la empresa queda vacío al sanearlo (solo eran caracteres invisibles o de dirección). */
+    companyFallback: string;
     role: string;
     invitedBy: string;
     validUntil: string;
@@ -253,6 +255,7 @@ const en: TeamCopy = {
     titleGeneric: "Company invitation",
     lead: (company, inviter) => (inviter ? `${inviter} has invited you to work with ${company} on European Commerce Compliance.` : `You have been invited to work with ${company} on European Commerce Compliance.`),
     company: "Company",
+    companyFallback: "a company",
     role: "Role",
     invitedBy: "Invited by",
     validUntil: "Valid until",
@@ -421,6 +424,7 @@ const es: TeamCopy = {
     titleGeneric: "Invitación a una empresa",
     lead: (company, inviter) => (inviter ? `${inviter} te ha invitado a trabajar con ${company} en European Commerce Compliance.` : `Te han invitado a trabajar con ${company} en European Commerce Compliance.`),
     company: "Empresa",
+    companyFallback: "una empresa",
     role: "Rol",
     invitedBy: "Te invita",
     validUntil: "Válida hasta",

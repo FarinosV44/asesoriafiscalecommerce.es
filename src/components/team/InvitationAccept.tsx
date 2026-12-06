@@ -1,21 +1,24 @@
 "use client";
 
 import { useActionState } from "react";
-import { acceptInvitationAction } from "@/app/(plataforma)/(acceso)/invitacion/actions";
+import { acceptInvitationAction, signOutForInvitation } from "@/app/(plataforma)/(acceso)/invitacion/actions";
 import { Alert } from "@/components/app/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/form";
 import { teamCopy } from "@/content/platform/team-copy";
+import { acceptTermsUrl, INVITATION_RETURN_PATH } from "@/lib/auth/terms";
 import type { PlatformLang } from "@/lib/platform-lang";
 import type { AcceptState } from "@/server/team/actions-core";
 
 const LINK = "w-full sm:w-auto";
 
 /**
- * Botón «Aceptar» de la invitación (persona con sesión). Es un formulario con Server Action: el POST es lo único que acepta (la
- * carga de la página no cambia nada). No lleva campos: el token sale de la cookie en el servidor. Cada código cerrado tiene su pantalla
- * clara (correo distinto o sin verificar, condiciones sin aceptar, sin plazas, caducada, revocada, usada, no encontrada). Si la
- * invitación ya no sirve se oculta el botón: no hay nada que reintentar.
+ * Botón «Aceptar» de la invitación (persona con sesión) y «¿No es la cuenta correcta?». Es un formulario con Server Action: el POST es lo
+ * único que acepta (la carga de la página no cambia nada). No lleva campos: el token sale de la cookie en el servidor. Cada código cerrado
+ * tiene su pantalla clara (correo distinto o sin verificar, condiciones sin aceptar, sin plazas, caducada, revocada, usada, no
+ * encontrada). Una sola acción primaria a la vez: si la invitación ya no sirve o es de otra cuenta, no hay nada que reintentar y el botón
+ * de aceptar desaparece (con correo distinto la acción principal pasa a ser cambiar de cuenta); con las condiciones sin aceptar, la acción
+ * principal es ir a aceptarlas y volver aquí.
  */
 export function InvitationAccept({ lang }: { lang: PlatformLang }) {
   const c = teamCopy(lang).invitationPage;
@@ -25,16 +28,25 @@ export function InvitationAccept({ lang }: { lang: PlatformLang }) {
   let alert: { title: string; text: string; tone: "warn" | "error" } | null = null;
   let extra: React.ReactNode = null;
   let retry = true;
+  let signOutPrimary = false;
   switch (state.code) {
     case null:
       break;
     case "email_mismatch":
-      alert = state.hint === "unverified" ? { title: c.unverifiedTitle, text: c.unverifiedText, tone: "warn" } : { title: c.mismatchTitle, text: c.mismatchText, tone: "error" };
+      if (state.hint === "unverified") {
+        alert = { title: c.unverifiedTitle, text: c.unverifiedText, tone: "warn" };
+      } else {
+        // Otra cuenta: aceptar de nuevo no sirve de nada; lo útil es entrar con la cuenta invitada.
+        alert = { title: c.mismatchTitle, text: c.mismatchText, tone: "error" };
+        retry = false;
+        signOutPrimary = true;
+      }
       break;
     case "privacy_not_accepted":
       alert = { title: c.privacyTitle, text: c.privacyText, tone: "warn" };
+      retry = false;
       extra = (
-        <a href="/aceptar-condiciones/" className={buttonClasses({ variant: "secondary", className: LINK })}>
+        <a href={acceptTermsUrl(INVITATION_RETURN_PATH)} className={buttonClasses({ className: LINK })} data-testid="invitation-terms-link">
           {c.privacyCta}
         </a>
       );
@@ -58,7 +70,7 @@ export function InvitationAccept({ lang }: { lang: PlatformLang }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {alert && (
         <Alert tone={alert.tone} title={alert.title || undefined} testId="invitation-result" live>
           {alert.text}
@@ -72,6 +84,12 @@ export function InvitationAccept({ lang }: { lang: PlatformLang }) {
           </SubmitButton>
         </form>
       )}
+      <form action={signOutForInvitation} className="border-sand-300 text-ink-700 border-t pt-5 text-sm" data-testid="invitation-signout-form">
+        <p>{c.otherAccount}</p>
+        <button type="submit" className={buttonClasses({ variant: signOutPrimary ? "primary" : "ghost", className: "mt-2 w-full sm:w-auto" })} data-testid="invitation-signout">
+          {c.signOut}
+        </button>
+      </form>
     </div>
   );
 }

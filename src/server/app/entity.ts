@@ -96,6 +96,20 @@ export async function requireEntityAccess(entityId: unknown, minRole: EntityRole
   if (typeof entityId !== "string" || !UUID_RE.test(entityId)) return null;
   const s = await verifiedAcceptedSession();
   if (!s) return null;
+  return requireEntityAccessFor(s, entityId, minRole);
+}
+
+/**
+ * Lo mismo que `requireEntityAccess` para quien ya tiene la sesión verificada Y con las condiciones vigentes (`verifiedAcceptedSession`):
+ * así una acción puede usar la identidad de esa sesión (p. ej. la clave de un limitador) ANTES de leer las pertenencias, sin pedir la
+ * sesión dos veces. Nunca recibe una sesión sin comprobar la aceptación: el tipo de `s` es el que devuelve esa guarda.
+ */
+export async function requireEntityAccessFor(
+  s: { supabase: SupabaseClient; user: User },
+  entityId: unknown,
+  minRole: EntityRole = "viewer",
+): Promise<{ supabase: SupabaseClient; user: User; entity: EntityRef; role: EntityRole } | null> {
+  if (typeof entityId !== "string" || !UUID_RE.test(entityId)) return null;
   const entities = await listMyEntities(s.supabase as unknown as MembershipClient, s.user.id).catch(() => null);
   const entity = entities?.find((e) => e.id === entityId.toLowerCase());
   return entity && roleAtLeast(entity.role, minRole) ? { supabase: s.supabase, user: s.user, entity, role: entity.role } : null;

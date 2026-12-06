@@ -1,5 +1,5 @@
 import { isWellFormedLinkToken } from "@/lib/security/link-token";
-import { site } from "@/content/site";
+import { isProduction, site } from "@/content/site";
 
 /**
  * Enlace de invitación a una empresa: `/invitacion/<token>/` (con barra final, como el resto de rutas). El token va en el camino,
@@ -25,10 +25,21 @@ export const INVITATION_COOKIE_PATH = INVITATION_ROUTE_PREFIX;
 
 /**
  * Opciones de la cookie `ecc_invite`: httpOnly (el JavaScript de la página no la lee), SameSite=Lax, de vida corta (2 h), limitada a
- * `/invitacion/` y `Secure` cuando el sitio va por https (todo despliegue real; en local con http no se puede).
+ * `/invitacion/` y `Secure` en producción o cuando el sitio va por https (en local con http no se puede).
  */
-export function invitationCookieOptions(siteUrl: string = site.url) {
-  return { httpOnly: true, secure: siteUrl.startsWith("https://"), sameSite: "lax" as const, path: INVITATION_COOKIE_PATH, maxAge: INVITATION_COOKIE_MAX_AGE_S };
+export function invitationCookieOptions(siteUrl: string = site.url, production: boolean = isProduction) {
+  return { httpOnly: true, secure: production || siteUrl.startsWith("https://"), sameSite: "lax" as const, path: INVITATION_COOKIE_PATH, maxAge: INVITATION_COOKIE_MAX_AGE_S };
+}
+
+/**
+ * El token de la cookie `ecc_invite` SOLO si la cabecera Cookie trae exactamente una con ese nombre. Con dos (otra planteada desde un
+ * subdominio o desde otra ruta: «cookie tossing») no se sabe cuál es la nuestra: se trata como «no encontrada» (y la acción de aceptar
+ * borra la suya). `value` es lo que devolvió `cookies().get` (el valor que Next eligió).
+ */
+export function singleInvitationCookie(cookieHeader: string | null | undefined, value: string | undefined): string | null {
+  if (!value || !cookieHeader) return null;
+  const count = cookieHeader.split(";").filter((part) => part.trim().split("=")[0] === INVITATION_COOKIE).length;
+  return count === 1 ? value : null;
 }
 
 export const invitationPath = (token: string): string => `${INVITATION_ROUTE_PREFIX}${token}/`;

@@ -76,7 +76,7 @@ export async function proxy(req: NextRequest) {
       break;
     }
     case "private":
-      res = await privateAreaProxy(req, { redirectAnonymous: decision.area === "app" });
+      res = await privateAreaProxy(req, { redirectAnonymous: decision.area === "app", refreshOnly: decision.area === "invitation" });
       break;
     case "markdown": {
       const url = req.nextUrl.clone();

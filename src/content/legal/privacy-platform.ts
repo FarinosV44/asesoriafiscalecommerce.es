@@ -15,6 +15,16 @@ export type PrivacyPlatformSection = { h2: string; p: string[] };
 export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]> = {
   es: () => [
     {
+      h2: "Cookies de la plataforma",
+      p: [
+        "La plataforma (acceso, registro y área privada) usa solo cookies estrictamente necesarias, que no requieren consentimiento. Son propias, las lee únicamente el servidor y no se usan para publicidad ni analítica.",
+        "ecc_lang (un año): recuerda el idioma de la plataforma que has elegido, inglés o español.",
+        "ecc_entity (un año, httpOnly, ruta /app): recuerda cuál de tus empresas tienes abierta en el área privada. Es una preferencia: el servidor comprueba cada vez que sigues siendo miembro de esa empresa.",
+        "ecc_invite (dos horas, httpOnly, ruta /invitacion/): guarda el código de la invitación a una empresa que has abierto desde el correo mientras inicias sesión o creas tu cuenta. Es estrictamente necesaria para aceptar la invitación, se borra al aceptarla y caduca sola a las dos horas.",
+        "Las cookies de sesión de Supabase Auth mantienen abierta tu sesión una vez que entras en tu cuenta; solo se envían por conexión cifrada y no se instalan antes de entrar ni de registrarte.",
+      ],
+    },
+    {
       h2: "Plataforma: cuenta, inicio de sesión y pagos",
       p: [
         "Si creas una cuenta en la plataforma, tratamos como responsables el correo, el nombre, el nombre de la empresa, el país de establecimiento y el NIF-IVA que nos das, tu idioma, tus consentimientos (con la versión y la fecha de lo que aceptas), los datos de acceso y seguridad (por ejemplo, los avisos de inicio de sesión y si has activado el segundo factor) y los datos de tu suscripción y de facturación. No vemos tu contraseña ni la guardamos en claro: la gestiona el sistema de autenticación.",
@@ -54,6 +64,16 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
     },
   ],
   en: () => [
+    {
+      h2: "Platform cookies",
+      p: [
+        "The platform (sign-in, sign-up and private area) uses only strictly necessary cookies, which need no consent. They are our own, readable only by the server, and are not used for advertising or analytics.",
+        "ecc_lang (one year): remembers the platform language you chose, English or Spanish.",
+        "ecc_entity (one year, httpOnly, path /app): remembers which of your companies you have open in the private area. It is a preference: the server checks every time that you are still a member of that company.",
+        "ecc_invite (two hours, httpOnly, path /invitacion/): holds the code of a company invitation you opened from the email while you sign in or create your account. It is strictly necessary to accept the invitation, is deleted when you accept it and expires by itself after two hours.",
+        "The Supabase Auth session cookies keep you signed in once you are in your account; they are only sent over an encrypted connection and are not set before you sign in or sign up.",
+      ],
+    },
     {
       h2: "Platform: account, sign-in and payments",
       p: [

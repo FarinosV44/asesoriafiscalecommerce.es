@@ -29,13 +29,13 @@ describe("acciones de usuarios de la empresa", () => {
   });
   it("ni service_role ni la cookie de empresa activa: entityId explícito, requireEntityAccess y el cliente de la sesión", () => {
     expect(src).not.toMatch(/createServiceClient|teamServiceDeps|SERVICE_ROLE|ENTITY_COOKIE|loadEntityState|cookies\(/);
-    expect(src).toMatch(/requireEntityAccess\(entityId, min\)/);
+    expect(src).toMatch(/requireEntityAccessFor\(s, entityId, min\)/);
     expect(src).toMatch(/teamSessionDeps\(access\.supabase\)/);
   });
   it("el limitador va ANTES de leer las pertenencias, y quien invita sale de la sesión", () => {
     const gate = src.slice(src.indexOf("async function gate"), src.indexOf("async function env"));
     expect(gate.indexOf("allowTeamAction")).toBeGreaterThan(-1);
-    expect(gate.indexOf("allowTeamAction")).toBeLessThan(gate.indexOf("requireEntityAccess"));
+    expect(gate.indexOf("allowTeamAction")).toBeLessThan(gate.indexOf("requireEntityAccessFor"));
     expect(gate).toMatch(/userId: access\.user\.id/);
     expect(src).toMatch(/inviterId: ctx\.inviterId/);
     expect(src).not.toMatch(/formData|FormData/);

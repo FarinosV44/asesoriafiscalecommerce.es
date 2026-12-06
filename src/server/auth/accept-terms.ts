@@ -7,7 +7,11 @@ import { hasCurrentAcceptance, type LegalAcceptanceProfile } from "@/lib/auth/te
  * La hora y el usuario los pone la base de datos: RPC accept_terms (solo la versión vigente, solo con la declaración empresarial,
  * solo para quien llama, con aal2 si hay segundo factor y nunca una sesión anónima) y, si aún no constaba, accept_privacy_policy.
  */
-export type AcceptState = { error: "terms" | "business" | "privacy" | "rejected" | null };
+export type AcceptState = {
+  error: "terms" | "business" | "privacy" | "rejected" | null;
+  /** Destino que el cliente abre con una navegación completa (la invitación: su cookie no viaja en la acción). */
+  hardNavigateTo?: string;
+};
 
 /** Valores del formulario (`"1"` = casilla marcada). Nada más se lee: la versión la fija el servidor. */
 export interface AcceptInput {

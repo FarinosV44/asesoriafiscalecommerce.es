@@ -49,7 +49,7 @@ export function TeamInviteForm({ lang, entityId, myRole, seats, plansHref }: { l
   const seatLine = seats ? (seats.limit === null ? c.seats.unlimited(seats.used) : `${c.seats.used(seats.used, seats.limit)}${state === "available" ? `. ${c.seats.freeLeft(seats.limit - seats.used)}` : ""}`) : null;
 
   return (
-    <Card id="invitar" title={c.invite.title} description={c.invite.lead} testId="team-invite" actions={seatLine ? <Pill tone={state === "full" ? "warn" : "neutral"}>{seatLine}</Pill> : undefined}>
+    <Card id="invitar" title={c.invite.title} description={c.invite.lead} testId="team-invite" actions={seatLine ? <span className="mt-3 mb-1 xl:my-0"><Pill tone={state === "full" ? "warn" : "neutral"}>{seatLine}</Pill></span> : undefined}>
       {state === "full" ? (
         <Alert tone="warn" title={c.seats.fullTitle} testId="team-seats-full">
           <p>{c.seats.fullText}</p>

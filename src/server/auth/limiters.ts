@@ -74,6 +74,14 @@ export function allowInvitationLookup(ip: string | null, now = Date.now()): bool
   return allow("invitation-lookup:global", 600, 60_000, now);
 }
 
+/**
+ * La misma consulta con sesión iniciada: 30 por minuto y PERSONA, sin tope global. Así quien ya está dentro no gasta (ni agota) el cupo
+ * del anónimo, y una avalancha anónima no le impide ver su invitación. Va antes de la lectura de la base de datos.
+ */
+export function allowInvitationLookupUser(userId: string, now = Date.now()): boolean {
+  return allow(`invitation-lookup:user:${userId}`, 30, 60_000, now);
+}
+
 /** Cambios de empresa activa (selector y lista): 60 por minuto y titular; protege las lecturas de pertenencia de quien repite la acción. */
 export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);

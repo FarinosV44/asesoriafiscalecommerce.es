@@ -52,7 +52,7 @@ describe("nav-config: contrato del menú", () => {
     expect(plan!.enabled).toBe(PLAN_TAB_ENABLED);
     expect(plan!.group).toBe("cuenta");
     expect(visibleNav().some((n) => n.id === "plan")).toBe(true);
-    expect(navByGroup().find((g) => g.group.id === "cuenta")!.items.map((n) => n.id)).toEqual(["plan", "equipo", "ajustes", "seguridad"]);
+    expect(navByGroup().find((g) => g.group.id === "cuenta")!.items.map((n) => n.id)).toEqual(["plan", "equipo", "usuarios", "ajustes", "seguridad"]);
     for (const href of ["/app/plan/", "/app/plan/cambiar/", "/app/suscripcion/"]) expect(pageFor(href), href).not.toBeNull();
     // La vuelta de Stripe y el cambio de periodo mantienen marcada la pestaña Plan.
     for (const path of ["/app/plan/", "/app/plan/cambiar/", "/app/suscripcion/"]) expect(isNavActive(plan!, path)).toBe(true);

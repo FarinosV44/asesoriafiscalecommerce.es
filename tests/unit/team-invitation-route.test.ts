@@ -51,3 +51,15 @@ describe("GET /invitacion/<token>/", () => {
     expect(src).not.toMatch(/export (async )?function (POST|PUT|PATCH|DELETE)/);
   });
 });
+
+describe("vuelta de aceptar condiciones a la invitación (LEGAL-2)", () => {
+  it("la acción no usa redirect() hacia la invitación (la cookie ecc_invite no viaja en la acción): devuelve el destino y el formulario navega entero", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/app/(plataforma)/(acceso)/aceptar-condiciones/actions.ts", "utf8");
+    expect(src).toMatch(/if \(dest === INVITATION_RETURN_PATH\) return \{ error: null, hardNavigateTo: INVITATION_RETURN_PATH \};/);
+    const form = readFileSync("src/components/auth/AcceptTermsForm.tsx", "utf8");
+    expect(form).toMatch(/window\.location\.assign\(state\.hardNavigateTo\)/);
+    const { INVITATION_RETURN_PATH } = await import("@/lib/auth/terms");
+    expect(INVITATION_RETURN_PATH).toBe(INVITATION_CONTINUE_PATH);
+  });
+});

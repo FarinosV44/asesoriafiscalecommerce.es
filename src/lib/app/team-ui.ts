@@ -27,6 +27,12 @@ export function canChangeMember(role: MemberRole, target: { role: MemberRole; is
   return false;
 }
 
+/**
+ * ¿Puede `role` revocar una invitación con ese rol? Lo mismo que la base: el admin no revoca (ni reenvía) invitaciones de administración,
+ * que solo gestiona el owner. Esa invitación se ve, pero sin botón.
+ */
+export const canRevoke = (role: MemberRole, inviteRole: TeamRole): boolean => grantableRoles(role).includes(inviteRole);
+
 /** Todos salen de la empresa menos el owner (transferir la propiedad queda fuera). */
 export const canLeave = (role: MemberRole): boolean => role !== "owner";
 
@@ -63,6 +69,21 @@ export function actorKey(actorId: string | null, names: ReadonlyMap<string, stri
   if (actorId === null) return "system";
   const name = names.get(actorId);
   return name ? { name } : "former";
+}
+
+const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Co}\p{Cn}]/gu;
+
+/**
+ * Nombre de una persona (texto que escribió ella) listo para mostrar: sin caracteres de dirección del texto, de control ni invisibles
+ * (un U+202E invertiría lo que sigue en la pantalla) y con los espacios juntos. React ya lo escapa; esto evita que lo reordene.
+ */
+export function displayName(raw: string | null | undefined): string {
+  return (raw ?? "").replace(/[\t\n\v\f\r\u2028\u2029]/g, " ").replace(INVISIBLE, "").replace(/\s{2,}/g, " ").trim();
+}
+
+/** Cómo se rotula a un miembro: su nombre, si no su correo, si no el texto de reserva; siempre saneado. */
+export function memberLabel(m: { fullName: string | null; email: string | null }, fallback: string): string {
+  return displayName(m.fullName) || displayName(m.email) || fallback;
 }
 
 const intl = (locale: string, withTime: boolean) =>

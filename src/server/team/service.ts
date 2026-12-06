@@ -1,9 +1,10 @@
 import "server-only";
 import { z } from "zod";
-import { generateLinkToken, hashLinkToken, isWellFormedLinkToken, type LinkToken } from "@/lib/security/link-token";
+import { isWellFormedLinkToken, type LinkToken } from "@/lib/security/link-token";
 import { TeamError, teamErrorFrom } from "./errors";
 import { cleanUserText } from "./invite-email";
 import { invitationUrl } from "./links";
+import { newTeamToken, teamTokenHash } from "./token-hash";
 import {
   inviteInputSchema,
   TEAM_ROLES,
@@ -90,7 +91,7 @@ export async function inviteMember(deps: TeamDeps, input: InviteInput): Promise<
   const parsed = inviteInputSchema.safeParse(input);
   if (!parsed.success) throw new TeamError("invalid", parsed.error.issues[0]?.path.join(".") || undefined);
   const { entityId, email, role } = parsed.data;
-  const { token, hash } = (deps.newToken ?? generateLinkToken)();
+  const { token, hash } = (deps.newToken ?? newTeamToken)();
   const r = await call<Record<string, unknown>>(deps, "team_invite", { p_entity: entityId, p_email: email, p_role: role, p_token_hash: hash });
   const invitationId = z.uuid().safeParse(r?.id);
   const expiresAt = z.string().safeParse(r?.expires_at);
@@ -151,7 +152,7 @@ export interface Accepted {
  */
 export async function acceptInvitation(deps: TeamDeps, token: unknown): Promise<Accepted> {
   if (!isWellFormedLinkToken(token)) throw new TeamError("invitation_not_found");
-  const r = await call<Record<string, unknown>>(deps, "team_accept", { p_token_hash: hashLinkToken(token) });
+  const r = await call<Record<string, unknown>>(deps, "team_accept", { p_token_hash: teamTokenHash(token) });
   const parsed = z.object({ entity_id: z.uuid(), legal_name: z.string(), role: z.enum(["owner", "admin", "member", "viewer"]), already_member: z.boolean() }).safeParse(r);
   if (!parsed.success) throw new TeamError("unavailable");
   return { entityId: parsed.data.entity_id, legalName: parsed.data.legal_name, role: parsed.data.role, alreadyMember: parsed.data.already_member };
@@ -194,7 +195,7 @@ export interface PublicInvitation {
  */
 export async function lookupInvitation(deps: TeamDeps, token: unknown): Promise<PublicInvitation | null> {
   if (!isWellFormedLinkToken(token)) return null;
-  const r = await call<Record<string, unknown> | null>(deps, "team_invitation_lookup", { p_token_hash: hashLinkToken(token), p_now: clock(deps) });
+  const r = await call<Record<string, unknown> | null>(deps, "team_invitation_lookup", { p_token_hash: teamTokenHash(token), p_now: clock(deps) });
   if (r === null || r === undefined) return null;
   const parsed = z
     .object({ legal_name: z.string(), inviter_name: z.string().nullable(), role: roleSchema, expires_at: z.string(), status: z.enum(["pending", "accepted", "revoked", "expired"]) })

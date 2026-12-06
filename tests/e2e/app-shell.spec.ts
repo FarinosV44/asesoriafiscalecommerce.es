@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
@@ -105,14 +105,17 @@ interface TeamMock {
   seats: { used: number; limit: number | null } | null;
   calls: Array<{ fn: string; args: Record<string, unknown> }>;
   /** Qué responde `team_accept`. */
-  acceptMode: "ok" | "mismatch" | "unverified" | "expired" | "revoked" | "accepted" | "privacy" | "seats" | "not_found" | "boom";
+  acceptMode: "ok" | "mismatch" | "unverified" | "expired" | "revoked" | "accepted" | "privacy" | "terms" | "seats" | "not_found" | "boom";
   lookups: number;
 }
 
 /** Tokens de prueba (43 caracteres base64url, la forma real): cada uno corresponde a una invitación simulada. */
-const TOKENS = { ok: "k".repeat(43), evil: "e".repeat(43), expired: "x".repeat(43), revoked: "r".repeat(43), accepted: "a".repeat(43), unknown: "u".repeat(43) } as const;
+const TOKENS = { ok: "k".repeat(43), evil: "e".repeat(43), expired: "x".repeat(43), revoked: "r".repeat(43), accepted: "a".repeat(43), unknown: "u".repeat(43), broken: "b".repeat(43) } as const;
+/** Mismo secreto que el servidor de la prueba (TEAM_INVITE_TOKEN_SECRET): la base solo guarda el HMAC del token (src/server/team/token-hash.ts). */
+const TEAM_SECRET = process.env.TEAM_INVITE_TOKEN_SECRET ?? "e2e-team-invite-secret-0123456789abcdef0123456789";
+const teamHash = (v: string) => createHmac("sha256", TEAM_SECRET).update(`team-invite:v1:${v}`, "utf8").digest("hex");
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
-const HASH_TO_KEY = new Map(Object.entries(TOKENS).map(([k, t]) => [sha256(t), k as keyof typeof TOKENS]));
+const HASH_TO_KEY = new Map(Object.entries(TOKENS).map(([k, t]) => [teamHash(t), k as keyof typeof TOKENS]));
 
 const hintOf = (email: string) => `${email[0]}•••@${email.slice(email.indexOf("@") + 1)}`;
 const daysFromNow = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString();
@@ -259,6 +262,7 @@ async function teamRpc(p: string, req: IncomingMessage, res: ServerResponse): Pr
     t.lookups++;
     const key = HASH_TO_KEY.get(String(args.p_token_hash));
     if (!key || key === "unknown") return send(res, 200, null), true;
+    if (key === "broken") return send(res, 500, { message: "boom" }), true;
     const base = { legal_name: "Acme GmbH", inviter_name: "Ana Weber", role: "member", expires_at: daysFromNow(6), status: "pending" };
     const by = { ok: {}, evil: { legal_name: "Evil\nCorp www.corp.test", inviter_name: "Ana‮@evil.com https://evil.test​" }, expired: { status: "expired" }, revoked: { status: "revoked" }, accepted: { status: "accepted" } } as const;
     return send(res, 200, { ...base, ...by[key] }), true;
@@ -275,6 +279,8 @@ async function teamRpc(p: string, req: IncomingMessage, res: ServerResponse): Pr
         return dbErr(res, "team_invitation_unavailable", t.acceptMode), true;
       case "privacy":
         return dbErr(res, "privacy_not_accepted"), true;
+      case "terms":
+        return dbErr(res, "terms_not_accepted"), true;
       case "seats":
         return dbErr(res, "plan_limit:seats"), true;
       case "not_found":
@@ -429,6 +435,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, id);
   }
   if (await teamRpc(p, req, res)) return;
+  if ((p === "/rest/v1/rpc/accept_terms" || p === "/rest/v1/rpc/accept_privacy_policy") && req.method === "POST") {
+    const a = await body(req);
+    const now = new Date().toISOString();
+    mock.profile = { ...(mock.profile ?? {}), ...(p.endsWith("accept_terms") ? { terms_version: a.p_version, terms_accepted_at: now, business_declared_at: now } : { privacy_accepted_at: now }) };
+    return send(res, 200, true);
+  }
   if (p === "/rest/v1/profiles" && req.method === "GET") return send(res, 200, mock.profile ? [mock.profile] : []);
   if (p === "/rest/v1/profiles" && req.method === "PATCH") {
     const patch = await body(req);
@@ -1815,9 +1827,10 @@ test.describe("usuarios de la empresa: otros roles", () => {
     for (const name of ["Carla Ruiz", "Lucía Weber", "Ana Pérez"]) await expect(memberRow(page, name).getByTestId("team-role-select"), name).toHaveCount(0);
     for (const name of ["Pablo Díaz", "Vera Solé"]) await expect(memberRow(page, name).getByTestId("team-role-select"), name).toBeVisible();
     await expect(memberRow(page, "Pablo Díaz").locator("option")).toHaveText(["Member", "Viewer"]);
-    // Reenviar es invitar otra vez (y la administración no concede administración); revocar sí puede.
+    // Reenviar es invitar otra vez y revocar es cosa del titular: la administración no concede ni revoca administración (la base lo exige igual).
     await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-resend")).toHaveCount(0);
-    await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-revoke")).toBeVisible();
+    await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-revoke")).toHaveCount(0);
+    await expect(inviteRow(page, "z•••@acme.example")).toBeVisible();
     await expect(page.getByTestId("team-leave-button")).toBeVisible();
     // La base de datos tiene la última palabra: aunque se pida, el error es un mensaje cerrado.
     await page.getByLabel("Email address").fill("adminonly@acme.example");
@@ -1974,7 +1987,9 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
     await expect(page).toHaveURL(/\/app\/$/);
     const accepts = teamCalls("team_accept");
     expect(accepts).toHaveLength(1);
-    expect(accepts[0]!.args).toEqual({ p_token_hash: sha256(TOKENS.ok) });
+    expect(accepts[0]!.args).toEqual({ p_token_hash: teamHash(TOKENS.ok) });
+    // La huella es un HMAC con secreto del servidor: no es el sha256 del token (un hash enviado a la API no corresponde a ningún enlace).
+    expect(accepts[0]!.args.p_token_hash).not.toBe(sha256(TOKENS.ok));
     expect(JSON.stringify(accepts)).not.toContain(TOKENS.ok);
     const cookies = await context.cookies();
     expect(cookies.find((c) => c.name === "ecc_invite")).toBeUndefined();
@@ -1984,9 +1999,10 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
 
   const MODES: Array<[TeamMock["acceptMode"], string, boolean, boolean]> = [
     // modo, texto, ¿sigue el botón?, ¿se conserva la cookie?
-    ["mismatch", "This account is not the one invited", true, true],
+    ["mismatch", "This account is not the one invited", false, true],
     ["unverified", "Confirm your email address first", true, true],
-    ["privacy", "Accept the terms first", true, true],
+    ["privacy", "Accept the terms first", false, true],
+    ["terms", "Accept the terms first", false, true],
     ["seats", "This company has no free seat", true, true],
     ["expired", "This invitation can no longer be used", false, true],
     ["revoked", "This invitation can no longer be used", false, true],
@@ -2009,9 +2025,59 @@ test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () =
       await expect(page.getByTestId("invitation-accept-form")).toHaveCount(keepsButton ? 1 : 0);
       expect((await context.cookies()).some((c) => c.name === "ecc_invite")).toBe(keepsCookie);
       expect(page.url()).toMatch(/\/invitacion\/continuar\/$/);
-      if (mode === "privacy") await expect(page.getByRole("link", { name: "Review and accept" })).toHaveAttribute("href", "/aceptar-condiciones/");
+      // Con las condiciones sin aceptar: el enlace vuelve a EXACTAMENTE /invitacion/continuar/ y es la acción principal.
+      if (mode === "privacy" || mode === "terms") await expect(page.getByTestId("invitation-terms-link")).toHaveAttribute("href", "/aceptar-condiciones/?next=%2Finvitacion%2Fcontinuar%2F");
+      // Con otra cuenta: no hay botón coral de aceptar y cambiar de cuenta pasa a ser la acción principal.
+      if (mode !== "not_found") await expect(page.getByTestId("invitation-signout")).toBeVisible();
+      if (mode === "mismatch") expect(await page.getByTestId("invitation-signout").getAttribute("class")).toContain("bg-coral-500");
+      else if (keepsButton) expect(await page.getByTestId("invitation-signout").getAttribute("class")).not.toContain("bg-coral-500");
     });
   }
+
+  test("LEGAL-2: sin las condiciones vigentes, Aceptar lleva a /aceptar-condiciones/ con vuelta a la invitación y, aceptadas, se acepta la invitación", async ({ page, context }) => {
+    await setup(context, { ...ownUser(), profile: completeProfile({ terms_version: null, terms_accepted_at: null, business_declared_at: null }) });
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    // La página de la invitación no está detrás de las condiciones: se ve y no acepta nada.
+    await expect(page.getByTestId("invitation-company")).toHaveText("Acme GmbH");
+    await page.getByRole("button", { name: "Accept the invitation" }).click();
+    await expect(page).toHaveURL(/\/aceptar-condiciones\/\?next=%2Finvitacion%2Fcontinuar%2F$/);
+    expect(teamCalls("team_accept")).toHaveLength(0);
+    expect(page.url()).not.toContain(TOKENS.ok);
+    await page.locator('input[name="terms"]').check();
+    await page.locator('input[name="business"]').check();
+    await page.getByRole("button", { name: "Accept and continue" }).click();
+    await expect(page).toHaveURL(/\/invitacion\/continuar\/$/);
+    expect((await context.cookies()).some((c) => c.name === "ecc_invite")).toBe(true);
+    await page.getByRole("button", { name: "Accept the invitation" }).click();
+    await expect(page).toHaveURL(/\/app\/$/);
+    expect(teamCalls("team_accept")).toHaveLength(1);
+  });
+
+  test("cookie duplicada (cookie tossing): dos `ecc_invite` se tratan como «no encontrada» sin consultar la base", async ({ request, context }) => {
+    await setup(context);
+    const before = mock.team.lookups;
+    const res = await request.get("/invitacion/continuar/", { headers: { cookie: `ecc_invite=${TOKENS.ok}; ecc_invite=${TOKENS.evil}` } });
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("We cannot find this invitation");
+    expect(html).not.toContain("Acme GmbH");
+    expect(mock.team.lookups).toBe(before);
+    // Con una sola, sí la encuentra.
+    const one = await request.get("/invitacion/continuar/", { headers: { cookie: `ecc_invite=${TOKENS.ok}` } });
+    expect(await one.text()).toContain("Acme GmbH");
+  });
+
+  test("consulta saturada con sesión: se avisa y el botón de aceptar sigue ahí (aceptar tiene su propio límite)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await setup(context, ownUser());
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    for (let i = 0; i < 31; i++) await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("invitation-busy")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Accept the invitation" })).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/estado-invitacion-consulta-saturada-en-375.png`, fullPage: true });
+  });
 
   test("«¿no es la cuenta correcta?»: cierra la sesión y vuelve a entrar con destino la invitación, sin token en la URL", async ({ page, context }) => {
     await setup(context);
@@ -2147,6 +2213,101 @@ test.describe("usuarios de la empresa: maquetación medida", () => {
       await page.goto(`/invitacion/${TOKENS.unknown}/`);
       await page.waitForLoadState("networkidle");
       await check("invitación no encontrada");
+    });
+  }
+});
+
+// ── Estados que faltaban en las capturas (ronda de correcciones): confirmaciones, avisos, plazas llenas, aceptada, páginas de la invitación ──
+test.describe("usuarios de la empresa: estados y avisos medidos", () => {
+  const STATE_RUNS: Array<["en" | "es", number]> = [["en", 320], ["en", 375], ["en", 1280], ["en", 1920], ["es", 375], ["es", 1280]];
+  for (const [lang, width] of STATE_RUNS) {
+    test(`${lang} a ${width} px: confirmaciones, avisos, plazas llenas, salir, aceptada y páginas de la invitación sin desbordes (capturas)`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const t = lang === "en" ? { send: "Send invitation", accept: "Accept the invitation", cancel: "Cancel" } : { send: "Enviar invitación", accept: "Aceptar la invitación", cancel: "Cancelar" };
+      const measure = async (label: string) => {
+        const o = await overflowOf(page);
+        expect(o.offenders, `${label} @${lang}/${width}`).toEqual([]);
+        expect(o.scrollWidth, `${label} @${lang}/${width}`).toBeLessThanOrEqual(o.vw);
+      };
+      const shot = async (name: string) => page.screenshot({ path: `${SHOTS}/estado-${name}-${lang}-${width}.png`, fullPage: true });
+      const longTeam = freshTeam();
+      longTeam.members[1] = { ...longTeam.members[1]!, full_name: TEAM_LONG_NAME, email: "una.direccion.muy.larga.de.correo.de.prueba@subdominio.de-una-empresa-con-nombre-largo.example" };
+
+      // Propietario: confirmar quitar a la persona del nombre largo, revocar, reenviar, avisos de éxito y de error.
+      await setup(context, { ...ownUser(), team: longTeam }, lang);
+      await gotoReady(page, TEAM_URL);
+      await memberRow(page, "Maximiliano").getByTestId("team-remove").click();
+      await measure("quitar (nombre largo)");
+      await shot("quitar-confirmar-nombre-largo");
+      await memberRow(page, "Maximiliano").getByRole("button", { name: t.cancel }).click();
+      await inviteRow(page, "c•••@acme.example").getByTestId("team-revoke").click();
+      await measure("revocar confirmar");
+      await shot("revocar-confirmar");
+      await inviteRow(page, "c•••@acme.example").getByRole("button", { name: t.cancel }).click();
+      await inviteRow(page, "o•••@old.example").getByTestId("team-resend").click();
+      await measure("reenviar abierto");
+      await shot("reenviar-abierto");
+      await memberRow(page, "pablo@acme.example").getByTestId("team-role-select").selectOption("viewer");
+      await memberRow(page, "pablo@acme.example").getByTestId("team-role-save").click();
+      await expect(page.getByTestId("team-members-notice")).toBeVisible();
+      await measure("aviso de rol");
+      await shot("avisos-exito");
+      await page.getByTestId("team-invite-form").getByRole("textbox").fill("cooldown@acme.example");
+      await page.getByRole("button", { name: t.send }).click();
+      await expect(page.getByTestId("team-notice")).toBeVisible();
+      await measure("aviso de error");
+      await shot("avisos-error");
+
+      // Plazas llenas (aviso con «Ver planes»).
+      await setup(context, { team: { seats: { used: 5, limit: 5 } } }, lang);
+      await gotoReady(page, TEAM_URL);
+      await expect(page.getByTestId("team-seats-full")).toBeVisible();
+      await measure("plazas llenas");
+      await shot("plazas-llenas");
+
+      // Miembro que sale de la empresa: confirmación.
+      await setup(context, { ...ownUser(), members: [{ role: "member", entity: entityOf() }], team: { ...teamAs("member"), members: teamAs("member").members!.map((m) => ({ ...m, email: null })) } }, lang);
+      await gotoReady(page, TEAM_URL);
+      await page.getByTestId("team-leave-button").click();
+      await expect(page.getByTestId("team-leave-yes")).toBeVisible();
+      await measure("salir confirmar");
+      await shot("salir-confirmar");
+
+      // Invitación: aceptada con éxito (entra en la empresa nueva), caducada, no encontrada, error de lectura, condiciones sin aceptar, otra cuenta.
+      await setup(context, ownUser(), lang);
+      await page.goto(`/invitacion/${TOKENS.ok}/`);
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("button", { name: t.accept }).click();
+      await expect(page).toHaveURL(/\/app\/$/);
+      await measure("aceptada");
+      await shot("invitacion-aceptada");
+      await setup(context, ownUser(), lang);
+      await page.goto(`/invitacion/${TOKENS.expired}/`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByTestId("invitation-unavailable")).toBeVisible();
+      await measure("caducada");
+      await shot("invitacion-caducada");
+      await context.clearCookies({ name: "ecc_invite" });
+      await page.goto(`/invitacion/${TOKENS.unknown}/`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByTestId("invitation-not-found")).toBeVisible();
+      await measure("no encontrada");
+      await shot("invitacion-no-encontrada");
+      await context.clearCookies({ name: "ecc_invite" });
+      await page.goto(`/invitacion/${TOKENS.broken}/`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByTestId("invitation-error")).toBeVisible();
+      await measure("error de lectura");
+      await shot("invitacion-error");
+      for (const mode of ["terms", "mismatch", "unverified", "seats"] as const) {
+        await setup(context, { ...ownUser(), team: { acceptMode: mode } }, lang);
+        await page.goto(`/invitacion/${TOKENS.ok}/`);
+        await page.waitForLoadState("networkidle");
+        await page.getByRole("button", { name: t.accept }).click();
+        await expect(page.getByTestId("invitation-result")).toBeVisible();
+        await measure(`invitación ${mode}`);
+        await shot(`invitacion-${mode}`);
+      }
     });
   }
 });

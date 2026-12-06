@@ -34,7 +34,8 @@ Actualizado: 2026-11-30 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 ## Plataforma, unidad TEAM-UI: pantallas de usuarios de la empresa y página de invitación (06/12/2026, rama `team-ui`, sin integrar)
 - Hecho: `/app/ajustes/usuarios/` (listar miembros e invitaciones, invitar con rol, reenviar, revocar, cambiar rol, quitar, salir, traza con «Sistema (cuenta eliminada)») y `/invitacion/[token]/` + `/invitacion/continuar/` con la cookie `ecc_invite` (el GET no escribe; aceptar es un POST). `lookupInvitation` sanea los nombres con `cleanUserText`. Ruta elegida por conflicto: `/app/equipo/` es la lista de empresas. Detalle y compartidos tocados en docs/TEAM.md «Pantallas hechas».
 - Pruebas: unitarias (`team-*`), E2E en `tests/e2e/app-shell.spec.ts` (TEAM con RPC simuladas, 6 anchos en inglés y español, axe a 390 y 1280, sin desbordes), capturas en `docs/screenshots/team-ui/`.
-- Pendiente: integrar, segunda auditoría de seguridad y visual, y la prueba contra Supabase real (la migración sigue sin aplicar).
+- Ronda de correcciones (06/12/2026, tras la auditoría de seguridad y la visual; `feat/plataforma` con LEGAL-2 integrada): ver docs/TEAM.md «Ronda de correcciones». Nueva variable de entorno `TEAM_INVITE_TOKEN_SECRET` (obligatoria en producción).
+- Pendiente: integrar, nueva pasada de la auditoría de seguridad y visual, y la prueba contra Supabase real (la migración sigue sin aplicar).
 
 ## Plataforma, unidad TEAM usuarios de la empresa: backend (06/12/2026, integrada en feat/plataforma)
 - Hecho: migración `20261206120000_team.sql` (+ reversión), `entity_invitations` y `entity_team_events`, funciones `team_*`, `src/server/team/*`, correo `entity_invite` (es y en), trabajo de caducidad `src/server/cron/jobs/team.ts` y docs/TEAM.md. Pruebas PGlite del esquema (RLS, plazas con pendientes, rotación del enlace, aceptar con otro correo, protecciones del propietario, caducidad, reversión), del servicio y del correo.

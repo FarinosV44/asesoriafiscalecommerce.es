@@ -13,11 +13,10 @@ import { platformLang } from "@/lib/platform-i18n";
 import { isWellFormedLinkToken } from "@/lib/security/link-token";
 import { sessionMfaState } from "@/lib/supabase/mfa-session";
 import { createSessionClient } from "@/lib/supabase/server";
-import { allowInvitationLookup } from "@/server/auth/limiters";
+import { allowInvitationLookup, allowInvitationLookupUser } from "@/server/auth/limiters";
 import { teamServiceDeps } from "@/server/team/deps";
-import { INVITATION_CONTINUE_PATH, INVITATION_COOKIE } from "@/server/team/links";
+import { INVITATION_CONTINUE_PATH, INVITATION_COOKIE, singleInvitationCookie } from "@/server/team/links";
 import { lookupInvitation, type PublicInvitation } from "@/server/team/service";
-import { signOutForInvitation } from "../actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const c = teamCopy(await platformLang()).invitationPage;
@@ -37,10 +36,12 @@ type View = { kind: "found"; invitation: PublicInvitation } | { kind: "not_found
  * sesión: entrar o crear la cuenta con destino de vuelta aquí (el token NO va en `?next=`: sigue en la cookie). Una invitación que ya
  * no está pendiente solo dice que no se puede usar, sin nombrar la empresa.
  */
-async function load(token: string | undefined): Promise<View> {
+async function load(token: string | null | undefined, userId: string | null): Promise<View> {
   if (!isWellFormedLinkToken(token)) return { kind: "not_found" };
-  // Limitador ANTES de la lectura de la base de datos.
-  if (!allowInvitationLookup(limitIp(await headers()))) return { kind: "busy" };
+  // Limitador ANTES de la lectura de la base de datos. Con sesión, el cupo es de la persona: no gasta el del anónimo (IP y global), que
+  // una avalancha anónima podría agotar para dejar sin ver su invitación a quien ya está dentro.
+  const allowed = userId ? allowInvitationLookupUser(userId) : allowInvitationLookup(limitIp(await headers()));
+  if (!allowed) return { kind: "busy" };
   const service = teamServiceDeps();
   if (!service) return { kind: "error" };
   const invitation = await lookupInvitation(service, token).catch(() => "error" as const);
@@ -54,22 +55,26 @@ export default async function Page() {
   const lang = await platformLang();
   const t = teamCopy(lang);
   const c = t.invitationPage;
-  const view = await load((await cookies()).get(INVITATION_COOKIE)?.value);
 
   // Sesión (sin redirigir al acceso: aquí un anónimo es un caso normal). Con el segundo factor pendiente, primero el desafío.
   const supabase = await createSessionClient();
   const state = supabase ? await sessionMfaState(supabase).catch(() => null) : null;
   if (state?.blocked) redirect(mfaChallengeUrl(INVITATION_CONTINUE_PATH));
   const email = state?.user.email ?? null;
+  // Cookie única: con dos `ecc_invite` (otra plantada desde un subdominio) no se sabe cuál es la nuestra → «no encontrada».
+  const token = singleInvitationCookie((await headers()).get("cookie"), (await cookies()).get(INVITATION_COOKIE)?.value);
+  const view = await load(token, state?.user.id ?? null);
 
   if (view.kind === "found") {
     const i = view.invitation;
+    // Una empresa cuyo nombre queda vacío al sanearlo (solo había caracteres invisibles) se rotula con un texto de reserva.
+    const company = i.legalName || c.companyFallback;
     return (
-      <AuthShell lang={lang} title={c.title} lead={c.lead(i.legalName, i.inviterName)} footer={c.contact} testId="invitation-page">
+      <AuthShell lang={lang} title={c.title} lead={c.lead(company, i.inviterName)} footer={c.contact} testId="invitation-page">
         <dl className="border-sand-300 bg-cream-100 grid gap-y-0.5 rounded-card border p-4 sm:grid-cols-[auto_1fr] sm:items-baseline sm:gap-x-6 sm:gap-y-3" data-testid="invitation-details">
           <dt className="text-ink-700 text-sm font-semibold">{c.company}</dt>
           <dd className="wrap-anywhere mb-3 font-semibold sm:mb-0" data-testid="invitation-company">
-            {i.legalName}
+            {company}
           </dd>
           <dt className="text-ink-700 text-sm font-semibold">{c.role}</dt>
           <dd className="mb-3 sm:mb-0">{t.role[i.role]}</dd>
@@ -89,16 +94,10 @@ export default async function Page() {
             <>
               <p className="text-ink-700 wrap-anywhere text-sm">{c.signedInAs(email ?? "")}</p>
               <InvitationAccept lang={lang} />
-              <form action={signOutForInvitation} className="border-sand-300 text-ink-700 border-t pt-5 text-sm">
-                <p>{c.otherAccount}</p>
-                <button type="submit" className={buttonClasses({ variant: "ghost", className: "mt-2 w-full sm:w-auto" })}>
-                  {c.signOut}
-                </button>
-              </form>
             </>
           ) : (
             <>
-              <p className="text-ink-700">{c.signInFirst}</p>
+              <p className="text-ink-700 text-pretty">{c.signInFirst}</p>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <a href={withNext("/acceso/", INVITATION_CONTINUE_PATH)} className={buttonClasses({ className: "w-full sm:w-auto" })} data-testid="invitation-signin">
                   {c.signIn}
@@ -131,10 +130,19 @@ export default async function Page() {
         {cta}
       </AuthShell>
     );
+  // Consulta saturada: aceptar no depende de ella (el token está en la cookie y la acción tiene su propio límite), así que con sesión sigue
+  // el botón de aceptar.
   if (view.kind === "busy")
     return (
       <AuthShell lang={lang} title={c.busyTitle} lead={c.busyText} testId="invitation-busy">
-        {null}
+        {state ? (
+          <div className="mt-2 space-y-5">
+            <p className="text-ink-700 wrap-anywhere text-sm">{c.signedInAs(email ?? "")}</p>
+            <InvitationAccept lang={lang} />
+          </div>
+        ) : (
+          cta
+        )}
       </AuthShell>
     );
   if (view.kind === "error")

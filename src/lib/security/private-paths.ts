@@ -75,6 +75,14 @@ export function isInvitationPath(pathname: string): boolean {
   return matchesPrefix(pathname, ["/invitacion"]);
 }
 
+/**
+ * ¿Es la página `/invitacion/continuar/` (exacta)? Lee la sesión si la hay, pero un anónimo es un caso normal: el proxy solo refresca las
+ * cookies de Supabase (sin redirigir) para que una sesión caducada no se vea como «sin sesión» al llegar desde el correo.
+ */
+export function isInvitationSessionPath(pathname: string): boolean {
+  return pathVariants(pathname).some((v) => v === "/invitacion/continuar" || v === "/invitacion/continuar/");
+}
+
 /** ¿Es el listado interno de solicitudes (/interno), protegido solo con Basic Auth (D-028)? */
 export function isInternalPath(pathname: string): boolean {
   return matchesPrefix(pathname, ["/interno"]);
