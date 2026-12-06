@@ -145,7 +145,7 @@ describe("/app/informes/csv/: ruta de descarga", () => {
     const list = read("src/components/app/reports/ReportsList.tsx");
     expect(list).toContain("reportCsvHref(");
     expect(list).not.toMatch(/import [^;]*AppLink|from "next\/link"/);
-    expect(list).toMatch(/<a href=\{reportCsvHref/);
+    expect(list).toMatch(/<a\s+href=\{reportCsvHref/);
   });
 });
 
