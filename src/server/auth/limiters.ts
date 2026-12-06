@@ -66,6 +66,15 @@ export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);
 }
 
+/**
+ * Altas, cambios y borrados de productos GPSR (`/app/productos/`): 60 envíos por minuto y titular, aparte de los registros y de EPR. Un
+ * envío es una escritura; el limitador se consulta una vez, antes de leer la pertenencia (el coste que protege), y la base de datos
+ * ya limita por sí sola las filas por empresa (2.000 productos) y las altas por plan.
+ */
+export function allowProductWrite(userId: string, now = Date.now()): boolean {
+  return allow(`product-write:${userId}`, 60, 60_000, now);
+}
+
 /** Solicitudes de servicio de `/app/servicios/` (unidad D9): 6 por minuto y titular, además del tope diario de la base de datos. */
 export function allowServiceRequest(userId: string, now = Date.now()): boolean {
   return allow(`service-request:${userId}`, 6, 60_000, now);

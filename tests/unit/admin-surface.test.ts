@@ -131,6 +131,10 @@ const USE_SERVER_REVIEWED = [
   // Calendario (D6): sesión verificada con 2FA y condiciones, limitador del titular, pertenencia y rol de un entityId explícito
   // (requireCalendarAccess), validación en el servicio y escritura con la sesión de la persona bajo RLS; sin administración ni service_role.
   "app/(plataforma)/app/(shell)/calendario/actions.ts",
+  // Productos GPSR (interfaz): mismo contrato que EPR. Sesión verificada con 2FA y condiciones, sin administración ni cliente de servicio;
+  // limitador propio, rol owner o admin sobre un entityId explícito y derecho `productos` del plan leído en el servidor ANTES de llamar a
+  // los servicios de productos; la escritura va con la sesión de la persona bajo RLS (products-ui-actions.test.ts, products-ui-guards.test.ts).
+  "app/(plataforma)/app/product-actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
 ];
