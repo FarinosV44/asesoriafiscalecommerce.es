@@ -706,6 +706,88 @@ describe("ronda de arreglos de D3 (auditoría de seguridad y revisión de 3caad4
       await db.db.exec(`create trigger zz_sonda_fast after insert on public.zz_sonda for each row execute function app_private.entity_row_cap_fast('5')`);
       await expect(db.db.query(`insert into public.zz_sonda (entity_id) values ($1)`, [e])).rejects.toThrow(/before_only/);
     }, 60_000);
+
+    // Re-revisión de 183ae0c (H1): el contador corre antes de la RLS; si el nombre de su variable dependiera del entity_id que
+    // manda el cliente, cada petición rechazada con un id nuevo dejaría un nombre más en la sesión (memoria que solo crece).
+    it("un ajeno que manda ids de empresa nuevos no deja variables en la sesión (nombre fijo por tabla)", async () => {
+      const gucBytes = async () => Number((await t.one<{ b: string }>(`select coalesce(sum(total_bytes), 0)::bigint as b from pg_backend_memory_contexts where name ilike '%guc%'`)).b);
+      const ghost = (i: number) => `ee000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      const probe = async (from: number, to: number) => {
+        for (let i = from; i < to; i++) {
+          for (const sql of [
+            `insert into public.custom_deadlines (entity_id, due_on, title) values ($1, current_date, 'x')`,
+            `insert into public.products (entity_id, name, category) values ($1, 'x', 'general')`,
+          ]) {
+            await expect(t.as(OUTSIDER, "aal1", sql, [ghost(i)])).rejects.toThrow(RLS_REJECT);
+          }
+        }
+      };
+      await probe(0, 20);
+      const m0 = await gucBytes();
+      await probe(20, 320);
+      // pg_settings no lista las variables de marcador (placeholder), así que se mide la memoria de las GUC y se pregunta
+      // por los nombres que dejaba la versión anterior. 600 nombres de unos 440 B cada uno serían unos 260 kB; se deja holgura para el ruido del contexto.
+      expect((await gucBytes()) - m0).toBeLessThan(16_384);
+      for (const i of [0, 19, 20, 319]) {
+        for (const tbl of ["custom_deadlines", "products"]) {
+          const name = `ecc_cap.${tbl}_${ghost(i).replaceAll("-", "")}`;
+          expect((await t.one<{ v: string | null }>(`select current_setting($1, true) as v`, [name])).v, name).toBeNull();
+        }
+      }
+    }, 60_000);
+
+    it("la marca lleva txid_current() y el contador no se fía de un valor fijado a nivel de sesión", async () => {
+      const u = uid();
+      await t.users(u);
+      const e = await entityFor(t, u);
+      const hex = e.replaceAll("-", "");
+      const map = JSON.stringify({ [e]: -1_000_000 });
+      // Valores de sesión (no locales) que intentan dejar el contador a cero en la próxima sentencia, con el formato antiguo
+      // y con el nuevo (la marca de la próxima transacción adivinada).
+      const seeds = async (): Promise<[string, string][]> => {
+        const next = Number((await t.one<{ x: string }>(`select txid_current()::text as x`)).x) + 1;
+        return [
+          ["ecc_cap.custom_deadlines", "0"],
+          [`ecc_cap.custom_deadlines_${hex}`, "1:-1000000"],
+          ["ecc_cap.custom_deadlines_rows", `${next}.1|${map}`],
+        ];
+      };
+      await t.db.exec(`create sequence if not exists public.zz_filas; grant usage on sequence public.zz_filas to authenticated, service_role;`);
+      try {
+        for (const who of ["cliente", "servidor"] as const) {
+          await t.db.query(`select setval('public.zz_filas', 1, false)`);
+          for (const [k, v] of await seeds()) await t.db.query(`select set_config($1, $2, false)`, [k, v]);
+          const sql = `insert into public.custom_deadlines (entity_id, due_on, title) select $1, current_date, 'S' || nextval('public.zz_filas') from generate_series(1, 20000)`;
+          await expect(who === "cliente" ? t.as(u, "aal1", sql, [e]) : t.asService(sql, [e]), who).rejects.toThrow(/hard_limit:custom_deadlines/);
+          const generated = Number((await t.one<{ v: string }>(`select last_value as v from public.zz_filas`)).v);
+          expect(generated, `${who}: filas generadas antes de fallar`).toBeLessThanOrEqual(201);
+        }
+      } finally {
+        for (const [k] of await seeds()) await t.db.query(`select set_config($1, '', false)`, [k]);
+      }
+      const src = (await t.one<{ src: string }>(`select prosrc as src from pg_proc where proname = 'entity_row_cap_fast'`)).src;
+      expect(src).toMatch(/txid_current\(\)/);
+    }, 60_000);
+
+    it("varias empresas en una sentencia llevan cada una su cuenta; varias tablas en un CTE, la suya", async () => {
+      const u = uid();
+      await t.users(u);
+      const e1 = await entityFor(t, u, "Una");
+      const e2 = await entityFor(t, u, "Dos");
+      const two = (n1: number, n2: number) =>
+        `insert into public.custom_deadlines (entity_id, due_on, title) select $1::uuid, current_date, 'a' || i from generate_series(1, ${n1}) i
+         union all select $2::uuid, current_date, 'b' || i from generate_series(1, ${n2}) i`;
+      // 200 + 200 en una sentencia: cada empresa en su tope, ninguna lo pasa.
+      await t.as(u, "aal1", two(200, 200), [e1, e2]);
+      await t.as(u, "aal1", `delete from public.custom_deadlines where entity_id in ($1, $2)`, [e1, e2]);
+      // 200 + 201: falla por la segunda.
+      await expect(t.as(u, "aal1", two(200, 201), [e1, e2])).rejects.toThrow(/hard_limit:custom_deadlines/);
+      // Un CTE que escribe en dos tablas con tope: cada tabla cuenta lo suyo (150 plazos y 150 productos, ambos bajo el tope).
+      const cte = `with a as (insert into public.custom_deadlines (entity_id, due_on, title) select $1, current_date, 'c' || i from generate_series(1, 150) i returning 1)
+                   insert into public.products (entity_id, name, category) select $1, 'p' || i, 'general' from generate_series(1, 150) i`;
+      await t.as(u, "aal1", cte, [e1]);
+      expect(await t.one(`select (select count(*)::int from public.custom_deadlines where entity_id = $1) as c, (select count(*)::int from public.products where entity_id = $1) as p`, [e1])).toEqual({ c: 150, p: 150 });
+    }, 60_000);
   });
 
   describe("2. tras bajar de plan se editan cantidades y se borra, pero no se reidentifican filas de EPR ni de productos", () => {

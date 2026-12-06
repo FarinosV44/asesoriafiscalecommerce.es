@@ -51,17 +51,23 @@
 --  5. Ronda de arreglos de 3caad48 (auditoría de seguridad y revisión de código; reglas en D-073):
 --     * Coste de una inserción masiva (punto 3): un contador BEFORE INSERT (entity_row_cap_fast) que no lee ninguna tabla
 --       ni toma bloqueos falla en la fila tope+1 de una sentencia con 'hard_limit:<tabla>', exista o no la empresa. Cuenta en
---       variables locales de la transacción (set_config con is_local), una por tabla y empresa, cuyo valor lleva la marca de
---       la sentencia: un disparador BEFORE INSERT FOR EACH STATEMENT de la misma función sube esa marca por tabla en cada
---       sentencia. Se eligió la marca de sentencia y no statement_timestamp(): todas las sentencias que ejecuta una función
---       comparten statement_timestamp() (y dos sentencias del cliente podrían coincidir en el mismo microsegundo); txid_current()
---       es el mismo en toda la transacción y, además, no hace falta: las variables locales desaparecen al terminarla. Así dos
---       sentencias de la misma transacción nunca suman en el mismo contador. El AFTER STATEMENT de entity_row_cap sigue siendo
---       la comprobación válida (cuenta las filas reales bajo bloqueo); el contador solo adelanta el error. Límites conocidos:
---       una sentencia con más de tope filas para una empresa que terminaría por debajo (ON CONFLICT DO NOTHING con muchas
---       repetidas) falla igualmente; cada pareja tabla y empresa deja un nombre de variable en la sesión (desaparece con la
---       conexión). Las guardas de plan no llevan contador: tendrían que leer el plan del propietario antes de la RLS (un
---       oráculo), y su coste ya queda acotado por el tope (como mucho tope+1 filas por empresa y sentencia).
+--       UNA variable local de la transacción por tabla (set_config con is_local), de nombre fijo 'ecc_cap.<tabla>_rows', con
+--       el valor '<txid>.<n>|<mapa jsonb empresa → filas>': un disparador BEFORE INSERT FOR EACH STATEMENT de la misma función
+--       abre en cada sentencia una marca nueva con el mapa vacío. Se eligió la marca de sentencia y no statement_timestamp():
+--       todas las sentencias que ejecuta una función comparten statement_timestamp() (y dos sentencias del cliente podrían
+--       coincidir en el mismo microsegundo). txid_current() va en la marca para no fiarse nunca de un valor que no sea de
+--       esta transacción (uno fijado a nivel de sesión no cuenta). Así dos sentencias de la misma transacción nunca suman en
+--       el mismo contador. Re-revisión de 183ae0c (H1): antes había una variable por tabla y empresa
+--       ('ecc_cap.<tabla>_<entity_id>'); como el contador corre antes de la RLS, un ajeno que mandara ids nuevos dejaba un
+--       nombre de variable más en la sesión por petición rechazada (unos 440 B, memoria que solo crecía). Con el nombre fijo,
+--       la sesión guarda como mucho una variable por tabla con tope. SECURITY INVOKER: no lee nada ni necesita privilegios.
+--       El AFTER STATEMENT de entity_row_cap sigue siendo la comprobación válida (cuenta las filas reales bajo bloqueo); el
+--       contador solo adelanta el error. Límites conocidos: una sentencia con más de tope filas para una empresa que
+--       terminaría por debajo (ON CONFLICT DO NOTHING con muchas repetidas) falla igualmente; el mapa se reescribe en cada
+--       fila, así que una sentencia del servidor con filas de muchas empresas cuesta del orden de filas × empresas (las
+--       pantallas y las importaciones escriben en una sola empresa por sentencia). Las guardas de plan no llevan contador:
+--       tendrían que leer el plan del propietario antes de la RLS (un oráculo), y su coste ya queda acotado por el tope
+--       (como mucho tope+1 filas por empresa y sentencia).
 --       statement_timeout = 8s para authenticated, solo si el rol no tiene ya uno (Supabase lo trae así; no se pisa).
 --     * Al bajar de plan (punto 2, D-073, pendiente del propietario): plan_identity_guard, AFTER UPDATE FOR EACH STATEMENT con
 --       tablas de transición en epr_quantities y products (también corre en INSERT … ON CONFLICT DO UPDATE). Sin el plan,
@@ -306,33 +312,45 @@ create trigger products_cap after insert on public.products
 
 -- Contador rápido (punto 5 de la cabecera): corta en la fila tope+1 una sentencia que de todos modos fallaría. No lee ninguna
 -- tabla ni toma bloqueos (puede correr antes de la RLS sin decir nada de la empresa: la misma respuesta exista o no) y no
--- sustituye al recuento AFTER STATEMENT. FOR EACH STATEMENT sube la marca de sentencia de la tabla (ecc_cap.<tabla>); FOR EACH
--- ROW guarda '<marca>:<filas>' en ecc_cap.<tabla>_<empresa> (variables locales de la transacción) y, si la marca no es la de
--- esta sentencia, vuelve a empezar en 1. Mismo error y misma pista que entity_row_cap.
+-- sustituye al recuento AFTER STATEMENT. Una sola variable local de la transacción por tabla, de nombre fijo
+-- (ecc_cap.<tabla>_rows; el nombre nunca depende de lo que manda el cliente: cada nombre nuevo de variable se queda en la
+-- sesión aunque la fila se rechace), con el valor '<txid>.<n>|<mapa jsonb empresa → filas>'. FOR EACH STATEMENT abre una
+-- marca nueva (n + 1 si la marca es de esta transacción, 1 si no) con el mapa vacío; FOR EACH ROW suma 1 a la empresa en el
+-- mapa de la marca vigente. txid_current() en la marca: un valor que no sea de esta transacción (por ejemplo, uno fijado a
+-- nivel de sesión) no cuenta nunca. Mismo error y misma pista que entity_row_cap. SECURITY INVOKER: solo usa variables y
+-- funciones de pg_catalog que puede usar cualquier rol (authenticated y service_role, probados).
 create or replace function app_private.entity_row_cap_fast() returns trigger
-language plpgsql volatile security definer set search_path = public, pg_temp as $$
+language plpgsql volatile security invoker set search_path = pg_catalog, pg_temp as $$
 declare
-  v_stmt_key text := 'ecc_cap.' || tg_table_name;
-  v_stmt text;
-  v_key text;
-  v_val text;
+  v_key text := 'ecc_cap.' || tg_table_name || '_rows';
+  v_txid text := txid_current()::text;
+  v_val text := current_setting(v_key, true);
+  v_mark text;
+  v_map jsonb;
+  v_ent text;
   v_n bigint;
 begin
   if tg_when <> 'BEFORE' or tg_op <> 'INSERT' then
     raise exception 'before_only' using errcode = '39P01', hint = 'entity_row_cap_fast: BEFORE INSERT';
   end if;
-  v_stmt := coalesce(nullif(current_setting(v_stmt_key, true), ''), '0');
+  -- Solo vale una marca de esta transacción con el formato propio; cualquier otro valor es como no tener ninguno.
+  if v_val is null or v_val !~ ('^' || v_txid || '\.[0-9]{1,18}\|\{') then
+    v_mark := v_txid || '.0';
+    v_map := '{}'::jsonb;
+  else
+    v_mark := split_part(v_val, '|', 1);
+    v_map := substr(v_val, length(v_mark) + 2)::jsonb;
+  end if;
   if tg_level = 'STATEMENT' then
-    perform set_config(v_stmt_key, (v_stmt::bigint + 1)::text, true);
+    perform set_config(v_key, v_txid || '.' || (split_part(v_mark, '.', 2)::bigint + 1)::text || '|{}', true);
     return null;
   end if;
-  v_key := v_stmt_key || '_' || coalesce(replace(new.entity_id::text, '-', ''), 'null');
-  v_val := coalesce(current_setting(v_key, true), '');
-  v_n := case when split_part(v_val, ':', 1) = v_stmt then split_part(v_val, ':', 2)::bigint + 1 else 1 end;
+  v_ent := coalesce(new.entity_id::text, 'null');
+  v_n := coalesce((v_map ->> v_ent)::bigint, 0) + 1;
   if v_n > tg_argv[0]::bigint then
     raise exception 'hard_limit:%', tg_table_name using errcode = 'P0001', hint = 'Como mucho ' || tg_argv[0] || ' por empresa';
   end if;
-  perform set_config(v_key, v_stmt || ':' || v_n::text, true);
+  perform set_config(v_key, v_mark || '|' || (v_map || jsonb_build_object(v_ent, v_n))::text, true);
   return new;
 end $$;
 
