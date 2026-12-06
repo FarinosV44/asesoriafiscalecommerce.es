@@ -119,6 +119,9 @@
 - Decisiones de la plataforma renumeradas de D-054…D-058 a D-062…D-066 para no chocar con las publicadas en `main` (tabla en docs/DECISIONS.md y docs/PLATFORM-PORT.md).
 - Planes en `src/content/plans.ts` (D-063): `free`, `control` y `empresa`, más Gestión como nivel de servicio con la cuota de `fees.ts`. Cada función lleva su fase; nada sale incluido antes de existir.
 - Interruptor `NEXT_PUBLIC_PLATFORM_OPEN` (`src/lib/platform.ts`, apagado por defecto): cerrada, Gratis, Control y Empresa salen «En preparación» y hay un formulario «Avísame cuando abra» (`funnel: "notify"`, sin urgencia ni llamada, correo de confirmación propio en español e inglés); abierta y con /registro/ construida (`REGISTER_ROUTE_READY`), «Crear cuenta gratis». «Ver planes» apunta a `#h-planes` de la portada hasta que exista /planes/ (`PLANS_PAGE`). Las funciones sin construir no llevan tic.
+## 0.12.10 — 2026-12-06
+- «Quiénes somos»: recuadro para comprobar la colegiación con enlace directo al censo de letrados del CGAE y al buscador europeo de abogados del Portal e-Justicia (petición del propietario).
+- «Quiénes somos»: año de colegiación corregido a 2008, el que consta en el censo del CGAE (alta 10/09/2008).
 
 ## 0.12.9 — 2026-12-05
 - Datos estructurados: se retira `sameAs` hacia praetoriaabogados.es (es otra entidad, no otra URL de ECC) y `parentOrganization` apunta al despacho por su `@id` estable (D-061).
