@@ -2426,6 +2426,12 @@ test.describe("usuarios de la empresa: ronda visual", () => {
       for (const heights of rows.values()) expect(Math.max(...heights) - Math.min(...heights), "mismo alto").toBeLessThanOrEqual(1);
       // N2: campo y rol en dos columnas desde lg.
       expect(boxes[0]!.x, "rol en la columna derecha").toBeGreaterThanOrEqual(field.x + field.width);
+      // V3: el botón va pegado al campo (a lo sumo el hueco de la rejilla, 20 px, bajo la celda del campo y su pista), sin hueco hasta la última opción.
+      const fieldCell = (await page.getByTestId("team-invite-form").locator("> div").first().boundingBox())!;
+      const send = (await page.getByRole("button", { name: "Send invitation" }).boundingBox())!;
+      expect(send.y - (fieldCell.y + fieldCell.height), "botón pegado al campo").toBeLessThanOrEqual(22);
+      // V4: la etiqueta de cada tarjeta de rol centra sus elementos.
+      expect(await radios[0]!.evaluate((el) => getComputedStyle(el).alignItems), "etiqueta centrada").toBe("center");
       // Avisos: el de error del formulario y el de éxito de la lista, del mismo ancho (N5).
       await page.getByTestId("team-invite-form").getByRole("textbox").fill("cooldown@acme.example");
       await page.getByRole("button", { name: "Send invitation" }).click();

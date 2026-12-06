@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { isProduction } from "@/content/site";
 import { generateLinkToken, isWellFormedLinkToken, type LinkToken } from "@/lib/security/link-token";
 
 /**
@@ -12,7 +13,7 @@ import { generateLinkToken, isWellFormedLinkToken, type LinkToken } from "@/lib/
  *
  * Operación: el secreto es obligatorio fuera de development y test (producción y staging incluidos; 32 caracteres o más; falla cerrado: sin él no se invita, ni se acepta, ni se
  * consulta). Cambiarlo invalida las invitaciones pendientes (hay que reenviarlas): es el comportamiento buscado si se filtrara.
- * Solo con NODE_ENV development/test y SITE_ENV distinto de production hay un secreto de desarrollo para que las pruebas y el entorno local funcionen sin configurar nada.
+ * Solo con NODE_ENV development/test, SITE_ENV distinto de production y un sitio que no sea producción hay un secreto de desarrollo para que las pruebas y el entorno local funcionen sin configurar nada.
  */
 export const TEAM_INVITE_SECRET_ENV = "TEAM_INVITE_TOKEN_SECRET";
 const DEV_SECRET = "ecc-desarrollo-solo-no-usar-en-produccion-team-invite-0000";
@@ -21,19 +22,22 @@ const MIN_SECRET_LENGTH = 32;
 let missingLogged = false;
 
 /**
- * Secreto de desarrollo SOLO con NODE_ENV «development» o «test» Y SITE_ENV distinto de «production» (el mismo criterio que `mfaRequired`,
- * src/server/admin/access.ts). Cualquier otro caso (producción, NODE_ENV sin definir o «staging», SITE_ENV=production con otro NODE_ENV: `next
- * start` lo respeta y solo avisa) sin un secreto real de 32 caracteres o más FALLA CERRADO: el de desarrollo está en el repositorio y quien
- * lo lea podría calcular la huella de un token elegido por él. Se registra UNA vez que falta (sin el valor).
+ * Secreto de desarrollo SOLO con NODE_ENV «development» o «test» (de la ejecución), SITE_ENV distinto de «production» Y `isProduction` falso
+ * (`src/content/site.ts`: un servidor compilado sin SITE_ENV cuenta como producción aunque `next start` respete un NODE_ENV=test). Es MÁS
+ * ESTRICTO que `mfaRequired` (src/server/admin/access.ts): aquel solo se relaja con NODE_ENV «development» y una base local; este exige
+ * además que el sitio no se considere producción. Cualquier otro caso sin un secreto real de 32 caracteres o más FALLA CERRADO: el de
+ * desarrollo está en el repositorio y quien lo lea podría calcular la huella de un token elegido por él. Por eso tampoco se acepta, fuera de
+ * desarrollo, un secreto configurado que sea justo el de desarrollo (copiarlo a la variable de producción no debe «funcionar»). Se registra
+ * UNA vez que falta o no vale (sin el valor).
  */
 function secretFrom(env: NodeJS.ProcessEnv): string {
   const configured = env[TEAM_INVITE_SECRET_ENV];
-  if (configured && configured.length >= MIN_SECRET_LENGTH) return configured;
-  const devOnly = (env.NODE_ENV === "development" || env.NODE_ENV === "test") && env.SITE_ENV !== "production";
+  const devOnly = (env.NODE_ENV === "development" || env.NODE_ENV === "test") && env.SITE_ENV !== "production" && !isProduction;
+  if (configured && configured.length >= MIN_SECRET_LENGTH && (devOnly || configured !== DEV_SECRET)) return configured;
   if (devOnly && !configured) return DEV_SECRET;
   if (!missingLogged) {
     missingLogged = true;
-    console.error(`[team] ${TEAM_INVITE_SECRET_ENV} falta o tiene menos de ${MIN_SECRET_LENGTH} caracteres: no se pueden crear, consultar ni aceptar invitaciones.`);
+    console.error(`[team] ${TEAM_INVITE_SECRET_ENV} falta, tiene menos de ${MIN_SECRET_LENGTH} caracteres o es el secreto público de desarrollo: no se pueden crear, consultar ni aceptar invitaciones.`);
   }
   throw new Error("team_invite_secret_missing");
 }

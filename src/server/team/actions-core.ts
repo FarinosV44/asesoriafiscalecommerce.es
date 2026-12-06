@@ -106,7 +106,7 @@ export async function leaveCore(env: TeamActionEnv, raw: unknown): Promise<Chang
 export interface AcceptEnv {
   /** Sesión verificada y limitador. «limited»: demasiados intentos; null: sin sesión (o segundo factor pendiente). No lee la cookie. */
   session(): Promise<{ userId: string; team: TeamDeps } | "limited" | null>;
-  /** Token de la cookie `ecc_invite` (null si no hay). Se lee solo con sesión y cupo. */
+  /** Token de la cookie de invitación, `__Host-ecc_invite` con https o `ecc_invite` en local (null si no hay, o si hay más de una). Se lee solo con sesión y cupo. */
   token(): Promise<string | null>;
 }
 

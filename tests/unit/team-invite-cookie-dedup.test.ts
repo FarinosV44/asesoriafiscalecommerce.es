@@ -55,6 +55,26 @@ describe("cookie de invitación duplicada y refresco de sesión en /invitacion/c
       });
     }
   }
+
+  // Ronda 3 (L1 residual): String#trim cuenta «	<nombre>» o «NBSP<nombre>» como el nombre (countCookies), pero RequestCookies guarda la clave con
+  // ese carácter, así que `delete(nombre)` no la quitaba y Headers.set recortaba el espacio inicial: la plantada pasaba a llamarse como la nuestra.
+  for (const name of VARIANTS) {
+    for (const [label, sep] of [["tabulador", "	"], ["NBSP", " "], ["espacio y tabulador", " 	"]] as const) {
+      for (const refresh of [false, true]) {
+        it(`${name}, ${label} delante del duplicado, ${refresh ? "con" : "sin"} refresco: no llega ninguna a la página y el control da «no encontrada»`, async () => {
+          vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.co");
+          vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
+          state.refresh = refresh;
+          // La plantada va PRIMERA y la legítima segunda, y al revés: ninguna debe sobrevivir.
+          for (const header of [`${name}=${LEGIT};${sep}${name}=${TOSSED}`, `${name}=${TOSSED};${sep}${name}=${LEGIT}`]) {
+            const r = downstream(await proxy(req(name, header)), name);
+            expect((r.fwd ?? "").replace(/[s ]/g, "")).not.toContain(`${name}=`);
+            expect(r.token).toBeNull();
+          }
+        });
+      }
+    }
+  }
   it("con UNA sola cookie de invitación el proxy no la toca (con refresco)", async () => {
     state.refresh = true;
     for (const name of VARIANTS) {

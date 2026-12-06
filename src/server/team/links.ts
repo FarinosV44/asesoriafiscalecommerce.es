@@ -36,7 +36,12 @@ export const INVITATION_COOKIE_PATH = INVITATION_ROUTE_PREFIX;
 
 /** ¿Va la cookie con `Secure` (y, por tanto, con el nombre `__Host-`)? En producción o cuando el sitio va por https; en local con http no se puede. */
 export function invitationCookieSecure(siteUrl: string = site.url, production: boolean = isProduction): boolean {
-  return production || siteUrl.startsWith("https://");
+  if (production) return true;
+  try {
+    return new URL(siteUrl).protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /** Nombre de la cookie que usa esta instalación (ver INVITATION_COOKIE). */
@@ -90,12 +95,14 @@ export function singleInvitationCookie(cookieHeader: string | null | undefined, 
  * un Map y colapsa los duplicados (gana el último): sin esto la página y la acción verían UNA cookie, la plantada, en vez de «no encontrada».
  * Devuelve cuántas variantes ha quitado.
  */
-export function dropDuplicateInvitationCookies(request: { headers: Pick<Headers, "get">; cookies: { delete(name: string): unknown } }): number {
+export function dropDuplicateInvitationCookies(request: { headers: Pick<Headers, "get">; cookies: { delete(name: string): unknown; getAll(): Array<{ name: string }> } }): number {
   const header = request.headers.get("cookie");
   let dropped = 0;
   for (const name of INVITATION_COOKIE_NAMES) {
     if (countCookies(header, name) > 1) {
-      request.cookies.delete(name);
+      // Se borran TODAS las claves cuyo nombre RECORTADO coincide (un tabulador o un NBSP delante cuenta aquí como el nombre, y el Map de
+      // RequestCookies las guarda con ese carácter): borrar solo `name` dejaba la plantada, que Headers.set acababa recortando al nombre exacto.
+      for (const c of request.cookies.getAll()) if (c.name.trim() === name) request.cookies.delete(c.name);
       dropped++;
     }
   }

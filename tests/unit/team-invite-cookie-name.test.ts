@@ -12,6 +12,7 @@ import {
   clearInvitationCookies,
   dropDuplicateInvitationCookies,
   invitationCookieName,
+  invitationCookieSecure,
   invitationCookieOptions,
   singleInvitationCookie,
 } from "@/server/team/links";
@@ -30,6 +31,15 @@ describe("nombre y opciones de la cookie de invitación", () => {
   it("en local por http usa el nombre de respaldo sin Secure y limitado a /invitacion/", () => {
     expect(invitationCookieName("http://localhost:3610", false)).toBe(INVITATION_COOKIE);
     expect(invitationCookieOptions("http://localhost:3610", false)).toEqual({ httpOnly: true, secure: false, sameSite: "lax", path: "/invitacion/", maxAge: 7200 });
+  });
+  it("el protocolo se lee con new URL (ronda 3): mayúsculas y espacios cuentan como https; una cadena que solo lo imita o no es una URL, no", () => {
+    expect(invitationCookieSecure("HTTPS://asesoriafiscalecommerce.es", false)).toBe(true);
+    expect(invitationCookieSecure("  https://asesoriafiscalecommerce.es", false)).toBe(true);
+    expect(invitationCookieSecure("http://https://x", false)).toBe(false);
+    expect(invitationCookieSecure("https//x", false)).toBe(false);
+    expect(invitationCookieSecure("", false)).toBe(false);
+    expect(invitationCookieSecure("no es una url", false)).toBe(false);
+    expect(invitationCookieName("HTTPS://asesoriafiscalecommerce.es", false)).toBe(INVITATION_COOKIE_HOST);
   });
   it("la cookie plantada con el nombre de respaldo no la lee un sitio https (solo cuenta el nombre activo)", () => {
     expect(singleInvitationCookie(`${INVITATION_COOKIE}=${T}`, T, INVITATION_COOKIE_HOST)).toBeNull();
@@ -51,7 +61,9 @@ describe("borrado de todas las variantes", () => {
 describe("dropDuplicateInvitationCookies (proxy)", () => {
   const fake = (cookie: string | null) => {
     const deleted: string[] = [];
-    return { deleted, req: { headers: { get: () => cookie }, cookies: { delete: (n: string) => void deleted.push(n) } } };
+    // getAll como RequestCookies: una entrada por NOMBRE (es un Map), con la clave tal cual (un espacio inicial NO se recorta salvo el que sigue a «;» y «; »).
+    const getAll = () => [...new Set((cookie ?? "").split(";").filter(Boolean).map((part) => part.replace(/^ /, "").split("=")[0]!))].map((name) => ({ name }));
+    return { deleted, req: { headers: { get: () => cookie }, cookies: { delete: (n: string) => void deleted.push(n), getAll } } };
   };
   it("cuenta en la cabecera ORIGINAL y quita solo el nombre repetido", () => {
     const a = fake(`${INVITATION_COOKIE}=1; x=2; ${INVITATION_COOKIE}=3; ${INVITATION_COOKIE_HOST}=4`);

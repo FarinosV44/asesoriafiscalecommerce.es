@@ -30,7 +30,7 @@ export const dynamic = "force-dynamic";
 type View = { kind: "found"; invitation: PublicInvitation } | { kind: "not_found" } | { kind: "unavailable"; hint: "expired" | "revoked" | "accepted" | "other" } | { kind: "busy" } | { kind: "error" };
 
 /**
- * Qué ve quien llega con la cookie `ecc_invite`. Un GET NO cambia nada (M2): lee la invitación (cliente de service_role, antes de
+ * Qué ve quien llega con la cookie de invitación (`__Host-ecc_invite` con https, `ecc_invite` en local; ver `server/team/links.ts`). Un GET NO cambia nada (M2): lee la invitación (cliente de service_role, antes de
  * iniciar sesión, solo `team_invitation_lookup` con el limitador por delante), enseña empresa, rol y quién invita (nombres saneados con
  * `cleanUserText` dentro de `lookupInvitation`) y deja que sea el botón «Aceptar» (POST, `acceptInvitationAction`) quien acepte. Sin
  * sesión: entrar o crear la cuenta con destino de vuelta aquí (el token NO va en `?next=`: sigue en la cookie). Una invitación que ya

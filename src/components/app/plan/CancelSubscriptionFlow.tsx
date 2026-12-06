@@ -19,7 +19,7 @@ const link = "text-ink-700 hover:text-ink-900 inline-flex min-h-11 items-center 
 function ConfirmButton({ children }: { children: React.ReactNode }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} aria-disabled={pending} data-testid="cancel-flow-confirm" className={buttonClasses({ variant: "ghost", className: "text-danger-700! ring-danger-700/60!" })}>
+    <button type="submit" disabled={pending} aria-disabled={pending} data-testid="cancel-flow-confirm" className={buttonClasses({ variant: "danger" })}>
       {children}
     </button>
   );

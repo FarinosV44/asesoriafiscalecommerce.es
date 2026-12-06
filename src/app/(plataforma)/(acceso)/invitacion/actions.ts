@@ -40,7 +40,7 @@ export async function acceptInvitationAction(_prev: AcceptState, _form: FormData
 }
 
 /**
- * «¿No es la cuenta correcta?»: cierra la sesión y vuelve a iniciar sesión con destino de nuevo en la invitación (la cookie `ecc_invite`
+ * «¿No es la cuenta correcta?»: cierra la sesión y vuelve a iniciar sesión con destino de nuevo en la invitación (la cookie de invitación, `__Host-ecc_invite` con https o `ecc_invite` en local,
  * se conserva: sigue siendo de la misma persona y caduca sola a las 2 h).
  */
 export async function signOutForInvitation(): Promise<void> {

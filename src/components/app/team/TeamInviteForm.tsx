@@ -67,8 +67,7 @@ export function TeamInviteForm({ lang, entityId, myRole, seats, plansHref }: { l
           </p>
         </Alert>
       ) : (
-        // Desde lg, dos columnas que ocupan todo el ancho útil de la tarjeta (N2): campo y botón a la izquierda (el botón abajo, a la altura de la
-        // última opción) y las opciones de rol a la derecha. Apilado por debajo de lg, en el orden campo, rol, botón. El aviso va debajo, a todo
+        // Desde lg, dos columnas que ocupan todo el ancho útil de la tarjeta (N2): campo y botón a la izquierda (el botón pegado al campo, sin hueco con la pista: V3) y las opciones de rol a la derecha. Apilado por debajo de lg, en el orden campo, rol, botón. El aviso va debajo, a todo
         // el ancho de la tarjeta, igual que el de la lista de miembros (N5).
         <form className="grid gap-x-8 gap-y-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr]" noValidate onSubmit={submit} data-testid="team-invite-form">
           <div className="min-w-0 lg:col-start-1">
@@ -77,7 +76,7 @@ export function TeamInviteForm({ lang, entityId, myRole, seats, plansHref }: { l
           <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <RadioGroup cards legend={c.invite.role} options={roles.map((r) => ({ value: r, label: c.roleHelp[r] }))} value={role} onChange={(v) => setRole(v as TeamRole)} />
           </div>
-          <div className="min-w-0 lg:col-start-1 lg:self-end">
+          <div className="min-w-0 lg:col-start-1 lg:self-start">
             <SubmitButton loading={busy} loadingLabel={c.invite.sending}>
               {c.invite.submit}
             </SubmitButton>

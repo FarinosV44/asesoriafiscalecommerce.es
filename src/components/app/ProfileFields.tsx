@@ -52,11 +52,11 @@ export function RadioGroup({ legend, options, value, onChange, hint, cards = fal
             key={o.value}
             className={
               cards
-                ? "rounded-card border-sand-500 bg-cream-50 has-[:checked]:border-ink-900 has-[:checked]:ring-ink-900 has-[:checked]:bg-cream-100 has-[:focus-visible]:outline-ink-900 flex h-full min-h-[44px] cursor-pointer items-start gap-3 border p-4 text-[0.95rem] has-[:checked]:ring-1 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2"
+                ? "rounded-card border-sand-500 bg-cream-50 has-[:checked]:border-ink-900 has-[:checked]:ring-ink-900 has-[:checked]:bg-cream-100 has-[:focus-visible]:outline-ink-900 flex h-full min-h-[44px] cursor-pointer items-center gap-3 border p-4 text-[0.95rem] has-[:checked]:ring-1 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2"
                 : "flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg py-2 text-[0.95rem]"
             }
           >
-            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="accent-ink-900 mt-0.5 size-5 shrink-0" />
+            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className={cards ? "accent-ink-900 size-5 shrink-0" : "accent-ink-900 mt-0.5 size-5 shrink-0"} />
             <span>{o.label}</span>
           </label>
         ))}
