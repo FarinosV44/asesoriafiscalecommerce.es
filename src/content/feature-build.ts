@@ -19,7 +19,7 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "control.everything-in-free": true, // las cuatro funciones de Gratis están construidas
   "control.import": false,
   "control.vat-estimate": true, // VATEST: /app/iva/ con estimateVat y guarda de plan estimacion_iva
-  "control.epr-gpsr": false,
+  "control.epr-gpsr": true, // EPR en /app/epr/ y GPSR en /app/productos/ (integrados en feat/plataforma)
   "control.reports": false,
   "control.seats": true, // TEAM-UI: /app/ajustes/usuarios/ con plazas del plan (3 en Control)
   // Gestión (software + servicios)

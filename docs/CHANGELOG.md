@@ -1,6 +1,7 @@
 # Changelog
 
 ## Sin publicar — plataforma (D-062)
+- `FEATURE_BUILT`: `control.epr-gpsr` pasa a `true` (EPR en `/app/epr/` y GPSR en `/app/productos/`, ambos integrados en feat/plataforma). Quedan pendientes `control.import`, `control.reports`, `module.documentos`, `gestion.control-included`, `empresa.multinational` y `empresa.contact`, así que la puerta de lanzamiento sigue cerrada.
 - Inicio sin ventas: el enlace «Ventas» de la tarjeta del umbral pasa al hueco centrado, bajo el aviso, y la nota de estimación vuelve al pie alineada con la de «Próximos plazos» (la integración de D7 las había desalineado).
 - SELECTS, ronda de accesibilidad (WCAG 2.2 AA): foco real en la lista al abrir, contorno en la opción activa, selector de empresa que no cambia al escribir con el menú cerrado y avisa de la recarga, buscador como combobox con región aria-live de resultados, Inicio y Fin del cursor con buscador, sin autofoco del buscador en táctil, opción activa nunca deshabilitada, formularios de responder expediente y enviar oferta que se reinician tras guardar, y prueba de selectores nativos más estricta.
 - SELECTS, cierre: el selector de rol de la lista de miembros (`/app/ajustes/usuarios/`, llegado con TEAM-UI) pasa también al selector premium; los E2E de cambio de rol usan `pickOption`. Se descartan las capturas regeneradas sin cambio visual.
