@@ -101,6 +101,15 @@ describe("versión vigente", () => {
       "alter table public.x add column y int;",
       "create or replace function f() returns void language sql as $$ select 1 $$;",
     ]) expect(createsPublicTable(s), s).toBe(false);
+    // Y además (D6): si la tabla nueva admite escritura del cliente (grant insert/update/delete), sus políticas
+    // terms_required_insert la nombran (tests/unit/terms-rls.test.ts deriva del catálogo que no falte ninguna).
+    for (const f of later) {
+      const sql = readSql(f);
+      for (const m of sql.matchAll(/create table (?:if not exists )?public\.(\w+)/g)) {
+        if (!/grant\s+(?:select,\s*)?(?:insert|update|delete)/i.test(sql.slice(sql.indexOf(m[0])))) continue; // sin escritura del cliente
+        expect(sql, `${path.basename(f)} crea ${m[1]} sin terms_required_*`).toMatch(new RegExp(`terms_required_insert[^;]*${m[1]}|${m[1]}[^;]*terms_required_insert`));
+      }
+    }
   });
 });
 
@@ -385,11 +394,14 @@ describe("migración y reversión", () => {
   });
 
   it("revertir deja exactamente el esquema sin esta migración (el alta sigue funcionando) y volver a aplicar lo restituye", async () => {
+    // Solo hasta esta migración: las posteriores (D6) dependen de app_private.terms_ok() y se revierten antes que ella.
+    const upTo = migrationFiles().filter((x) => path.basename(x) <= `${MIGRATION}.sql`);
     const base = await createTestDb({ migrate: false });
-    for (const f of migrationFiles().filter((x) => path.basename(x) !== `${MIGRATION}.sql`)) await base.db.exec(readSql(f));
+    for (const f of upTo.filter((x) => path.basename(x) !== `${MIGRATION}.sql`)) await base.db.exec(readSql(f));
     const expected = await snapshot(base.db);
 
-    const r = await createTestDb();
+    const r = await createTestDb({ migrate: false });
+    for (const f of upTo) await r.db.exec(readSql(f));
     await r.users("bbbbbbbb-0000-4000-8000-000000000081");
     const applied = await snapshot(r.db);
     await r.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));

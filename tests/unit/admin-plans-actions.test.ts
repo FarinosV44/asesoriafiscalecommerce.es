@@ -274,6 +274,12 @@ describe("cortesías: cuentas que la base de datos rechaza (auditoría U8b)", ()
     expect(await digestOf(actions.saveOverrideAction(form({ ...ok, plan_override: "free" })))).toContain("r=sin-efecto#cortesias");
     expect(h.db.calls).toEqual([]);
   });
+
+  it("D3: importaciones al mes para Gratis sin nada más no tienen efecto (importar es de Control): aviso y ninguna llamada", async () => {
+    expect(await digestOf(actions.saveOverrideAction(form({ ...ok, plan_override: "free", limit_importsPerMonth: "5" })))).toContain("r=importaciones-sin-efecto#cortesias");
+    expect(await digestOf(actions.savePlanLimitsAction(form({ plan: "free", limit_importsPerMonth: "5" })))).toContain("r=importaciones-sin-efecto#plan-free");
+    expect(h.db.calls).toEqual([]);
+  });
 });
 
 describe("desajustes: resolver y descartar (auditoría U8b)", () => {

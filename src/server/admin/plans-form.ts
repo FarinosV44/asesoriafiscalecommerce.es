@@ -143,7 +143,18 @@ export function parseOverrideForm(form: FormData, now: Date = new Date()): Parse
   const planOverride = f.data.plan === "" ? null : f.data.plan;
   // «Gratis» sin límites propios no cambia nada (Gratis no sube a nadie): igual que no indicar nada.
   if ((planOverride === null || planOverride === "free") && Object.keys(limits.limits).length === 0) return { ok: false, error: "sin-efecto" };
+  if (importsOnlyWithoutEffect(planOverride, limits.limits)) return { ok: false, error: "importaciones-sin-efecto" };
   return { ok: true, value: { email: f.data.email, planOverride, limits: limits.limits, expiresAt: expiry.iso, note: f.data.note } };
+}
+
+/**
+ * D3: importar ventas es una función de Control (`csv_generico`, `csv_marketplaces`), así que dar importaciones al mes a un
+ * plan efectivo Gratis sin ningún otro límite no tiene efecto (la base responde `plan_limit:csv_generico` antes de mirar el
+ * cupo). Con plan null (cortesía solo de límites) el plan efectivo depende de la cuenta y no se puede decidir aquí.
+ */
+export function importsOnlyWithoutEffect(plan: (typeof PLAN_IDS)[number] | null, limits: PartialLimits): boolean {
+  const keys = Object.keys(limits);
+  return plan === "free" && keys.length === 1 && keys[0] === "importsPerMonth";
 }
 
 /** Identificador de evento de Stripe: `evt_` y 8 a 100 caracteres seguros. */

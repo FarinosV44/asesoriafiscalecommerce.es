@@ -2,6 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { defaultLog, isValidAddress, type OutgoingEmail, type SendResult } from "./resend";
 import type { EmailKind, RenderedEmail } from "./templates";
 
+/**
+ * Intentos que admite una reserva de `email_log_claim` antes de dar el envío por perdido (`p_max_attempts`). La lista `claimed` de
+ * `deadline_reminder_sources` (supabase/migrations/20261207130000_calendar.sql) repite este número en SQL: la prueba
+ * tests/unit/calendar-reminders-claimed.test.ts los ata.
+ */
+export const EMAIL_LOG_MAX_ATTEMPTS = 3;
+
 /** Tipos de correo con plantilla propia fuera de templates.ts (los admite email_log.kind): cada unidad añade el suyo aquí. */
 export type ExternalEmailKind = "entity_invite" | "offer_sent";
 
@@ -152,7 +159,7 @@ export function supabaseEmailLogStore(db: SupabaseClient): EmailLogStore {
         p_dedupe_key: req.dedupeKey,
         p_window_seconds: req.windowSeconds ?? null,
         p_quiet_kinds: req.quietKinds ?? null,
-        p_max_attempts: 3,
+        p_max_attempts: EMAIL_LOG_MAX_ATTEMPTS,
         p_daily_max: req.dailyMax ?? null,
       });
       if (error) throw new Error("email_log_claim");

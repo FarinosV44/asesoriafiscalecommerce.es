@@ -18,6 +18,8 @@ const SPANISH_SHA256: Record<(typeof EMAIL_KINDS)[number], string> = {
   mfa_disabled: "2923680efff3ed716ed8ac8f992743e170d6a0f6cda683717ec42eac949326a3",
   auth_signup: "384389f35c5c562e42b283822483f2667ea9585fdae48ef247499f51746eaff9",
   auth_recovery: "91f76fecea7fb48d62f68f4a85cf9a88ca0cdefde4e30b45f46d6eb3573567f5",
+  // D6: correo nuevo (recordatorio de plazos); su huella se fijó al crearlo (estado inicial, sin referencia anterior).
+  deadline_reminder: "fe448fb649df28e6b93c199ef0ff4cb990a49595ba5a549af693dcde878d31e4",
 };
 const sha = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
