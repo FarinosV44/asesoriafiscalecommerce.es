@@ -72,7 +72,7 @@ const en: HomeCopy = {
       not_tracked: "Not tracked here",
     },
     noReasons: {
-      green: "Nothing pending based on your data.",
+      green: "Nothing to review for this country right now.",
       nothing_to_track: "Your answers do not point to any registration to follow in this country.",
       not_tracked: "We only track EU countries and the United Kingdom in the status.",
     },
@@ -131,7 +131,7 @@ const es: HomeCopy = {
       not_tracked: "No lo seguimos aquí",
     },
     noReasons: {
-      green: "Sin pendientes según tus datos.",
+      green: "Nada que revisar en este país por ahora.",
       nothing_to_track: "Tus respuestas no indican ningún registro que seguir en este país.",
       not_tracked: "En el estado solo seguimos los países de la UE y el Reino Unido.",
     },

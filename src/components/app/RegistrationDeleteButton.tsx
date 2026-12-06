@@ -49,11 +49,11 @@ export function RegistrationDeleteButton({ lang, entityId, id, label }: { lang: 
   return (
     <div role="group" aria-label={c.remove.ask} className="min-w-[14rem] space-y-2">
       <p className="text-sm font-semibold">{c.remove.ask}</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClasses({ variant: "secondary", size: "md", className: "whitespace-nowrap" })} onClick={confirm} disabled={loading} aria-busy={loading} autoFocus>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <button type="button" className={buttonClasses({ variant: "secondary", size: "md", className: "w-full whitespace-nowrap sm:w-auto" })} onClick={confirm} disabled={loading} aria-busy={loading} autoFocus>
           {loading ? c.remove.removing : c.remove.confirm}
         </button>
-        <button type="button" className={buttonClasses({ variant: "ghost", size: "md", className: "whitespace-nowrap" })} onClick={() => setAsking(false)} disabled={loading}>
+        <button type="button" className={buttonClasses({ variant: "ghost", size: "md", className: "w-full whitespace-nowrap sm:w-auto" })} onClick={() => setAsking(false)} disabled={loading}>
           {c.remove.cancel}
         </button>
       </div>

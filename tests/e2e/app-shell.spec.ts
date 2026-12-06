@@ -1740,6 +1740,7 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(10);
     const pager = page.getByTestId("registrations-pagination");
     await expect(pager).toContainText("1 to 10 of 12");
+    await page.screenshot({ path: "docs/screenshots/d5/paginacion-en-1600.png", fullPage: true });
     await expect(pager.getByRole("link", { name: "Previous" })).toHaveCount(0);
     await pager.getByRole("link", { name: "Next" }).click();
     await page.waitForURL(/p=2/);
@@ -1752,6 +1753,20 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await expect(page.getByTestId("registrations-pagination")).toContainText("11 to 12 of 12");
     await gotoReady(page, "/app/paises/?p=abc");
     await expect(page.getByTestId("registrations-pagination")).toContainText("1 to 10 of 12");
+  });
+
+  test("paginación con 12 registros a 320 px: las tarjetas y los enlaces Previous y Next caben, sin desbordar (captura)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await setup(context, withProfile("owner", { registrations: manyRegs(12) }));
+    await gotoReady(page, "/app/paises/?p=2");
+    const pager = page.getByTestId("registrations-pagination");
+    await expect(pager).toContainText("11 to 12 of 12");
+    await expect(pager.getByRole("link", { name: "Previous" })).toBeVisible();
+    const o = await overflowOf(page);
+    expect(o.offenders).toEqual([]);
+    expect(o.scrollWidth).toBeLessThanOrEqual(o.vw);
+    await pager.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "docs/screenshots/d5/paginacion-en-320.png", fullPage: true });
   });
 
   test("con el formulario abierto la acción principal es «Guardar»: «Add a registration» de la cabecera pasa a secundaria", async ({ page, context }) => {

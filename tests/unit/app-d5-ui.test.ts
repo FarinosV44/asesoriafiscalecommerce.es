@@ -201,6 +201,18 @@ describe("tarjetas de la pantalla", () => {
   });
 });
 
+describe("tarjeta de país en verde", () => {
+  it("el cuerpo sin motivos no repite el texto de la píldora (la píldora dice «sin pendientes»; el cuerpo, que no hay nada que revisar)", () => {
+    for (const lang of ["en", "es"] as const) {
+      const c = homeCopy(lang).countries;
+      expect(c.noReasons.green).not.toBe(c.light.green);
+      expect(c.noReasons.green.replace(/[.\s]/g, "").toLowerCase()).not.toContain(c.light.green.replace(/[.\s]/g, "").toLowerCase());
+    }
+    expect(homeCopy("en").countries.noReasons.green).toBe("Nothing to review for this country right now.");
+    expect(homeCopy("es").countries.noReasons.green).toBe("Nada que revisar en este país por ahora.");
+  });
+});
+
 describe("tabla de registros", () => {
   const row = (over: Record<string, unknown>) => ({ id: "11111111-1111-4111-8111-111111111111", country: "FR", kind: "vat", stream: null, identifier: "FR1", status: "granted", notRequiredReason: null, requestedOn: null, grantedOn: null, validUntil: null, deregisteredOn: null, managedBy: "client", managedByName: null, representative: "none", representativeName: null, notes: null, editable: true, expired: false, ...over }) as unknown as Parameters<typeof RegistrationsTable>[0]["rows"][number];
   const html = (rows: Array<ReturnType<typeof row>>, canEdit = true) => render(createElement(RegistrationsTable, { rows, lang: "en", entityId: "e", canEdit, empty: createElement("p", null, "vacío") }));
