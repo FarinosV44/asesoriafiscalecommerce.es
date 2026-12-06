@@ -52,8 +52,17 @@ describe("versión vigente", () => {
     expect(src).not.toMatch(/\d{4}-\d{2}-\d{2}/); // ninguna fecha escrita a mano en esas funciones
   });
 
-  it("es la última migración: la política terms_required recorre las tablas que crean todas las anteriores", () => {
-    expect(path.basename(migrationFiles().at(-1)!)).toBe(`${MIGRATION}.sql`);
+  it("la política terms_required recorre las tablas que crean todas las anteriores; una migración posterior que cree tablas públicas les pone la suya", () => {
+    // Antes exigía ser la última migración; con D3 (20261207120000_app_entitlements, sin tablas nuevas) y las que vienen ya no
+    // lo es. El invariante es el mismo: ninguna tabla pública nace después sin terms_required (terms-rls.test.ts lo comprueba
+    // además sobre el catálogo de la base migrada entera).
+    const names = migrationFiles().map((f) => path.basename(f));
+    expect(names).toContain(`${MIGRATION}.sql`);
+    const later = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql`);
+    for (const f of later) {
+      const code = readSql(f).replace(/--.*$/gm, "");
+      if (/create\s+table\s+(if\s+not\s+exists\s+)?public\./i.test(code)) expect(code, path.basename(f)).toMatch(/terms_required/);
+    }
   });
 });
 
