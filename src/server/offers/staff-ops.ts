@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import type { DeliverDeps, DeliverOutcome } from "@/server/email/deliver";
 import type { EmailLang } from "@/server/email/layout";
@@ -15,8 +16,8 @@ import { anonymiseOffer, auditOfferStripe, cancelOffer, declineOffer, getOfferDe
  * Reglas de orden que no se negocian:
  *  - Cancelar: primero la base (`cancelOffer`), después caducar en Stripe CADA sesión abierta que devuelve y anotarla `expired`. Una
  *    sesión que Stripe dice ya completada se anota `completed` (pago en curso), nunca `expired`.
- *  - Rechazar (D-045): primero la base (`declineOffer`), después la devolución íntegra (clave `ecc-offer-refund-<id>`, repetible) y,
- *    si hay cuota, `markOfferSubscriptionCancel` ANTES de `subscriptions.cancel`; si la marca falla, no se cancela.
+ *  - Rechazar (D-045): primero la base (`declineOffer`), después la devolución íntegra (la primera vez con la clave determinista
+ *    `ecc-offer-refund-<id>`; cada reintento explícito del personal con una clave NUEVA, N4) y, si hay cuota, `markOfferSubscriptionCancel` ANTES de `subscriptions.cancel`; si la marca falla, no se cancela.
  *  - Todo es repetible: un fallo de Stripe deja la oferta en su estado nuevo y volver a pulsar reintenta solo lo que falta.
  *  - Sin Stripe configurado no se marca ni se cancela nada de Stripe.
  */
@@ -93,7 +94,8 @@ export function noticeForOfferError(e: unknown): string {
     case "not_cancellable": return "no-cancelable";
     case "not_declinable": return "no-rechazable";
     // Otra petición se adelantó (envío repetido, otra pestaña): la base lo detecta bajo el cerrojo de la fila (L1).
-    case "transition_invalid": return "error-estado";
+    // El borrador se editó después de revisarlo (N2): aviso propio para que recargue y lo revise.
+    case "transition_invalid": return e.hint === "updated_at" ? "contenido-cambiado" : "error-estado";
     case "not_erasable": return e.hint && ["draft", "sent", "viewed", "accepted"].includes(e.hint) ? "no-borrable-vivo" : "no-borrable-plazo";
     default: return "error";
   }
@@ -119,7 +121,12 @@ export type SendFlowResult =
  * destinatario no podría pagarla. Devuelve el enlace en claro UNA vez (el correo y la pantalla del personal): nada lo guarda.
  */
 export async function sendOfferFlow(
-  p: { deps: OfferDeps; actor: Actor; email: DeliverDeps; id: string; mode: "send" | "resend"; lang: EmailLang; termsVersion: string; recurringOpen: boolean; confirmResend?: boolean },
+  p: {
+    deps: OfferDeps; actor: Actor; email: DeliverDeps; id: string; mode: "send" | "resend"; lang: EmailLang; termsVersion: string; recurringOpen: boolean; confirmResend?: boolean;
+    /** Lo que PINTÓ la pantalla (campos ocultos del formulario, validados por la acción): nunca una relectura hecha aquí dentro. */
+    expectSendCount: number;
+    expectUpdatedAt: string;
+  },
 ): Promise<SendFlowResult> {
   const detail = await readOfferDetail(p.deps, p.actor, p.id);
   if (!detail) return { kind: "refused", notice: "no-existe" };
@@ -129,9 +136,11 @@ export async function sendOfferFlow(
   if (detail.billing_interval !== "one_off" && !p.recurringOpen) return { kind: "refused", notice: "recurrente-bloqueado" };
   // Un reenvío rota el enlace y deja sin valor el que ya tiene el destinatario: se pide confirmación explícita.
   if (p.mode === "resend" && !p.confirmResend) return { kind: "refused", notice: "confirmar-reenvio" };
-  // La base comprueba bajo el cerrojo de la fila que la oferta sigue llevando los envíos que esta pantalla vio (L1): si otra petición se
-  // adelantó, no se rota el enlace recién enviado (offer_transition_invalid → «error-estado»).
-  const sent = await sendOffer(p.deps, p.actor, p.id, { termsVersion: p.termsVersion, expectSendCount: detail.send_count });
+  // La base comprueba bajo el cerrojo de la fila que la oferta sigue como la vio la pantalla: los envíos que llevaba (L1: si otra petición se
+  // adelantó no se rota el enlace recién enviado; offer_transition_invalid → «error-estado») y, en el primer envío, el updated_at del
+  // borrador (N2: si se editó después de revisarlo no se congela; offer_transition_invalid con hint updated_at → «contenido-cambiado»).
+  // Ambos valores vienen de la pantalla, no de la relectura de arriba: esa relectura es de ahora y haría pasar una pantalla vieja.
+  const sent = await sendOffer(p.deps, p.actor, p.id, { termsVersion: p.termsVersion, expectSendCount: p.expectSendCount, expectUpdatedAt: p.expectUpdatedAt });
   const delivery = await sendOfferEmail(p.email, sent, { adminId: p.actor.id, lang: p.lang });
   return { kind: "sent", sent, delivery };
 }
@@ -162,17 +171,26 @@ export async function cancelOfferFlow(
       outcomes.unavailable++;
       continue;
     }
+    let state: "expired" | "complete";
     try {
-      const state = await p.stripe.expireSession(sessionId);
-      await recordOfferSession(p.deps, p.id, sessionId, state === "complete" ? "completed" : "expired");
-      if (state === "complete") {
-        completed = true;
-        outcomes.completed++;
-      } else outcomes.ok++;
+      state = await p.stripe.expireSession(sessionId);
     } catch (e) {
       failures++;
       outcomes.failed++;
       logFailure("expire_session", e);
+      continue;
+    }
+    // Stripe ya respondió: el rastro de Stripe dice lo que Stripe hizo, aunque la base falle al anotarlo (N5). El error de la base se
+    // registra aparte y sigue contando como fallo para el aviso (la sesión no consta anotada y conviene revisarla).
+    if (state === "complete") {
+      completed = true;
+      outcomes.completed++;
+    } else outcomes.ok++;
+    try {
+      await recordOfferSession(p.deps, p.id, sessionId, state === "complete" ? "completed" : "expired");
+    } catch (e) {
+      failures++;
+      logFailure("record_session", e);
     }
   }
   // Rastro por resultado (L3): quién caducó cuántas sesiones y cómo terminó cada grupo.
@@ -188,7 +206,14 @@ export async function cancelOfferFlow(
 
 export type DeclineNotice = "rechazada" | "rechazada-sin-cambio" | "rechazada-sin-stripe" | "rechazada-sin-pago" | "rechazada-stripe-fallo" | "no-existe";
 
+/** Primera devolución de una oferta: clave determinista (un doble clic o un reintento automático no devuelven dos veces). */
 export const refundKey = (offerId: string) => `ecc-offer-refund-${offerId}`;
+/**
+ * Reintento EXPLÍCITO del personal (volver a pulsar «Reintentar la devolución»): clave nueva en cada intento (N4). Con la misma clave Stripe
+ * repite durante 24 h la respuesta, error incluido, de la ejecución que ya empezó y el reintento nunca llegaría a intentarse. Es seguro:
+ * Stripe no devuelve más de lo que queda del cobro y `charge_already_refunded` ya cuenta como éxito («already»).
+ */
+export const refundRetryKey = (offerId: string, nonce: string) => `ecc-offer-refund-${offerId}-${nonce}`;
 
 /**
  * Cancela la cuota de una oferta con dinero: PRIMERO la marca (baja iniciada por ECC, R3-3) y solo después Stripe; si la marca falla
@@ -215,7 +240,7 @@ async function markAndCancelSubscription(p: { deps: OfferDeps; actor: Actor; str
 }
 
 export async function declineOfferFlow(
-  p: { deps: OfferDeps; actor: Actor; stripe: StripeOps | null; id: string; reason: string | null },
+  p: { deps: OfferDeps; actor: Actor; stripe: StripeOps | null; id: string; reason: string | null; /** Aleatorio de cada reintento (inyectable en las pruebas). */ newNonce?: () => string },
 ): Promise<DeclineNotice> {
   const detail = await readOfferDetail(p.deps, p.actor, p.id);
   if (!detail) return "no-existe";
@@ -225,7 +250,9 @@ export async function declineOfferFlow(
   if (!detail.stripe_payment_intent_id) return "rechazada-sin-pago";
   let ok = true;
   try {
-    const r = await p.stripe.refundPaymentIntent(detail.stripe_payment_intent_id, refundKey(p.id));
+    // `changed` = esta pulsación es la que rechaza: primera ejecución, clave determinista. Si ya estaba rechazada, es un reintento del personal.
+    const key = changed ? refundKey(p.id) : refundRetryKey(p.id, (p.newNonce ?? randomUUID)());
+    const r = await p.stripe.refundPaymentIntent(detail.stripe_payment_intent_id, key);
     await auditStripe(p.deps, p.actor, p.id, "offer.refund_requested", r === "already" ? "already" : "ok");
   } catch (e) {
     ok = false;

@@ -124,6 +124,12 @@ describe("validación en la frontera (antes de tocar la base)", () => {
     expect((await row(k.id)).recipient_email).toBe(`${String.fromCharCode(0x212a)}ai@acme.test`);
   });
 
+  it("sendOffer: un recuento o un updated_at esperados mal formados no llegan a la base", async () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    for (const expectSendCount of [-1, 1.5, Number.NaN, 10_001]) expect((await code(sendOffer(deps(), actor, id, { termsVersion: "v1", expectSendCount })))!.code, String(expectSendCount)).toBe("invalid");
+    for (const expectUpdatedAt of ["", "ayer", "2026-12-06", "2026-12-06T10:00:00+00:00'; --", "x".repeat(60)]) expect((await code(sendOffer(deps(), actor, id, { termsVersion: "v1", expectUpdatedAt })))!.code, expectUpdatedAt).toBe("invalid");
+  });
+
   it("ids y actor no válidos no llegan a la base", async () => {
     expect((await code(sendOffer(deps(), actor, "no-uuid", { termsVersion: "v1" })))!.code).toBe("invalid");
     expect((await code(createOfferDraft(deps(), { id: "x", email: "a@b.test" }, input())))!.code).toBe("forbidden");

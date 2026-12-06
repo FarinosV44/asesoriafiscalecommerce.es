@@ -9,9 +9,9 @@ vi.mock("server-only", () => ({}));
 
 import type { DeliverDeps, EmailLogStore } from "@/server/email/deliver";
 import { OfferError } from "@/server/offers/errors";
-import { acceptOffer, createOfferDraft, linkOfferCheckoutSession, markOfferPaid, markOfferSubscriptionCancel, recordOfferSession, sendOffer, type OfferDb, type OfferDeps } from "@/server/offers/service";
+import { acceptOffer, createOfferDraft, linkOfferCheckoutSession, markOfferPaid, markOfferSubscriptionCancel, recordOfferSession, sendOffer, updateOfferDraft, type OfferDb, type OfferDeps } from "@/server/offers/service";
 import { OFFER_NOTICES } from "@/server/offers/labels";
-import { anonymiseOfferFlow, cancelOfferFlow, cancelSubscriptionFlow, declineOfferFlow, noticeForOfferError, refundKey, sendOfferFlow, stripeOpsFrom, type StripeOps } from "@/server/offers/staff-ops";
+import { anonymiseOfferFlow, cancelOfferFlow, cancelSubscriptionFlow, declineOfferFlow, noticeForOfferError, readOfferDetail, refundKey, refundRetryKey, sendOfferFlow, stripeOpsFrom, type StripeOps } from "@/server/offers/staff-ops";
 import { createTestDb, type TestDb } from "./helpers/pglite";
 
 const ADMIN = "e1000000-0000-4000-8000-000000000001";
@@ -38,6 +38,7 @@ const deps: OfferDeps = { db };
 const items = [{ description: "Alta en el registro de IVA", quantity: 1, unit_amount_cents: 90_000 }];
 const draft = async (extra: object = {}) => (await createOfferDraft(deps, actor, { recipient_email: "ana@acme.test", recipient_name: "Ana", title: "Representación fiscal", items, ...extra })).id;
 const row = (id: string) => t.one<Record<string, unknown>>(`select * from public.offers where id = $1`, [id]);
+const trailOf = async (id: string, action: string) => (await t.db.query<{ admin_id: string; meta: Record<string, unknown> }>(`select admin_id, meta from public.admin_audit_log where action = $1 and target_id = $2`, [action, id])).rows;
 const audit = async (action: string, id: string) => (await t.db.query(`select meta from public.admin_audit_log where action = $1 and target_id = $2`, [action, id])).rows;
 
 let seq = 0;
@@ -55,6 +56,18 @@ const paid = async (extra: object = {}, recurring = false) => {
   await markOfferPaid(deps, a.id, { sessionId: a.sess, paymentStatus: "paid", amountSubtotalCents: 90_000, currency: "eur", payerId: CLIENT, paymentIntentId: `pi_so${++seq}`, ...(recurring ? { subscriptionId: `sub_so${seq}` } : {}) });
   return a;
 };
+
+
+/**
+ * Lo que la pantalla de la ficha pinta en los campos ocultos del formulario de envío (send_count y updated_at, tal como los devuelve la
+ * ficha). Por defecto el envío se hace «desde una pantalla recién cargada»; una prueba que simula una pantalla vieja pasa los suyos.
+ */
+const screen = async (id: string) => {
+  const d = await readOfferDetail(deps, actor, id);
+  return { expectSendCount: d?.send_count ?? 0, expectUpdatedAt: d?.updated_at ?? "2026-01-01T00:00:00+00:00" };
+};
+type FlowArgs = Parameters<typeof sendOfferFlow>[0];
+const flow = async (p: Omit<FlowArgs, "expectSendCount" | "expectUpdatedAt"> & Partial<Pick<FlowArgs, "expectSendCount" | "expectUpdatedAt">>) => sendOfferFlow({ ...(await screen(p.id)), ...p });
 
 /** Stripe doble: registra cada llamada en orden. */
 function stripeDouble(over: Partial<StripeOps> = {}) {
@@ -102,7 +115,7 @@ describe("sendOfferFlow: enviar y reenviar", () => {
   it("envía un borrador de pago único: congela, devuelve el enlace en claro y manda el correo con kind offer_sent, dedupe por envío y tope por administrador", async () => {
     const id = await draft();
     const { email, sent, claims } = emailDouble();
-    const r = await sendOfferFlow({ ...base, email, id, mode: "send" });
+    const r = await flow({ ...base, email, id, mode: "send" });
     expect(r.kind).toBe("sent");
     if (r.kind !== "sent") return;
     expect(r.delivery).toBe("sent");
@@ -126,8 +139,8 @@ describe("sendOfferFlow: enviar y reenviar", () => {
   it("un reenvío rota el enlace, manda otro correo (otra clave) y el enlace anterior deja de valer", async () => {
     const id = await draft();
     const { email, sent, claims } = emailDouble();
-    const first = await sendOfferFlow({ ...base, email, id, mode: "send" });
-    const second = await sendOfferFlow({ ...base, email, id, mode: "resend", lang: "en", confirmResend: true });
+    const first = await flow({ ...base, email, id, mode: "send" });
+    const second = await flow({ ...base, email, id, mode: "resend", lang: "en", confirmResend: true });
     if (first.kind !== "sent" || second.kind !== "sent") throw new Error("debían enviarse");
     expect(second.sent.resend).toBe(true);
     expect(second.sent.token).not.toBe(first.sent.token);
@@ -143,7 +156,7 @@ describe("sendOfferFlow: enviar y reenviar", () => {
   it("un envío repetido con la misma clave no manda dos correos (idempotente)", async () => {
     const id = await draft();
     const { email, sent } = emailDouble();
-    const r = await sendOfferFlow({ ...base, email, id, mode: "send" });
+    const r = await flow({ ...base, email, id, mode: "send" });
     if (r.kind !== "sent") throw new Error("debía enviarse");
     const { sendOfferEmail } = await import("@/server/offers/offer-send");
     const again = await sendOfferEmail(email, r.sent, { adminId: ADMIN, lang: "es" });
@@ -154,7 +167,7 @@ describe("sendOfferFlow: enviar y reenviar", () => {
   it("sin Resend configurado la oferta queda enviada y la pantalla recibe «disabled» con el enlace para copiarlo", async () => {
     const id = await draft();
     const { email, sent } = emailDouble({ configured: false });
-    const r = await sendOfferFlow({ ...base, email, id, mode: "send" });
+    const r = await flow({ ...base, email, id, mode: "send" });
     expect(r.kind === "sent" && r.delivery).toBe("disabled");
     expect(sent).toHaveLength(0);
     expect((await row(id)).status).toBe("sent");
@@ -163,24 +176,24 @@ describe("sendOfferFlow: enviar y reenviar", () => {
   it("una oferta recurrente no se envía con la puerta cerrada (y la base no cambia); con la puerta abierta sí", async () => {
     const id = await draft({ billing_interval: "month" });
     const { email, sent } = emailDouble();
-    expect(await sendOfferFlow({ ...base, email, id, mode: "send" })).toEqual({ kind: "refused", notice: "recurrente-bloqueado" });
+    expect(await flow({ ...base, email, id, mode: "send" })).toEqual({ kind: "refused", notice: "recurrente-bloqueado" });
     expect((await row(id)).status).toBe("draft");
     expect(sent).toHaveLength(0);
-    expect((await sendOfferFlow({ ...base, email, id, mode: "send", recurringOpen: true })).kind).toBe("sent");
+    expect((await flow({ ...base, email, id, mode: "send", recurringOpen: true })).kind).toBe("sent");
   });
 
   it("si la pantalla creía que era un envío y la oferta ya está enviada, se rechaza: un doble clic no rota el enlace recién enviado", async () => {
     const id = await draft();
     const { email, sent } = emailDouble();
-    const first = await sendOfferFlow({ ...base, email, id, mode: "send" });
+    const first = await flow({ ...base, email, id, mode: "send" });
     const hash = (await row(id)).token_hash;
-    expect(await sendOfferFlow({ ...base, email, id, mode: "send" })).toEqual({ kind: "refused", notice: "error-estado" });
+    expect(await flow({ ...base, email, id, mode: "send" })).toEqual({ kind: "refused", notice: "error-estado" });
     expect((await row(id)).token_hash).toBe(hash);
     expect(sent).toHaveLength(1);
     expect(first.kind).toBe("sent");
     // y al revés: «reenviar» un borrador tampoco
     const d2 = await draft();
-    expect(await sendOfferFlow({ ...base, email, id: d2, mode: "resend", confirmResend: true })).toEqual({ kind: "refused", notice: "error-estado" });
+    expect(await flow({ ...base, email, id: d2, mode: "resend", confirmResend: true })).toEqual({ kind: "refused", notice: "error-estado" });
     expect((await row(d2)).status).toBe("draft");
   });
 
@@ -188,8 +201,8 @@ describe("sendOfferFlow: enviar y reenviar", () => {
     const { email, sent } = emailDouble();
     const c = await draft();
     await cancelOfferFlow({ deps, actor, stripe: null, id: c, reason: null, confirmSettling: false });
-    expect(await sendOfferFlow({ ...base, email, id: c, mode: "send" })).toEqual({ kind: "refused", notice: "no-enviable" });
-    expect(await sendOfferFlow({ ...base, email, id: "e1000000-0000-4000-8000-0000000000ff", mode: "send" })).toEqual({ kind: "refused", notice: "no-existe" });
+    expect(await flow({ ...base, email, id: c, mode: "send" })).toEqual({ kind: "refused", notice: "no-enviable" });
+    expect(await flow({ ...base, email, id: "e1000000-0000-4000-8000-0000000000ff", mode: "send" })).toEqual({ kind: "refused", notice: "no-existe" });
     expect(sent).toHaveLength(0);
   });
 });
@@ -238,6 +251,22 @@ describe("cancelOfferFlow: cancelar y caducar las sesiones en Stripe", () => {
     expect(await cancelOfferFlow({ deps, actor, stripe: null, id: b.id, reason: null, confirmSettling: false })).toBe("cancelada-stripe-fallo");
   });
 
+  it("N5: si Stripe caducó la sesión pero la base no pudo anotarla, el rastro de Stripe dice «ok» (no «failed») y el error de la base queda aparte", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = await accepted();
+    const noRecord: OfferDb = { rpc: (fn, args) => (fn === "offer_record_session" ? Promise.resolve({ data: null, error: { message: "boom", code: "XX000" } }) : db.rpc(fn, args)) };
+    const s = stripeDouble();
+    expect(await cancelOfferFlow({ deps: { db: noRecord }, actor, stripe: s.ops, id: a.id, reason: null, confirmSettling: false })).toBe("cancelada-stripe-fallo");
+    expect(s.calls).toEqual([`expire ${a.sess}`]);
+    expect((await trailOf(a.id, "offer.session_expired")).map((r) => r.meta.outcome)).toEqual(["ok"]);
+    expect(spy.mock.calls.map((c) => String(c[1]))).toContain("record_session");
+    // y si es Stripe quien falla, sigue constando «failed»
+    const b = await accepted();
+    const failing = stripeDouble({ expireSession: async () => { throw Object.assign(new Error("x"), { type: "StripeConnectionError" }); } });
+    await cancelOfferFlow({ deps, actor, stripe: failing.ops, id: b.id, reason: null, confirmSettling: false });
+    expect((await trailOf(b.id, "offer.session_expired")).map((r) => r.meta.outcome)).toEqual(["failed"]);
+  });
+
   it("un borrador o una enviada se cancelan sin sesiones; repetir dice «sin cambio»; una pagada no se cancela (la base lo rechaza)", async () => {
     const d = await draft();
     expect(await cancelOfferFlow({ deps, actor, stripe: null, id: d, reason: null, confirmSettling: false })).toBe("cancelada");
@@ -251,7 +280,7 @@ describe("cancelOfferFlow: cancelar y caducar las sesiones en Stripe", () => {
 });
 
 describe("declineOfferFlow: rechazar el encargo y devolver", () => {
-  it("declara en la base y pide la devolución íntegra con la clave ecc-offer-refund-<id>; repetirlo reintenta con la MISMA clave", async () => {
+  it("declara en la base y pide la devolución íntegra con la clave ecc-offer-refund-<id>; repetirlo (reintento explícito) usa OTRA clave (N4)", async () => {
     const p = await paid();
     const s = stripeDouble();
     const pi = (await row(p.id)).stripe_payment_intent_id as string;
@@ -260,7 +289,10 @@ describe("declineOfferFlow: rechazar el encargo y devolver", () => {
     expect(s.calls).toEqual([`refund ${pi} ${refundKey(p.id)}`]);
     expect(refundKey(p.id)).toBe(`ecc-offer-refund-${p.id}`);
     expect(await declineOfferFlow({ deps, actor, stripe: s.ops, id: p.id, reason: null })).toBe("rechazada-sin-cambio");
-    expect(s.calls).toEqual([`refund ${pi} ${refundKey(p.id)}`, `refund ${pi} ${refundKey(p.id)}`]);
+    expect(s.calls).toHaveLength(2);
+    expect(s.calls[0]).toBe(`refund ${pi} ${refundKey(p.id)}`);
+    expect(s.calls[1]).toMatch(new RegExp(`^refund ${pi} ecc-offer-refund-${p.id}-[0-9a-f-]{36}$`));
+    expect(s.calls[1]).not.toBe(s.calls[0]);
     expect(await audit("offer.decline", p.id)).toHaveLength(1);
   });
 
@@ -298,7 +330,52 @@ describe("declineOfferFlow: rechazar el encargo y devolver", () => {
     expect((await row(p.id)).status).toBe("declined");
     fail = false;
     expect(await declineOfferFlow({ deps, actor, stripe: ops, id: p.id, reason: null })).toBe("rechazada-sin-cambio");
-    expect(new Set(calls)).toEqual(new Set([refundKey(p.id)]));
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toBe(refundKey(p.id));
+    expect(calls[1]).not.toBe(calls[0]);
+  });
+
+  it("N4: Stripe repite durante 24 h el error de una ejecución con la misma clave; el reintento del personal usa una clave nueva y por eso sí completa la devolución", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const p = await paid();
+    // Stripe simulado con su semántica de idempotencia: la primera respuesta (error incluido) se guarda por clave y se repite igual.
+    const cache = new Map<string, "error" | "refunded">();
+    let stripeUp = false; // el primer intento cae a medias; después Stripe vuelve
+    const requests: string[] = [];
+    const ops = stripeDouble({
+      refundPaymentIntent: async (_pi, key) => {
+        requests.push(key);
+        const seen = cache.get(key);
+        if (seen === "error") throw Object.assign(new Error("replayed"), { type: "StripeAPIError" });
+        if (seen === "refunded") return "already" as const;
+        cache.set(key, stripeUp ? "refunded" : "error");
+        if (!stripeUp) throw Object.assign(new Error("boom"), { type: "StripeAPIError" });
+        return "refunded" as const;
+      },
+    }).ops;
+    expect(await declineOfferFlow({ deps, actor, stripe: ops, id: p.id, reason: null })).toBe("rechazada-stripe-fallo");
+    stripeUp = true;
+    // con la misma clave el error se repetiría (la clave determinista de la primera ejecución sigue en caché)
+    await expect(ops.refundPaymentIntent("pi_x", refundKey(p.id))).rejects.toThrow("replayed");
+    // el reintento del personal: otra clave, y Stripe sí devuelve
+    expect(await declineOfferFlow({ deps, actor, stripe: ops, id: p.id, reason: null, newNonce: () => "reintento-2" })).toBe("rechazada-sin-cambio");
+    expect(requests.at(-1)).toBe(refundRetryKey(p.id, "reintento-2"));
+    expect(refundRetryKey(p.id, "reintento-2")).toBe(`ecc-offer-refund-${p.id}-reintento-2`);
+    expect((await trailOf(p.id, "offer.refund_requested")).map((r) => r.meta.outcome)).toEqual(["failed", "ok"]);
+    // y un segundo reintento (otra clave) ya devuelto: Stripe contesta «ya devuelto», que es éxito
+    const done = stripeDouble({ refundPaymentIntent: async () => "already" });
+    expect(await declineOfferFlow({ deps, actor, stripe: done.ops, id: p.id, reason: null })).toBe("rechazada-sin-cambio");
+  });
+
+  it("N4: dos reintentos seguidos usan claves distintas entre sí (y ninguna es la de la primera ejecución)", async () => {
+    const p = await paid();
+    const s = stripeDouble();
+    await declineOfferFlow({ deps, actor, stripe: s.ops, id: p.id, reason: null });
+    await declineOfferFlow({ deps, actor, stripe: s.ops, id: p.id, reason: null });
+    await declineOfferFlow({ deps, actor, stripe: s.ops, id: p.id, reason: null });
+    const keys = s.calls.map((c) => c.split(" ")[2]);
+    expect(new Set(keys).size).toBe(3);
+    expect(keys[0]).toBe(refundKey(p.id));
   });
 
   it("sin Stripe no se devuelve nada (avisa de hacerlo a mano); una oferta ya devuelta no hace nada; una no pagada no se puede rechazar", async () => {
@@ -373,40 +450,79 @@ describe("auditoría de O2: L1 carrera de envío, confirmación de reenvío, L3 
   const base = { deps, actor, lang: "es" as const, termsVersion: "2026-12-05", recurringOpen: false };
   const trail = async (id: string, action: string) => (await t.db.query<{ admin_id: string; meta: Record<string, unknown> }>(`select admin_id, meta from public.admin_audit_log where action = $1 and target_id = $2`, [action, id])).rows;
 
-  it("L1: dos envíos que leyeron la ficha a la vez (el segundo con una lectura vieja) no rotan el enlace: gana el primero", async () => {
+  it("L1: dos reenvíos desde la misma pantalla (el segundo con el recuento viejo) no rotan el enlace: gana el primero", async () => {
     const id = await draft();
     const { email, sent } = emailDouble();
-    // lectura vieja: la ficha tal como la vio la pantalla antes de que el primer clic enviara
-    const staleDetail = (await db.rpc("admin_offer_detail", { p_admin: ADMIN, p_admin_email: actor.email, p_id: id })).data;
-    const first = await sendOfferFlow({ ...base, email, id, mode: "send" });
-    expect(first.kind).toBe("sent");
+    await flow({ ...base, email, id, mode: "send" });
+    const old = await screen(id); // la pantalla se pintó con 1 envío
+    expect((await flow({ ...base, ...old, email, id, mode: "resend", confirmResend: true })).kind).toBe("sent");
     const hash = (await row(id)).token_hash;
-    const staleDb: OfferDb = { rpc: (fn, args) => (fn === "admin_offer_detail" ? Promise.resolve({ data: staleDetail, error: null }) : db.rpc(fn, args)) };
-    const e = await sendOfferFlow({ ...base, deps: { db: staleDb }, email, id, mode: "send" }).catch((x) => x);
+    const e = await flow({ ...base, ...old, email, id, mode: "resend", confirmResend: true }).catch((x) => x);
     expect(e).toBeInstanceOf(OfferError);
     expect((e as OfferError).code).toBe("transition_invalid");
     expect(noticeForOfferError(e)).toBe("error-estado");
     expect((await row(id)).token_hash).toBe(hash);
-    expect((await row(id)).send_count).toBe(1);
-    expect(sent).toHaveLength(1);
+    expect((await row(id)).send_count).toBe(2);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("L1 (residuo): el recuento es el que PINTÓ la pantalla, no una relectura: un reenvío desde una pantalla vieja no rota el enlace que otro administrador acaba de enviar", async () => {
+    const other = { id: SUPPORT, email: "soporte@ecc.test" };
+    await t.db.query(`update public.staff set role = 'admin' where user_id = $1`, [SUPPORT]);
+    try {
+      const id = await draft();
+      const { email, sent } = emailDouble();
+      await flow({ ...base, email, id, mode: "send" });
+      const screenOfA = await screen(id); // A ve «Reenviar» con 1 envío
+      expect((await flow({ ...base, actor: other, email, id, mode: "resend", confirmResend: true })).kind).toBe("sent"); // B reenvía (L2)
+      const l2 = (await row(id)).token_hash;
+      const e = await flow({ ...base, ...screenOfA, email, id, mode: "resend", confirmResend: true }).catch((x) => x);
+      expect(e).toBeInstanceOf(OfferError);
+      expect(noticeForOfferError(e)).toBe("error-estado");
+      expect((await row(id)).token_hash).toBe(l2);
+      expect((await row(id)).send_count).toBe(2);
+      expect(sent).toHaveLength(2);
+      // con la pantalla recargada (2 envíos) sí se puede reenviar
+      expect((await flow({ ...base, email, id, mode: "resend", confirmResend: true })).kind).toBe("sent");
+      expect((await row(id)).send_count).toBe(3);
+    } finally {
+      await t.db.query(`update public.staff set role = 'support' where user_id = $1`, [SUPPORT]);
+    }
+  });
+
+  it("N2: un borrador editado después de revisarlo no se envía: la base rechaza el updated_at viejo y avisa de recargar; con la pantalla recargada se envía lo nuevo", async () => {
+    const id = await draft();
+    const { email, sent } = emailDouble();
+    const reviewed = await screen(id); // el administrador revisa 900,00 €
+    await updateOfferDraft(deps, actor, id, { recipient_email: "ana@acme.test", title: "Representación fiscal", items: [{ description: "Alta en el registro de IVA", quantity: 1, unit_amount_cents: 900_000 }] });
+    const e = await flow({ ...base, ...reviewed, email, id, mode: "send" }).catch((x) => x);
+    expect(e).toBeInstanceOf(OfferError);
+    expect((e as OfferError).code).toBe("transition_invalid");
+    expect((e as OfferError).hint).toBe("updated_at");
+    expect(noticeForOfferError(e)).toBe("contenido-cambiado");
+    expect(OFFER_NOTICES["contenido-cambiado"]!.text).toMatch(/recárgala/);
+    expect((await row(id)).status).toBe("draft");
+    expect(sent).toHaveLength(0);
+    const r = await flow({ ...base, email, id, mode: "send" }); // pantalla recargada
+    expect(r.kind === "sent" && r.sent.amountCents).toBe(900_000);
   });
 
   it("un reenvío sin confirmar se rechaza sin tocar nada; confirmado, rota el enlace", async () => {
     const id = await draft();
     const { email, sent } = emailDouble();
-    await sendOfferFlow({ ...base, email, id, mode: "send" });
+    await flow({ ...base, email, id, mode: "send" });
     const hash = (await row(id)).token_hash;
-    expect(await sendOfferFlow({ ...base, email, id, mode: "resend" })).toEqual({ kind: "refused", notice: "confirmar-reenvio" });
+    expect(await flow({ ...base, email, id, mode: "resend" })).toEqual({ kind: "refused", notice: "confirmar-reenvio" });
     expect((await row(id)).token_hash).toBe(hash);
     expect(sent).toHaveLength(1);
-    expect((await sendOfferFlow({ ...base, email, id, mode: "resend", confirmResend: true })).kind).toBe("sent");
+    expect((await flow({ ...base, email, id, mode: "resend", confirmResend: true })).kind).toBe("sent");
     expect((await row(id)).token_hash).not.toBe(hash);
   });
 
   it("L2: el correo sale con el importe y la periodicidad que devolvió la base al enviar, no con una lectura aparte", async () => {
     const id = await draft({ items: [{ description: "Alta", quantity: 3, unit_amount_cents: 123_450 }] });
     const { email, sent } = emailDouble();
-    const r = await sendOfferFlow({ ...base, email, id, mode: "send" });
+    const r = await flow({ ...base, email, id, mode: "send" });
     if (r.kind !== "sent") throw new Error("debía enviarse");
     expect(r.sent).toMatchObject({ amountCents: 370_350, billingInterval: "one_off" });
     expect(sent[0]!.text).toContain("3.703,50 €");

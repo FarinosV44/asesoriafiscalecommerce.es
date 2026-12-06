@@ -133,6 +133,30 @@ describe("admin_offer_send: recuento esperado bajo el cerrojo (L1) e importe en 
     expect((await t.db.query<{ n: number }>(`select count(*)::int as n from pg_proc where proname = 'admin_offer_send'`)).rows[0]!.n).toBe(1);
   });
 
+  it("N2: en el primer envío, un updated_at distinto del que vio la pantalla es offer_transition_invalid (hint updated_at) y no congela ni envía nada", async () => {
+    const id = await draft();
+    const seen = (await t.db.query<{ u: string }>(`select to_jsonb(updated_at)#>>'{}' as u from public.offers where id = $1`, [id])).rows[0]!.u;
+    // otro administrador edita el borrador después de que este lo revisara
+    await svc(`select public.admin_offer_update($1, 'admin@ecc.test', $2, $3::jsonb)`, [ADMIN, id, JSON.stringify({ items: [{ description: "Alta", quantity: 1, unit_amount_cents: 900_000 }] })]);
+    const tok = generateLinkToken();
+    await expect(svc(`select public.admin_offer_send($1, 'admin@ecc.test', $2, $3, 'v1', 0, $4::timestamptz)`, [ADMIN, id, tok.hash, seen])).rejects.toMatchObject({ message: expect.stringMatching(/offer_transition_invalid/), hint: "updated_at" });
+    const row = (await t.db.query<{ status: string; token_hash: string | null; content_sha256: string | null; send_count: number }>(`select status, token_hash, content_sha256, send_count from public.offers where id = $1`, [id])).rows[0]!;
+    expect(row).toEqual({ status: "draft", token_hash: null, content_sha256: null, send_count: 0 });
+    // con el updated_at actual (pantalla recargada) se envía el contenido nuevo
+    const now = (await t.db.query<{ u: string }>(`select to_jsonb(updated_at)#>>'{}' as u from public.offers where id = $1`, [id])).rows[0]!.u;
+    const ok = await svc<{ r: Record<string, unknown> }>(`select public.admin_offer_send($1, 'admin@ecc.test', $2, $3, 'v1', 0, $4::timestamptz) as r`, [ADMIN, id, tok.hash, now]);
+    expect(ok[0]!.r.amount_cents).toBe(900_000);
+  });
+
+  it("N2: sin updated_at (null) no se comprueba, y un reenvío no lo comprueba (ver la ficha ya cambia updated_at)", async () => {
+    const id = await draft();
+    await send(id, 0); // null: sin comprobación
+    const stale = "2020-01-01T00:00:00+00:00";
+    const tok = generateLinkToken();
+    const r = await svc<{ r: Record<string, unknown> }>(`select public.admin_offer_send($1, 'admin@ecc.test', $2, $3, 'v1', 1, $4::timestamptz) as r`, [ADMIN, id, tok.hash, stale]);
+    expect(r[0]!.r.resend).toBe(true);
+  });
+
   it("solo service_role lo ejecuta", async () => {
     const id = await draft();
     const tok = generateLinkToken();
@@ -156,6 +180,13 @@ describe("admin_offer_audit_stripe (L3)", () => {
     expect(r[0]!.meta).toEqual({ reference: expect.stringMatching(/^ECC-O-/), outcome: "ok", count: 2 });
     expect((await rows(id, "offer.sub_cancel_stripe"))[0]!.meta.outcome).toBe("failed");
     expect((await rows(id, "offer.session_expired"))[0]!.meta.outcome).toBe("completed");
+  });
+
+  it("N3: un resultado o una acción NULL se rechazan con offer_invalid_data (el «not in» no los para) y no dejan fila", async () => {
+    const id = await some();
+    await expect(svc(`select public.admin_offer_audit_stripe($1, 'a@b.test', $2, 'offer.refund_requested', null)`, [ADMIN, id])).rejects.toThrow(/offer_invalid_data/);
+    await expect(svc(`select public.admin_offer_audit_stripe($1, 'a@b.test', $2, null, 'ok')`, [ADMIN, id])).rejects.toThrow(/offer_invalid_data/);
+    expect(await rows(id, "offer.refund_requested")).toHaveLength(0);
   });
 
   it("rechaza acciones y resultados fuera de la lista cerrada, ofertas inexistentes y a quien no es administrador", async () => {
@@ -187,7 +218,7 @@ describe("reversión", () => {
     // admin_offer_send vuelve a su firma de 5 argumentos y la función de rastro de Stripe desaparece
     const sig = (await own.db.query<{ a: string }>(`select pg_get_function_identity_arguments(oid) as a from pg_proc where proname = 'admin_offer_send'`)).rows.map((r) => r.a);
     expect(sig).toHaveLength(1);
-    expect(sig[0]).not.toMatch(/p_expect_send_count/);
+    expect(sig[0]).not.toMatch(/p_expect_send_count|p_expect_updated_at/);
     expect((await own.db.query(`select 1 from pg_proc where proname = 'admin_offer_audit_stripe'`)).rows).toEqual([]);
     await expect(own.as(ADMIN, "aal2", `select * from public.admin_offer_list($1, 'a@b.test')`, [ADMIN])).rejects.toThrow(/permission denied/);
   }, 120_000);

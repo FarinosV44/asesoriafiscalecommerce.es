@@ -93,7 +93,7 @@ export function trailDetail(e: Pick<OfferTrailEntry, "action" | "meta">): string
   if (typeof m.settling_payment === "boolean" && m.settling_payment) bits.push("con pago en curso");
   if (typeof m.open_sessions === "number" && m.open_sessions > 0) bits.push(`${m.open_sessions} sesión(es) de pago abiertas`);
   if (typeof m.reason_chars === "number" && m.reason_chars > 0) bits.push("con motivo");
-  if (typeof m.outcome === "string" && m.outcome in STRIPE_OUTCOME_LABEL) {
+  if (typeof m.outcome === "string" && Object.hasOwn(STRIPE_OUTCOME_LABEL, m.outcome)) {
     const n = typeof m.count === "number" && m.count > 1 ? ` (${m.count})` : "";
     bits.push(`resultado: ${STRIPE_OUTCOME_LABEL[m.outcome]}${n}`);
   }

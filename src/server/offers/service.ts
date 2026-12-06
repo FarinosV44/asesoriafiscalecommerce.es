@@ -114,8 +114,16 @@ export interface SentOffer {
  * TERMS_VERSION vigente, la pone el llamante). Un reenvío (solo con el enlace aún vigente) rota el enlace (el anterior deja de
  * valer) y renueva la caducidad. Devuelve el enlace en claro: quien llama lo mete en el correo y lo descarta.
  */
-export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts: { termsVersion: string; expectSendCount?: number }): Promise<SentOffer> {
+/** Marca de tiempo tal como la devuelve la ficha (ISO con zona, hasta microsegundos): se pasa a la base como texto, sin pasar por Date (perdería los microsegundos). */
+export const OFFER_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/;
+
+/**
+ * `expectSendCount` y `expectUpdatedAt` son lo que PINTÓ la pantalla (campos ocultos del formulario), no una relectura: la base los compara
+ * bajo el cerrojo de la fila (L1: otro envío se adelantó; N2: el borrador se editó después de revisarlo, solo en el primer envío).
+ */
+export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts: { termsVersion: string; expectSendCount?: number; expectUpdatedAt?: string }): Promise<SentOffer> {
   if (opts.expectSendCount !== undefined && !(Number.isInteger(opts.expectSendCount) && opts.expectSendCount >= 0 && opts.expectSendCount <= 10_000)) throw new OfferError("invalid", "send_count");
+  if (opts.expectUpdatedAt !== undefined && !(opts.expectUpdatedAt.length <= 40 && OFFER_TIMESTAMP_RE.test(opts.expectUpdatedAt))) throw new OfferError("invalid", "updated_at");
   const a = parseActor(actor);
   const offerId = parseId(id);
   const { token, hash } = (deps.newToken ?? generateLinkToken)();
@@ -127,6 +135,7 @@ export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts:
     p_terms_version: opts.termsVersion,
     // Comprobación bajo el cerrojo de la fila: si otra petición se adelantó, la base responde offer_transition_invalid y no rota el enlace (L1).
     p_expect_send_count: opts.expectSendCount ?? null,
+    p_expect_updated_at: opts.expectUpdatedAt ?? null,
   });
   return {
     id: String(r.id),

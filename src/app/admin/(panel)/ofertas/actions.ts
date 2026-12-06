@@ -14,7 +14,7 @@ import { liveDeliverDeps } from "@/server/email/account-emails";
 import { OFFER_RECURRING_PORTAL_READY } from "@/server/offers/checkout-params";
 import { OfferError } from "@/server/offers/errors";
 import { offerLimited } from "@/server/offers/rate-limits";
-import { createOfferDraft, updateOfferDraft } from "@/server/offers/service";
+import { createOfferDraft, OFFER_TIMESTAMP_RE, updateOfferDraft } from "@/server/offers/service";
 import { anonymiseOfferFlow, cancelOfferFlow, cancelSubscriptionFlow, declineOfferFlow, noticeForOfferError, sendOfferFlow, stripeOpsFrom, type StripeOps } from "@/server/offers/staff-ops";
 
 /**
@@ -45,6 +45,14 @@ const reasonOf = (form: FormData): string | null => {
   const r = typeof raw === "string" ? raw.trim().slice(0, 300) : "";
   return r === "" ? null : r;
 };
+/** Entero ≥ 0 escrito solo con cifras (el recuento de envíos que pintó la pantalla); lo demás es null. */
+const countOf = (raw: FormDataEntryValue | null): number | null => {
+  if (typeof raw !== "string" || !/^\d{1,5}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n <= 10_000 ? n : null;
+};
+/** Marca de tiempo tal como la pintó la ficha (se pasa a la base como texto: Date perdería los microsegundos). */
+const stampOf = (raw: FormDataEntryValue | null): string | null => (typeof raw === "string" && raw.length <= 40 && OFFER_TIMESTAMP_RE.test(raw) ? raw : null);
 const stripeOps = (): StripeOps | null => {
   const client = stripe();
   return client ? stripeOpsFrom(client) : null;
@@ -98,8 +106,13 @@ export async function sendOfferAction(_prev: SendOfferState, form: FormData): Pr
   const mode = form.get("mode") === "resend" ? "resend" : "send";
   const lang = form.get("lang") === "en" ? "en" : "es";
   if (offerLimited("send", admin.user.id)) return { ok: false, notice: "limite-uso" };
+  // Lo que vio la pantalla (L1 y N2): el recuento de envíos y el updated_at van en campos ocultos y se validan aquí; la base los compara
+  // bajo el cerrojo. Sin ellos (formulario viejo o manipulado) no se envía nada: recargar la ficha los vuelve a pintar.
+  const expectSendCount = countOf(form.get("expect_send_count"));
+  const expectUpdatedAt = stampOf(form.get("expect_updated_at"));
+  if (expectSendCount === null || expectUpdatedAt === null) return { ok: false, notice: "error-estado" };
   try {
-    const r = await sendOfferFlow({ deps: offerDeps(admin), actor: offerActor(admin), email: liveDeliverDeps(), id, mode, lang, termsVersion: TERMS_VERSION, recurringOpen: OFFER_RECURRING_PORTAL_READY, confirmResend: form.get("confirm_resend") === "on" });
+    const r = await sendOfferFlow({ deps: offerDeps(admin), actor: offerActor(admin), email: liveDeliverDeps(), id, mode, lang, termsVersion: TERMS_VERSION, recurringOpen: OFFER_RECURRING_PORTAL_READY, confirmResend: form.get("confirm_resend") === "on", expectSendCount, expectUpdatedAt });
     revalidatePath(BASE);
     revalidatePath(`${BASE}${id}/`);
     if (r.kind === "refused") return { ok: false, notice: r.notice };

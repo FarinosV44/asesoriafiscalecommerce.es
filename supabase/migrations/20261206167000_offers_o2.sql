@@ -1,7 +1,7 @@
 -- =====================================================================
 -- OFFERS O2 (superadmin: /admin/ofertas/ y correo): lo que las pantallas necesitan de la base.
 --   1. email_log.kind admite 'offer_sent' (el correo con el enlace de la oferta; el titular del registro es quien la envía).
---   3. admin_offer_send recibe p_expect_send_count (comprobación bajo el cerrojo) y devuelve importe y periodicidad (L1, L2).
+--   3. admin_offer_send recibe p_expect_send_count y p_expect_updated_at (comprobaciones bajo el cerrojo) y devuelve importe y periodicidad (L1, L2, N2).
 --   4. admin_offer_audit_stripe: rastro de las llamadas a Stripe del personal (L3).
 --   2. admin_offer_list devuelve además settling_overdue: pago en curso desde hace más de 7 días (aviso del listado, nota c de la
 --      auditoría final de O1). Cambia el tipo devuelto, así que se borra y se vuelve a crear con los mismos privilegios.
@@ -58,10 +58,11 @@ revoke all on function public.admin_offer_list(uuid, text, text, text, timestamp
 grant execute on function public.admin_offer_list(uuid, text, text, text, timestamptz, uuid, integer) to service_role;
 
 -- ---------------------------------------------------------------------
--- 3. admin_offer_send (L1, L2 de la auditoría de O2): p_expect_send_count y devuelve importe y periodicidad.
+-- 3. admin_offer_send (L1, L2, N2 de la auditoría de O2): p_expect_send_count, p_expect_updated_at y devuelve importe y periodicidad.
 -- ---------------------------------------------------------------------
 drop function if exists public.admin_offer_send(uuid, text, uuid, text, text);
-create function public.admin_offer_send(p_admin uuid, p_admin_email text, p_id uuid, p_token_hash text, p_terms_version text, p_expect_send_count integer default null)
+create function public.admin_offer_send(p_admin uuid, p_admin_email text, p_id uuid, p_token_hash text, p_terms_version text, p_expect_send_count integer default null,
+  p_expect_updated_at timestamptz default null)
 returns jsonb
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -87,6 +88,12 @@ begin
     raise exception 'offer_not_sendable' using errcode = 'P0001', hint = case when o.status in ('sent', 'viewed') then 'expired' else o.status end;
   end if;
   v_first := o.status = 'draft';
+  -- N2 de la re-auditoría: el primer envío congela el contenido, así que quien lo envía dice qué versión del borrador revisó (el updated_at que
+  -- pintó la pantalla). Si otro lo editó después, no se congela ni se envía lo que nadie ha visto: el administrador recarga y revisa. Solo
+  -- en el primer envío: en un reenvío el contenido ya está congelado y updated_at cambia con cada visita del destinatario.
+  if v_first and p_expect_updated_at is not null and o.updated_at <> p_expect_updated_at then
+    raise exception 'offer_transition_invalid' using errcode = 'P0001', hint = 'updated_at';
+  end if;
   if v_first then
     if p_terms_version is null or p_terms_version !~ '^[A-Za-z0-9._-]{1,40}$' then
       raise exception 'offer_invalid_data' using errcode = '22023', hint = 'terms_version';
@@ -115,8 +122,8 @@ begin
                             'content_sha256', v_sha, 'resend', not v_first, 'amount_cents', o.amount_cents, 'billing_interval', o.billing_interval);
 end $$;
 
-revoke all on function public.admin_offer_send(uuid, text, uuid, text, text, integer) from public, anon, authenticated;
-grant execute on function public.admin_offer_send(uuid, text, uuid, text, text, integer) to service_role;
+revoke all on function public.admin_offer_send(uuid, text, uuid, text, text, integer, timestamptz) from public, anon, authenticated;
+grant execute on function public.admin_offer_send(uuid, text, uuid, text, text, integer, timestamptz) to service_role;
 
 -- ---------------------------------------------------------------------
 -- 4. admin_offer_audit_stripe (L3): rastro de cada llamada a Stripe que hace el personal, con quién la pidió y el código de resultado
@@ -129,10 +136,10 @@ declare
   o public.offers;
 begin
   perform app_private.require_admin_user(p_admin);
-  if p_action not in ('offer.refund_requested', 'offer.sub_cancel_stripe', 'offer.session_expired') then
+  if p_action is null or p_action not in ('offer.refund_requested', 'offer.sub_cancel_stripe', 'offer.session_expired') then
     raise exception 'offer_invalid_data' using errcode = '22023', hint = 'action';
   end if;
-  if p_outcome not in ('ok', 'already', 'completed', 'failed', 'unavailable') then
+  if p_outcome is null or p_outcome not in ('ok', 'already', 'completed', 'failed', 'unavailable') then
     raise exception 'offer_invalid_data' using errcode = '22023', hint = 'outcome';
   end if;
   select * into o from public.offers where id = p_id;

@@ -33,11 +33,16 @@ export function SendOfferPanel({
   action,
   offerId,
   mode,
+  sendCount,
+  updatedAt,
   blockedReason,
 }: {
   action: (prev: SendOfferState, form: FormData) => Promise<SendOfferState>;
   offerId: string;
   mode: "send" | "resend";
+  /** Envíos que llevaba la oferta al pintar la pantalla y su `updated_at`: viajan en campos ocultos y la base los comprueba al enviar (L1, N2). */
+  sendCount: number;
+  updatedAt: string;
   /** Si la oferta no se puede enviar ahora (p. ej. cuota recurrente con la puerta cerrada): se explica y no hay botón. */
   blockedReason: string | null;
 }) {
@@ -105,6 +110,8 @@ export function SendOfferPanel({
           <form action={formAction} className="grid gap-3">
             <input type="hidden" name="id" value={offerId} />
             <input type="hidden" name="mode" value={mode} />
+            <input type="hidden" name="expect_send_count" value={sendCount} />
+            <input type="hidden" name="expect_updated_at" value={updatedAt} />
             <FilterField label="Idioma del correo">
               <select name="lang" defaultValue="es" className={inputClass}>
                 <option value="es">Español</option>

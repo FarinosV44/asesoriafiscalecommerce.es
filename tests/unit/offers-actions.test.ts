@@ -40,6 +40,16 @@ const digestOf = async (p: Promise<unknown>) => {
   }
   return "ok";
 };
+const screen = () => ({ expect_send_count: "0", expect_updated_at: "2026-12-06T10:00:00.123456+00:00" });
+const DETAIL = {
+  id: ID, reference: "ECC-O-1", status: "sent", stored_status: "sent", recipient_email: "ana@acme.test", recipient_name: null, entity_id: null, title: "Oferta",
+  items: [{ description: "Alta", quantity: 1, unit_amount_cents: 90_000 }], amount_cents: 90_000, currency: "eur", billing_interval: "one_off", grants_plan: null,
+  plan_limits: {}, engagement_template: null, conditions: null, validity_days: 30, terms_version: "v1", content_sha256: "a".repeat(64), send_count: 1,
+  sent_at: null, last_sent_at: null, expires_at: null, first_viewed_at: null, accepted_at: null, accepted_by_email: null, paid_at: null, declined_at: null,
+  refunded_at: null, cancelled_at: null, cancelled_by: null, has_link: true, anonymised_at: null, stripe_checkout_session_id: null, stripe_subscription_id: null,
+  stripe_payment_intent_id: null, stripe_refund_id: null, sessions: [], refunds: [], sub_cancel_at: null, sub_cancel_by: null, created_by: null,
+  created_at: "2026-12-06T09:00:00+00:00", updated_at: "2026-12-06T10:00:00+00:00",
+};
 const okForm = { recipient_email: "ana@acme.test", title: "Oferta", billing_interval: "one_off", item_description: "Alta", item_quantity: "1", item_price: "900", validity_days: "30" };
 
 beforeEach(() => {
@@ -93,7 +103,47 @@ describe("sendOfferAction", () => {
   it("un id inválido es 404; un envío rechazado devuelve la clave cerrada del aviso", async () => {
     expect(await digestOf(actions.sendOfferAction(null, form({ id: "x", mode: "send" })))).toContain("404");
     h.db.on("admin_offer_detail", () => null);
-    expect(await actions.sendOfferAction(null, form({ id: ID, mode: "send", lang: "es" }))).toEqual({ ok: false, notice: "no-existe" });
+    expect(await actions.sendOfferAction(null, form({ id: ID, mode: "send", lang: "es", ...screen() }))).toEqual({ ok: false, notice: "no-existe" });
+  });
+
+  it("L1 residuo y N2: sin el recuento y el updated_at que pintó la pantalla (o con valores que no son lo esperado) no se llega a la base", async () => {
+    const calls = () => h.db.calls.filter((c) => c.rpc === "admin_offer_detail" || c.rpc === "admin_offer_send").length;
+    const bad: Record<string, string>[] = [
+      {}, // campos ocultos ausentes
+      { expect_send_count: "1" }, // falta updated_at
+      { expect_updated_at: "2026-12-06T10:00:00.123456+00:00" }, // falta el recuento
+      { ...screen(), expect_send_count: "-1" },
+      { ...screen(), expect_send_count: "1.5" },
+      { ...screen(), expect_send_count: "1e3" },
+      { ...screen(), expect_send_count: " 1" },
+      { ...screen(), expect_send_count: "" },
+      { ...screen(), expect_send_count: "99999999999999999999" },
+      { ...screen(), expect_send_count: "10001" },
+      { ...screen(), expect_updated_at: "ayer" },
+      { ...screen(), expect_updated_at: "2026-12-06" },
+      { ...screen(), expect_updated_at: "2026-12-06T10:00:00Z'; drop table offers;--" },
+      { ...screen(), expect_updated_at: "x".repeat(5000) },
+    ];
+    for (const extra of bad) {
+      expect(await actions.sendOfferAction(null, form({ id: ID, mode: "send", lang: "es", ...extra })), JSON.stringify(extra).slice(0, 80)).toEqual({ ok: false, notice: "error-estado" });
+    }
+    expect(calls()).toBe(0);
+    // un valor válido llega a la base
+    h.db.on("admin_offer_detail", () => null);
+    expect(await actions.sendOfferAction(null, form({ id: ID, mode: "send", lang: "es", expect_send_count: "0", expect_updated_at: "2026-12-06T10:00:00.123456+00:00" }))).toEqual({ ok: false, notice: "no-existe" });
+    expect(calls()).toBe(1);
+  });
+
+  it("a la base va lo que PINTÓ la pantalla (no una relectura de la ficha): p_expect_send_count y p_expect_updated_at salen del formulario", async () => {
+    h.db.on("admin_offer_detail", () => ({ ...DETAIL, send_count: 5, updated_at: "2026-12-06T12:00:00.5+00:00" })); // la ficha actual ya va por el envío 5
+    h.db.on("admin_offer_send", () => {
+      throw new Error("offer_transition_invalid");
+    });
+    const r = await actions.sendOfferAction(null, form({ id: ID, mode: "resend", lang: "es", confirm_resend: "on", expect_send_count: "1", expect_updated_at: "2026-12-06T10:00:00.123456+00:00" }));
+    expect(r).toEqual({ ok: false, notice: "error-estado" });
+    const call = h.db.calls.find((c) => c.rpc === "admin_offer_send")!;
+    expect(call.args.p_expect_send_count).toBe(1);
+    expect(call.args.p_expect_updated_at).toBe("2026-12-06T10:00:00.123456+00:00");
   });
 });
 

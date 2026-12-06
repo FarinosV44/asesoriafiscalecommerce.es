@@ -249,7 +249,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
 
         <div className="grid min-w-0 gap-5 max-xl:contents">
           <div className="grid min-w-0 gap-5 empty:hidden max-xl:order-1">
-            {sendable ? <SendOfferPanel action={sendOfferAction} offerId={d.id} mode={stored === "draft" ? "send" : "resend"} blockedReason={blockedReason} /> : null}
+            {sendable ? <SendOfferPanel action={sendOfferAction} offerId={d.id} mode={stored === "draft" ? "send" : "resend"} sendCount={d.send_count} updatedAt={d.updated_at} blockedReason={blockedReason} /> : null}
 
             {stored === "draft" ? (
               <Panel title="Editar" description="Solo los borradores se editan: al enviarla, el contenido queda congelado.">

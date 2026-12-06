@@ -115,6 +115,7 @@ export const OFFER_NOTICES: Record<string, Notice> = {
   },
   "limite-uso": { tone: "error", text: "Demasiadas acciones seguidas. Espera unos minutos y vuelve a intentarlo." },
   "no-existe": { tone: "error", text: "La oferta no existe." },
+  "contenido-cambiado": { tone: "error", text: "La oferta se ha modificado desde que abriste la ficha: recárgala, revisa el contenido y vuelve a enviarla." },
   "error-estado": { tone: "error", text: "El estado de la oferta ha cambiado: recarga la ficha y vuelve a intentarlo." },
   error: { tone: "error", text: "No se ha podido completar la operación. Inténtalo de nuevo; si persiste, mira el estado del sistema." },
 };

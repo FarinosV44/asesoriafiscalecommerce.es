@@ -53,7 +53,7 @@ grant execute on function public.admin_offer_list(uuid, text, text, text, timest
 
 -- admin_offer_audit_stripe se borra (sus filas de admin_audit_log se conservan: son historia) y admin_offer_send vuelve a su forma de 20261206110000_offers.sql.
 drop function if exists public.admin_offer_audit_stripe(uuid, text, uuid, text, text, integer);
-drop function if exists public.admin_offer_send(uuid, text, uuid, text, text, integer);
+drop function if exists public.admin_offer_send(uuid, text, uuid, text, text, integer, timestamptz);
 create or replace function public.admin_offer_send(p_admin uuid, p_admin_email text, p_id uuid, p_token_hash text, p_terms_version text)
 returns jsonb
 language plpgsql volatile security definer set search_path = public, pg_temp as $$

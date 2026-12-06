@@ -105,5 +105,7 @@ describe("trailActionLabel y trailDetail", () => {
     expect(trailDetail({ action: "offer.refund_requested", meta: { reference: "ECC-O-1", outcome: "already", count: 1 } })).toBe("resultado: ya estaba hecho");
     expect(trailDetail({ action: "offer.session_expired", meta: { outcome: "ok", count: 3 } })).toBe("resultado: hecho (3)");
     expect(trailDetail({ action: "offer.session_expired", meta: { outcome: "sk_live_x" } })).toBe("");
+    // N3: nombres heredados del prototipo no son resultados (con «in» salían como texto de una función)
+    for (const outcome of ["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf"]) expect(trailDetail({ action: "offer.refund_requested", meta: { outcome } }), outcome).toBe("");
   });
 });
