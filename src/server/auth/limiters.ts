@@ -4,8 +4,9 @@ import { groupIpKey } from "./ip-group";
 
 /**
  * Límites en memoria (por instancia) de los correos de acceso y de los cambios de seguridad, sobre el limitador de
- * `src/lib/leads/rate-limit.ts` (ventana fija por clave, con tope de claves). Los mismos valores que en AFD. La clave ya lleva
- * su ámbito; aquí se añade el prefijo de uso para no chocar con `lead:` ni `mcp:`.
+ * `src/lib/leads/rate-limit.ts` (ventana fija por clave). Los mismos valores que en AFD. El PREFIJO de cada clave es su ámbito y
+ * cada ámbito tiene su mapa de claves (R1, D-077): las claves de `auth-ip`, `auth-email_day`, `registration-write`… no comparten
+ * mapa con `lead:` ni entre sí, y los ámbitos de alto valor fallan cerrado al llenarse (nunca liberan a quien está limitado).
  */
 const WINDOW_15_MIN = 15 * 60_000;
 
@@ -21,6 +22,12 @@ function globalPerHour(env: NodeJS.ProcessEnv = process.env): number {
 const LIMITS: Record<LimitScope, (env: NodeJS.ProcessEnv) => { max: number; windowMs: number }> = {
   /** Por IP (IPv6 por /48): 10 cada 15 min. */
   ip: () => ({ max: 10, windowMs: WINDOW_15_MIN }),
+  /**
+   * Por IP (IPv6 por /48) y dirección (operación:correo normalizado) y día: 4. Es el cupo que una sola IP puede gastar sobre la
+   * dirección de otra persona (R2): muy por debajo del diario de la dirección (10), de modo que hacen falta al menos tres IP
+   * distintas para agotarlo. Se comprueba ANTES que `email` y `email_day`: quien ya ha agotado el suyo no gasta el de la dirección.
+   */
+  ip_email: () => ({ max: 4, windowMs: 24 * 60 * 60_000 }),
   /**
    * Por IP (IPv6 por /48) y hora: una quinta parte del tope global (mínimo 1). Una sola IP no puede agotar el presupuesto de
    * todos (auditoría S3); el tope global sigue protegiendo frente a muchas IP.
@@ -43,7 +50,7 @@ const LIMITS: Record<LimitScope, (env: NodeJS.ProcessEnv) => { max: number; wind
 
 export function allowAccess(scope: LimitScope, key: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()): boolean {
   const l = LIMITS[scope](env);
-  return allow(`auth-email:${scope}:${key}`, l.max, l.windowMs, now);
+  return allow(`auth-${scope}:${key}`, l.max, l.windowMs, now);
 }
 
 /** Cambios de seguridad de una cuenta (nueva contraseña, 2FA): 5 por minuto y titular. */
@@ -66,14 +73,61 @@ export function allowProfileUpdate(userId: string, now = Date.now()): boolean {
   return allow(`profile-update:${userId}`, 20, 60_000, now);
 }
 
+/** Acciones de usuarios de la empresa (invitar, revocar, cambiar rol, quitar, salir): 30 por minuto y titular. Va ANTES de leer pertenencias (docs/TEAM.md). */
+export function allowTeamAction(userId: string, now = Date.now()): boolean {
+  return allow(`team-action:${userId}`, 30, 60_000, now);
+}
+
+/** Aceptar una invitación (POST explícito): 10 por minuto y titular. Va antes de leer la cookie y de llamar a la base. */
+export function allowInvitationAccept(userId: string, now = Date.now()): boolean {
+  return allow(`invitation-accept:${userId}`, 10, 60_000, now);
+}
+
+/**
+ * Página pública de la invitación (lee con service_role antes de iniciar sesión): 30 por minuto y por IP (`limitIp`: null si la IP no
+ * es fiable, y entonces solo manda el tope global) y 600 por minuto en total. Va ANTES de la lectura de la base de datos.
+ */
+export function allowInvitationLookup(ip: string | null, now = Date.now()): boolean {
+  if (ip && !allow(`invitation-lookup:ip:${ip}`, 30, 60_000, now)) return false;
+  return allow("invitation-lookup:global", 600, 60_000, now);
+}
+
+/**
+ * La misma consulta con sesión iniciada: 30 por minuto y PERSONA, sin tope global. Así quien ya está dentro no gasta (ni agota) el cupo
+ * del anónimo, y una avalancha anónima no le impide ver su invitación. Va antes de la lectura de la base de datos.
+ */
+export function allowInvitationLookupUser(userId: string, now = Date.now()): boolean {
+  return allow(`invitation-lookup:user:${userId}`, 30, 60_000, now);
+}
+
 /** Altas, ediciones y borrados de registros por país (D5): 60 por minuto y titular, aparte de los cambios de datos de empresa. */
 export function allowRegistrationWrite(userId: string, now = Date.now()): boolean {
   return allow(`registration-write:${userId}`, 60, 60_000, now);
 }
 
+/**
+ * Cantidades de EPR (`/app/epr/`): 60 ENVÍOS por minuto y titular, aparte de los registros. Un envío de «Guardar cantidades» lleva
+ * hasta 6 materiales (una escritura cada uno), así que el techo real son 360 filas por minuto y titular; un borrado cuenta como un
+ * envío. Se cuenta por envío y no por línea porque el limitador se consulta una vez, antes de leer la pertenencia (el coste que
+ * protege), y la base de datos ya limita por sí sola las filas por empresa y las altas por plan.
+ */
+export function allowEprWrite(userId: string, now = Date.now()): boolean {
+  return allow(`epr-write:${userId}`, 60, 60_000, now);
+}
+
 /** Cambios de empresa activa (selector y lista): 60 por minuto y titular; protege las lecturas de pertenencia de quien repite la acción. */
 export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);
+}
+
+/** Altas, ediciones y borrados de ventas manuales y de importaciones (D7): 60 por minuto y titular. */
+export function allowSalesWrite(userId: string, now = Date.now()): boolean {
+  return allow(`sales-write:${userId}`, 60, 60_000, now);
+}
+
+/** Subidas de CSV de ventas (D7): 5 por minuto y titular (cada una retiene hasta 5 MB en memoria mientras se lee). */
+export function allowSalesUpload(userId: string, now = Date.now()): boolean {
+  return allow(`sales-upload:${userId}`, 5, 60_000, now);
 }
 
 /** Solicitudes de servicio de `/app/servicios/` (unidad D9): 6 por minuto y titular, además del tope diario de la base de datos. */

@@ -13,7 +13,8 @@ const allFiles = srcFiles("");
 
 const SAME_ORIGIN = /\bsameOrigin(Request)?\s*\(/;
 const SESSION = /\b(requireEntityAccess|requireEntity|requireAppSession)\s*\(|\bdeps\.access\s*\(/;
-const LIMIT = /\bdeps\.allow\s*\(|\ballow[A-Z]\w*\s*\(/;
+/** El límite se llama (`deps.allow(`, `allowX(`) o se pasa como función al control de acceso, que lo aplica tras verificar la sesión (D7: `deps.access(id, rol, deps.allow)`). */
+const LIMIT = /\bdeps\.allow\s*[(,)]|\ballow[A-Z]\w*\s*\(/;
 /** Lectura del cuerpo: una LLAMADA (no la definición de la función que lee). */
 const BODY = /\bawait\s+(readBytesCapped\s*\(|(req|request)\.(formData|arrayBuffer|json|text|blob)\s*\()/;
 

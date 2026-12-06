@@ -1,5 +1,5 @@
 import { minimalPdf } from "../unit/helpers/pdf-xref";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
@@ -62,6 +62,8 @@ interface Mock {
   registerError: string | null;
   failObjectUpload: boolean;
   failSign: boolean;
+  /** Usuarios de la empresa (TEAM): lo que devuelven las funciones `team_*` y las llamadas recibidas. */
+  team: TeamMock;
 }
 
 interface MockDoc {
@@ -128,6 +130,92 @@ interface MockEntity {
   profile_updated_at: string | null;
 }
 
+// ── Usuarios de la empresa (TEAM): estado y funciones `team_*` simuladas ──────────────────────────────────────────────────────────
+const MEMBER_ANA = USER_ID;
+const MEMBER_LUCIA = "00000000-0000-4000-8000-0000000000b2";
+const MEMBER_PABLO = "00000000-0000-4000-8000-0000000000b3";
+const MEMBER_CARLA = "00000000-0000-4000-8000-0000000000b4";
+const INVITATION_PENDING = "10000000-0000-4000-8000-000000000001";
+const INVITATION_EXPIRED = "10000000-0000-4000-8000-000000000002";
+const INVITATION_REVOKED = "10000000-0000-4000-8000-000000000003";
+
+interface TeamMember {
+  user_id: string;
+  role: string;
+  joined_at: string;
+  full_name: string | null;
+  email: string | null;
+  is_me: boolean;
+}
+interface TeamInvitation {
+  id: string;
+  role: string;
+  email_hint: string;
+  invited_by: string | null;
+  resent_by: string | null;
+  status: string;
+  created_at: string;
+  last_sent_at: string;
+  expires_at: string;
+  send_count: number;
+}
+interface TeamEvent {
+  id: number;
+  action: string;
+  actor_id: string | null;
+  target_user_id: string | null;
+  invitation_id: string | null;
+  role: string | null;
+  created_at: string;
+}
+interface TeamMock {
+  members: TeamMember[];
+  invitations: TeamInvitation[];
+  events: TeamEvent[];
+  seats: { used: number; limit: number | null } | null;
+  calls: Array<{ fn: string; args: Record<string, unknown> }>;
+  /** Qué responde `team_accept`. */
+  acceptMode: "ok" | "mismatch" | "unverified" | "expired" | "revoked" | "accepted" | "privacy" | "terms" | "seats" | "not_found" | "boom";
+  lookups: number;
+}
+
+/** Tokens de prueba (43 caracteres base64url, la forma real): cada uno corresponde a una invitación simulada. */
+const TOKENS = { ok: "k".repeat(43), evil: "e".repeat(43), expired: "x".repeat(43), revoked: "r".repeat(43), accepted: "a".repeat(43), unknown: "u".repeat(43), broken: "b".repeat(43) } as const;
+/** Mismo secreto que el servidor de la prueba (TEAM_INVITE_TOKEN_SECRET): la base solo guarda el HMAC del token (src/server/team/token-hash.ts). */
+const TEAM_SECRET = process.env.TEAM_INVITE_TOKEN_SECRET ?? "e2e-team-invite-secret-0123456789abcdef0123456789";
+const teamHash = (v: string) => createHmac("sha256", TEAM_SECRET).update(`team-invite:v1:${v}`, "utf8").digest("hex");
+const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
+const HASH_TO_KEY = new Map(Object.entries(TOKENS).map(([k, t]) => [teamHash(t), k as keyof typeof TOKENS]));
+
+const hintOf = (email: string) => `${email[0]}•••@${email.slice(email.indexOf("@") + 1)}`;
+const daysFromNow = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString();
+
+function freshTeam(over: Partial<TeamMock> = {}): TeamMock {
+  return {
+    members: [
+      { user_id: MEMBER_ANA, role: "owner", joined_at: "2026-12-01T10:00:00Z", full_name: "Ana Pérez", email: "ana@acme.example", is_me: true },
+      { user_id: MEMBER_LUCIA, role: "admin", joined_at: "2026-12-02T09:00:00Z", full_name: "Lucía Weber", email: "lucia@acme.example", is_me: false },
+      { user_id: MEMBER_PABLO, role: "member", joined_at: "2026-12-03T09:30:00Z", full_name: null, email: "pablo@acme.example", is_me: false },
+    ],
+    invitations: [
+      { id: INVITATION_PENDING, role: "viewer", email_hint: "c•••@acme.example", invited_by: MEMBER_LUCIA, resent_by: null, status: "pending", created_at: "2026-12-05T10:00:00Z", last_sent_at: "2026-12-05T10:00:00Z", expires_at: daysFromNow(5), send_count: 1 },
+      { id: INVITATION_EXPIRED, role: "member", email_hint: "o•••@old.example", invited_by: MEMBER_ANA, resent_by: null, status: "expired", created_at: "2026-11-20T10:00:00Z", last_sent_at: "2026-11-20T10:00:00Z", expires_at: "2026-11-27T10:00:00Z", send_count: 2 },
+      { id: INVITATION_REVOKED, role: "viewer", email_hint: "r•••@gone.example", invited_by: null, resent_by: null, status: "revoked", created_at: "2026-12-04T10:00:00Z", last_sent_at: "2026-12-04T10:00:00Z", expires_at: daysFromNow(3), send_count: 1 },
+    ],
+    events: [
+      { id: 4, action: "revoke", actor_id: null, target_user_id: null, invitation_id: INVITATION_REVOKED, role: null, created_at: "2026-12-05T11:00:00Z" },
+      { id: 3, action: "invite", actor_id: MEMBER_LUCIA, target_user_id: null, invitation_id: INVITATION_PENDING, role: "viewer", created_at: "2026-12-05T10:00:00Z" },
+      { id: 2, action: "accept", actor_id: MEMBER_PABLO, target_user_id: MEMBER_PABLO, invitation_id: null, role: "member", created_at: "2026-12-03T09:30:00Z" },
+      { id: 1, action: "role_change", actor_id: MEMBER_ANA, target_user_id: MEMBER_LUCIA, invitation_id: null, role: "admin", created_at: "2026-12-02T09:10:00Z" },
+    ],
+    seats: { used: 4, limit: 5 },
+    calls: [],
+    acceptMode: "ok",
+    lookups: 0,
+    ...over,
+  };
+}
+
 const ENTITY_A = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
 const ENTITY_B = "bbbbbbbb-bbbb-4bbb-8bbb-000000000002";
 const ENTITY_FOREIGN = "cccccccc-cccc-4ccc-8ccc-000000000003";
@@ -185,7 +273,7 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null, registrations: [], sales: [], customDeadlines: [], regWrites: [], docs: [], objects: new Map(), docLog: [], registerError: null, failObjectUpload: false, failSign: false };
+const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null, registrations: [], sales: [], customDeadlines: [], regWrites: [], team: freshTeam(), docs: [], objects: new Map(), docLog: [], registerError: null, failObjectUpload: false, failSign: false };
 
 // Calendario (D6): estado del simulado para registros, marcas, plazos propios, recordatorios y el enlace .ics.
 interface Cal {
@@ -229,7 +317,7 @@ function resetCal() {
   cal.feedFetches = 0;
 }
 
-function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null; registrations?: Array<Record<string, unknown>>; sales?: Array<Record<string, unknown>>; customDeadlines?: Array<Record<string, unknown>>; docs?: MockDoc[]; svc?: Partial<SvcState> } = {}) {
+function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null; registrations?: Array<Record<string, unknown>>; sales?: Array<Record<string, unknown>>; customDeadlines?: Array<Record<string, unknown>>; team?: Partial<TeamMock>; docs?: MockDoc[]; svc?: Partial<SvcState> } = {}) {
   mock.docs = over.docs ?? [];
   mock.objects = new Map(mock.docs.map((d) => [d.storage_path, { bytes: Buffer.from("%PDF-1.7\n% prueba\n"), contentType: d.mime_type }]));
   mock.docLog = [];
@@ -249,6 +337,7 @@ function reset(over: { user?: Record<string, unknown>; profile?: Record<string, 
   mock.sales = over.sales ?? [];
   mock.customDeadlines = over.customDeadlines ?? [];
   mock.regWrites = [];
+  mock.team = freshTeam(over.team);
   mock.aal = over.aal ?? "aal1";
   mock.patches = [];
   mock.passwordPuts = [];
@@ -286,6 +375,122 @@ const RANK: Record<string, number> = { viewer: 1, member: 2, admin: 3, owner: 4 
 const atLeast = (entityId: string, min: string) => (RANK[roleIn(entityId) ?? ""] ?? 0) >= RANK[min]!;
 /** Lo que el cliente gestiona de un documento (misma regla que la política `documents_update` y `document_delete`). */
 const manageable = (d: MockDoc) => atLeast(d.entity_id, "member") && !d.evidence && !d.uploaded_by_staff && (d.engagement_id === null || atLeast(d.entity_id, "admin"));
+
+const dbErr = (res: ServerResponse, message: string, hint: string | null = null, code = "P0001") => send(res, 400, { code, message, details: null, hint });
+
+/**
+ * Funciones `team_*` de PostgREST (`POST /rest/v1/rpc/<fn>`). El correo que empieza por «cooldown», «limit», «seats», «member» o
+ * «adminonly» provoca el error de la base de datos correspondiente en `team_invite`. Devuelve true si la ruta era de TEAM.
+ */
+async function teamRpc(p: string, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const m = /^\/rest\/v1\/rpc\/(team_[a-z_]+)$/.exec(p);
+  if (!m || req.method !== "POST") return false;
+  const fn = m[1]!;
+  const args = await body(req);
+  const t = mock.team;
+  t.calls.push({ fn, args });
+  const entityId = String(args.p_entity ?? "");
+  const mine = mock.members.find((x) => x.entity.id === entityId);
+  const myRole = mine?.role ?? null;
+  const manage = myRole === "owner" || myRole === "admin";
+  if (fn === "team_invitation_lookup") {
+    t.lookups++;
+    const key = HASH_TO_KEY.get(String(args.p_token_hash));
+    if (!key || key === "unknown") return send(res, 200, null), true;
+    if (key === "broken") return send(res, 500, { message: "boom" }), true;
+    const base = { legal_name: "Acme GmbH", inviter_name: "Ana Weber", role: "member", expires_at: daysFromNow(6), status: "pending" };
+    const by = { ok: {}, evil: { legal_name: "Evil\nCorp www.corp.test", inviter_name: "Ana‮@evil.com https://evil.test​" }, expired: { status: "expired" }, revoked: { status: "revoked" }, accepted: { status: "accepted" } } as const;
+    return send(res, 200, { ...base, ...by[key] }), true;
+  }
+  if (fn === "team_accept") {
+    switch (t.acceptMode) {
+      case "mismatch":
+        return dbErr(res, "team_email_mismatch"), true;
+      case "unverified":
+        return dbErr(res, "team_email_mismatch", "unverified"), true;
+      case "expired":
+      case "revoked":
+      case "accepted":
+        return dbErr(res, "team_invitation_unavailable", t.acceptMode), true;
+      case "privacy":
+        return dbErr(res, "privacy_not_accepted"), true;
+      case "terms":
+        return dbErr(res, "terms_not_accepted"), true;
+      case "seats":
+        return dbErr(res, "plan_limit:seats"), true;
+      case "not_found":
+        return dbErr(res, "team_invitation_not_found"), true;
+      case "boom":
+        return dbErr(res, "connection reset by peer 10.0.0.7:5432 password=hunter2", null, "XX000"), true;
+    }
+    if (!mock.members.some((x) => x.entity.id === ENTITY_B)) mock.members.push({ role: "member", entity: entityOf({ id: ENTITY_B, legal_name: "Acme GmbH", country_of_establishment: "DE", vat_number: null, created_at: "2026-12-02T10:00:00Z" }) });
+    return send(res, 200, { entity_id: ENTITY_B, legal_name: "Acme GmbH", role: "member", already_member: false }), true;
+  }
+  if (!mine) return dbErr(res, "permission denied", null, "42501"), true;
+  switch (fn) {
+    case "team_list":
+      return send(res, 200, {
+        my_role: myRole,
+        members: t.members.map((x) => ({ ...x, email: manage ? x.email : null })),
+        invitations: manage ? t.invitations : [],
+        seats: manage ? t.seats : null,
+        events: manage ? t.events : [],
+      }), true;
+    case "team_invite": {
+      if (!manage) return dbErr(res, "permission denied", null, "42501"), true;
+      const email = String(args.p_email);
+      const local = email.split("@")[0]!;
+      if (local.startsWith("cooldown")) return dbErr(res, "team_resend_cooldown"), true;
+      if (local.startsWith("limit")) return dbErr(res, "hard_limit:team_invitations_daily"), true;
+      if (local.startsWith("seats")) return dbErr(res, "plan_limit:seats"), true;
+      if (local.startsWith("member")) return dbErr(res, "team_already_member"), true;
+      if (local.startsWith("adminonly") || (myRole === "admin" && args.p_role === "admin")) return dbErr(res, "permission denied", "admin_role_owner_only", "42501"), true;
+      const existing = t.invitations.find((i) => i.email_hint === hintOf(email) && i.status === "pending");
+      const now = new Date().toISOString();
+      if (existing) {
+        existing.send_count++;
+        existing.last_sent_at = now;
+        existing.expires_at = daysFromNow(7);
+        existing.role = String(args.p_role);
+      } else {
+        t.invitations.unshift({ id: `10000000-0000-4000-8000-${String(100 + t.invitations.length).padStart(12, "0")}`, role: String(args.p_role), email_hint: hintOf(email), invited_by: USER_ID, resent_by: null, status: "pending", created_at: now, last_sent_at: now, expires_at: daysFromNow(7), send_count: 1 });
+      }
+      const inv = existing ?? t.invitations[0]!;
+      return send(res, 200, { id: inv.id, entity_id: entityId, role: inv.role, expires_at: inv.expires_at, send_count: inv.send_count, resend: Boolean(existing), company_name: mine.entity.legal_name, inviter_name: "Ana Pérez" }), true;
+    }
+    case "team_revoke_invitation": {
+      if (!manage) return dbErr(res, "permission denied", null, "42501"), true;
+      const inv = t.invitations.find((i) => i.id === args.p_invitation);
+      if (!inv) return dbErr(res, "team_invitation_not_found"), true;
+      if (inv.status !== "pending") return send(res, 200, false), true;
+      inv.status = "revoked";
+      return send(res, 200, true), true;
+    }
+    case "team_change_role": {
+      if (!manage) return dbErr(res, "permission denied", null, "42501"), true;
+      const target = t.members.find((x) => x.user_id === args.p_user);
+      if (!target) return dbErr(res, "team_member_not_found"), true;
+      if (target.role === "owner") return dbErr(res, "team_owner_protected"), true;
+      if (target.is_me) return dbErr(res, "team_self_change"), true;
+      if (target.role === args.p_role) return send(res, 200, false), true;
+      target.role = String(args.p_role);
+      return send(res, 200, true), true;
+    }
+    case "team_remove_member": {
+      if (!manage) return dbErr(res, "permission denied", null, "42501"), true;
+      const i = t.members.findIndex((x) => x.user_id === args.p_user);
+      if (i < 0) return send(res, 200, false), true;
+      t.members.splice(i, 1);
+      return send(res, 200, true), true;
+    }
+    case "team_leave": {
+      if (myRole === "owner") return dbErr(res, "team_owner_protected"), true;
+      mock.members = mock.members.filter((x) => x.entity.id !== entityId);
+      return send(res, 200, true), true;
+    }
+  }
+  return send(res, 404, { msg: `sin simular: ${fn}` }), true;
+}
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
@@ -462,6 +667,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const removed = isService ? prefixes.filter((path) => mock.objects.delete(path)) : [];
     return send(res, 200, removed.map((name) => ({ name, bucket_id: "entity-documents" })));
   }
+  if (await teamRpc(p, req, res)) return;
+  if ((p === "/rest/v1/rpc/accept_terms" || p === "/rest/v1/rpc/accept_privacy_policy") && req.method === "POST") {
+    const a = await body(req);
+    const now = new Date().toISOString();
+    mock.profile = { ...(mock.profile ?? {}), ...(p.endsWith("accept_terms") ? { terms_version: a.p_version, terms_accepted_at: now, business_declared_at: now } : { privacy_accepted_at: now }) };
+    return send(res, 200, true);
+  }
   // ── Servicios (D9) ──
   const eq = (k: string) => {
     const v = url.searchParams.get(k);
@@ -521,6 +733,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   };
   if (p === "/rest/v1/documents" || (p === "/rest/v1/deadline_marks" && !calendarMode)) return send(res, 200, []);
   if (p === "/rest/v1/oss_sales" && req.method === "GET") return send(res, 200, pageOf(mock.sales));
+  // Inicio lee las importaciones vigentes para avisar de las filas sin contar (D7, M2): sin importaciones.
+  if (p === "/rest/v1/sales_imports" && req.method === "GET") return send(res, 200, pageOf([]));
   if (p === "/rest/v1/custom_deadlines" && req.method === "GET" && !calendarMode) return send(res, 200, pageOf(mock.customDeadlines));
   if (p === "/rest/v1/country_registrations" && !calendarMode) {
     const eq = (k: string) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
@@ -2285,6 +2499,864 @@ test.describe("documentos (D8)", () => {
   }
 });
 
+// ══ Usuarios de la empresa (TEAM): /app/ajustes/usuarios/ y /invitacion/ ═══════════════════════════════════════════════════════════
+// Ruta elegida: /app/equipo/ ya es la lista de empresas (D4); los usuarios de la empresa activa viven en Ajustes (docs/TEAM.md).
+/** Una persona distinta por prueba: aceptar tiene límite por persona (10 por minuto) y la suite acepta más veces de las que caben en uno. */
+const ownUser = () => ({ user: { ...baseUser(), id: randomUUID() } });
+const TEAM_URL = "/app/ajustes/usuarios/";
+const SHOTS = "docs/screenshots/team-ui";
+// Cookie de la invitación (L1): con el sitio por https (el servidor de la prueba se compila con el valor por defecto) es `__Host-ecc_invite` con Path=/;
+// con NEXT_PUBLIC_SITE_URL en http es `ecc_invite` con Path=/invitacion/ (src/server/team/links.ts).
+const SECURE_SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://asesoriafiscalecommerce.es").startsWith("https://");
+const INVITE_COOKIE = SECURE_SITE ? "__Host-ecc_invite" : "ecc_invite";
+const INVITE_PATH = SECURE_SITE ? "/" : "/invitacion/";
+/**
+ * Captura a página completa EN REPOSO (N7 y artefacto de captura de la cabecera móvil): vuelve arriba (la cabecera fija y el menú lateral se
+ * pintan donde estaba el desplazamiento en una captura completa), quita el puntero de encima de cualquier botón (el estado `hover` y su transición
+ * de 200 ms salían en las capturas como botones «a medio deshabilitar») y espera a que acaben las transiciones.
+ */
+async function snap(page: Page, path: string) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  await page.waitForTimeout(350);
+  await page.screenshot({ path, fullPage: true });
+}
+const TEAM_WIDTHS = [320, 375, 768, 1024, 1280, 1920];
+const teamCalls = (fn: string) => mock.team.calls.filter((c) => c.fn === fn);
+const memberRow = (page: Page, name: string | RegExp) => page.getByTestId("team-member").filter({ hasText: name });
+const inviteRow = (page: Page, hint: string) => page.getByTestId("team-invitation").filter({ hasText: hint });
+/** La persona de la sesión con otro rol (la lista de TEAM la marca `is_me`) y la empresa con otro propietario. */
+const teamAs = (role: string): Partial<TeamMock> => ({
+  members: [
+    { user_id: MEMBER_CARLA, role: "owner", joined_at: "2026-12-01T10:00:00Z", full_name: "Carla Ruiz", email: "carla@acme.example", is_me: false },
+    { user_id: MEMBER_LUCIA, role: "admin", joined_at: "2026-12-02T09:00:00Z", full_name: "Lucía Weber", email: "lucia@acme.example", is_me: false },
+    { user_id: MEMBER_ANA, role, joined_at: "2026-12-03T09:00:00Z", full_name: "Ana Pérez", email: "ana@acme.example", is_me: true },
+    { user_id: MEMBER_PABLO, role: "member", joined_at: "2026-12-04T09:30:00Z", full_name: "Pablo Díaz", email: "pablo@acme.example", is_me: false },
+    { user_id: "00000000-0000-4000-8000-0000000000b5", role: "viewer", joined_at: "2026-12-05T09:30:00Z", full_name: "Vera Solé", email: "vera@acme.example", is_me: false },
+  ],
+});
+
+test.describe("usuarios de la empresa: pantalla del propietario", () => {
+  test("inglés: formulario de invitación, plazas, miembros, invitaciones y actividad; la entrada del menú queda activa", async ({ page, context }) => {
+    await setup(context);
+    const csp = watchCsp(page);
+    const res = await gotoReady(page, TEAM_URL);
+    expect(res?.status()).toBe(200);
+    expect(res?.headers()["x-robots-tag"]).toMatch(/noindex/);
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.locator("h1")).toHaveText("Users");
+    await expect(page.getByRole("navigation", { name: "Private area" }).getByRole("link", { name: "Users" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("team-invite")).toContainText("4 of 5 used. 1 seat left");
+    await expect(page.getByTestId("team-member")).toHaveCount(3);
+    // Yo: sin controles (nadie cambia su rol ni se quita a sí mismo) ni el titular.
+    const me = memberRow(page, "Ana Pérez");
+    await expect(me).toContainText("You");
+    await expect(me).toContainText("Owner");
+    await expect(me.getByTestId("team-role-select")).toHaveCount(0);
+    await expect(me.getByTestId("team-remove")).toHaveCount(0);
+    await expect(memberRow(page, "Lucía Weber").getByTestId("team-role-select")).toBeVisible();
+    await expect(memberRow(page, "Lucía Weber")).toContainText("lucia@acme.example");
+    // Sin nombre de perfil: se muestra el correo, una sola vez.
+    await expect(memberRow(page, "pablo@acme.example")).toHaveCount(1);
+    await expect(page.getByTestId("team-invitation")).toHaveCount(3);
+    await expect(inviteRow(page, "c•••@acme.example")).toContainText("Pending");
+    await expect(inviteRow(page, "c•••@acme.example")).toContainText("Invited by Lucía Weber");
+    await expect(inviteRow(page, "o•••@old.example")).toContainText("Expired");
+    await expect(inviteRow(page, "o•••@old.example").getByTestId("team-resend")).toBeVisible();
+    await expect(inviteRow(page, "o•••@old.example").getByTestId("team-revoke")).toHaveCount(0);
+    await expect(inviteRow(page, "r•••@gone.example")).toContainText("Revoked");
+    await expect(inviteRow(page, "r•••@gone.example").getByTestId("team-resend")).toHaveCount(0);
+    // Traza: un revoke sin autor es del sistema, y las invitaciones se nombran por su pista.
+    const activity = page.getByTestId("team-activity");
+    await expect(activity).toContainText("System (account deleted) revoked the invitation to r•••@gone.example");
+    await expect(activity).toContainText("Lucía Weber invited c•••@acme.example");
+    await expect(activity).toContainText("pablo@acme.example accepted the invitation");
+    await expect(activity).toContainText("Ana Pérez changed the role of Lucía Weber to Administrator");
+    // El propietario no puede salir: se le explica, sin botón.
+    await expect(page.getByTestId("team-leave-owner")).toBeVisible();
+    await expect(page.getByTestId("team-leave-button")).toHaveCount(0);
+    // Nunca aparece un enlace de invitación ni un token, ni texto de la base de datos.
+    const html = await page.content();
+    expect(html).not.toMatch(/\/invitacion\/[A-Za-z0-9_-]{20,}/);
+    expect(html).not.toMatch(/team_|plan_limit|hard_limit/);
+    expect(html).not.toMatch(/próximamente|coming soon/i);
+    expect(csp).toEqual([]);
+    expect(teamCalls("team_list").length).toBeGreaterThanOrEqual(1);
+    for (const c of teamCalls("team_list")) expect(c.args).toEqual({ p_entity: ENTITY_A });
+  });
+
+  test("español de España: títulos, plazas, estados y la traza del sistema", async ({ page, context }) => {
+    await setup(context, {}, "es");
+    await gotoReady(page, TEAM_URL);
+    await expect(page.locator("h1")).toHaveText("Usuarios");
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await expect(page.getByTestId("team-invite")).toContainText("4 de 5 en uso. Queda 1 plaza");
+    await expect(page.getByRole("button", { name: "Enviar invitación" })).toBeVisible();
+    await expect(inviteRow(page, "c•••@acme.example")).toContainText("Pendiente");
+    await expect(inviteRow(page, "o•••@old.example")).toContainText("Caducada");
+    await expect(page.getByTestId("team-activity")).toContainText("Sistema (cuenta eliminada) revocó la invitación a r•••@gone.example");
+    await expect(page.getByTestId("team-leave-owner")).toContainText("Eres el titular");
+  });
+
+  test("invitar: manda correo normalizado y rol, el autor sale de la sesión, la invitación aparece y no se muestra ningún enlace", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, TEAM_URL);
+    await page.getByLabel("Email address").fill("  New.Person@Acme.example ");
+    await page.getByRole("radio", { name: /^Viewer:/ }).check();
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    // Sin Resend configurado el correo no sale («disabled»): la invitación existe y se ofrece reenviar.
+    await expect(page.getByTestId("team-notice")).toContainText("The invitation for new.person@acme.example was created, but the email may not have gone out");
+    const calls = teamCalls("team_invite");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args).toMatchObject({ p_entity: ENTITY_A, p_email: "new.person@acme.example", p_role: "viewer" });
+    expect(String(calls[0]!.args.p_token_hash)).toMatch(/^[0-9a-f]{64}$/);
+    expect(Object.keys(calls[0]!.args).sort()).toEqual(["p_email", "p_entity", "p_role", "p_token_hash"]);
+    await expect(inviteRow(page, "n•••@acme.example")).toContainText("Pending");
+    await expect(page.getByLabel("Email address")).toHaveValue("");
+    expect(await page.content()).not.toMatch(/\/invitacion\/[A-Za-z0-9_-]{20,}/);
+  });
+
+  test("errores de la base de datos: mensajes cerrados, con enlace a los planes si no hay plazas, y un correo no válido no llega al servidor", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, TEAM_URL);
+    const send = async (email: string) => {
+      await page.getByLabel("Email address").fill(email);
+      await page.getByRole("button", { name: "Send invitation" }).click();
+    };
+    await send("not-an-email");
+    await expect(page.locator(".form-error")).toContainText("Enter a valid email address.");
+    expect(teamCalls("team_invite")).toHaveLength(0);
+    const cases: Array<[string, string]> = [
+      ["cooldown@acme.example", "Wait a minute before sending to this address again."],
+      ["limit@acme.example", "Too many invitations to this company or this address for now."],
+      ["member@acme.example", "That person is already a member of this company."],
+      ["adminonly@acme.example", "Only the owner can give the administrator role"],
+      ["seats@acme.example", "Your plan has no more seats."],
+    ];
+    for (const [email, text] of cases) {
+      await send(email);
+      await expect(page.getByTestId("team-notice")).toContainText(text);
+      const t = await page.getByTestId("team-notice").innerText();
+      expect(t).not.toMatch(/team_|plan_limit|hard_limit|P0001|permission denied/);
+    }
+    // seat_limit ofrece ver los planes (página de planes en inglés).
+    await expect(page.getByTestId("team-notice").getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/en/plans/");
+  });
+
+  test("reenviar: pide la dirección completa de nuevo, comprueba que corresponde a la pista y rota el enlace (misma invitación, un envío más)", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, TEAM_URL);
+    const row = inviteRow(page, "c•••@acme.example");
+    await row.getByTestId("team-resend").click();
+    const form = row.getByTestId("team-resend-form");
+    await expect(form).toContainText("We only keep a hint of the address (c•••@acme.example)");
+    await form.getByLabel("Full email address").fill("bob@acme.example");
+    await form.getByRole("button", { name: "Send a new link" }).click();
+    await expect(form.locator(".form-error")).toContainText("That does not match the invited address");
+    expect(teamCalls("team_invite")).toHaveLength(0);
+    await form.getByLabel("Full email address").fill("Carla@Acme.example");
+    await form.getByRole("button", { name: "Send a new link" }).click();
+    await expect(page.getByTestId("team-invitations-notice")).toContainText("carla@acme.example was created, but the email may not have gone out");
+    expect(teamCalls("team_invite")[0]!.args).toMatchObject({ p_entity: ENTITY_A, p_email: "carla@acme.example", p_role: "viewer" });
+    await expect(row).toContainText("Last sent");
+    await expect(row).toContainText("2 emails");
+    expect(mock.team.invitations.find((i) => i.id === INVITATION_PENDING)!.send_count).toBe(2);
+  });
+
+  test("revocar: pide confirmación; cancelar no llama; confirmar revoca esa invitación (id explícito)", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, TEAM_URL);
+    const row = inviteRow(page, "c•••@acme.example");
+    await row.getByTestId("team-revoke").click();
+    await expect(row).toContainText("Revoke this invitation?");
+    await row.getByRole("button", { name: "Cancel" }).click();
+    expect(teamCalls("team_revoke_invitation")).toHaveLength(0);
+    await row.getByTestId("team-revoke").click();
+    await row.getByTestId("team-revoke-yes").click();
+    await expect(page.getByTestId("team-invitations-notice")).toContainText("Invitation revoked.");
+    expect(teamCalls("team_revoke_invitation")).toEqual([{ fn: "team_revoke_invitation", args: { p_entity: ENTITY_A, p_invitation: INVITATION_PENDING } }]);
+    await expect(row).toContainText("Revoked");
+    await expect(row.getByTestId("team-revoke")).toHaveCount(0);
+  });
+
+  test("cambiar el rol (explícito: selector y «Save role») y quitar a un miembro con confirmación", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, TEAM_URL);
+    const lucia = memberRow(page, "Lucía Weber");
+    await expect(lucia.getByTestId("team-role-save")).toBeDisabled();
+    await lucia.getByTestId("team-role-select").selectOption("member");
+    expect(teamCalls("team_change_role")).toHaveLength(0);
+    await lucia.getByTestId("team-role-save").click();
+    await expect(page.getByTestId("team-members-notice")).toContainText("Role updated.");
+    expect(teamCalls("team_change_role")).toEqual([{ fn: "team_change_role", args: { p_entity: ENTITY_A, p_user: MEMBER_LUCIA, p_role: "member" } }]);
+    await expect(lucia).toContainText("Member");
+    const pablo = memberRow(page, "pablo@acme.example");
+    await pablo.getByTestId("team-remove").click();
+    await expect(pablo).toContainText("Remove pablo@acme.example from this company?");
+    // D-075: al quitar a alguien, sus solicitudes de servicio abiertas pasan al propietario, y la confirmación lo dice.
+    await expect(pablo.getByTestId("team-remove-cases-notice")).toHaveText("Their open service requests will pass to the company owner, who will be able to read them and reply.");
+    await pablo.getByRole("button", { name: "Cancel" }).click();
+    expect(teamCalls("team_remove_member")).toHaveLength(0);
+    await pablo.getByTestId("team-remove").click();
+    await pablo.getByTestId("team-remove-yes").click();
+    await expect(page.getByTestId("team-members-notice")).toContainText("Member removed.");
+    expect(teamCalls("team_remove_member")).toEqual([{ fn: "team_remove_member", args: { p_entity: ENTITY_A, p_user: MEMBER_PABLO } }]);
+    await expect(page.getByTestId("team-member")).toHaveCount(2);
+  });
+
+  test("plazas completas: sin formulario, con el motivo y el enlace a los planes (español); sin límite: se dice", async ({ page, context }) => {
+    await setup(context, { team: { seats: { used: 3, limit: 3 } } }, "es");
+    await gotoReady(page, TEAM_URL);
+    await expect(page.getByTestId("team-invite-form")).toHaveCount(0);
+    await expect(page.getByTestId("team-seats-full")).toContainText("Tu plan no tiene plazas libres");
+    await expect(page.getByTestId("team-seats-full").getByRole("link", { name: "Ver planes" })).toHaveAttribute("href", "/planes/");
+    await setup(context, { team: { seats: { used: 4, limit: null } } });
+    await gotoReady(page, TEAM_URL);
+    await expect(page.getByTestId("team-invite")).toContainText("4 in use, with no limit");
+    await expect(page.getByTestId("team-invite-form")).toBeVisible();
+  });
+});
+
+test.describe("usuarios de la empresa: otros roles", () => {
+  test("administración: solo concede member y viewer, no toca al titular ni a otra administración, y no reenvía invitaciones de administración", async ({ page, context }) => {
+    await setup(context, {
+      members: [{ role: "admin", entity: entityOf() }],
+      team: { ...teamAs("admin"), invitations: [{ id: INVITATION_PENDING, role: "admin", email_hint: "z•••@acme.example", invited_by: MEMBER_CARLA, resent_by: null, status: "pending", created_at: "2026-12-05T10:00:00Z", last_sent_at: "2026-12-05T10:00:00Z", expires_at: daysFromNow(5), send_count: 1 }] },
+    });
+    await gotoReady(page, TEAM_URL);
+    await expect(page.getByRole("radio", { name: /^Administrator:/ })).toHaveCount(0);
+    await expect(page.getByRole("radio", { name: /^Member:/ })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^Viewer:/ })).toBeVisible();
+    for (const name of ["Carla Ruiz", "Lucía Weber", "Ana Pérez"]) await expect(memberRow(page, name).getByTestId("team-role-select"), name).toHaveCount(0);
+    for (const name of ["Pablo Díaz", "Vera Solé"]) await expect(memberRow(page, name).getByTestId("team-role-select"), name).toBeVisible();
+    await expect(memberRow(page, "Pablo Díaz").locator("option")).toHaveText(["Member", "Viewer"]);
+    // Reenviar es invitar otra vez y revocar es cosa del titular: la administración no concede ni revoca administración (la base lo exige igual).
+    await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-resend")).toHaveCount(0);
+    await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-revoke")).toHaveCount(0);
+    await expect(inviteRow(page, "z•••@acme.example")).toBeVisible();
+    await expect(page.getByTestId("team-leave-button")).toBeVisible();
+    // La base de datos tiene la última palabra: aunque se pida, el error es un mensaje cerrado.
+    await page.getByLabel("Email address").fill("adminonly@acme.example");
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    await expect(page.getByTestId("team-notice")).toContainText("Only the owner can give the administrator role");
+  });
+
+  for (const role of ["member", "viewer"] as const) {
+    test(`${role}: ve nombres y roles sin correos, sin invitar, sin invitaciones ni actividad, y puede salir`, async ({ page, context }) => {
+      await setup(context, {
+        members: [{ role, entity: entityOf() }, { role: "owner", entity: entityOf({ id: ENTITY_B, legal_name: "Beta GmbH", created_at: "2026-12-02T10:00:00Z" }) }],
+        team: { ...teamAs(role), members: teamAs(role).members!.map((m) => ({ ...m, email: null })) },
+      });
+      await gotoReady(page, TEAM_URL);
+      await expect(page.locator("h1")).toHaveText("Users");
+      await expect(page.getByTestId("team-member")).toHaveCount(5);
+      await expect(page.getByTestId("team-invite")).toHaveCount(0);
+      await expect(page.getByTestId("team-invitations")).toHaveCount(0);
+      await expect(page.getByTestId("team-activity")).toHaveCount(0);
+      await expect(page.getByTestId("team-role-select")).toHaveCount(0);
+      await expect(page.getByTestId("team-remove")).toHaveCount(0);
+      expect(await page.locator("main").innerText()).not.toMatch(/@acme\.example/);
+      await page.getByTestId("team-leave-button").click();
+      await expect(page.getByTestId("team-leave")).toContainText("Leave this company? You lose access straight away.");
+      // D-075: al salir, las solicitudes de servicio abiertas pasan al propietario, y la confirmación lo dice.
+      await expect(page.getByTestId("team-leave-cases-notice")).toHaveText("Your open service requests will pass to the company owner, who will be able to read them and reply.");
+      await page.getByTestId("team-leave-yes").click();
+      await expect(page).toHaveURL(/\/app\/equipo\/$/);
+      await expect(page.locator("h1")).toHaveText("Companies");
+      await expect(page.getByTestId("entity-card")).toHaveCount(1);
+      expect(teamCalls("team_leave")).toEqual([{ fn: "team_leave", args: { p_entity: ENTITY_A } }]);
+    });
+  }
+
+  test("sin sesión, la pantalla redirige a /acceso/ con el destino y no se sirve nada", async ({ request }) => {
+    const res = await request.get(TEAM_URL, { maxRedirects: 0 });
+    expect(res.status()).toBe(307);
+    const loc = new URL(res.headers().location!, ORIGIN);
+    expect(loc.pathname).toBe("/acceso/");
+    expect(loc.searchParams.get("next")).toBe(TEAM_URL);
+  });
+});
+
+test.describe("invitación: /invitacion/<token>/ y /invitacion/continuar/", () => {
+  test("el enlace del correo no escribe nada: 303 a una ruta sin token, cookie httpOnly corta y limitada, sin caché y sin Referer", async ({ request, context }) => {
+    await setup(context);
+    const before = { calls: mock.team.calls.length, lookups: mock.team.lookups };
+    const res = await request.get(`/invitacion/${TOKENS.ok}/`, { maxRedirects: 0 });
+    expect(res.status()).toBe(303);
+    const location = res.headers().location!;
+    expect(location).toBe("/invitacion/continuar/");
+    expect(location).not.toContain(TOKENS.ok);
+    expect(res.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(res.headers()["cache-control"]).toMatch(/no-store/);
+    expect(res.headers()["x-robots-tag"]).toMatch(/noindex/);
+    const cookie = res.headers()["set-cookie"]!;
+    expect(cookie).toContain(`${INVITE_COOKIE}=${TOKENS.ok}`);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=lax/i);
+    expect(cookie).toMatch(new RegExp(`Path=${INVITE_PATH}(;|$)`));
+    if (SECURE_SITE) expect(cookie).not.toMatch(/Domain=/i);
+    expect(cookie).toMatch(/Max-Age=7200/);
+    // Un GET no consulta ni escribe en la base de datos.
+    expect(mock.team.calls.length).toBe(before.calls);
+    expect(mock.team.lookups).toBe(before.lookups);
+    // Otros métodos no existen.
+    expect((await request.post(`/invitacion/${TOKENS.ok}/`, { maxRedirects: 0 })).status()).toBe(405);
+  });
+
+  test("sin sesión: muestra empresa, rol y quién invita; entrar y crear cuenta llevan a la ruta sin secreto; el token solo está en la cookie httpOnly; ni cargar ni recargar aceptan", async ({ page, context }) => {
+    await setup(context);
+    await context.clearCookies();
+    await context.addCookies([{ name: "ecc_lang", value: "en", url: ORIGIN }]);
+    const csp = watchCsp(page);
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveURL(/\/invitacion\/continuar\/$/);
+    expect(page.url()).not.toContain(TOKENS.ok);
+    await expect(page.locator("h1")).toContainText("You have been invited to join a company");
+    await expect(page.getByTestId("invitation-company")).toHaveText("Acme GmbH");
+    await expect(page.getByTestId("invitation-inviter")).toHaveText("Ana Weber");
+    await expect(page.getByTestId("invitation-details")).toContainText("Member");
+    const signin = page.getByTestId("invitation-signin");
+    const signup = page.getByTestId("invitation-signup");
+    await expect(signin).toHaveAttribute("href", "/acceso/?next=%2Finvitacion%2Fcontinuar%2F");
+    await expect(signup).toHaveAttribute("href", "/registro/?next=%2Finvitacion%2Fcontinuar%2F");
+    const html = await page.content();
+    expect(html).not.toContain(TOKENS.ok);
+    expect(await page.evaluate(() => document.cookie)).not.toContain("ecc_invite");
+    const jar = (await context.cookies()).find((c) => c.name === INVITE_COOKIE)!;
+    expect(jar).toMatchObject({ httpOnly: true, sameSite: "Lax", path: INVITE_PATH });
+    expect(jar.expires - Date.now() / 1000).toBeLessThanOrEqual(2 * 60 * 60 + 5);
+    expect(csp).toEqual([]);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    expect(teamCalls("team_accept")).toHaveLength(0);
+    // La página sale con cabeceras de página privada.
+    const raw = await context.request.get("/invitacion/continuar/");
+    expect(raw.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(raw.headers()["x-robots-tag"]).toMatch(/noindex/);
+    expect(raw.headers()["cache-control"]).toMatch(/no-store/);
+    expect(raw.headers()["content-security-policy"] ?? "").toMatch(/script-src[^;]*'nonce-/);
+    for (const t of ((await raw.text()).match(/<script\b[^>]*>/gi) ?? []).filter((x) => !/ld\+json/.test(x))) expect(t).toContain("nonce=");
+  });
+
+  test("los nombres que escribió un usuario salen saneados: sin @, ://, www., saltos de línea ni caracteres de dirección", async ({ page, context }) => {
+    await context.clearCookies();
+    await context.addCookies([{ name: "ecc_lang", value: "en", url: ORIGIN }]);
+    reset();
+    await page.goto(`/invitacion/${TOKENS.evil}/`);
+    await page.waitForLoadState("networkidle");
+    const text = await page.getByTestId("invitation-page").innerText();
+    expect(text).not.toMatch(/@|:\/\/|www\.|‮|​/i);
+    await expect(page.getByTestId("invitation-company")).toHaveText("Evil Corp www corp. test");
+    await expect(page.getByTestId("invitation-inviter")).toContainText("(at)");
+  });
+
+  test("no encontrada, caducada, revocada o usada: pantallas claras y sin nombrar la empresa; sin cookie o con un token mal formado ni se consulta la base de datos", async ({ page, context }) => {
+    await context.clearCookies();
+    await context.addCookies([{ name: "ecc_lang", value: "en", url: ORIGIN }]);
+    reset();
+    const open = async (token: string | null) => {
+      await context.clearCookies({ name: INVITE_COOKIE });
+      if (token) await page.goto(`/invitacion/${token}/`);
+      else await page.goto("/invitacion/continuar/");
+      await page.waitForLoadState("networkidle");
+    };
+    await open(null);
+    await expect(page.locator("h1")).toHaveText("We cannot find this invitation");
+    await open("not-a-token");
+    await expect(page.locator("h1")).toHaveText("We cannot find this invitation");
+    expect(mock.team.lookups).toBe(0);
+    await open(TOKENS.unknown);
+    await expect(page.locator("h1")).toHaveText("We cannot find this invitation");
+    expect(mock.team.lookups).toBe(1);
+    for (const [key, text] of [["expired", "It expired."], ["revoked", "It was cancelled."], ["accepted", "It has already been used."]] as const) {
+      await open(TOKENS[key]);
+      await expect(page.locator("h1")).toHaveText("This invitation can no longer be used");
+      await expect(page.getByTestId("invitation-unavailable")).toContainText(text);
+      await expect(page.getByTestId("invitation-unavailable")).not.toContainText("Acme GmbH");
+    }
+    expect((await page.goto("/invitacion/"))?.status()).toBe(404);
+    expect((await page.request.get("/invitacion/continuar/otra/", { maxRedirects: 0 })).status()).toBe(404);
+  });
+
+  test("con sesión: cargar no acepta; el botón «Accept» sí (un solo POST sin el token), entra en la empresa nueva y borra la cookie", async ({ page, context }) => {
+    await setup(context, ownUser());
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByText("You are signed in as ana@acme.example.")).toBeVisible();
+    await expect(page.getByTestId("invitation-signin")).toHaveCount(0);
+    expect(teamCalls("team_accept")).toHaveLength(0);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    expect(teamCalls("team_accept")).toHaveLength(0);
+    await page.getByRole("button", { name: "Accept the invitation" }).click();
+    await expect(page).toHaveURL(/\/app\/$/);
+    const accepts = teamCalls("team_accept");
+    expect(accepts).toHaveLength(1);
+    expect(accepts[0]!.args).toEqual({ p_token_hash: teamHash(TOKENS.ok) });
+    // La huella es un HMAC con secreto del servidor: no es el sha256 del token (un hash enviado a la API no corresponde a ningún enlace).
+    expect(accepts[0]!.args.p_token_hash).not.toBe(sha256(TOKENS.ok));
+    expect(JSON.stringify(accepts)).not.toContain(TOKENS.ok);
+    const cookies = await context.cookies();
+    expect(cookies.find((c) => c.name === INVITE_COOKIE)).toBeUndefined();
+    expect(cookies.find((c) => c.name === "ecc_entity")?.value).toBe(ENTITY_B);
+    await expect(page.locator("h1")).toContainText("Acme GmbH");
+  });
+
+  const MODES: Array<[TeamMock["acceptMode"], string, boolean, boolean]> = [
+    // modo, texto, ¿sigue el botón?, ¿se conserva la cookie?
+    ["mismatch", "This account is not the one invited", false, true],
+    ["unverified", "Confirm your email address first", true, true],
+    ["privacy", "Accept the terms first", false, true],
+    ["terms", "Accept the terms first", false, true],
+    ["seats", "This company has no free seat", true, true],
+    ["expired", "This invitation can no longer be used", false, true],
+    ["revoked", "This invitation can no longer be used", false, true],
+    ["accepted", "This invitation can no longer be used", false, true],
+    ["not_found", "We cannot find this invitation", false, false],
+    ["boom", "Something went wrong on our side", true, true],
+  ];
+  for (const [mode, text, keepsButton, keepsCookie] of MODES) {
+    test(`con sesión y la base responde «${mode}»: mensaje cerrado, ${keepsButton ? "reintentable" : "sin botón"} y la cookie ${keepsCookie ? "se conserva" : "se borra"}`, async ({ page, context }) => {
+      await setup(context, { ...ownUser(), team: { acceptMode: mode } });
+      await page.goto(`/invitacion/${TOKENS.ok}/`);
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("button", { name: "Accept the invitation" }).click();
+      // «No encontrada» borra la cookie y la recarga que sigue a la acción muestra la pantalla genérica; los demás errores salen en el aviso.
+      const result = page.getByTestId("invitation-result");
+      if (mode === "not_found") await expect(page.locator("h1")).toHaveText(text);
+      else await expect(result).toContainText(text);
+      const shown = (mode === "not_found" ? "" : await result.innerText()) + (await page.locator("main").innerText());
+      expect(shown).not.toMatch(/team_|plan_limit|hunter2|10\.0\.0\.7|XX000|connection reset/);
+      await expect(page.getByTestId("invitation-accept-form")).toHaveCount(keepsButton ? 1 : 0);
+      expect((await context.cookies()).some((c) => c.name === INVITE_COOKIE)).toBe(keepsCookie);
+      expect(page.url()).toMatch(/\/invitacion\/continuar\/$/);
+      // Con las condiciones sin aceptar: el enlace vuelve a EXACTAMENTE /invitacion/continuar/ y es la acción principal.
+      if (mode === "privacy" || mode === "terms") await expect(page.getByTestId("invitation-terms-link")).toHaveAttribute("href", "/aceptar-condiciones/?next=%2Finvitacion%2Fcontinuar%2F");
+      // Con otra cuenta: no hay botón coral de aceptar y cambiar de cuenta pasa a ser la acción principal.
+      if (mode !== "not_found") await expect(page.getByTestId("invitation-signout")).toBeVisible();
+      // Con la cuenta sin confirmar (N1): «Aceptar» pasa a secundario y la principal es cambiar de cuenta.
+      if (mode === "unverified") {
+        expect(await page.getByTestId("invitation-accept-form").getByRole("button").getAttribute("class")).not.toContain("bg-coral-500");
+        expect(await page.getByTestId("invitation-signout").getAttribute("class")).toContain("bg-coral-500");
+      } else if (mode === "mismatch") expect(await page.getByTestId("invitation-signout").getAttribute("class")).toContain("bg-coral-500");
+      else if (keepsButton) expect(await page.getByTestId("invitation-signout").getAttribute("class")).not.toContain("bg-coral-500");
+    });
+  }
+
+  test("LEGAL-2: sin las condiciones vigentes, Aceptar lleva a /aceptar-condiciones/ con vuelta a la invitación y, aceptadas, se acepta la invitación", async ({ page, context }) => {
+    await setup(context, { ...ownUser(), profile: completeProfile({ terms_version: null, terms_accepted_at: null, business_declared_at: null }) });
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    // La página de la invitación no está detrás de las condiciones: se ve y no acepta nada.
+    await expect(page.getByTestId("invitation-company")).toHaveText("Acme GmbH");
+    await page.getByRole("button", { name: "Accept the invitation" }).click();
+    await expect(page).toHaveURL(/\/aceptar-condiciones\/\?next=%2Finvitacion%2Fcontinuar%2F$/);
+    expect(teamCalls("team_accept")).toHaveLength(0);
+    expect(page.url()).not.toContain(TOKENS.ok);
+    await page.locator('input[name="terms"]').check();
+    await page.locator('input[name="business"]').check();
+    await page.getByRole("button", { name: "Accept and continue" }).click();
+    await expect(page).toHaveURL(/\/invitacion\/continuar\/$/);
+    expect((await context.cookies()).some((c) => c.name === INVITE_COOKIE)).toBe(true);
+    await page.getByRole("button", { name: "Accept the invitation" }).click();
+    await expect(page).toHaveURL(/\/app\/$/);
+    expect(teamCalls("team_accept")).toHaveLength(1);
+  });
+
+  test("cookie duplicada (cookie tossing): dos cookies de invitación se tratan como «no encontrada» sin consultar la base", async ({ request, context }) => {
+    await setup(context);
+    const before = mock.team.lookups;
+    const res = await request.get("/invitacion/continuar/", { headers: { cookie: `${INVITE_COOKIE}=${TOKENS.ok}; ${INVITE_COOKIE}=${TOKENS.evil}` } });
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("We cannot find this invitation");
+    expect(html).not.toContain("Acme GmbH");
+    expect(mock.team.lookups).toBe(before);
+    // Con una sola, sí la encuentra.
+    const one = await request.get("/invitacion/continuar/", { headers: { cookie: `${INVITE_COOKIE}=${TOKENS.ok}` } });
+    expect(await one.text()).toContain("Acme GmbH");
+    // Y con sesión (el proxy refresca la cookie de sesión y reescribiría la cabecera Cookie): igual, «no encontrada» (L1).
+    const afterOne = mock.team.lookups;
+    const withSession = await request.get("/invitacion/continuar/", { headers: { cookie: `${INVITE_COOKIE}=${TOKENS.ok}; sb-127-auth-token=viejo; ${INVITE_COOKIE}=${TOKENS.evil}` } });
+    expect(await withSession.text()).toContain("We cannot find this invitation");
+    expect(mock.team.lookups).toBe(afterOne);
+    // Con https, una cookie con el nombre de respaldo plantada desde otro sitio no se lee: solo cuenta __Host-.
+    if (SECURE_SITE) {
+      const planted = await request.get("/invitacion/continuar/", { headers: { cookie: `ecc_invite=${TOKENS.evil}; ${INVITE_COOKIE}=${TOKENS.ok}` } });
+      expect(await planted.text()).toContain("Acme GmbH");
+    }
+  });
+
+  test("consulta saturada con sesión: se avisa y el botón de aceptar sigue ahí (aceptar tiene su propio límite)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await setup(context, ownUser());
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    for (let i = 0; i < 31; i++) await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("invitation-busy")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Accept the invitation" })).toBeVisible();
+    await snap(page, `${SHOTS}/estado-invitacion-consulta-saturada-en-375.png`);
+  });
+
+  test("«¿no es la cuenta correcta?»: cierra la sesión y vuelve a entrar con destino la invitación, sin token en la URL", async ({ page, context }) => {
+    await setup(context);
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Sign out and use another account" }).click();
+    await expect(page).toHaveURL(/\/acceso\/\?next=%2Finvitacion%2Fcontinuar%2F$/);
+    expect(mock.logouts.length).toBeGreaterThan(0);
+    expect(page.url()).not.toContain(TOKENS.ok);
+    expect((await context.cookies()).some((c) => c.name === INVITE_COOKIE)).toBe(true);
+  });
+
+  test("español: la página de la invitación y sus errores", async ({ page, context }) => {
+    await setup(context, { ...ownUser(), team: { acceptMode: "mismatch" } }, "es");
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("h1")).toContainText("Te han invitado a una empresa");
+    await expect(page.getByText("Has entrado como ana@acme.example.")).toBeVisible();
+    await page.getByRole("button", { name: "Aceptar la invitación" }).click();
+    await expect(page.getByTestId("invitation-result")).toContainText("Esta no es la cuenta invitada");
+  });
+});
+
+// ── Maquetación medida y capturas (docs/screenshots/team-ui/) ───────────────────────────────────────────────────────────────────
+const TEAM_LONG_NAME = "Maximiliano de la Santísima Trinidad Fernández-Villanueva y Ortega-Echeverría";
+test.describe("usuarios de la empresa: maquetación medida", () => {
+  for (const lang of ["en", "es"] as const) {
+    for (const width of TEAM_WIDTHS) {
+      test(`${lang} a ${width} px: nada desborda, el botón queda en la columna del campo y se guardan las capturas`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const longTeam = freshTeam();
+        longTeam.members[1] = { ...longTeam.members[1]!, full_name: TEAM_LONG_NAME, email: "una.direccion.muy.larga.de.correo.de.prueba@subdominio.de-una-empresa-con-nombre-largo.example" };
+        const measure = async (label: string) => {
+          const o = await overflowOf(page);
+          expect(o.offenders, `${label} @${width}`).toEqual([]);
+          expect(o.scrollWidth, `${label} @${width}`).toBeLessThanOrEqual(o.vw);
+        };
+        await setup(context, { team: longTeam }, lang);
+        await gotoReady(page, TEAM_URL);
+        await measure("propietario");
+        // Una sola acción primaria visible por pantalla: el botón de enviar (los demás son secundarios o de contorno).
+        const field = await page.getByTestId("team-invite-form").getByRole("textbox").boundingBox();
+        const submit = await page.getByRole("button", { name: lang === "en" ? "Send invitation" : "Enviar invitación" }).boundingBox();
+        expect(Math.abs(field!.x - submit!.x), "botón alineado con el campo (izquierda)").toBeLessThanOrEqual(1);
+        expect(Math.abs(field!.width - submit!.width), "botón del ancho del campo").toBeLessThanOrEqual(1);
+        // Todos los controles de las filas son operables con el dedo (44 px de alto mínimo).
+        for (const b of await page.locator("main button:visible, main select:visible").all()) expect((await b.boundingBox())!.height, await b.innerText().catch(() => "")).toBeGreaterThanOrEqual(43);
+        await snap(page, `${SHOTS}/propietario-${lang}-${width}.png`);
+        // Con formularios abiertos: reenviar, confirmar quitar.
+        await inviteRow(page, "c•••@acme.example").getByTestId("team-resend").click();
+        await memberRow(page, "pablo@acme.example").getByTestId("team-remove").click();
+        await measure("propietario con confirmaciones");
+        await snap(page, `${SHOTS}/propietario-abiertos-${lang}-${width}.png`);
+        // Con avisos de error (plazas y límite).
+        await page.getByTestId("team-invite-form").getByRole("textbox").fill("seats@acme.example");
+        await page.getByRole("button", { name: lang === "en" ? "Send invitation" : "Enviar invitación" }).click();
+        await expect(page.getByTestId("team-notice")).toBeVisible();
+        await measure("aviso de plazas");
+        // Rol miembro (solo lectura de la lista) y plazas completas.
+        await setup(context, { members: [{ role: "member", entity: entityOf() }], team: { ...teamAs("member"), members: teamAs("member").members!.map((m) => ({ ...m, full_name: m.role === "admin" ? TEAM_LONG_NAME : m.full_name, email: null })) } }, lang);
+        await gotoReady(page, TEAM_URL);
+        await measure("miembro");
+        await snap(page, `${SHOTS}/miembro-${lang}-${width}.png`);
+        await setup(context, { team: { seats: { used: 3, limit: 3 } } }, lang);
+        await gotoReady(page, TEAM_URL);
+        await measure("plazas completas");
+        // Invitación: anónimo, con sesión y con resultado.
+        await setup(context, {}, lang);
+        await context.clearCookies({ name: "sb-127-auth-token" });
+        await page.goto(`/invitacion/${TOKENS.ok}/`);
+        await page.waitForLoadState("networkidle");
+        await measure("invitación anónima");
+        await snap(page, `${SHOTS}/invitacion-anonimo-${lang}-${width}.png`);
+        await setup(context, { ...ownUser(), team: { acceptMode: "mismatch" } }, lang);
+        await page.goto(`/invitacion/${TOKENS.evil}/`);
+        await page.waitForLoadState("networkidle");
+        await measure("invitación con sesión");
+        await page.getByRole("button", { name: lang === "en" ? "Accept the invitation" : "Aceptar la invitación" }).click();
+        await expect(page.getByTestId("invitation-result")).toBeVisible();
+        await expect(page.locator('[data-testid="invitation-accept-form"] button[aria-busy="true"]')).toHaveCount(0);
+        await measure("invitación con resultado");
+        await snap(page, `${SHOTS}/invitacion-sesion-error-${lang}-${width}.png`);
+        await context.clearCookies({ name: INVITE_COOKIE });
+        await page.goto(`/invitacion/${TOKENS.expired}/`);
+        await page.waitForLoadState("networkidle");
+        await measure("invitación caducada");
+      });
+    }
+  }
+
+  for (const [lang, width] of [["en", 390], ["en", 1280], ["es", 390], ["es", 1280]] as const) {
+    test(`axe (${lang}, ${width} px): usuarios (con formularios y avisos abiertos) e invitación (anónimo, con sesión y con error), cero violaciones`, async ({ page, context }) => {
+      const { default: AxeBuilder } = await import("@axe-core/playwright");
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const check = async (label: string) => {
+        const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`), `${label} @${lang}/${width}`).toEqual([]);
+      };
+      const busy = freshTeam();
+      busy.events = Array.from({ length: 14 }, (_, i) => ({ ...busy.events[i % busy.events.length]!, id: 100 + i }));
+      await setup(context, { team: busy }, lang);
+      await gotoReady(page, TEAM_URL);
+      await check("usuarios");
+      await inviteRow(page, "c•••@acme.example").getByTestId("team-resend").click();
+      await memberRow(page, "pablo@acme.example").getByTestId("team-remove").click();
+      await inviteRow(page, "o•••@old.example").getByTestId("team-resend").click();
+      await page.getByTestId("team-invite-form").getByRole("textbox").fill("seats@acme.example");
+      await page.getByRole("button", { name: lang === "en" ? "Send invitation" : "Enviar invitación" }).click();
+      await expect(page.getByTestId("team-notice")).toBeVisible();
+      // Con más de diez sucesos el resto va plegado; se abre para medirlo también.
+      const more = page.getByTestId("team-activity").locator("summary");
+      if (await more.count()) await more.click();
+      await check("usuarios con formularios y avisos");
+      await setup(context, { members: [{ role: "member", entity: entityOf() }], team: { ...teamAs("member"), members: teamAs("member").members!.map((m) => ({ ...m, email: null })) } }, lang);
+      await gotoReady(page, TEAM_URL);
+      await check("usuarios como miembro");
+      await setup(context, { team: { seats: { used: 3, limit: 3 } } }, lang);
+      await gotoReady(page, TEAM_URL);
+      await check("plazas completas");
+      await setup(context, { ...ownUser(), team: { acceptMode: "mismatch" } }, lang);
+      await context.clearCookies({ name: "sb-127-auth-token" });
+      await page.goto(`/invitacion/${TOKENS.ok}/`);
+      await page.waitForLoadState("networkidle");
+      await check("invitación anónima");
+      await setup(context, { ...ownUser(), team: { acceptMode: "mismatch" } }, lang);
+      await page.goto(`/invitacion/${TOKENS.ok}/`);
+      await page.waitForLoadState("networkidle");
+      await check("invitación con sesión");
+      await page.getByRole("button", { name: lang === "en" ? "Accept the invitation" : "Aceptar la invitación" }).click();
+      await expect(page.getByTestId("invitation-result")).toBeVisible();
+      await check("invitación con error");
+      await context.clearCookies({ name: INVITE_COOKIE });
+      await page.goto(`/invitacion/${TOKENS.unknown}/`);
+      await page.waitForLoadState("networkidle");
+      await check("invitación no encontrada");
+    });
+  }
+});
+
+// ── Estados que faltaban en las capturas (ronda de correcciones): confirmaciones, avisos, plazas llenas, aceptada, páginas de la invitación ──
+test.describe("usuarios de la empresa: estados y avisos medidos", () => {
+  const STATE_RUNS: Array<["en" | "es", number]> = [["en", 320], ["en", 375], ["en", 1280], ["en", 1920], ["es", 375], ["es", 1280]];
+  for (const [lang, width] of STATE_RUNS) {
+    test(`${lang} a ${width} px: confirmaciones, avisos, plazas llenas, salir, aceptada y páginas de la invitación sin desbordes (capturas)`, async ({ page, context }) => {
+      test.setTimeout(120_000); // ~20 capturas en reposo por ejecución (snap espera 350 ms a cada una)
+      await page.setViewportSize({ width, height: 900 });
+      const t = lang === "en" ? { send: "Send invitation", accept: "Accept the invitation", cancel: "Cancel" } : { send: "Enviar invitación", accept: "Aceptar la invitación", cancel: "Cancelar" };
+      const measure = async (label: string) => {
+        const o = await overflowOf(page);
+        expect(o.offenders, `${label} @${lang}/${width}`).toEqual([]);
+        expect(o.scrollWidth, `${label} @${lang}/${width}`).toBeLessThanOrEqual(o.vw);
+      };
+      const shot = async (name: string) => snap(page, `${SHOTS}/estado-${name}-${lang}-${width}.png`);
+      const longTeam = freshTeam();
+      longTeam.members[1] = { ...longTeam.members[1]!, full_name: TEAM_LONG_NAME, email: "una.direccion.muy.larga.de.correo.de.prueba@subdominio.de-una-empresa-con-nombre-largo.example" };
+
+      // Propietario: confirmar quitar a la persona del nombre largo, revocar, reenviar, avisos de éxito y de error.
+      await setup(context, { ...ownUser(), team: longTeam }, lang);
+      await gotoReady(page, TEAM_URL);
+      await memberRow(page, "Maximiliano").getByTestId("team-remove").click();
+      await measure("quitar (nombre largo)");
+      await shot("quitar-confirmar-nombre-largo");
+      await memberRow(page, "Maximiliano").getByRole("button", { name: t.cancel }).click();
+      await inviteRow(page, "c•••@acme.example").getByTestId("team-revoke").click();
+      await measure("revocar confirmar");
+      await shot("revocar-confirmar");
+      await inviteRow(page, "c•••@acme.example").getByRole("button", { name: t.cancel }).click();
+      await inviteRow(page, "o•••@old.example").getByTestId("team-resend").click();
+      await measure("reenviar abierto");
+      await shot("reenviar-abierto");
+      await memberRow(page, "pablo@acme.example").getByTestId("team-role-select").selectOption("viewer");
+      await memberRow(page, "pablo@acme.example").getByTestId("team-role-save").click();
+      await expect(page.getByTestId("team-members-notice")).toBeVisible();
+      await measure("aviso de rol");
+      await shot("avisos-exito");
+      await page.getByTestId("team-invite-form").getByRole("textbox").fill("cooldown@acme.example");
+      await page.getByRole("button", { name: t.send }).click();
+      await expect(page.getByTestId("team-notice")).toBeVisible();
+      await measure("aviso de error");
+      await shot("avisos-error");
+
+      // Plazas llenas (aviso con «Ver planes»).
+      await setup(context, { team: { seats: { used: 5, limit: 5 } } }, lang);
+      await gotoReady(page, TEAM_URL);
+      await expect(page.getByTestId("team-seats-full")).toBeVisible();
+      await measure("plazas llenas");
+      await shot("plazas-llenas");
+
+      // Miembro que sale de la empresa: confirmación.
+      await setup(context, { ...ownUser(), members: [{ role: "member", entity: entityOf() }], team: { ...teamAs("member"), members: teamAs("member").members!.map((m) => ({ ...m, email: null })) } }, lang);
+      await gotoReady(page, TEAM_URL);
+      await page.getByTestId("team-leave-button").click();
+      await expect(page.getByTestId("team-leave-yes")).toBeVisible();
+      await expect(page.getByTestId("team-leave-cases-notice")).toHaveText(
+        lang === "es" ? "Tus solicitudes de servicio abiertas pasarán al propietario de la empresa, que podrá leerlas y responder." : "Your open service requests will pass to the company owner, who will be able to read them and reply.",
+      );
+      await measure("salir confirmar");
+      await shot("salir-confirmar");
+
+      // Invitación: aceptada con éxito (entra en la empresa nueva), caducada, no encontrada, error de lectura, condiciones sin aceptar, otra cuenta.
+      await setup(context, ownUser(), lang);
+      await page.goto(`/invitacion/${TOKENS.ok}/`);
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("button", { name: t.accept }).click();
+      await expect(page).toHaveURL(/\/app\/$/);
+      await measure("aceptada");
+      await shot("invitacion-aceptada");
+      await setup(context, ownUser(), lang);
+      await page.goto(`/invitacion/${TOKENS.expired}/`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByTestId("invitation-unavailable")).toBeVisible();
+      await measure("caducada");
+      await shot("invitacion-caducada");
+      await context.clearCookies({ name: INVITE_COOKIE });
+      await page.goto(`/invitacion/${TOKENS.unknown}/`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByTestId("invitation-not-found")).toBeVisible();
+      await measure("no encontrada");
+      await shot("invitacion-no-encontrada");
+      await context.clearCookies({ name: INVITE_COOKIE });
+      await page.goto(`/invitacion/${TOKENS.broken}/`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByTestId("invitation-error")).toBeVisible();
+      await measure("error de lectura");
+      await shot("invitacion-error");
+      for (const mode of ["terms", "mismatch", "unverified", "seats"] as const) {
+        await setup(context, { ...ownUser(), team: { acceptMode: mode } }, lang);
+        await page.goto(`/invitacion/${TOKENS.ok}/`);
+        await page.waitForLoadState("networkidle");
+        await page.getByRole("button", { name: t.accept }).click();
+        await expect(page.getByTestId("invitation-result")).toBeVisible();
+        // La captura va con la acción terminada: sin botón en carga (aria-busy) ni deshabilitado.
+        await expect(page.locator('[data-testid="invitation-accept-form"] button[aria-busy="true"]')).toHaveCount(0);
+        await measure(`invitación ${mode}`);
+        await shot(`invitacion-${mode}`);
+      }
+    });
+  }
+});
+
+// ── Ronda visual de TEAM-UI (N1-N8) y cabecera móvil fija ───────────────────────────────────────────────────────────────────────
+test.describe("usuarios de la empresa: ronda visual", () => {
+  for (const width of [1024, 1280, 1920]) {
+    test(`en a ${width} px: plazas en un sitio fijo, formulario a todo el ancho en dos columnas, roles del mismo alto, avisos del mismo ancho y confirmación a la izquierda`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await setup(context, { ...ownUser(), team: freshTeam() }, "en");
+      await gotoReady(page, TEAM_URL);
+      const card = (await page.getByTestId("team-invite").boundingBox())!;
+      const form = (await page.getByTestId("team-invite-form").boundingBox())!;
+      const pill = (await page.getByTestId("team-seat-line").boundingBox())!;
+      const lead = (await page.getByTestId("team-invite").locator("p").first().boundingBox())!;
+      // N2: la píldora va SIEMPRE bajo la explicación y alineada con el formulario, a cualquier ancho.
+      expect(pill.y, "bajo la explicación").toBeGreaterThanOrEqual(lead.y + lead.height - 1);
+      expect(Math.abs(pill.x - form.x), "alineada con el formulario").toBeLessThanOrEqual(1);
+      expect(form.width / card.width, "el formulario usa el ancho útil de la tarjeta").toBeGreaterThan(0.85);
+      const field = (await page.getByTestId("team-invite-form").getByRole("textbox").boundingBox())!;
+      const radios = await page.getByTestId("team-invite-form").locator("fieldset label").all();
+      expect(radios.length).toBeGreaterThanOrEqual(2);
+      const boxes = await Promise.all(radios.map((r) => r.boundingBox()));
+      // N3: tarjetas-opción del mismo alto dentro de la misma fila.
+      const rows = new Map<number, number[]>();
+      for (const b of boxes) rows.set(Math.round(b!.y / 4), [...(rows.get(Math.round(b!.y / 4)) ?? []), b!.height]);
+      for (const heights of rows.values()) expect(Math.max(...heights) - Math.min(...heights), "mismo alto").toBeLessThanOrEqual(1);
+      // N2: campo y rol en dos columnas desde lg.
+      expect(boxes[0]!.x, "rol en la columna derecha").toBeGreaterThanOrEqual(field.x + field.width);
+      // V3: el botón va pegado al campo (a lo sumo el hueco de la rejilla, 20 px, bajo la celda del campo y su pista), sin hueco hasta la última opción.
+      const fieldCell = (await page.getByTestId("team-invite-form").locator("> div").first().boundingBox())!;
+      const send = (await page.getByRole("button", { name: "Send invitation" }).boundingBox())!;
+      expect(send.y - (fieldCell.y + fieldCell.height), "botón pegado al campo").toBeLessThanOrEqual(22);
+      // V4: la etiqueta de cada tarjeta de rol centra sus elementos.
+      expect(await radios[0]!.evaluate((el) => getComputedStyle(el).alignItems), "etiqueta centrada").toBe("center");
+      // Avisos: el de error del formulario y el de éxito de la lista, del mismo ancho (N5).
+      await page.getByTestId("team-invite-form").getByRole("textbox").fill("cooldown@acme.example");
+      await page.getByRole("button", { name: "Send invitation" }).click();
+      await expect(page.getByTestId("team-notice")).toBeVisible();
+      await memberRow(page, "pablo@acme.example").getByTestId("team-role-select").selectOption("viewer");
+      await memberRow(page, "pablo@acme.example").getByTestId("team-role-save").click();
+      await expect(page.getByTestId("team-members-notice")).toBeVisible();
+      const n1 = (await page.getByTestId("team-notice").boundingBox())!;
+      const n2 = (await page.getByTestId("team-members-notice").boundingBox())!;
+      expect(Math.abs(n1.width - n2.width), "avisos del mismo ancho").toBeLessThanOrEqual(1);
+      // N4: el texto de confirmar quitar va alineado a la izquierda a cualquier ancho.
+      await memberRow(page, "pablo@acme.example").getByTestId("team-remove").click();
+      const confirm = memberRow(page, "pablo@acme.example").getByRole("group").locator("p").first();
+      await expect(confirm).toBeVisible();
+      expect(await confirm.evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(left|start)$/);
+    });
+  }
+
+  test("320 px: la cabecera móvil fija no tapa ningún control al enfocarlo con el teclado ni al desplazarse", async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 320, height: 700 });
+    // Sin movimiento reducido el desplazamiento al enfocar es suave (scroll-behavior: smooth) y se mediría a medio camino.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setup(context, { ...ownUser(), team: freshTeam() }, "en");
+    await gotoReady(page, TEAM_URL);
+    const header = (await page.locator("header.sticky").first().boundingBox())!;
+    expect(header.height).toBeGreaterThan(0);
+    // Tabulación real (como una persona con teclado): cada control de <main> que recibe el foco queda entero a la vista, por debajo de la cabecera
+    // fija y sin nada encima (WCAG 2.2, 2.4.11). El desplazamiento al enfocar lo hace el navegador con el scroll-padding-top global.
+    let seen = 0;
+    for (let i = 0; i < 70; i++) {
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(60);
+      const hit = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || !el.closest("main")) return null;
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 10));
+        return { y: r.top, bottom: r.bottom, vh: innerHeight, covered: !(top && (el === top || el.contains(top) || top.contains(el))), what: `${el.tagName}.${el.getAttribute("type") ?? ""} ${(el.textContent ?? "").trim().slice(0, 30)} rect=${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}x${Math.round(r.height)} sobre=${top?.tagName}.${top?.className?.toString().slice(0, 30)}` };
+      });
+      if (!hit) continue;
+      seen++;
+      expect(hit.covered, `tapado: ${hit.what}`).toBe(false);
+      expect(hit.y, `debajo de la cabecera: ${hit.what}`).toBeGreaterThanOrEqual(header.height - 1);
+      expect(hit.bottom, `a la vista: ${hit.what}`).toBeLessThanOrEqual(hit.vh + 1);
+    }
+    expect(seen).toBeGreaterThan(10);
+  });
+
+  test("invitación: título equilibrado, 24 px hasta el párrafo y marca de agua sin pisar el texto del panel", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, {}, "en");
+    await context.clearCookies({ name: "sb-127-auth-token" });
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    const h1 = page.locator("h1");
+    expect(await h1.evaluate((el) => getComputedStyle(el).textWrapStyle)).toBe("balance");
+    const hb = (await h1.boundingBox())!;
+    const lead = (await page.getByTestId("invitation-page").locator("h1 + p").boundingBox())!;
+    expect(lead.y - (hb.y + hb.height), "espacio título-párrafo").toBeGreaterThanOrEqual(22);
+    expect(lead.y - (hb.y + hb.height), "espacio título-párrafo").toBeLessThanOrEqual(34);
+    // El hueco de la marca de agua queda por debajo de la última línea del panel.
+    const lastPoint = (await page.locator("aside li").last().boundingBox())!;
+    const mark = (await page.locator("aside [aria-hidden='true']").last().boundingBox())!;
+    expect(mark.y).toBeGreaterThanOrEqual(lastPoint.y + lastPoint.height - 1);
+  });
+
+  test("N1: con la cuenta sin confirmar «Aceptar» es secundario y la acción principal es cambiar de cuenta", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, { ...ownUser(), team: { acceptMode: "unverified" } }, "en");
+    await page.goto(`/invitacion/${TOKENS.ok}/`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Accept the invitation" }).click();
+    await expect(page.getByTestId("invitation-result")).toBeVisible();
+    await expect(page.locator('[data-testid="invitation-accept-form"] button[aria-busy="true"]')).toHaveCount(0);
+    await page.mouse.move(0, 0); // sin el puntero encima (el hover cambia el fondo)
+    await page.waitForTimeout(350);
+    const bg = (b: string) => page.getByRole("button", { name: b }).evaluate((el) => getComputedStyle(el).backgroundColor);
+    const accept = await bg("Accept the invitation");
+    const signOut = await bg("Sign out and use another account");
+    expect(accept, "Aceptar ya no es coral").not.toBe(signOut);
+    expect(accept).not.toBe("rgb(242, 70, 46)");
+    expect(signOut).toBe("rgb(242, 70, 46)");
+  });
+});
+
 // ── Calendario (D6): plazos, marcas, plazos propios, recordatorios y enlace .ics ─────────────────────────────────────────────────
 test.describe("calendario (D6)", () => {
   test.beforeEach(() => {
@@ -3347,7 +4419,7 @@ test.describe("Inicio y Países y registros (D5)", () => {
   const sales = [{ year: YEAR, month: 3, destination_country: "FR", net_amount_cents: 912_345, source: "manual" }];
   const table = (page: Page) => page.locator("#registros table:visible");
 
-  test("Inicio con el perfil contestado: estado por país, plazos, umbral OSS, notas de estimación con versiones y sin enlace a Ventas", async ({ page, context }) => {
+  test("Inicio con el perfil contestado: estado por país, plazos, umbral OSS, notas de estimación con versiones y enlace a Ventas (D7)", async ({ page, context }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await setup(context, withProfile("owner", { sales }));
     const csp = watchCsp(page);
@@ -3370,7 +4442,8 @@ test.describe("Inicio y Países y registros (D5)", () => {
     expect(await page.getByTestId("estimate-note").count()).toBeGreaterThanOrEqual(3);
     await expect(page.getByTestId("estimate-versions").first()).toContainText(/Rules .* · Status .*/);
     await expect(page.getByTestId("estimate-note").first()).toContainText("not tax or legal advice");
-    await expect(page.locator('a[href*="/app/ventas"]')).toHaveCount(0);
+    // D7 creó /app/ventas/: el contador de Inicio enlaza a ella (antes de D7 no había enlace) y el menú tiene su pestaña.
+    await expect(page.getByTestId("threshold-card").locator('a[href*="/app/ventas"]')).toHaveCount(1);
     const nav = page.getByRole("navigation", { name: "Private area" });
     await expect(nav.getByRole("link", { name: "Countries", exact: true })).toBeVisible();
     expect(csp).toEqual([]);
@@ -3391,6 +4464,39 @@ test.describe("Inicio y Países y registros (D5)", () => {
     await gotoReady(page, "/app/");
     await expect(page.getByTestId("threshold-no-data")).toContainText("Aún no hay datos de ventas");
   });
+
+  // M2 (ronda corta de TEAM-UI): sin ventas, la tarjeta del umbral comparte fila con «Próximos plazos» y es más alta que su contenido. El aviso «sin datos»
+  // va centrado en vertical en el espacio libre y la nota de estimación queda al pie, alineada con la de la tarjeta vecina: ningún hueco vertical grande
+  // dentro de la tarjeta (entre el encabezado y el aviso, ni entre el aviso y la nota) ni un bloque vacío al pie.
+  for (const width of [1024, 1280, 1920]) {
+    test(`Inicio sin ventas a ${width}: la tarjeta del umbral no deja huecos verticales grandes (aviso centrado, nota al pie alineada con la vecina)`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await setup(context, withProfile("owner"));
+      await gotoReady(page, "/app/");
+      const card = page.getByTestId("threshold-card");
+      await expect(card.getByTestId("threshold-no-data")).toBeVisible();
+      const m = await page.evaluate(() => {
+        const r = (el: Element | null) => (el ? el.getBoundingClientRect() : null);
+        const card = document.querySelector('[data-testid="threshold-card"]')!;
+        const head = card.firstElementChild!; // encabezado de la tarjeta
+        const alert = card.querySelector('[data-testid="threshold-no-data"]');
+        const note = card.querySelector('[data-testid="estimate-note"]');
+        const other = document.querySelector('[data-testid="upcoming-card"] [data-testid="estimate-note"]');
+        const c = r(card)!, h = r(head)!, a = r(alert)!, n = r(note)!, o = r(other);
+        const style = getComputedStyle(card);
+        return { cardH: c.height, aboveAlert: a.top - h.bottom, belowAlert: n.top - a.bottom, belowNote: c.bottom - n.bottom - parseFloat(style.borderBottomWidth), noteBottom: n.bottom, otherNoteBottom: o ? o.bottom : null, padding: 24 };
+      });
+      // Ningún hueco vertical grande: lo que sobra se reparte a partes iguales sobre y bajo el aviso, y cada parte queda por debajo del 26 % de la altura de la tarjeta (el hueco único anterior era del 46 %).
+      expect(m.aboveAlert).toBeGreaterThanOrEqual(0);
+      expect(m.aboveAlert).toBeLessThan(m.cardH * 0.26); // antes: un solo hueco de ~375 px (46 % de la tarjeta) al pie
+      expect(m.belowAlert).toBeLessThan(m.cardH * 0.26);
+      expect(Math.abs(m.aboveAlert - 16 - (m.belowAlert - 16))).toBeLessThanOrEqual(2); // 16 px = el `gap-4` entre bloques
+      // La nota queda al pie de la tarjeta (solo su relleno inferior) y alineada con la de «Próximos plazos».
+      expect(m.belowNote).toBeLessThanOrEqual(m.padding + 2);
+      expect(m.otherNoteBottom).not.toBeNull();
+      expect(Math.abs(m.noteBottom - m.otherNoteBottom!)).toBeLessThanOrEqual(2);
+    });
+  }
 
   test("Inicio sin el perfil contestado: pide completarlo (solo a quien puede) y no inventa estados", async ({ page, context }) => {
     await page.setViewportSize({ width: 1600, height: 900 });

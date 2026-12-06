@@ -95,6 +95,10 @@ describe("decideProxy: /app y Markdown", () => {
     for (const p of ["/app/", "/app/paises/", "/%61pp/"]) expect(decideProxy(input(p), {})).toEqual({ action: "private", area: "app" });
     expect(decideProxy(input("/applet/"), {})).toEqual({ action: "next" });
   });
+  it("TEAM: /invitacion/continuar/ (exacta) solo refresca la sesión; el resto de /invitacion/ pasa tal cual", () => {
+    for (const p of ["/invitacion/continuar/", "/invitacion/continuar", "/%69nvitacion/continuar/"]) expect(decideProxy(input(p), {}), p).toEqual({ action: "private", area: "invitation" });
+    for (const p of ["/invitacion/", `/invitacion/${"k".repeat(43)}/`, "/invitacion/continuar/otra/"]) expect(decideProxy(input(p), {}), p).toEqual({ action: "next" });
+  });
   it("Markdown por Accept en páginas públicas, igual que antes", () => {
     const md = { accept: "text/markdown, text/html;q=0.5" };
     expect(decideProxy(input("/", md), {})).toEqual({ action: "markdown", target: "/api/md/index/" });
@@ -161,6 +165,30 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(getScriptNonceFromHeader(res.headers.get("content-security-policy")!)).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+  });
+
+  it("TEAM: /invitacion/continuar/ no redirige a nadie (anónimo, con sesión o con el segundo factor pendiente) y lleva cabeceras privadas y CSP", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
+    const check = (res: Response) => {
+      expect(res.status).toBe(200);
+      expect(res.headers.get("location")).toBeNull();
+      expect(res.headers.get("x-middleware-next")).toBe("1");
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(getScriptNonceFromHeader(res.headers.get("content-security-policy")!)).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    };
+    check(await proxy(req("/invitacion/continuar/")));
+    session.user = { id: "u1" };
+    session.aal = "aal1";
+    check(await proxy(req("/invitacion/continuar/")));
+    session.user = { id: "u1", factors: [{ factor_type: "totp", status: "verified" }] };
+    check(await proxy(req("/invitacion/continuar/")));
+    expect(session.staffReads).toBe(0);
+    // Sin Supabase configurado también pasa (la página decide).
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    check(await proxy(req("/invitacion/continuar/")));
   });
 
   it("/admin anónimo con Basic Auth: reescritura a la 404 fija, igual para cualquier subruta", async () => {

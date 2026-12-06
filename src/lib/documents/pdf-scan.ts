@@ -365,16 +365,27 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
         if (c === 62) return cc(j + 1) === 62 ? [{ t: "dict", d, dup }, j + 2] : bad();
         if (c !== 47) return bad();
         const k = regularEnd(j + 1);
-        const key = decodeName(s.slice(j + 1, k));
         const [v, next] = value(k, depth);
-        if (key in d) dup = true;
-        else if (kept >= MAX_KEPT || retained >= MAX_RETAIN) dup = true; // demasiadas claves: no se retienen y el diccionario no es fiable
-        else {
-          kept += 1;
-          retained += 1;
-          d[key] = v;
+        let isOpenAction: boolean;
+        if (kept >= MAX_KEPT || retained >= MAX_RETAIN) {
+          // Demasiadas claves: no se retienen y el diccionario no es fiable (dup), vea o no una clave repetida. Con millones de
+          // claves distintas, extraer el nombre y buscarlo en el objeto (internar cada cadena nueva) eran las tres cuartas partes del coste: aquí
+          // solo se comprueba si es /OpenAction (sin «#», que es lo único que obliga a decodificar el nombre).
+          dup = true;
+          let hash = false;
+          for (let q = j + 1; q < k; q++) if (cc(q) === 35) hash = true;
+          isOpenAction = hash ? decodeName(s.slice(j + 1, k)) === "OpenAction" : k - j - 1 === 10 && s.startsWith("OpenAction", j + 1);
+        } else {
+          const key = decodeName(s.slice(j + 1, k));
+          if (key in d) dup = true;
+          else {
+            kept += 1;
+            retained += 1;
+            d[key] = v;
+          }
+          isOpenAction = key === "OpenAction";
         }
-        if (key === "OpenAction" && collecting) {
+        if (isOpenAction && collecting) {
           if (oas.length >= MAX_OAS) bad();
           oas.push(v);
         }

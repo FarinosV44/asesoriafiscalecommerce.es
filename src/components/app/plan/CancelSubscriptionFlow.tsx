@@ -16,12 +16,24 @@ import { cn } from "@/lib/cn";
  */
 const link = "text-ink-700 hover:text-ink-900 inline-flex min-h-11 items-center font-medium underline underline-offset-4";
 
-function ConfirmButton({ children }: { children: React.ReactNode }) {
+/**
+ * Los tres botones del último paso. Mientras la baja está pendiente (`useFormStatus`, solo funciona en un descendiente del formulario), «Volver»
+ * y «Mantener mi plan» también quedan deshabilitados: no se puede cerrar ni volver atrás en mitad de la baja (L3, ronda final de TEAM-UI).
+ */
+function ConfirmActions({ copy, onBack, onKeep }: { copy: Pick<PlanCopy["cancel"], "confirm" | "back" | "keep">; onBack: () => void; onKeep: () => void }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} aria-disabled={pending} data-testid="cancel-flow-confirm" className={buttonClasses({ variant: "ghost", className: "text-danger-700! ring-danger-700/60!" })}>
-      {children}
-    </button>
+    <div className={cn("mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center")}>
+      <button type="submit" disabled={pending} aria-disabled={pending} data-testid="cancel-flow-confirm" className={buttonClasses({ variant: "danger" })}>
+        {copy.confirm}
+      </button>
+      <button type="button" onClick={onBack} disabled={pending} aria-disabled={pending} data-testid="cancel-flow-back" className={cn(link, "justify-center sm:justify-start disabled:text-ink-500 disabled:no-underline disabled:cursor-not-allowed")}>
+        {copy.back}
+      </button>
+      <button type="button" onClick={onKeep} disabled={pending} aria-disabled={pending} data-testid="cancel-flow-keep-2" className={buttonClasses({ variant: "primary" })}>
+        {copy.keep}
+      </button>
+    </div>
   );
 }
 
@@ -169,15 +181,7 @@ export function CancelSubscriptionFlow({
           <p className="mt-4 font-medium" data-testid="cancel-access-until">
             {accessUntil ?? copy.accessUntilNoDate}
           </p>
-          <div className={cn("mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center")}>
-            <ConfirmButton>{copy.confirm}</ConfirmButton>
-            <button type="button" onClick={() => setStep("reason")} data-testid="cancel-flow-back" className={cn(link, "justify-center sm:justify-start")}>
-              {copy.back}
-            </button>
-            <button type="button" onClick={keep} data-testid="cancel-flow-keep-2" className={buttonClasses({ variant: "primary" })}>
-              {copy.keep}
-            </button>
-          </div>
+          <ConfirmActions copy={copy} onBack={() => setStep("reason")} onKeep={keep} />
         </form>
       )}
     </section>
