@@ -68,7 +68,7 @@ export default function About() {
             Es el letrado responsable de los servicios jurídicos y fiscales de European Commerce Compliance y administrador de {p.legalName}, la sociedad que los presta con el nombre comercial {p.tradeName}.
           </p>
           <p>
-            Licenciado en Derecho por la Universitat de València y colegiado en el Colegio de Abogados de Valencia desde 2006. Cada expediente lo revisa y lo firma un abogado; cuando un trámite exige un profesional de otro país, te decimos quién es antes de empezar.
+            Licenciado en Derecho por la Universitat de València y colegiado en el Colegio de Abogados de Valencia desde 2008. Cada expediente lo revisa y lo firma un abogado; cuando un trámite exige un profesional de otro país, te decimos quién es antes de empezar.
           </p>
           <aside aria-labelledby="verifica-colegiacion" className="border-sand-300 bg-cream-50 mt-2 rounded-xl border p-6">
             <h3 id="verifica-colegiacion" className="text-ink-900 font-semibold">Compruébalo tú mismo</h3>

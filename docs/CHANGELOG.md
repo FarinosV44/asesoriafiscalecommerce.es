@@ -2,6 +2,7 @@
 
 ## 0.12.10 — 2026-12-06
 - «Quiénes somos»: recuadro para comprobar la colegiación con enlace directo al censo de letrados del CGAE y al buscador europeo de abogados del Portal e-Justicia (petición del propietario).
+- «Quiénes somos»: año de colegiación corregido a 2008, el que consta en el censo del CGAE (alta 10/09/2008).
 
 ## 0.12.9 — 2026-12-05
 - Datos estructurados: se retira `sameAs` hacia praetoriaabogados.es (es otra entidad, no otra URL de ECC) y `parentOrganization` apunta al despacho por su `@id` estable (D-061).
