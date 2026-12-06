@@ -114,6 +114,7 @@ export function SendOfferPanel({
             <input type="hidden" name="expect_send_count" value={sendCount} />
             <input type="hidden" name="expect_updated_at" value={updatedAt} />
             <PremiumSelect
+              key={`lang-${sendCount}`}
               name="lang"
               label="Idioma del correo"
               defaultValue="es"

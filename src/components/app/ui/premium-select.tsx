@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { createPortal } from "react-dom";
 import { useFormLabels } from "@/components/ui/form-labels";
 import { AppIcon } from "./icons";
+import { filterOptions, firstEnabled, fold, initialActive, lastEnabled, resultsText, stepFrom, typeAheadIndex } from "./premium-select-logic";
 
 export interface PremiumOption {
   value: string;
@@ -19,12 +20,14 @@ const SEARCH_THRESHOLD = 7;
 const GAP = 6;
 const MAX_LIST = 280;
 
-const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 /**
  * Selector premium: un combobox «solo selección» (WAI-ARIA) con una lista flotante.
- * Teclado: ↑ ↓ Inicio Fin mueven, Intro o Espacio eligen, Esc cierra y devuelve el foco, Tab y clic fuera cierran,
- * escribir una letra salta a la opción que empieza así. Con listas largas aparece un buscador. El menú va en un portal
+ * Al abrirse, el foco real pasa a la lista (o al buscador, si la hay) y la opción activa se señala con `aria-activedescendant` sobre
+ * ese mismo elemento: así los lectores de pantalla móviles siguen la lista aunque viva en un portal. Teclado: ↑ ↓ Inicio Fin
+ * mueven (con buscador, Inicio y Fin son del cursor y Ctrl+Inicio / Ctrl+Fin de la lista), Intro o Espacio eligen, Esc cierra y
+ * devuelve el foco, Tab cierra y sigue el orden de tabulación desde el selector, escribir una letra salta a la opción que empieza
+ * así. Con listas largas aparece un buscador. El menú va en un portal
  * con `position: fixed`, así ningún contenedor con `overflow` lo recorta, y se abre hacia arriba si abajo no cabe.
  * El valor viaja en un `<input type="hidden">`: sirve igual dentro de un formulario GET o de una Server Action que un
  * selector nativo. Sin scripts en línea.
@@ -46,6 +49,7 @@ export function PremiumSelect({
   placeholder,
   searchPlaceholder,
   noResultsLabel,
+  resultsLabel,
   hideLabel = false,
   disabled = false,
   submitOnChange = false,
@@ -70,6 +74,8 @@ export function PremiumSelect({
   placeholder?: string;
   searchPlaceholder?: string;
   noResultsLabel?: string;
+  /** Aviso para lectores de pantalla al buscar; `{n}` es la cantidad de opciones. */
+  resultsLabel?: string;
   hideLabel?: boolean;
   disabled?: boolean;
   /** Envía el formulario que lo contiene al elegir (filtros que se aplican solos). */
@@ -88,10 +94,12 @@ export function PremiumSelect({
   placeholder ??= labels.choose;
   searchPlaceholder ??= labels.search;
   noResultsLabel ??= labels.noResults;
+  resultsLabel ??= labels.results;
   const uid = useId();
   const triggerId = id ?? `${uid}-btn`;
   const listId = `${uid}-list`;
   const labelId = `${uid}-label`;
+  const searchId = `${uid}-search`;
   const hintId = `${uid}-hint`;
   const errId = `${uid}-err`;
   const [inner, setInner] = useState(defaultValue);
@@ -103,15 +111,15 @@ export function PremiumSelect({
   const [host, setHost] = useState<HTMLElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  /** Con puntero táctil (pantalla pequeña) no se abre el teclado en pantalla solo por abrir el menú: el foco va a la lista. */
+  const [coarse, setCoarse] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const typed = useRef({ text: "", at: 0 });
   const submitNext = useRef(false);
   const searchable = options.length > SEARCH_THRESHOLD;
 
-  const shown = useMemo(() => {
-    const q = fold(query.trim());
-    return q ? options.filter((o) => fold(o.label).includes(q)) : options;
-  }, [options, query]);
+  const shown = useMemo(() => filterOptions(options, query), [options, query]);
   const selected = options.find((o) => o.value === value);
 
   const place = () => {
@@ -153,10 +161,13 @@ export function PremiumSelect({
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
+  // El foco pasa al menú nada más pintarlo: al buscador (si hay y no es un puntero táctil) o a la propia lista.
   const placed = !!pos;
   useEffect(() => {
-    if (open && placed && searchable) search.current?.focus({ preventScroll: true });
-  }, [open, placed, searchable]);
+    if (!open || !placed) return;
+    if (searchable && !coarse) search.current?.focus({ preventScroll: true });
+    else list.current?.focus({ preventScroll: true });
+  }, [open, placed, searchable, coarse]);
 
   useEffect(() => {
     if (!open) return;
@@ -171,10 +182,11 @@ export function PremiumSelect({
     }
   }, [value]);
 
-  function openMenu() {
+  function openMenu(activeIndex?: number) {
     if (disabled) return;
+    setCoarse(typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches);
     setQuery("");
-    setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+    setActive(activeIndex ?? initialActive(options, value));
     setOpen(true);
   }
   function close(refocus: boolean) {
@@ -183,11 +195,6 @@ export function PremiumSelect({
     setQuery("");
     if (refocus) trigger.current?.focus();
     else onBlur?.();
-  }
-  /** Siguiente opción elegible desde `from` en esa dirección (las deshabilitadas se saltan); si no hay, `from`. */
-  function stepFrom(from: number, dir: 1 | -1) {
-    for (let i = from + dir; i >= 0 && i < shown.length; i += dir) if (!shown[i].disabled) return i;
-    return from;
   }
   function pick(o: PremiumOption | undefined) {
     if (!o || o.disabled) return;
@@ -201,9 +208,11 @@ export function PremiumSelect({
   function typeAhead(key: string) {
     const now = Date.now();
     typed.current = { text: (now - typed.current.at > 700 ? "" : typed.current.text) + fold(key), at: now };
-    const i = shown.findIndex((o) => fold(o.label).startsWith(typed.current.text));
+    const i = typeAheadIndex(shown, typed.current.text);
     if (i >= 0) {
       if (open) setActive(i);
+      // Con `submitOnChange` elegir recarga la página: escribir con el menú cerrado no decide nada, lo abre sobre esa opción.
+      else if (submitOnChange) openMenu(i);
       else pick(shown[i]);
     }
   }
@@ -218,20 +227,20 @@ export function PremiumSelect({
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        setActive((i) => stepFrom(i, 1));
+        setActive((i) => stepFrom(shown, i, 1));
         break;
       case "ArrowUp":
         e.preventDefault();
-        setActive((i) => stepFrom(i, -1));
+        setActive((i) => stepFrom(shown, i, -1));
         break;
       case "Home":
+      case "End": {
+        // En el buscador, Inicio y Fin llevan el cursor al principio o al final del texto; la lista se mueve con Ctrl.
+        if (searchable && !e.ctrlKey && !e.metaKey) break;
         e.preventDefault();
-        setActive(Math.max(0, stepFrom(-1, 1)));
+        setActive(e.key === "Home" ? firstEnabled(shown) : lastEnabled(shown));
         break;
-      case "End":
-        e.preventDefault();
-        setActive(Math.max(0, stepFrom(shown.length, -1)));
-        break;
+      }
       case "Enter":
         e.preventDefault();
         pick(shown[active]);
@@ -247,12 +256,9 @@ export function PremiumSelect({
         close(true);
         break;
       case "Tab":
-        // El menú vive en un portal al final del documento: con el foco en su buscador, Tab saltaría al final de la
-        // página. Se vuelve al selector, que es donde estaba el orden de tabulación.
-        if (searchable && e.target instanceof Node && search.current?.contains(e.target)) {
-          e.preventDefault();
-          close(true);
-        } else close(false);
+        // El menú vive en un portal al final del documento: con el foco dentro, Tab saltaría al final de la página. Se devuelve
+        // el foco al selector SIN cancelar la tecla, y el navegador sigue desde ahí (Mayús+Tab, al campo anterior).
+        close(true);
         break;
       default:
         if (!searchable && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typeAhead(e.key);
@@ -260,6 +266,9 @@ export function PremiumSelect({
   }
 
   const activeId = open && shown[active] ? `${uid}-opt-${active}` : undefined;
+  // Aviso de resultados para lectores de pantalla: solo mientras se busca; la región existe siempre para que el cambio se anuncie.
+  const searching = open && searchable && query.trim() !== "";
+  const announce = searching ? (shown.length === 0 ? noResultsLabel : resultsText(resultsLabel ?? "{n}", shown.length)) : "";
   const describedBy = [hint ? hintId : null, error ? errId : null].filter(Boolean).join(" ") || undefined;
 
   return (
@@ -280,7 +289,6 @@ export function PremiumSelect({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-labelledby={`${labelId} ${triggerId}`}
-        aria-activedescendant={searchable ? undefined : activeId}
         aria-describedby={describedBy}
         aria-invalid={error ? true : undefined}
         aria-required={required || undefined}
@@ -297,6 +305,9 @@ export function PremiumSelect({
         <span className={`truncate ${selected ? "" : "text-ink-500"}`}>{selected?.label ?? placeholder}</span>
         <AppIcon name="chevronDown" className={`size-4 text-ink-500 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </button>
+      <div aria-live="polite" aria-atomic="true" className="sr-only" data-testid={testId ? `${testId}-live` : undefined}>
+        {announce}
+      </div>
       {(hint || error) && (
         <div>
           {hint && (
@@ -318,6 +329,11 @@ export function PremiumSelect({
           <div
             ref={menu}
             data-testid={testId ? `${testId}-menu` : undefined}
+            // El foco se queda donde está (buscador o lista): un clic en una opción, en el borde o en la barra de desplazamiento no
+            // lo suelta al <body>, que dejaría el menú abierto sin que Esc lo cerrase. El buscador sí necesita el clic (cursor, selección).
+            onMouseDown={(e) => {
+              if (e.target !== search.current) e.preventDefault();
+            }}
             className={`app-menu fixed z-[60] ${pos.up ? "app-menu-up" : ""}`}
             style={{ left: pos.left, width: pos.width, ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }) }}
           >
@@ -326,28 +342,46 @@ export function PremiumSelect({
                 <AppIcon name="search" className="size-4 text-ink-500" />
                 <input
                   ref={search}
+                  id={searchId}
                   type="text"
-                  role="searchbox"
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-autocomplete="list"
+                  aria-haspopup="listbox"
                   aria-controls={listId}
                   aria-activedescendant={activeId}
                   aria-label={searchPlaceholder}
+                  // «<Etiqueta> <Buscar…>»: el campo se anuncia con el nombre del selector al que pertenece.
+                  aria-labelledby={`${labelId} ${searchId}`}
+                  autoComplete="off"
                   placeholder={searchPlaceholder}
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
-                    setActive(0);
+                    setActive(firstEnabled(filterOptions(options, e.target.value)));
                   }}
                   onKeyDown={onKey}
-                  className="app-menu-search min-h-12 w-full min-w-0 bg-transparent text-[0.95rem] outline-none placeholder:text-ink-500"
+                  className="app-menu-search min-h-12 w-full min-w-0 bg-transparent text-[0.95rem] placeholder:text-ink-500"
                 />
               </div>
             )}
             {shown.length === 0 && (
-              <p role="status" className="px-4 py-3 text-sm text-ink-500">
+              <p className="px-4 py-3 text-sm text-ink-500">
                 {noResultsLabel}
               </p>
             )}
-            <ul id={listId} role="listbox" aria-labelledby={labelId} hidden={shown.length === 0} style={{ maxHeight: pos.maxList }} className="overflow-y-auto p-1.5">
+            <ul
+              ref={list}
+              id={listId}
+              role="listbox"
+              tabIndex={-1}
+              aria-labelledby={labelId}
+              aria-activedescendant={searchable && !coarse ? undefined : activeId}
+              hidden={shown.length === 0}
+              onKeyDown={onKey}
+              style={{ maxHeight: pos.maxList }}
+              className="overflow-y-auto p-1.5 focus:outline-none"
+            >
               {shown.map((o, i) => {
                 const isSel = o.value === value;
                 return (
@@ -359,9 +393,7 @@ export function PremiumSelect({
                     aria-disabled={o.disabled || undefined}
                     data-value={o.value}
                     onPointerMove={() => !o.disabled && setActive(i)}
-                    // El foco se queda en el selector (o en el buscador): un clic en una opción cerrada no lo suelta al <body>,
-                    // que dejaría el menú abierto sin que Esc lo cerrase.
-                    onMouseDown={(e) => e.preventDefault()}
+                    data-active={i === active && !o.disabled ? "true" : undefined}
                     onClick={() => pick(o)}
                     className={`flex min-h-10 items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.95rem] ${o.disabled ? "cursor-not-allowed text-ink-500" : "cursor-pointer"} ${i === active && !o.disabled ? "bg-cream-200" : ""} ${isSel ? "font-semibold" : ""}`}
                   >

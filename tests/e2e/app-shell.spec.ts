@@ -1626,6 +1626,55 @@ test.describe("empresas (D4)", () => {
     await expect(page.locator("h1")).toHaveText("Welcome, Beta Trading GmbH");
   });
 
+  test("al abrir, el foco real pasa a la lista y aria-activedescendant vive en ella; Esc y Tab devuelven el foco al selector", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: two() });
+    await gotoReady(page, "/app/");
+    await trigger(page).click();
+    const list = page.getByRole("listbox");
+    await expect(list).toBeFocused();
+    await expect(trigger(page)).not.toHaveAttribute("aria-activedescendant", /.+/);
+    const first = await list.getAttribute("aria-activedescendant");
+    expect(first).toBeTruthy();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => list.getAttribute("aria-activedescendant")).not.toBe(first);
+    // La opción activa lleva además un contorno (no solo color de fondo).
+    const active = page.locator(`[id="${await list.getAttribute("aria-activedescendant")}"]`);
+    await expect(active).toHaveAttribute("data-active", "true");
+    expect(await active.evaluate((e) => getComputedStyle(e).outlineStyle)).toBe("solid");
+    await page.keyboard.press("Home");
+    await expect.poll(() => list.getAttribute("aria-activedescendant")).toBe(first);
+    await page.keyboard.press("End");
+    await expect.poll(() => list.getAttribute("aria-activedescendant")).not.toBe(first);
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(trigger(page)).toBeFocused();
+    // Tab con el menú abierto lo cierra y sigue por el orden de tabulación: el siguiente elemento tras el selector.
+    await page.keyboard.press("Enter");
+    await expect(list).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(list).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "All companies" })).toBeFocused();
+    await expect(page.locator("h1")).toHaveText("Welcome, Acme Co.");
+  });
+
+  test("escribir con el selector cerrado no cambia de empresa: abre el menú sobre esa opción; el aviso de recarga se ve y, al elegir, el foco vuelve al selector", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await setup(context, { members: two() });
+    await gotoReady(page, "/app/");
+    await expect(page.getByTestId("entity-switcher").locator(":visible").getByText("Switching company reloads the page.").first()).toBeVisible();
+    await trigger(page).focus();
+    await page.keyboard.type("b");
+    const list = page.getByRole("listbox");
+    await expect(list).toBeVisible();
+    await expect(page.locator("h1")).toHaveText("Welcome, Acme Co.");
+    await expect(page.locator(`[id="${await list.getAttribute("aria-activedescendant")}"]`)).toHaveText("Beta Trading GmbH");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("h1")).toHaveText("Welcome, Beta Trading GmbH");
+    await expect(trigger(page)).toContainText("Beta Trading GmbH");
+    await expect(trigger(page)).toBeFocused();
+  });
+
   test("el selector también está en móvil (barra bajo la cabecera) y el menú sigue funcionando", async ({ page, context }) => {
     await page.setViewportSize({ width: 375, height: 800 });
     await setup(context, { members: two() });
@@ -2132,7 +2181,10 @@ test.describe("usuarios de la empresa: otros roles", () => {
     await expect(page.getByRole("radio", { name: /^Viewer:/ })).toBeVisible();
     for (const name of ["Carla Ruiz", "Lucía Weber", "Ana Pérez"]) await expect(memberRow(page, name).getByTestId("team-role-select"), name).toHaveCount(0);
     for (const name of ["Pablo Díaz", "Vera Solé"]) await expect(memberRow(page, name).getByTestId("team-role-select"), name).toBeVisible();
-    await expect(memberRow(page, "Pablo Díaz").locator("option")).toHaveText(["Member", "Viewer"]);
+    const roleMenu = await openSelect(memberRow(page, "Pablo Díaz").getByTestId("team-role-select"));
+    await expect(roleMenu.getByRole("option")).toHaveText(["Member", "Viewer"]);
+    await page.keyboard.press("Escape");
+    await expect(roleMenu).toHaveCount(0);
     // Reenviar es invitar otra vez y revocar es cosa del titular: la administración no concede ni revoca administración (la base lo exige igual).
     await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-resend")).toHaveCount(0);
     await expect(inviteRow(page, "z•••@acme.example").getByTestId("team-revoke")).toHaveCount(0);
@@ -2921,7 +2973,23 @@ test.describe("calendario (D6)", () => {
       await country.scrollIntoViewIfNeeded();
       await openSelect(country);
       await expectMenuFits(country);
-      await page.getByRole("searchbox").fill("germ");
+      const search = page.getByRole("combobox", { name: /Search/ });
+      await expect(search).toBeFocused();
+      await expect(search).toHaveAttribute("aria-expanded", "true");
+      await expect(search).toHaveAttribute("aria-autocomplete", "list");
+      await expect(search).toHaveAttribute("aria-controls", /.+/);
+      await search.fill("germ");
+      await expect(page.getByRole("option")).toHaveCount(1);
+      // Se anuncia el número de resultados en una región aria-live persistente.
+      await expect(page.locator("[aria-live=polite]").filter({ hasText: "Results available: 1" })).toHaveCount(1);
+      // Con buscador, Inicio y Fin son del cursor, no de la lista.
+      await page.keyboard.press("Home");
+      expect(await search.evaluate((e: HTMLInputElement) => e.selectionStart)).toBe(0);
+      await page.keyboard.press("End");
+      expect(await search.evaluate((e: HTMLInputElement) => e.selectionStart)).toBe(4);
+      await search.fill("zzzz");
+      await expect(page.locator("[aria-live=polite]").filter({ hasText: "No results" })).toHaveCount(1);
+      await search.fill("germ");
       await expect(page.getByRole("option")).toHaveCount(1);
       await expect(page.getByRole("option")).toHaveText(/Germany/);
       await page.waitForTimeout(300); // que termine la animación de apertura antes de la captura
@@ -2934,7 +3002,7 @@ test.describe("calendario (D6)", () => {
       await days.scrollIntoViewIfNeeded();
       await openSelect(days);
       await expectMenuFits(days);
-      await expect(page.getByRole("searchbox")).toHaveCount(0);
+      await expect(page.getByRole("combobox", { name: /Search/ })).toHaveCount(0);
       await page.keyboard.press("Escape");
     }
   });

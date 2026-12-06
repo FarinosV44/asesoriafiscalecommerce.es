@@ -360,6 +360,10 @@
   border-radius: 3px;
   font-size: 0.875rem;
 }
+.adm .app-menu [role="option"][data-active="true"] {
+  outline: 2px solid var(--color-ink-900);
+  outline-offset: -2px;
+}
 .adm .adm-menu-search,
 .adm .app-menu-search {
   background: transparent;
@@ -369,6 +373,11 @@
   outline: none;
   padding: 0;
   width: 100%;
+}
+.adm .adm-menu-search:focus-visible,
+.adm .app-menu-search:focus-visible {
+  outline: 2px solid var(--color-coral-700);
+  outline-offset: 2px;
 }
 .adm-filter-card {
   background: var(--color-white);

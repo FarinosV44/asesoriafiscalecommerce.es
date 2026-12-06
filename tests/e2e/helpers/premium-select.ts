@@ -8,7 +8,7 @@ import { expect, type Locator } from "@playwright/test";
  * `target` puede ser cualquier localizador que alcance el botón: `getByLabel(...)` también encuentra la lista abierta (se
  * etiqueta con la misma etiqueta), así que aquí se estrecha siempre al elemento con rol `combobox`.
  */
-const combobox = (target: Locator) => target.and(target.page().getByRole("combobox"));
+const combobox = (target: Locator) => target.and(target.page().getByRole("combobox")).and(target.page().locator("button"));
 
 /** Abre el selector y devuelve su lista de opciones. */
 export async function openSelect(target: Locator): Promise<Locator> {

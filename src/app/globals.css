@@ -336,6 +336,16 @@
   .app-menu-up {
     animation-name: app-menu-in-up;
   }
+  /* La opción activa (teclado o puntero) no se distingue solo por el fondo: lleva además un contorno, visible también sin color. */
+  .app-menu [role="option"][data-active="true"] {
+    outline: 2px solid var(--color-ink-900);
+    outline-offset: -2px;
+  }
+  .app-menu-search:focus-visible {
+    outline: 3px solid var(--color-ink-900);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
 }
 
 @keyframes app-menu-in {

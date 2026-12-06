@@ -106,7 +106,8 @@ export default async function AdminCase({ params, searchParams }: Props) {
 
           {open ? (
             <Panel id="acciones" title="Responder" description="El correo al cliente no se envía desde aquí todavía: la respuesta queda pendiente y se marca cuando se envíe a mano.">
-              <form action={replyCaseAction} className="grid gap-3">
+              {/* Con cada respuesta guardada cambia el último mensaje: la clave vuelve a montar el formulario y «Estado tras responder» recupera su valor por defecto. */}
+              <form key={`reply-${c.messages.at(-1)?.id ?? 0}`} action={replyCaseAction} className="grid gap-3">
                 <input type="hidden" name="case_id" value={c.id} />
                 <label className="grid gap-1 text-xs">
                   <span className="text-ink-500">Respuesta (máximo {CASE_REPLY_MAX.toLocaleString("es-ES")} caracteres)</span>

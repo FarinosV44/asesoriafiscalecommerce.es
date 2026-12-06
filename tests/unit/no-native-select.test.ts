@@ -18,21 +18,55 @@ const SRC = path.resolve(import.meta.dirname, "../../src");
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
 
 /** Carpetas (y ficheros sueltos) que se recorren, relativas a src/. */
-const SCOPE = ["app/(plataforma)", "app/admin", "components/app", "components/admin", "components/auth", "components/ui"];
+const SCOPE = ["app/(plataforma)", "app/admin", "components/app", "components/admin", "components/auth", "components/ui", "components/team", "components/plans"];
 
 /** Excepciones justificadas: ruta relativa a src/ → motivo. Vacía: no hay ninguna. */
 const EXCEPTIONS: Record<string, string> = {};
 
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 
-/** Quita comentarios (de bloque y de línea) para no tropezar con una mención en la documentación. Las cadenas con `//` (URL) se respetan. */
+/**
+ * Quita comentarios (de bloque y de línea) para no tropezar con una mención en la documentación. Recorre el código y respeta las
+ * cadenas (comillas dobles, simples y plantillas): un `/*` o un `//` dentro de una cadena (una ruta glob, una URL) no abre un
+ * comentario. Una cadena de comillas simples o dobles termina al final de la línea, así que un apóstrofo suelto en un texto JSX
+ * solo afecta a esa línea.
+ */
 function stripComments(code: string): string {
-  return code
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+  const QUOTES = ["'", '"', "`"];
+  let out = "";
+  let i = 0;
+  const n = code.length;
+  while (i < n) {
+    const ch = code[i];
+    const next = code[i + 1];
+    if (ch === "/" && next === "/") {
+      while (i < n && code[i] !== "\n") i++;
+    } else if (ch === "/" && next === "*") {
+      const close = code.indexOf("*/", i + 2);
+      i = close < 0 ? n : close + 2;
+      out += " ";
+    } else if (QUOTES.includes(ch)) {
+      out += ch;
+      i++;
+      while (i < n) {
+        const c = code[i];
+        out += c;
+        i++;
+        if (c === "\\" && i < n) {
+          out += code[i];
+          i++;
+        } else if (c === ch || (c === "\n" && ch !== "`")) break;
+      }
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
 }
 
-const NATIVE = /<select[\s>]|createElement\(\s*["']select["']|jsx[s]?\(\s*["']select["']/;
+/** `<select` seguido de espacio, `>` o `/` (también `<select/>`), o la llamada a `createElement` / `jsx` con "select". */
+const NATIVE = /<select[\s>/]|createElement\(\s*["']select["']|jsx[s]?\(\s*["']select["']/;
 
 const files = SCOPE.flatMap((s) => walk(path.join(SRC, s)))
   .filter((f) => CODE.test(f))
@@ -72,5 +106,24 @@ describe("selectores nativos", () => {
     expect(NATIVE.test(`createElement("select", null)`)).toBe(true);
     expect(NATIVE.test(stripComments(`// <select> nativo\n/* <select> */ const a = 1;`))).toBe(false);
     expect(NATIVE.test(`<SelectField label="x" />`)).toBe(false);
+  });
+
+  it("detecta <select/> autocerrado y <select> sin atributos", () => {
+    expect(NATIVE.test(`<select/>`)).toBe(true);
+    expect(NATIVE.test(`<select />`)).toBe(true);
+    expect(NATIVE.test(`<select>`)).toBe(true);
+    expect(NATIVE.test(`<selection />`)).toBe(false);
+  });
+
+  it("stripComments: quita comentarios, pero un /* o // dentro de una cadena no abre uno ni esconde un <select> posterior", () => {
+    expect(NATIVE.test(stripComments(`const g = "src/**/*.ts"; const x = <select name="a" />;`))).toBe(true);
+    expect(NATIVE.test(stripComments(`const g = 'a/*b'; return <select />; /* fin */`))).toBe(true);
+    expect(NATIVE.test(stripComments("const t = `/* ${x} `; <select>"))).toBe(true);
+    expect(NATIVE.test(stripComments(`const u = "https://x.test/a"; <select />`))).toBe(true);
+    expect(NATIVE.test(stripComments(`const e = "a \\" /* b"; <select />`))).toBe(true);
+    expect(stripComments("const a = 1; // <select>\nconst b = 2;")).not.toContain("<select");
+    expect(stripComments("/* <select> \n varios renglones */ const b = 2;")).not.toContain("<select");
+    expect(stripComments("/* sin cerrar <select>")).not.toContain("<select");
+    expect(stripComments('const s = "/* no es comentario */";')).toBe('const s = "/* no es comentario */";');
   });
 });

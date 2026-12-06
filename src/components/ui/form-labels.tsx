@@ -18,6 +18,8 @@ export interface FormLabels {
   search?: string;
   /** Texto cuando la búsqueda de un selector no encuentra nada. */
   noResults?: string;
+  /** Aviso (lectores de pantalla) de cuántas opciones quedan al buscar; `{n}` es la cantidad. */
+  results?: string;
 }
 
 const DEFAULT_LABELS: Required<FormLabels> = {
@@ -28,6 +30,7 @@ const DEFAULT_LABELS: Required<FormLabels> = {
   choose: "Elige una opción",
   search: "Buscar…",
   noResults: "Sin resultados",
+  results: "Resultados disponibles: {n}",
 };
 const FormLabelsContext = createContext<Required<FormLabels>>(DEFAULT_LABELS);
 

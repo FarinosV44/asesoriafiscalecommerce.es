@@ -34,7 +34,7 @@ export default async function PlatformRootLayout({ children }: { children: React
   return (
     <html lang={lang} data-scroll-behavior="smooth">
       <body className="min-h-dvh antialiased">
-        <FormLabelsProvider labels={{ optional: c.optional, showPassword: c.showPassword, hidePassword: c.hidePassword, loading: c.loading, choose: c.chooseOption, search: c.searchOptions, noResults: c.noOptionsFound }}>{children}</FormLabelsProvider>
+        <FormLabelsProvider labels={{ optional: c.optional, showPassword: c.showPassword, hidePassword: c.hidePassword, loading: c.loading, choose: c.chooseOption, search: c.searchOptions, noResults: c.noOptionsFound, results: c.resultsAvailable }}>{children}</FormLabelsProvider>
       </body>
     </html>
   );
