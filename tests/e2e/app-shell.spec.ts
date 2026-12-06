@@ -41,6 +41,13 @@ interface Mock {
   creates: Array<Record<string, unknown>>;
   /** Con un valor, `create_entity` falla con `plan_limit:entities` al llegar a ese número de empresas propias. */
   entityLimit: number | null;
+  /** Registros por país de la empresa activa (D5): filas completas de `country_registrations`. */
+  registrations: Array<Record<string, unknown>>;
+  /** Ventas OSS y recordatorios propios que lee Inicio (D5). */
+  sales: Array<Record<string, unknown>>;
+  customDeadlines: Array<Record<string, unknown>>;
+  /** Escrituras recibidas sobre `country_registrations` (D5), para comprobar lo que el servidor envía. */
+  regWrites: Array<{ op: "insert" | "update" | "delete"; body?: Record<string, unknown>; id?: string }>;
   /** Factor al que está atada la sesión tras un `verify` (regla de GoTrue: retirarlo baja la sesión a aal1). */
   boundFactor: string | null;
 }
@@ -114,9 +121,9 @@ const completeProfile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null };
+const mock: Mock = { user: baseUser(), profile: completeProfile(), aal: "aal1", patches: [], passwordPuts: [], recovers: [], failLogout: false, logouts: [], factorCalls: [], userRequests: 0, badFactors: [], boundFactor: null, members: [], entityPatches: [], creates: [], entityLimit: null, registrations: [], sales: [], customDeadlines: [], regWrites: [] };
 
-function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null } = {}) {
+function reset(over: { user?: Record<string, unknown>; profile?: Record<string, unknown> | null; aal?: "aal1" | "aal2"; members?: Array<{ role: string; entity: MockEntity }>; entityLimit?: number | null; registrations?: Array<Record<string, unknown>>; sales?: Array<Record<string, unknown>>; customDeadlines?: Array<Record<string, unknown>> } = {}) {
   mock.user = over.user ?? baseUser();
   mock.profile = over.profile === undefined ? completeProfile() : over.profile;
   // Por defecto, quien tiene empresa en su perfil ya tiene su primera empresa (D4); sin empresa en el perfil, ninguna.
@@ -125,6 +132,10 @@ function reset(over: { user?: Record<string, unknown>; profile?: Record<string, 
   mock.entityPatches = [];
   mock.creates = [];
   mock.entityLimit = over.entityLimit ?? null;
+  mock.registrations = over.registrations ?? [];
+  mock.sales = over.sales ?? [];
+  mock.customDeadlines = over.customDeadlines ?? [];
+  mock.regWrites = [];
   mock.aal = over.aal ?? "aal1";
   mock.patches = [];
   mock.passwordPuts = [];
@@ -227,6 +238,48 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const id = mock.members.length === 0 ? ENTITY_A : NEW_ENTITY;
     mock.members.push({ role: "owner", entity: entityOf({ id, legal_name: String(b.p_legal_name), country_of_establishment: String(b.p_country), vat_number: b.p_vat_number ? String(b.p_vat_number) : null, created_at: new Date().toISOString() }) });
     return send(res, 200, id);
+  }
+  // ── D5: estado, plazos y registros por país ───────────────────────────────────────────────────────────────────────────────────
+  // PostgREST pagina con `offset` y `limit` (supabase-js `.range()`): la lectura de la aplicación sigue hasta una página vacía.
+  const pageOf = <T,>(rows: T[]): T[] => {
+    const off = Number(url.searchParams.get("offset") ?? 0);
+    const lim = Number(url.searchParams.get("limit") ?? rows.length);
+    return rows.slice(off, off + lim);
+  };
+  if (p === "/rest/v1/deadline_marks" || p === "/rest/v1/documents") return send(res, 200, []);
+  if (p === "/rest/v1/oss_sales" && req.method === "GET") return send(res, 200, pageOf(mock.sales));
+  if (p === "/rest/v1/custom_deadlines" && req.method === "GET") return send(res, 200, pageOf(mock.customDeadlines));
+  if (p === "/rest/v1/country_registrations") {
+    const eq = (k: string) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
+    const roleIn = (entityId: string) => mock.members.find((x) => x.entity.id === entityId)?.role ?? null;
+    // Las filas que lleva o representa ECC no se pueden modificar con la sesión del cliente (RLS): UPDATE/DELETE no tocan ninguna fila.
+    const mine = (r: Record<string, unknown>) => String(r.managed_by).startsWith("ecc") === false && String(r.representative).startsWith("ecc") === false;
+    const canWrite = (entityId: string) => ["member", "admin", "owner"].includes(roleIn(entityId) ?? "");
+    if (req.method === "GET") return send(res, 200, pageOf(mock.registrations));
+    if (req.method === "POST") {
+      const b = await body(req);
+      if (!canWrite(String(b.entity_id))) return send(res, 403, { code: "42501", message: 'new row violates row-level security policy for table "country_registrations"', details: null, hint: null });
+      if (mock.registrations.some((r) => r.country === b.country && r.kind === b.kind && (r.stream ?? null) === (b.stream ?? null))) return send(res, 409, { code: "23505", message: 'duplicate key value violates unique constraint "reg_unique"', details: null, hint: null });
+      mock.regWrites.push({ op: "insert", body: b });
+      mock.registrations.push({ id: `0000000${mock.registrations.length + 1}-0000-4000-8000-00000000000${mock.registrations.length + 1}`, created_at: new Date().toISOString(), identifier: null, not_required_reason: null, requested_on: null, granted_on: null, valid_until: null, deregistered_on: null, managed_by_name: null, representative_name: null, notes: null, stream: null, engagement_id: null, ...b });
+      return send(res, 201);
+    }
+    const id = eq("id");
+    const row = mock.registrations.find((r) => r.id === id);
+    const allowed = Boolean(row && canWrite(eq("entity_id")) && mine(row));
+    if (req.method === "PATCH") {
+      const patch = await body(req);
+      if (!allowed || !row) return send(res, 200, []);
+      mock.regWrites.push({ op: "update", body: patch, id });
+      Object.assign(row, patch);
+      return send(res, 200, [{ id }]);
+    }
+    if (req.method === "DELETE") {
+      if (!allowed || !row) return send(res, 200, []);
+      mock.regWrites.push({ op: "delete", id });
+      mock.registrations.splice(mock.registrations.indexOf(row), 1);
+      return send(res, 200, [{ id }]);
+    }
   }
   if (p === "/rest/v1/profiles" && req.method === "GET") return send(res, 200, mock.profile ? [mock.profile] : []);
   if (p === "/rest/v1/profiles" && req.method === "PATCH") {
@@ -863,11 +916,11 @@ test.describe("maquetación medida", () => {
     expect(b.bottom - sw.bottom).toBeLessThanOrEqual(30);
   });
 
-  test("D3: Inicio (1280 px): las dos tarjetas miden lo mismo y «Editar» queda al pie de la tarjeta de empresa", async ({ page, context }) => {
+  test("D3: Inicio (1280 px): las tarjetas de empresa y seguridad miden lo mismo y «Editar» queda al pie de la tarjeta de empresa", async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await setup(context);
     await gotoReady(page, "/app/");
-    const [a, b] = await Promise.all([rectOf(page, "#empresa"), rectOf(page, "#siguientes")]);
+    const [a, b] = await Promise.all([rectOf(page, "#empresa"), rectOf(page, "#seguridad")]);
     expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1);
     const edit = await rectOf(page, "#empresa a[href='/app/ajustes/empresa/']");
     expect(a.bottom - edit.bottom).toBeLessThanOrEqual(30);
@@ -951,10 +1004,10 @@ test.describe("maquetación medida", () => {
     await page.setViewportSize({ width: 320, height: 800 });
     await setup(context);
     await gotoReady(page, "/app/");
-    const cta = page.locator("#siguientes a[href='/app/seguridad/']");
+    const cta = page.locator("#seguridad a[href='/app/seguridad/']");
     expect(await cta.evaluate((e) => getComputedStyle(e).textAlign)).toBe("center");
     const box = await cta.boundingBox();
-    const card = await rectOf(page, "#siguientes");
+    const card = await rectOf(page, "#seguridad");
     expect(box!.width).toBeGreaterThan(card.width - 2 * 24);
   });
 
@@ -1399,4 +1452,446 @@ test.describe("empresas (D4)", () => {
     const o = await overflowOf(page);
     expect(o.offenders).toEqual([]);
   });
+});
+
+// ── D5: Inicio con estado por país, plazos y umbral; Países y registros ──────────────────────────────────────────────────────
+test.describe("Inicio y Países y registros (D5)", () => {
+  const profile = { markets: ["DE", "FR"], stockMarkets: ["DE"], channels: ["shopify"], crossBorderB2C: "gt10k", products: ["toys"], ownBrand: true, importsLowValue: false, manufacturerOutsideEU: false };
+  const withProfile = (role = "owner", extra: Parameters<typeof reset>[0] = {}): Parameters<typeof reset>[0] => ({
+    members: [{ role, entity: entityOf({ id: ENTITY_A, country_of_establishment: "SE", vat_number: null, compliance_profile: profile }) }],
+    ...extra,
+  });
+  const reg = (over: Record<string, unknown> = {}) => ({
+    id: "11111111-1111-4111-8111-111111111111",
+    entity_id: ENTITY_A,
+    country: "DE",
+    kind: "vat",
+    stream: null,
+    identifier: "DE123456789",
+    status: "granted",
+    not_required_reason: null,
+    requested_on: "2026-01-10",
+    granted_on: "2026-02-01",
+    valid_until: null,
+    deregistered_on: null,
+    managed_by: "client",
+    managed_by_name: null,
+    representative: "none",
+    representative_name: null,
+    notes: null,
+    engagement_id: null,
+    created_at: "2026-12-01T10:00:00Z",
+    ...over,
+  });
+  const ECC_ROW = "22222222-2222-4222-8222-222222222222";
+  const YEAR = new Date().getFullYear();
+  const sales = [{ year: YEAR, month: 3, destination_country: "FR", net_amount_cents: 912_345, source: "manual" }];
+  const table = (page: Page) => page.locator("#registros table:visible");
+
+  test("Inicio con el perfil contestado: estado por país, plazos, umbral OSS, notas de estimación con versiones y sin enlace a Ventas", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("owner", { sales }));
+    const csp = watchCsp(page);
+    const failed: string[] = [];
+    page.on("response", (r) => {
+      if (r.status() >= 400 && r.url().startsWith(ORIGIN)) failed.push(`${r.status()} ${r.url()}`);
+    });
+    const res = await gotoReady(page, "/app/");
+    expect(res?.status()).toBe(200);
+    await expect(page.locator("h1")).toHaveText("Welcome, Acme Co.");
+    const cards = page.getByTestId("country-card");
+    await expect(cards.filter({ hasText: "Germany" })).toHaveCount(1);
+    await expect(cards.filter({ hasText: "France" })).toHaveCount(1);
+    await expect(cards.first()).toContainText(/Action needed|Review|Nothing pending|Nothing to track/);
+    await expect(cards.filter({ hasText: "Germany" }).getByRole("link", { name: "View Germany" })).toHaveAttribute("href", /\/app\/paises\/DE\/?$/);
+    await expect(page.getByTestId("upcoming-card")).toBeVisible();
+    await expect(page.getByTestId("threshold-amount")).toContainText("€9,123.45");
+    await expect(page.getByTestId("threshold-card").getByRole("meter")).toHaveAttribute("aria-valuenow", "91");
+    // Cada bloque con estimación lleva su nota, con las versiones del criterio.
+    expect(await page.getByTestId("estimate-note").count()).toBeGreaterThanOrEqual(3);
+    await expect(page.getByTestId("estimate-versions").first()).toContainText(/Rules .* · Status .*/);
+    await expect(page.getByTestId("estimate-note").first()).toContainText("not tax or legal advice");
+    await expect(page.locator('a[href*="/app/ventas"]')).toHaveCount(0);
+    const nav = page.getByRole("navigation", { name: "Private area" });
+    await expect(nav.getByRole("link", { name: "Countries", exact: true })).toBeVisible();
+    expect(csp).toEqual([]);
+    expect(failed).toEqual([]);
+  });
+
+  test("Inicio con el perfil pero sin ventas: el umbral es un estado neutro («sin datos»), sin «por debajo del umbral», sin porcentaje y con la nota de estimación", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, withProfile("owner"));
+    await gotoReady(page, "/app/");
+    const card = page.getByTestId("threshold-card");
+    await expect(card.getByTestId("threshold-no-data")).toContainText("No sales data yet");
+    await expect(card).not.toContainText(/Below the|0% of the threshold|€0\.00 of/);
+    await expect(card.getByRole("meter")).toHaveCount(0);
+    await expect(card.getByTestId("threshold-message")).toHaveCount(0);
+    await expect(card.getByTestId("estimate-note")).toContainText("not tax or legal advice");
+    await setup(context, withProfile("owner"), "es");
+    await gotoReady(page, "/app/");
+    await expect(page.getByTestId("threshold-no-data")).toContainText("Aún no hay datos de ventas");
+  });
+
+  test("Inicio sin el perfil contestado: pide completarlo (solo a quien puede) y no inventa estados", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context);
+    await gotoReady(page, "/app/");
+    await expect(page.getByText("Tell us where and how you sell")).toBeVisible();
+    await expect(page.getByTestId("country-card")).toHaveCount(0);
+    await setup(context, { members: [{ role: "viewer", entity: entityOf({ id: ENTITY_A }) }] });
+    await gotoReady(page, "/app/");
+    await expect(page.getByText("Tell us where and how you sell")).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Complete the profile$/ })).toHaveCount(0);
+  });
+
+  test("Países y registros vacío: estado vacío honesto con su botón, requisitos con «Add» prerrellenado y sin «próximamente»", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile());
+    await gotoReady(page, "/app/paises/");
+    await expect(page.locator("h1")).toHaveText("Countries and registrations");
+    await expect(page.getByRole("heading", { name: "No registrations yet" })).toBeVisible();
+    await expect(page.getByTestId("obligations-card")).toContainText("What your answers point to");
+    await expect(page.getByTestId("obligations-card").getByTestId("estimate-note")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/pr[oó]ximamente|coming soon/i);
+    // «Add» en la fila de IVA de Alemania abre el formulario con país y tipo ya elegidos.
+    await page.getByTestId("obligations-card").locator("table:visible tr", { hasText: "VAT number" }).filter({ hasText: "Germany" }).getByRole("link", { name: "Add" }).click();
+    const form = page.getByTestId("registration-form");
+    await expect(form).toBeVisible();
+    await expect(form.getByLabel("Country")).toHaveValue("DE");
+    await expect(form.getByLabel("Type of registration")).toHaveValue("vat");
+  });
+
+  test("alta: valida en el cliente, guarda con el entityId de la empresa activa, vuelve al listado con aviso y la fila sale", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile());
+    await gotoReady(page, "/app/paises/");
+    await page.getByRole("link", { name: "Add a registration" }).first().click();
+    const form = page.getByTestId("registration-form");
+    await form.getByRole("button", { name: "Save registration" }).click();
+    await expect(errorsOf(page).first()).toBeVisible();
+    expect(mock.regWrites).toEqual([]);
+    await form.getByLabel("Type of registration").selectOption({ label: "VAT number" });
+    await form.getByLabel("Country").selectOption({ label: "Germany" });
+    await form.getByLabel("Number or identifier").fill("DE987654321");
+    await form.getByLabel("Status").selectOption({ label: "Granted" });
+    await form.getByRole("button", { name: "Save registration" }).click();
+    await page.waitForURL(/\/app\/paises\/?\?notice=saved/);
+    await expect(page.getByTestId("registration-notice")).toContainText("Registration saved.");
+    expect(mock.regWrites).toHaveLength(1);
+    expect(mock.regWrites[0]!.body).toMatchObject({ entity_id: ENTITY_A, country: "DE", kind: "vat", identifier: "DE987654321", status: "granted", managed_by: "client", representative: "none" });
+    expect(Object.keys(mock.regWrites[0]!.body!)).not.toContain("engagement_id");
+    await expect(table(page).locator("tbody tr")).toHaveCount(1);
+    await expect(table(page)).toContainText("DE987654321");
+    await expect(table(page)).toContainText("Germany");
+  });
+
+  test("alta duplicada: la base lo rechaza y la pantalla lo explica junto al campo, sin error genérico", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("owner", { registrations: [reg()] }));
+    await gotoReady(page, "/app/paises/?add=1");
+    const form = page.getByTestId("registration-form");
+    await form.getByLabel("Type of registration").selectOption({ label: "VAT number" });
+    await form.getByLabel("Country").selectOption({ label: "Germany" });
+    await form.getByLabel("Status").selectOption({ label: "Planned" });
+    await form.getByRole("button", { name: "Save registration" }).click();
+    await expect(page.getByText("You already have this registration for that country")).toBeVisible();
+    await expect(alertOf(page).filter({ hasText: "Something went wrong" })).toHaveCount(0);
+    expect(mock.regWrites).toEqual([]);
+  });
+
+  test("editar: el formulario viene relleno y guarda solo la fila de esa empresa", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("member", { registrations: [reg()] }));
+    await gotoReady(page, "/app/paises/");
+    await table(page).getByRole("link", { name: /Edit Germany: VAT number/ }).click();
+    const form = page.getByTestId("registration-form");
+    await expect(form.getByLabel("Number or identifier")).toHaveValue("DE123456789");
+    await expect(form.getByLabel("Country")).toHaveValue("DE");
+    await form.getByLabel("Number or identifier").fill("DE111222333");
+    await form.getByRole("button", { name: "Save registration" }).click();
+    await page.waitForURL(/notice=saved/);
+    expect(mock.regWrites).toHaveLength(1);
+    expect(mock.regWrites[0]).toMatchObject({ op: "update", id: "11111111-1111-4111-8111-111111111111", body: { identifier: "DE111222333" } });
+    await expect(table(page)).toContainText("DE111222333");
+  });
+
+  test("borrar: confirmación en dos pasos; «Keep it» no borra y «Yes, delete» sí", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("admin", { registrations: [reg()] }));
+    await gotoReady(page, "/app/paises/");
+    await table(page).getByRole("button", { name: /Delete Germany: VAT number/ }).click();
+    await expect(page.getByText("Delete this registration?")).toBeVisible();
+    await page.getByRole("button", { name: "Keep it" }).click();
+    expect(mock.regWrites).toEqual([]);
+    await expect(table(page).locator("tbody tr")).toHaveCount(1);
+    await table(page).getByRole("button", { name: /Delete Germany: VAT number/ }).click();
+    await page.getByRole("button", { name: "Yes, delete" }).click();
+    await page.waitForURL(/notice=removed/);
+    expect(mock.regWrites).toEqual([{ op: "delete", id: "11111111-1111-4111-8111-111111111111" }]);
+    await expect(page.getByTestId("registration-notice")).toContainText("Registration deleted.");
+    await expect(page.getByRole("heading", { name: "No registrations yet" })).toBeVisible();
+  });
+
+  test("un registro que lleva ECC sale con candado y sin editar ni borrar; forzar la edición por la dirección no abre el formulario", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("owner", { registrations: [reg(), reg({ id: ECC_ROW, country: "FR", kind: "vat", managed_by: "ecc", representative: "ecc", identifier: "FR99" })] }));
+    await gotoReady(page, "/app/paises/");
+    await expect(table(page).locator("tbody tr")).toHaveCount(2);
+    await expect(table(page).getByTestId("locked-row")).toHaveCount(1);
+    await expect(table(page).getByTestId("locked-row")).toContainText("Handled by ECC");
+    await expect(table(page).getByRole("link", { name: /Edit France/ })).toHaveCount(0);
+    await expect(table(page).getByRole("button", { name: /Delete France/ })).toHaveCount(0);
+    await expect(table(page).getByRole("link", { name: /Edit Germany/ })).toHaveCount(1);
+    await gotoReady(page, `/app/paises/?edit=${ECC_ROW}`);
+    await expect(page.getByTestId("registration-form")).toHaveCount(0);
+  });
+
+  test("un visor ve los registros en solo lectura: ni botón de alta, ni acciones, ni formulario aunque se fuerce la dirección", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("viewer", { registrations: [reg()] }));
+    await gotoReady(page, "/app/paises/?add=1");
+    await expect(page.getByText("You can view this company's registrations but not change them")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Add a registration" })).toHaveCount(0);
+    await expect(page.getByTestId("registration-form")).toHaveCount(0);
+    await expect(table(page).first()).toContainText("DE123456789");
+    await expect(page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
+    await expect(page.getByTestId("obligations-card").getByRole("link", { name: "Add" })).toHaveCount(0);
+  });
+
+  test("filtro por país: deja solo las filas de ese país y se puede quitar", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("owner", { registrations: [reg(), reg({ id: "33333333-3333-4333-8333-333333333333", country: "FR", identifier: "FR12345" })] }));
+    await gotoReady(page, "/app/paises/");
+    await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(2);
+    await page.getByTestId("country-filter").getByLabel("Country").selectOption("FR");
+    await page.getByTestId("country-filter").getByRole("button", { name: "Filter" }).click();
+    await page.waitForURL(/filter=FR/);
+    await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(1);
+    await expect(page.locator("#registros table:visible")).toContainText("FR12345");
+    await page.getByRole("link", { name: "Clear filter" }).click();
+    await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(2);
+  });
+
+  test("detalle de país: estado con motivos, registros del país y plazos; un país que no existe da 404 dentro del marco", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("owner", { registrations: [reg()] }));
+    const res = await gotoReady(page, "/app/paises/DE/");
+    expect(res?.status()).toBe(200);
+    await expect(page.locator("h1")).toHaveText("Germany");
+    await expect(page.getByTestId("country-status")).toContainText(/Action needed|Review|Nothing pending/);
+    await expect(page.getByTestId("country-status").getByTestId("estimate-note")).toBeVisible();
+    await expect(page.locator("#registros table:visible")).toContainText("DE123456789");
+    await page.getByRole("link", { name: "All countries" }).first().click();
+    await expect(page.locator("h1")).toHaveText("Countries and registrations");
+    const nope = await page.goto("/app/paises/ZZ/");
+    expect(nope?.status()).toBe(404);
+    await expect(page.getByRole("navigation", { name: "Private area" })).toBeVisible();
+  });
+
+  test("sin sesión, las pantallas de países redirigen a /acceso/ con el destino", async ({ request }) => {
+    for (const path of ["/app/paises/", "/app/paises/DE/"]) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.status(), path).toBe(307);
+      expect(new URL(res.headers().location!, ORIGIN).searchParams.get("next")).toBe(path);
+    }
+  });
+
+  test("español: Inicio y Países y registros con sus textos y sin mezclar idiomas", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("owner", { registrations: [reg()], sales }), "es");
+    await gotoReady(page, "/app/");
+    await expect(page.getByTestId("threshold-amount")).toContainText("9.123,45");
+    await expect(page.getByTestId("estimate-note").first()).toContainText("No es asesoramiento fiscal ni jurídico");
+    await gotoReady(page, "/app/paises/");
+    await expect(page.locator("h1")).toHaveText("Países y registros");
+    await expect(page.getByRole("link", { name: "Añadir un registro" }).first()).toBeVisible();
+    await expect(page.locator("main")).not.toContainText("Add a registration");
+  });
+
+  const manyRegs = (n: number) =>
+    ["DE", "FR", "IT", "NL", "BE", "AT", "PL", "PT", "IE", "SE", "DK", "FI", "CZ", "HU"].slice(0, n).map((country, i) =>
+      reg({ id: `${String(i + 1).padStart(8, "0")}-5555-4555-8555-555555555555`, country, identifier: `${country}${100000 + i}` }),
+    );
+
+  test("la tabla de registros no tiene desplazamiento interno vertical (la página es la que se desplaza) ni oculta filas, en tabla y en tarjetas", async ({ page, context }) => {
+    await setup(context, withProfile("owner", { registrations: manyRegs(10) }));
+    for (const width of [1280, 1536, 1600, 1920]) {
+      await page.setViewportSize({ width, height: 700 });
+      await gotoReady(page, "/app/paises/");
+      const region = page.locator("#registros [role=region]:visible");
+      if (width >= 1536) {
+        await expect(region).toHaveCount(1);
+        const m = await region.evaluate((e) => ({ scroll: e.scrollHeight, client: e.clientHeight, overflowY: getComputedStyle(e).overflowY, maxHeight: getComputedStyle(e).maxHeight }));
+        expect(m.maxHeight, `max-height @${width}`).toBe("none");
+        expect(m.scroll, `scrollHeight @${width}`).toBeLessThanOrEqual(m.client + 1);
+        await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(10);
+      } else {
+        await expect(region).toHaveCount(0);
+        await expect(page.locator("#registros ul[aria-label]:visible > li")).toHaveCount(10);
+      }
+    }
+  });
+
+  test("más de diez registros se paginan en el servidor: 10 por página, «Next» y «Previous» conservan el filtro y una página fuera de rango se corrige", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await setup(context, withProfile("owner", { registrations: manyRegs(12) }));
+    await gotoReady(page, "/app/paises/");
+    await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(10);
+    const pager = page.getByTestId("registrations-pagination");
+    await expect(pager).toContainText("1 to 10 of 12");
+    await page.screenshot({ path: "docs/screenshots/d5/paginacion-en-1600.png", fullPage: true });
+    await expect(pager.getByRole("link", { name: "Previous" })).toHaveCount(0);
+    await pager.getByRole("link", { name: "Next" }).click();
+    await page.waitForURL(/p=2/);
+    await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(2);
+    await expect(page.getByTestId("registrations-pagination")).toContainText("11 to 12 of 12");
+    await expect(page.getByTestId("registrations-pagination").getByRole("link", { name: "Next" })).toHaveCount(0);
+    await page.getByTestId("registrations-pagination").getByRole("link", { name: "Previous" }).click();
+    await expect(page.locator("#registros table:visible tbody tr")).toHaveCount(10);
+    await gotoReady(page, "/app/paises/?p=99");
+    await expect(page.getByTestId("registrations-pagination")).toContainText("11 to 12 of 12");
+    await gotoReady(page, "/app/paises/?p=abc");
+    await expect(page.getByTestId("registrations-pagination")).toContainText("1 to 10 of 12");
+  });
+
+  test("paginación con 12 registros a 320 px: las tarjetas y los enlaces Previous y Next caben, sin desbordar (captura)", async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await setup(context, withProfile("owner", { registrations: manyRegs(12) }));
+    await gotoReady(page, "/app/paises/?p=2");
+    const pager = page.getByTestId("registrations-pagination");
+    await expect(pager).toContainText("11 to 12 of 12");
+    await expect(pager.getByRole("link", { name: "Previous" })).toBeVisible();
+    const o = await overflowOf(page);
+    expect(o.offenders).toEqual([]);
+    expect(o.scrollWidth).toBeLessThanOrEqual(o.vw);
+    await pager.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "docs/screenshots/d5/paginacion-en-320.png", fullPage: true });
+  });
+
+  test("con el formulario abierto la acción principal es «Guardar»: «Add a registration» de la cabecera pasa a secundaria", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, withProfile("owner", { registrations: [reg()] }));
+    await gotoReady(page, "/app/paises/");
+    const primary = (p: Page) => p.locator("main a.bg-coral-500, main button.bg-coral-500");
+    await expect(primary(page)).toHaveCount(1);
+    await expect(primary(page)).toHaveText("Add a registration");
+    await gotoReady(page, "/app/paises/?add=1#registro");
+    await expect(page.getByRole("link", { name: "Add a registration" }).first()).not.toHaveClass(/bg-coral-500/);
+    await expect(primary(page)).toHaveCount(1);
+    await expect(primary(page)).toHaveText("Save registration");
+  });
+
+  test("etiquetas del menú sin recortar: «Countries» y «Países y registros» se leen enteras en la barra lateral y en el botón del menú móvil", async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setup(context, withProfile());
+    await gotoReady(page, "/app/paises/");
+    const clipped = () => page.locator("nav[aria-label] a span.min-w-0").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+    expect(await clipped()).toEqual([]);
+    await setup(context, withProfile(), "es");
+    await gotoReady(page, "/app/paises/");
+    expect(await clipped()).toEqual([]);
+    await expect(page.getByRole("navigation", { name: "Área privada" }).getByRole("link", { name: "Países y registros" })).toBeVisible();
+    await page.setViewportSize({ width: 768, height: 900 });
+    const pill = page.getByTestId("mobile-menu-button").locator("span").last();
+    await expect(pill).toHaveText("Países y registros");
+    expect(await pill.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  });
+
+  test("borrar en dos pasos: el estado de confirmación cabe en 320 y en 1600 px (capturas)", async ({ page, context }) => {
+    await setup(context, withProfile("owner", { registrations: [reg()] }));
+    for (const width of [320, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      await gotoReady(page, "/app/paises/");
+      await page.locator("#registros button:visible", { hasText: "Delete" }).first().click();
+      await expect(page.getByText("Delete this registration?")).toBeVisible();
+      const o = await overflowOf(page);
+      expect(o.offenders, `@${width}`).toEqual([]);
+      expect(o.scrollWidth).toBeLessThanOrEqual(o.vw);
+      await page.screenshot({ path: `test-results/d5-shots/borrar-confirmacion-en-${width}.png`, fullPage: true });
+      await page.screenshot({ path: `docs/screenshots/d5/borrar-confirmacion-en-${width}.png`, fullPage: true });
+    }
+  });
+
+  for (const width of [390, 1280, 1600]) {
+    test(`axe (${width} px): Inicio, Países y registros (con formulario y con error), detalle, en inglés y español`, async ({ page, context }) => {
+      test.setTimeout(120_000);
+      const { default: AxeBuilder } = await import("@axe-core/playwright");
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const lang of ["en", "es"] as const) {
+        await setup(context, withProfile("owner", { registrations: [reg(), reg({ id: ECC_ROW, country: "FR", managed_by: "ecc", representative: "ecc" })], sales }), lang);
+        for (const path of ["/app/", "/app/paises/", "/app/paises/?add=1#registro", "/app/paises/DE/"]) {
+          await gotoReady(page, path);
+          if (path.includes("add=1")) {
+            await page.getByTestId("registration-form").locator('button[type="submit"]').click();
+            await expect(errorsOf(page).first()).toBeVisible();
+          }
+          const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+          expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), `${lang} ${path} @${width}`).toEqual([]);
+        }
+      }
+    });
+  }
+
+  for (const lang of ["en", "es"] as const) {
+    for (const width of [320, 375, 768, 1024, 1280, 1600, 1920]) {
+      test(`${lang} a ${width} px: Inicio y Países y registros no desbordan, las tarjetas de una fila miden lo mismo y los botones no parten el texto (capturas en docs/screenshots/d5)`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const LONG_NAME = "Distribuidora Internacional de Productos Electrónicos y Accesorios del Hogar Sociedad Limitada";
+        await setup(
+          context,
+          withProfile("owner", {
+            registrations: [
+              reg({ managed_by: "third_party", managed_by_name: LONG_NAME, representative: "third_party", representative_name: LONG_NAME }),
+              reg({ id: ECC_ROW, country: "FR", managed_by: "ecc", representative: "ecc", identifier: "FR12345678901" }),
+              reg({ id: "44444444-4444-4444-8444-444444444444", country: "DE", kind: "epr", stream: "packaging", status: "not_required", identifier: null, not_required_reason: "Only sell digital goods through a reseller that is the producer of record for packaging" }),
+            ],
+            sales,
+          }),
+          lang,
+        );
+        for (const [slug, path] of [["inicio", "/app/"], ["paises", "/app/paises/"], ["alta", "/app/paises/?add=1#registro"], ["detalle", "/app/paises/DE/"]] as const) {
+          await gotoReady(page, path);
+          // Todas las capturas para la revisión visual (carpeta ignorada por git) y un subconjunto versionado.
+          await page.screenshot({ path: `test-results/d5-shots/${slug}-${lang}-${width}.png`, fullPage: true });
+          if ([320, 768, 1280, 1600, 1920].includes(width) && (lang === "en" || width === 1280)) await page.screenshot({ path: `docs/screenshots/d5/${slug}-${lang}-${width}.png`, fullPage: true });
+          const o = await overflowOf(page);
+          expect(o.offenders, `${path} @${width}`).toEqual([]);
+          expect(o.scrollWidth, `${path} @${width}`).toBeLessThanOrEqual(o.vw);
+          // Una tabla visible no se desplaza ni de lado ni en vertical dentro de su región: cabe entera (si no, serían tarjetas).
+          const inner = await page.locator("[role=region]:visible").evaluateAll((els) => els.filter((e) => e.querySelector("table") && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)).map((e) => `${e.scrollWidth}x${e.scrollHeight} > ${e.clientWidth}x${e.clientHeight}`));
+          expect(inner, `desplazamiento interno de tabla ${path} @${width}`).toEqual([]);
+          // Ningún botón ni enlace con aspecto de botón parte su texto en dos líneas.
+          const wrapped = await page.evaluate(() =>
+            [...document.querySelectorAll<HTMLElement>("main a.rounded-pill, main button.rounded-pill")]
+              .filter((b) => b.getBoundingClientRect().height > 0)
+              .filter((b) => {
+                // El texto parte línea si sus fragmentos están a alturas distintas (los iconos no cuentan).
+                const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+                const tops = new Set<number>();
+                for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                  const range = document.createRange();
+                  range.selectNodeContents(n);
+                  for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top / 6));
+                }
+                return tops.size > 1;
+              })
+              .map((b) => b.textContent?.trim().slice(0, 40)),
+          );
+          expect(wrapped, `botones con texto partido en ${path} @${width}`).toEqual([]);
+          if (slug === "inicio") {
+            const cards = await page.getByTestId("country-card").evaluateAll((els) => els.map((e) => ({ top: Math.round(e.getBoundingClientRect().top), height: e.getBoundingClientRect().height, bottom: e.getBoundingClientRect().bottom, button: (e.querySelector("a:last-of-type") as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0 })));
+            const rows = new Map<number, typeof cards>();
+            for (const c of cards) rows.set(c.top, [...(rows.get(c.top) ?? []), c]);
+            for (const row of rows.values()) {
+              if (row.length < 2) continue;
+              expect(Math.max(...row.map((c) => c.height)) - Math.min(...row.map((c) => c.height)), `alturas @${width}`).toBeLessThanOrEqual(1);
+              expect(Math.max(...row.map((c) => c.bottom - c.button)) - Math.min(...row.map((c) => c.bottom - c.button)), `botones alineados @${width}`).toBeLessThanOrEqual(2);
+            }
+          }
+        }
+      });
+    }
+  }
 });
