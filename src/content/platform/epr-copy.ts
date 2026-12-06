@@ -29,7 +29,7 @@ const EN = {
     pairs: "Countries and streams",
     pairsHint: "Where your answers, registrations or quantities point",
     granted: "Registrations granted",
-    grantedHint: (n: number, total: number) => `As you entered them: ${n} of ${total}`,
+    grantedHint: (n: number, total: number) => `As you entered them: ${n}\u00a0of\u00a0${total}`,
     missing: "Periods without figures",
     missingHint: "Closed periods with nothing entered",
   },
@@ -116,7 +116,8 @@ const EN = {
     overlap: "There are already figures for a period that overlaps this one (a full year and its quarters or months cannot be combined). Remove those first.",
     limit: "You have reached the maximum number of quantities for this company.",
     planRemove: "EPR tracking is part of the Control plan, so quantities cannot be removed from here.",
-    partial: (n: number, total: number, cause: string) => `Saved ${n} of ${total} quantities; the rest were not saved. ${cause} Try again: saving is safe to repeat.`,
+    partial: (n: number, total: number, cause: string, retry: boolean) =>
+      `Saved ${n} of ${total} quantities; the rest were not saved. ${cause}${retry ? " You can try again: nothing is saved twice." : ""}`,
   },
 };
 
@@ -142,7 +143,7 @@ const ES: EprCopy = {
     pairs: "Países y flujos",
     pairsHint: "Donde apuntan tus respuestas, tus registros o tus cantidades",
     granted: "Registros concedidos",
-    grantedHint: (n, total) => `Según los has anotado: ${n} de ${total}`,
+    grantedHint: (n, total) => `Según los has anotado: ${n}\u00a0de\u00a0${total}`,
     missing: "Periodos sin cifras",
     missingHint: "Periodos cerrados sin nada anotado",
   },
@@ -229,7 +230,8 @@ const ES: EprCopy = {
     overlap: "Ya hay cifras de un periodo que se solapa con este (un año completo y sus trimestres o meses no se pueden combinar). Quítalas primero.",
     limit: "Has llegado al máximo de cantidades de esta empresa.",
     planRemove: "El control EPR está incluido en el plan Control, así que no se pueden quitar cantidades desde aquí.",
-    partial: (n, total, cause) => `Se guardaron ${n} de ${total} cantidades; el resto no se guardó. ${cause} Inténtalo de nuevo: guardar es seguro de repetir.`,
+    partial: (n, total, cause, retry) =>
+      `${n === 1 ? "Se guardó" : "Se guardaron"} ${n} de ${total} cantidades; el resto no se guardó. ${cause}${retry ? " Puedes volver a intentarlo: nada se guarda dos veces." : ""}`,
   },
 };
 

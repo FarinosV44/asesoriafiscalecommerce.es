@@ -94,7 +94,7 @@ function RowCard({ row, lang }: { row: EprStreamSummary; lang: PlatformLang }) {
           </Pill>
           {row.registration.validUntil && <span className="text-ink-700 text-sm">{c.validUntil(formatDay(row.registration.validUntil, lang))}</span>}
         </div>
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           {row.expected && row.expectedLevel && (
             <div>
               <dt className="text-ink-700">{c.basedOn}</dt>
@@ -189,7 +189,7 @@ export function EprObligations({ summary, profileComplete, lang, canManage, chos
             {c.obligations.noneText}
           </EmptyState>
         ) : (
-          <ul className="grid items-stretch gap-4 xl:grid-cols-2 xl:[&>li:last-child:nth-child(odd)]:col-span-2" aria-label={c.obligations.caption}>
+          <ul className="grid gap-4" aria-label={c.obligations.caption}>
             {summary.rows.map((r) => (
               <li key={rowId(r)} className="flex min-w-0 flex-col">
                 <RowCard row={r} lang={lang} />

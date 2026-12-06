@@ -112,7 +112,7 @@ function serviceFailure(lang: PlatformLang, intent: Intent, r: { error: string; 
     default:
       [code, cause] = ["failed", server.failed];
   }
-  const message = ctx.saved > 0 ? c.errors.partial(ctx.saved, ctx.total, cause) : cause;
+  const message = ctx.saved > 0 ? c.errors.partial(ctx.saved, ctx.total, cause, code === "failed") : cause;
   return fail(code, message, { saved: ctx.saved, ...(ctx.field ? { field: ctx.field } : {}) });
 }
 

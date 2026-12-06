@@ -16,7 +16,7 @@ export function EprHelp({ lang }: { lang: PlatformLang }) {
   return (
     <Card title={c.title} testId="epr-help">
       <div className="space-y-5">
-        <ul className="grid gap-4 lg:grid-cols-3">
+        <ul className="grid gap-4 xl:grid-cols-3">
           {items.map((i) => (
             <li key={i.title} className="border-sand-300 bg-cream-100 rounded-card min-w-0 border p-4">
               <h3 className="font-semibold">{i.title}</h3>

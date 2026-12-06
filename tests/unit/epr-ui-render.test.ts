@@ -247,16 +247,23 @@ describe("textos revisados tras la auditoría (B2, B3, I7, I8) y rejillas (M1, M
     expect(html).not.toMatch(/sm:grid-cols-2/);
   });
 
-  it("M2: las tarjetas por país y flujo van a dos columnas solo desde `xl` (a 1024 px, una columna)", () => {
+  it("M2: las tarjetas por país y flujo van una por fila a todos los anchos (sin vacío al pie de la más corta)", () => {
     const html = render(createElement(EprObligations, { summary: summaryOf("en"), profileComplete: true, lang: "en", canManage: true, chosen: {} }));
-    expect(html).toMatch(/<ul class="[^"]*\bxl:grid-cols-2\b/);
-    expect(html).not.toMatch(/\blg:grid-cols-2\b/);
-    expect(html).toMatch(/xl:\[&amp;(?:&gt;|>)li:last-child:nth-child\(odd\)\]:col-span-2/);
+    expect(html).toMatch(/<ul class="grid gap-4"/);
+    expect(html).not.toMatch(/col-span-2/);
   });
 
-  it("L4: la ayuda se reparte en tres columnas desde `lg` (no `md`)", () => {
+  it("L4: la ayuda se reparte en tres columnas solo desde `xl` (a 1024 px saldrían columnas de 195 px)", () => {
     const html = render(createElement(EprHelp, { lang: "en" }));
-    expect(html).toMatch(/<ul class="[^"]*\blg:grid-cols-3\b/);
-    expect(html).not.toMatch(/\bmd:grid-cols-3\b/);
+    expect(html).toMatch(/<ul class="[^"]*\bxl:grid-cols-3\b/);
+    expect(html).not.toMatch(/\b(?:md|lg):grid-cols-3\b/);
+  });
+
+  it("L2: una columna con su propia alineación vertical no recibe además `align-top`", async () => {
+    const { DataTable } = await import("@/components/app/ui/data-table");
+    const html = render(createElement(DataTable as never, { caption: "t", rows: [{ id: "1" }], rowKey: (r: { id: string }) => r.id, columns: [{ key: "a", header: "A", className: "align-middle", cell: () => "x" }, { key: "b", header: "B", cell: () => "y" }] } as never));
+    expect(html).toMatch(/<td class="[^"]*\balign-middle\b/);
+    expect(html).not.toMatch(/<td class="(?=[^"]*\balign-middle\b)(?=[^"]*\balign-top\b)/);
+    expect(html).toMatch(/<td class="[^"]*\balign-top\b/);
   });
 });
