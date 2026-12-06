@@ -29,12 +29,17 @@
 --
 -- Mismos principios que D1: RLS, política RESTRICTIVA mfa_required, GRANT por columna, sin is_admin(). NO aplicada en
 -- ningún proyecto. Depende de 20261203220000_foundations.sql, 20261203230000_app_domain.sql, 20261204100000_billing.sql y 20261206170000_terms.sql.
--- Reversión (solo sin datos reales): supabase/rollback/20261207100000_calendar.down.sql
+-- Va después de 20261207120000_app_entitlements.sql (D3; renumerada de 20261207100000 al integrar): no
+-- depende de D3 ni D3 de esta. D3 dejó a service_role UPDATE por columnas (todas menos entity_id) en deadline_alert_prefs y una
+-- columna nueva no lo recibe sola: esta migración lo concede para `lang` (mismo resultado en los dos órdenes de aplicación).
+-- Reversión (solo sin datos reales): supabase/rollback/20261207130000_calendar.down.sql
 -- =====================================================================
 
 -- 2. Idioma del recordatorio
 alter table public.deadline_alert_prefs add column lang text not null default 'en' check (lang in ('en', 'es'));
 grant insert (lang) on public.deadline_alert_prefs to authenticated;
+-- Regla de D3 (20261207120000, punto 4): service_role actualiza todas las columnas salvo entity_id.
+grant update (lang) on public.deadline_alert_prefs to service_role;
 grant update (lang) on public.deadline_alert_prefs to authenticated;
 
 -- 3. Enlace .ics personal

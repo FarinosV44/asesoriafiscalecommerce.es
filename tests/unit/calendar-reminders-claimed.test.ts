@@ -59,7 +59,7 @@ describe("deadline_reminder_sources.claimed sigue la regla de reintento de email
     expect(body).toContain(`p_max_attempts integer default ${EMAIL_LOG_MAX_ATTEMPTS}`);
     expect(body).toContain("v_row.attempts < p_max_attempts");
     expect(body).toContain("v_row.status = 'failed' or (v_row.status = 'pending' and v_row.updated_at < now() - interval '15 minutes')");
-    const cal = readFileSync(migrationFiles().find((f) => f.endsWith("20261207100000_calendar.sql"))!, "utf8");
+    const cal = readFileSync(migrationFiles().find((f) => f.endsWith("20261207130000_calendar.sql"))!, "utf8");
     expect(cal).toContain(`x.attempts < ${EMAIL_LOG_MAX_ATTEMPTS}`);
     expect(cal).toContain("x.status = 'pending' and x.updated_at < now() - interval '15 minutes'");
     expect(readFileSync(path.join(process.cwd(), "src/server/email/deliver.ts"), "utf8")).toContain("p_max_attempts: EMAIL_LOG_MAX_ATTEMPTS");

@@ -1,5 +1,5 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261207100000_calendar.sql (unidad D6, calendario)
+-- Reversión de supabase/migrations/20261207130000_calendar.sql (unidad D6, calendario)
 --
 -- SOLO para un proyecto sin datos reales: BORRA los enlaces .ics y el idioma de los recordatorios. No toca `email_log` (el tipo
 -- 'deadline_reminder' es de D1) ni nada más del dominio de D1.

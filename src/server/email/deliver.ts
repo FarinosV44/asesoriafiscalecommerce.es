@@ -4,7 +4,7 @@ import type { EmailKind, RenderedEmail } from "./templates";
 
 /**
  * Intentos que admite una reserva de `email_log_claim` antes de dar el envío por perdido (`p_max_attempts`). La lista `claimed` de
- * `deadline_reminder_sources` (supabase/migrations/20261207100000_calendar.sql) repite este número en SQL: la prueba
+ * `deadline_reminder_sources` (supabase/migrations/20261207130000_calendar.sql) repite este número en SQL: la prueba
  * tests/unit/calendar-reminders-claimed.test.ts los ata.
  */
 export const EMAIL_LOG_MAX_ATTEMPTS = 3;

@@ -1,5 +1,5 @@
 /**
- * Calendario (supabase/migrations/20261207100000_calendar.sql, unidad D6) sobre PGlite: tipo de correo, idioma de las
+ * Calendario (supabase/migrations/20261207130000_calendar.sql, unidad D6) sobre PGlite: tipo de correo, idioma de las
  * preferencias, enlaces .ics (solo el resumen del secreto, ilegible para el cliente, RLS, MFA), y las dos funciones de
  * service_role (el .ics y la tarea de recordatorios) con su aislamiento entre empresas, el plan y la reversión.
  */
@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
-const MIGRATION = "20261207100000_calendar";
+const MIGRATION = "20261207130000_calendar";
 const OWNER = "d6000000-0000-4000-8000-000000000001";
 const MEM = "d6000000-0000-4000-8000-000000000002"; // member
 const VIEW = "d6000000-0000-4000-8000-000000000003"; // viewer

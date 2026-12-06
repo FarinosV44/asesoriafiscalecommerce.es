@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { PLAN_LIMIT_ERROR_KEYS, planLimitText, type PlanLimitErrorKey } from "@/content/plan-limits";
 import { calendarCopy } from "@/content/platform/calendar-copy";
 import { site } from "@/content/site";
 import { platformLang } from "@/lib/platform-i18n";
@@ -21,7 +22,7 @@ import type { DomainResult } from "@/server/db-errors";
  * propios exigen poder editar (owner, admin o member); recordatorios y enlace son personales (cualquier miembro). Sin servicio de
  * administración ni cliente con service_role. Los mensajes salen del idioma de la petición; del error de la base no sale ni su texto.
  */
-export type CalendarActionResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: "forbidden" | "not_found" | "conflict" | "invalid" | "limit" | "unavailable"; message: string; fields?: string[]; detail?: string };
+export type CalendarActionResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: "forbidden" | "not_found" | "conflict" | "invalid" | "limit" | "plan_limit" | "unavailable"; message: string; fields?: string[]; detail?: string };
 
 const log = (e: { op: string; error: string; code?: string }) => console.error(`[calendar] ${e.op} ${e.error}${e.code ? ` ${e.code}` : ""}`);
 
@@ -50,7 +51,9 @@ async function run<T extends object, D>(
     revalidatePath("/app/calendario/");
     return { ok: true, ...shape(r.data) };
   }
-  const message = r.detail === "staff_mark" ? t.staffMark : r.detail === "plan" ? t.plan : r.error === "limit" ? (r.detail === "custom_deadlines" ? calendarCopy(lang).add.errors.limit : t.limited) : r.error === "invalid" ? t.invalid : r.error === "forbidden" ? t.forbidden : r.error === "not_found" ? t.notFound : t.unavailable;
+  // plan_limit (D3): un disparador de la base rechazó la escritura por el plan (p. ej. plan_limit:avisos_correo en deadline_alert_prefs).
+  const planKey = r.error === "plan_limit" && (PLAN_LIMIT_ERROR_KEYS as readonly string[]).includes(r.detail ?? "") ? (r.detail as PlanLimitErrorKey) : null;
+  const message = r.error === "plan_limit" ? (planKey ? planLimitText(planKey, lang) : t.plan) : r.detail === "staff_mark" ? t.staffMark : r.detail === "plan" ? t.plan : r.error === "limit" ? (r.detail === "custom_deadlines" ? calendarCopy(lang).add.errors.limit : t.limited) : r.error === "invalid" ? t.invalid : r.error === "forbidden" ? t.forbidden : r.error === "not_found" ? t.notFound : t.unavailable;
   return { ok: false, error: r.error, message, ...(r.fields ? { fields: r.fields } : {}), ...(r.detail ? { detail: r.detail } : {}) };
 }
 
