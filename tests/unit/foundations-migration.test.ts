@@ -141,15 +141,16 @@ describe("migraciones de Supabase", () => {
                 + (select count(*)::int from public.documents r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
                 + (select count(*)::int from public.service_payments r where r.payer_id = $1)
                 + (select count(*)::int from public.deadline_alert_prefs r where r.user_id = $1)
+                + (select count(*)::int from public.calendar_feed_tokens r where r.user_id = $1)
                 + (select count(*)::int from public.epr_quantities r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
                 + (select count(*)::int from public.products r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
                 + (select count(*)::int from public.sales_imports r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1)
                 + (select count(*)::int from public.engagements r join public.entities e on e.id = r.entity_id where e.billing_owner_id = $1) as domain_rows`,
       [U],
     );
-    // 2 registros (IVA y persona responsable de GPSR), marca, plazo propio, venta, documento, pago, aviso, cantidad EPR,
+    // 2 registros (IVA y persona responsable de GPSR), marca, plazo propio, venta, documento, pago, aviso, enlace .ics, cantidad EPR,
     // producto, importación y encargo.
-    expect(n).toEqual({ cases: 1, messages: 1, plan: "control", usage: 1, emails: 1, vat: "DE811907980", entities: 1, entity_cases: 1, domain_rows: 12 });
+    expect(n).toEqual({ cases: 1, messages: 1, plan: "control", usage: 1, emails: 1, vat: "DE811907980", entities: 1, entity_cases: 1, domain_rows: 13 });
   }, 60_000);
 
   it("F7: el sembrado cubre TODA tabla pública con entity_id o created_by (una tabla nueva sin sembrar rompe esta prueba)", async () => {

@@ -8,6 +8,8 @@ import type { PlanId } from "./plans";
  *  - `PLAN_LIMITS` ↔ `app_private.plan_default_limits` (migración 20261204100000_billing.sql).
  *  - `LIMIT_KEYS` ↔ `app_private.valid_plan_limits` y las claves que consulta `app_private.plan_limit`.
  *  - `resolveEntitlements` ↔ `app_private.account_entitlement` y `account_limits`.
+ *  - `FEATURE_MIN_PLAN` ↔ `app_private.feature_min_plan` y `planAllows` ↔ `app_private.plan_allows` (migración
+ *    20261207120000_app_entitlements.sql, D3); `DB_FEATURE_GATES` = funciones que la base hace cumplir con disparadores.
  * El PRECIO no está aquí: es `src/content/plans.ts`, y Stripe cobra lo que dice su Price.
  */
 export const PLAN_ORDER: readonly PlanId[] = ["free", "control", "empresa"];
@@ -57,6 +59,25 @@ export const FEATURE_MIN_PLAN: Readonly<Record<FeatureId, PlanId>> = {
   productos: "control",
   api_privada: "empresa",
 };
+
+/**
+ * Funciones de pago que la BASE DE DATOS hace cumplir al dar de alta filas (D3: `app_private.plan_feature_guard` y
+ * `sales_imports_plan_guard`, solo con `enforce_limits`): `epr_quantities` → epr, `products` → productos,
+ * `deadline_alert_prefs` → avisos_correo, `sales_imports` → csv_generico o csv_marketplaces según el origen. Las demás
+ * funciones no dan de alta filas propias (pantallas, informes, cálculos) y se controlan en el servidor con `featureAccess`.
+ * Fallan con `plan_limit:<función>`.
+ */
+export const DB_FEATURE_GATES = ["epr", "productos", "avisos_correo", "csv_generico", "csv_marketplaces"] as const satisfies readonly FeatureId[];
+
+/** Claves que pueden llegar en un error `plan_limit:<clave>` de la base: los cuatro límites numéricos y las funciones vigiladas. */
+export const PLAN_LIMIT_ERROR_KEYS = [...NUMERIC_LIMIT_KEYS, ...DB_FEATURE_GATES] as const;
+export type PlanLimitErrorKey = (typeof PLAN_LIMIT_ERROR_KEYS)[number];
+
+/** Clave de un error `plan_limit:<clave>` (solo las conocidas; cualquier otra cosa, null). */
+export function planLimitKey(error: { message?: string } | null | undefined): PlanLimitErrorKey | null {
+  const m = /plan_limit:([A-Za-z_]+)/.exec(error?.message ?? "");
+  return m && (PLAN_LIMIT_ERROR_KEYS as readonly string[]).includes(m[1]) ? (m[1] as PlanLimitErrorKey) : null;
+}
 
 const rank = (p: PlanId) => PLAN_ORDER.indexOf(p);
 export const isPlanId = (v: unknown): v is PlanId => typeof v === "string" && (PLAN_ORDER as readonly string[]).includes(v);
@@ -152,13 +173,31 @@ export function parseEntitlements(raw: unknown): Entitlements {
   return { plan: r.plan, source, limits: mergeLimits(PLAN_LIMITS[r.plan], parseLimits(r.limits)), enforced: r.enforced === true, scopes };
 }
 
-/** Mensajes de los errores `plan_limit:<clave>` que lanzan los disparadores (docs/APP-DESIGN.md §2.7). */
+/** Mensajes de los errores `plan_limit:<clave>` que lanzan los disparadores (docs/APP-DESIGN.md §2.7 y D3). */
+const PLAN_LIMIT_MESSAGES: Readonly<Record<PlanLimitErrorKey, { es: string; en: string }>> = {
+  entities: { es: "Has llegado al número de empresas que incluye tu plan. Para añadir más, consulta los planes.", en: "You have reached the number of companies your plan includes. To add more, see the plans." },
+  seats: { es: "Has llegado al número de usuarios que incluye tu plan. Para invitar a más personas, consulta los planes.", en: "You have reached the number of users your plan includes. To invite more people, see the plans." },
+  storageMb: { es: "Has llegado al almacenamiento de tu plan. Borra documentos o cambia de plan.", en: "You have reached your plan's storage. Delete documents or change plan." },
+  importsPerMonth: {
+    es: "Has llegado al límite de importaciones de este mes en tu plan. Se renueva el mes que viene o al cambiar de plan.",
+    en: "You have reached this month's import limit for your plan. It renews next month or when you change plan.",
+  },
+  epr: { es: "El control EPR está incluido en el plan Control. Cambia de plan para añadir cantidades.", en: "EPR tracking is part of the Control plan. Upgrade to add quantities." },
+  productos: { es: "Las fichas de producto GPSR están incluidas en el plan Control. Cambia de plan para añadir productos.", en: "GPSR product records are part of the Control plan. Upgrade to add products." },
+  avisos_correo: { es: "Los avisos por correo están incluidos en el plan Control. Cambia de plan para activarlos.", en: "Email reminders are part of the Control plan. Upgrade to turn them on." },
+  csv_generico: { es: "La importación de ventas está incluida en el plan Control. Cambia de plan para importar archivos.", en: "Sales import is part of the Control plan. Upgrade to import files." },
+  csv_marketplaces: {
+    es: "La importación de Amazon y Shopify está incluida en el plan Control. Cambia de plan para importar archivos.",
+    en: "Amazon and Shopify import is part of the Control plan. Upgrade to import files.",
+  },
+};
+
+/** Texto de una clave ya clasificada (p. ej. el `detail` de `classifyDbError`): la pantalla no fabrica `plan_limit:${detail}`. */
+export function planLimitText(key: PlanLimitErrorKey, locale: "es" | "en" = "en"): string {
+  return PLAN_LIMIT_MESSAGES[key][locale === "es" ? "es" : "en"];
+}
+
 export function planLimitMessage(error: { message?: string } | null | undefined, locale: "es" | "en" = "en"): string | null {
-  const m = error?.message ?? "";
-  const es = locale === "es";
-  if (m.includes("plan_limit:entities")) return es ? "Has llegado al número de empresas de tu plan. Pasa a Control para añadir más." : "You have reached the number of companies in your plan. Move to Control to add more.";
-  if (m.includes("plan_limit:seats")) return es ? "Has llegado al número de usuarios de tu plan. Pasa a Control para invitar a más personas." : "You have reached the number of users in your plan. Move to Control to invite more people.";
-  if (m.includes("plan_limit:storageMb")) return es ? "Has llegado al almacenamiento de tu plan. Borra documentos o cambia de plan." : "You have reached your plan's storage. Delete documents or change plan.";
-  if (m.includes("plan_limit:importsPerMonth")) return es ? "Has llegado al límite de importaciones de este mes en tu plan. Se renueva el mes que viene o al cambiar de plan." : "You have reached this month's import limit for your plan. It renews next month or when you change plan.";
-  return null;
+  const k = planLimitKey(error);
+  return k ? planLimitText(k, locale) : null;
 }

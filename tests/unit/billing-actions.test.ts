@@ -326,8 +326,8 @@ describe("límites y funciones por plan (plan-limits.ts)", () => {
     expect(resolveEntitlements({ ...base, override, now: new Date("2026-12-10T00:00:00Z") })).toMatchObject({ plan: "free" });
     expect(resolveEntitlements({ ...base, subscription: { plan: "control", status: "past_due" } })).toMatchObject({ plan: "free" });
   });
-  it("planLimitMessage: reconoce los cuatro límites en español e inglés y nada más", () => {
-    for (const k of ["entities", "seats", "storageMb", "importsPerMonth"]) {
+  it("planLimitMessage: reconoce los cuatro límites y las funciones vigiladas por la base (D3) en español e inglés, y nada más", () => {
+    for (const k of ["entities", "seats", "storageMb", "importsPerMonth", "epr", "productos", "avisos_correo", "csv_generico", "csv_marketplaces"]) {
       expect(planLimitMessage({ message: `plan_limit:${k}` }, "es")).toMatch(/plan/);
       expect(planLimitMessage({ message: `plan_limit:${k}` }, "en")).toMatch(/plan/);
     }

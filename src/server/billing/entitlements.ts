@@ -28,9 +28,12 @@ async function load(supabase: SupabaseClient, rpc: "my_entitlements" | "entity_e
 export const loadEntityEntitlements = cache((supabase: SupabaseClient, entityId: string): Promise<Entitlements> => load(supabase, "entity_entitlements", { p_entity: entityId }));
 export const loadMyEntitlements = cache((supabase: SupabaseClient): Promise<Entitlements> => load(supabase, "my_entitlements", {}));
 
-/** Acceso a una función: `allowed` y, si no, el plan mínimo que la incluye. */
-export function featureAccess(ent: Pick<Entitlements, "plan">, feature: FeatureId): { allowed: boolean; requiredPlan: string } {
-  return { allowed: planAllows(ent.plan, feature), requiredPlan: FEATURE_MIN_PLAN[feature] };
+/**
+ * Acceso a una función: `allowed` y, si no, el plan mínimo que la incluye. Con `enforced` falso (enforce_limits apagado en la
+ * base) está abierta, igual que `app_private.plan_allows` (D3): la pantalla no bloquea lo que la base deja escribir.
+ */
+export function featureAccess(ent: Pick<Entitlements, "plan" | "enforced">, feature: FeatureId): { allowed: boolean; requiredPlan: string } {
+  return { allowed: planAllows(ent.plan, feature, ent.enforced), requiredPlan: FEATURE_MIN_PLAN[feature] };
 }
 
 /** ¿Tiene la entidad un encargo activo con alguno de estos alcances? (funciones de servicio de Gestión: no dependen del plan) */

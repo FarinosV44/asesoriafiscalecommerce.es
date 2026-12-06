@@ -212,6 +212,10 @@ export default async function AdminPlans({ searchParams }: Props) {
     motivo: { tone: "error", text: `El motivo es obligatorio y no puede pasar de ${NOTE_MAX} caracteres.` },
     fecha: { tone: "error", text: "La fecha de caducidad no es válida o ya ha pasado." },
     "sin-efecto": { tone: "error", text: "Indica un plan o al menos un límite: una cortesía vacía no hace nada." },
+    "importaciones-sin-efecto": {
+      tone: "error",
+      text: "Gratis no incluye la importación de ventas: darle importaciones al mes no tiene ningún efecto. Concede el plan Control o indica otro límite.",
+    },
     comprobado: { tone: "ok", text: `Comprobación en seco terminada: ${n} suscripciones revisadas, ${count(sp.d)} desajustes y ${count(sp.e)} errores. No se ha corregido ninguna suscripción: solo se han actualizado el informe y las marcas de última comprobación.` },
     reprocesado: { tone: "ok", text: `Eventos reprocesados: ${n} intentados, ${count(sp.ok)} correctos, ${count(sp.ko)} fallidos y ${count(sp.x)} caducados en Stripe (los cubre la conciliación).` },
     "sin-stripe": { tone: "error", text: "Stripe no está configurado en este entorno (STRIPE_SECRET_KEY)." },

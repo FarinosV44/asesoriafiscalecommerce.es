@@ -613,7 +613,9 @@ describe("reversión", () => {
     const REVERTED_LATER = new Set(["20261204100000_billing.sql", "20261205130000_cron.sql", "20261206160000_admin_planes.sql", "20261206166000_offers_mark_paid_strict.sql", "20261206167000_offers_o2.sql"]); // admin_planes cuelga de las tablas de cobro; las dos últimas, de las ofertas
     const dependsOnDomain = (f: string) => /\bpublic\.(entities|entity_members|country_registrations)\b/.test(readSql(f));
     const dependents = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql` && (REVERTED_LATER.has(path.basename(f)) || dependsOnDomain(f)));
-    expect(dependents.map((f) => path.basename(f))).toEqual(expect.arrayContaining(["20261206110000_offers.sql", "20261206130000_epr.sql", "20261206140000_products.sql", ...REVERTED_LATER]));
+    expect(dependents.map((f) => path.basename(f))).toEqual(
+      expect.arrayContaining(["20261206110000_offers.sql", "20261206130000_epr.sql", "20261206140000_products.sql", "20261207120000_app_entitlements.sql", ...REVERTED_LATER]),
+    );
     const others = migrationFiles().filter((f) => path.basename(f) !== `${MIGRATION}.sql` && !dependents.includes(f));
     expect(others.map((f) => path.basename(f))).toContain("20261203220000_foundations.sql");
     const base = await createTestDb({ migrate: false });
