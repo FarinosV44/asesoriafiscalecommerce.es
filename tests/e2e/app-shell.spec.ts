@@ -3984,13 +3984,17 @@ test.describe("Inicio y Países y registros (D5)", () => {
         const card = document.querySelector('[data-testid="threshold-card"]')!;
         const head = card.firstElementChild!; // encabezado de la tarjeta
         const alert = card.querySelector('[data-testid="threshold-no-data"]');
+        // El grupo centrado es todo el contenido del hueco: el aviso y, debajo, el enlace a Ventas (D7) si lo hay; la nota queda fuera, al pie.
+        const lastInSlot = card.querySelector('[data-testid="threshold-no-data-slot"]')!.lastElementChild!;
         const note = card.querySelector('[data-testid="estimate-note"]');
         const other = document.querySelector('[data-testid="upcoming-card"] [data-testid="estimate-note"]');
-        const c = r(card)!, h = r(head)!, a = r(alert)!, n = r(note)!, o = r(other);
+        const c = r(card)!, h = r(head)!, a = r(alert)!, n = r(note)!, o = r(other), l = r(lastInSlot)!;
         const style = getComputedStyle(card);
-        return { cardH: c.height, aboveAlert: a.top - h.bottom, belowAlert: n.top - a.bottom, belowNote: c.bottom - n.bottom - parseFloat(style.borderBottomWidth), noteBottom: n.bottom, otherNoteBottom: o ? o.bottom : null, padding: 24 };
+        return { cardH: c.height, aboveAlert: a.top - h.bottom, belowAlert: n.top - l.bottom, salesLinkBelowAlert: l.top >= a.bottom, hasSalesLink: !!card.querySelector('a[href^="/app/ventas"]'), belowNote: c.bottom - n.bottom - parseFloat(style.borderBottomWidth), noteBottom: n.bottom, otherNoteBottom: o ? o.bottom : null, padding: 24 };
       });
       // Ningún hueco vertical grande: lo que sobra se reparte a partes iguales sobre y bajo el aviso, y cada parte queda por debajo del 26 % de la altura de la tarjeta (el hueco único anterior era del 46 %).
+      expect(m.hasSalesLink, "el enlace a Ventas (D7) está en la tarjeta").toBe(true);
+      expect(m.salesLinkBelowAlert).toBe(true);
       expect(m.aboveAlert).toBeGreaterThanOrEqual(0);
       expect(m.aboveAlert).toBeLessThan(m.cardH * 0.26); // antes: un solo hueco de ~375 px (46 % de la tarjeta) al pie
       expect(m.belowAlert).toBeLessThan(m.cardH * 0.26);
