@@ -42,8 +42,10 @@ describe("rutas de /app (U6)", () => {
   // Guardas que acaban en requireSessionUser (con aceptación vigente): sesión de páginas y layouts, y sesión de acciones.
   // requireEntity (D4) empieza por requireAppUser: la cadena la fija la prueba «requireEntity (D4) pasa por requireAppUser».
   const PAGE_GUARDS = /\b(requireSessionUser|requireAppUser|requireAppSession|requireEntity)\(/;
+  // requireEntityAccess (D4, acciones con empresa explícita como las de documentos, D8) es verifiedAcceptedSession + pertenencia: la
+  // prueba «requireEntityAccess por verifiedAcceptedSession» (abajo) fija esa cadena, así que vale como guarda de acción.
   // requireEntityAccessLimited (D9) es la variante con limitador de requireEntityAccess y pasa por verifiedAcceptedSession (prueba de entity.ts, abajo).
-  const ACTION_GUARDS = /\b(requireSessionUser|verifiedAcceptedSession|requireEntityAccessLimited)\(/;
+  const ACTION_GUARDS = /\b(requireSessionUser|verifiedAcceptedSession|requireEntityAccess|requireEntityAccessLimited)\(/;
   // Sin datos ni sesión propia: solo 404 (el layout del marco ya exige la guarda).
   const NO_DATA = new Set(["src/app/(plataforma)/app/(shell)/[...rest]/page.tsx"]);
   // Reexporta el marco ligero de acceso; la página de la incorporación lleva su propia guarda.

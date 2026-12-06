@@ -84,8 +84,19 @@ const EA_READS: Record<string, string> = {
   "storage.objects": `select name from storage.objects where bucket_id = 'entity-documents' and name like $1 || '/%'`,
 };
 
+/**
+ * D8 (auditoría H3, supabase/migrations/20261207190000_documents_client.sql) RETIRA la política permisiva de lectura
+ * `entity_documents_select` de storage.objects: el cliente ya no lee objetos del bucket (el servidor firma las descargas con la clave de
+ * servicio, después de leer la fila con la sesión). Siguen las restrictivas, y entre ellas `entity_documents_select_guard` («solo lo
+ * que se ve en documents»), que es la que protege el bucket si otra migración añade algún día una política permisiva de lectura. Estas
+ * pruebas siguen verificando esa guarda (visibilidad por rol, documentos del encargo, forma del plan N1) con una política permisiva de
+ * PRUEBA que hace de «otra migración»; que sin ella el cliente no lee nada lo prueba el test «sin política permisiva» de más abajo.
+ */
+const PROBE_POLICY = `create policy d1_probe_read on storage.objects for select to authenticated using (bucket_id = 'entity-documents')`;
+
 beforeAll(async () => {
   t = await createTestDb();
+  await t.db.query(PROBE_POLICY);
   await t.users(A, M, V, AD, B, PRO, SUP, ADMIN, MF);
   await t.pendingUsers(NP); // sin ninguna aceptación (LEGAL-2)
   await t.db.query(`update public.profiles set privacy_accepted_at = now(), privacy_policy_version = '2026-12-03' where id <> $1`, [NP]);
@@ -452,6 +463,24 @@ describe("preferencias de avisos", () => {
 });
 
 describe("storage: bucket entity-documents por ruta de entidad", () => {
+  it("D8 (H3): sin ninguna política permisiva de lectura, el cliente no ve ningún objeto del bucket, tenga fila o no, con aal1 o aal2", async () => {
+    expect((await t.db.query<{ policyname: string }>(`select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'entity_documents_select'`)).rows).toEqual([]);
+    await t.db.exec(`drop policy d1_probe_read on storage.objects`);
+    try {
+      for (const who of [A, M, V, AD, B, MF]) {
+        for (const aal of AALS) {
+          expect(await t.as(who, aal, `select name from storage.objects where bucket_id = 'entity-documents'`), `${who} ${aal}`).toEqual([]);
+          expect(await t.as(who, aal, `select name from storage.objects where name = $1`, [objectName]), `${who} ${aal} por nombre`).toEqual([]);
+        }
+      }
+      // La fila sí: de ella sale la ruta que firma el servidor.
+      expect((await t.as(A, "aal1", `select id from public.documents where storage_path = $1`, [objectName])).length).toBe(1);
+      expect(await t.as(B, "aal2", `select id from public.documents where storage_path = $1`, [objectName])).toEqual([]);
+    } finally {
+      await t.db.query(PROBE_POLICY);
+    }
+  });
+
   it("lee quien accede a la entidad; nadie sube, cambia ni borra desde el cliente", async () => {
     expect((await t.as(A, "aal1", `select name from storage.objects where name = $1`, [objectName])).length).toBe(1);
     expect((await t.as(V, "aal1", `select name from storage.objects where name = $1`, [objectName])).length).toBe(1);

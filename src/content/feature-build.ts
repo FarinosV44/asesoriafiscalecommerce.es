@@ -38,6 +38,6 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "module.paises": true, // D5: /app/paises/
   "module.calendario": true,
   "module.umbral": true, // D7: /app/ventas/
-  "module.documentos": false,
+  "module.documentos": true, // D8: /app/documentos/ (subida con reescritura del PDF, D-078)
   "module.servicios": true, // D9: /app/servicios/
 };
