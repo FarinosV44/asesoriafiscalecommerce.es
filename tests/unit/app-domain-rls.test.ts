@@ -400,10 +400,10 @@ describe("alta de empresa (create_entity)", () => {
     await expect(t.as(null, "aal1", `select public.create_entity('Anon SL', 'ES', null)`)).rejects.toThrow(/permission denied/);
   });
 
-  it("el owner tiene que ser el propietario de facturación (ni el servidor lo salta)", async () => {
-    await expect(t.asService(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [EB, A])).rejects.toThrow(/entity_owner_must_be_billing_owner|duplicate key/);
+  it("el owner tiene que ser el propietario de facturación (ni el propietario de la base lo salta: lo impide el disparador)", async () => {
+    await expect(t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [EB, A])).rejects.toThrow(/entity_owner_must_be_billing_owner|duplicate key/);
     const E = (await one<{ id: string }>(`insert into public.entities (billing_owner_id, legal_name, country_of_establishment) values ($1, 'Huérfana', 'DE') returning id`, [B])).id;
-    await expect(t.asService(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [E, A])).rejects.toThrow(/entity_owner_must_be_billing_owner/);
+    await expect(t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [E, A])).rejects.toThrow(/entity_owner_must_be_billing_owner/);
   });
 });
 

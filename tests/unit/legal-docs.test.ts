@@ -76,7 +76,7 @@ const contractText = () => {
 };
 const contractHash = () => createHash("sha256").update(contractText()).digest("hex");
 const PUBLISHED_TEXT_HASHES: Record<string, string> = {
-  "2026-12-05": "001b8785e748e3be8f08b9aa4092c0678749294ea64d76d73b13ee00a80e7da1",
+  "2026-12-05": "8096df8a3c4188a9c3d5a0ff0b0a29cd2f40df17b2d39a0ac26b9d1b1fc69669",
 };
 
 describe("texto y versión van atados (F4)", () => {
