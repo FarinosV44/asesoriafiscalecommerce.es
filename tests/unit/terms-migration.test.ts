@@ -12,6 +12,23 @@ import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/content/site";
 import { createTestDb, migrationFiles, readSql, rollbackDir, root, type TestDb } from "./helpers/pglite";
 
 const MIGRATION = "20261206170000_terms";
+
+/** SQL sin comentarios (`-- …` y bloques). Basta para ficheros de migración (no hay `--` dentro de literales que importen aquí). */
+const stripSqlComments = (sql: string) => sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
+/**
+ * ¿Crea el SQL alguna tabla en public? Sin distinguir mayúsculas, con o sin comillas, con nombre sin esquema (el search_path
+ * de las migraciones es public), `unlogged` e `if not exists`. Las temporales no cuentan (no viven en public).
+ */
+function createsPublicTable(sql: string): boolean {
+  const re = /\bcreate\s+(?:(?:global|local)\s+)?(temp|temporary|unlogged\s+)?\s*table\s+(?:if\s+not\s+exists\s+)?((?:"[^"]+"|[a-z_][\w$]*)(?:\s*\.\s*(?:"[^"]+"|[a-z_][\w$]*))?)/gi;
+  for (const m of stripSqlComments(sql).matchAll(re)) {
+    if (m[1] && /^temp/i.test(m[1])) continue;
+    const parts = m[2].split(/\s*\.\s*/);
+    const schema = parts.length === 2 ? parts[0].replace(/"/g, "") : "public";
+    if (schema.toLowerCase() === "public") return true;
+  }
+  return false;
+}
 const A = "bbbbbbbb-0000-4000-8000-000000000001"; // alta con Google: perfil sin aceptación
 const B = "bbbbbbbb-0000-4000-8000-000000000002";
 const SIGNUP = "bbbbbbbb-0000-4000-8000-000000000003"; // alta con correo y todas las casillas marcadas en los metadatos
@@ -52,8 +69,38 @@ describe("versión vigente", () => {
     expect(src).not.toMatch(/\d{4}-\d{2}-\d{2}/); // ninguna fecha escrita a mano en esas funciones
   });
 
-  it("es la última migración: la política terms_required recorre las tablas que crean todas las anteriores", () => {
-    expect(path.basename(migrationFiles().at(-1)!)).toBe(`${MIGRATION}.sql`);
+  it("la política terms_required recorre las tablas que crean todas las anteriores; una migración posterior que cree tablas públicas les pone la suya", () => {
+    // Antes exigía ser la última migración; con D3 (20261207120000_app_entitlements, sin tablas nuevas), D5, O2, D6… ya no lo
+    // es. La regla: toda migración posterior a esta que cree una tabla pública lleva políticas terms_required. Esto es solo
+    // una red de texto sobre los ficheros; la red DE VERDAD es terms-rls.test.ts, que deriva del CATÁLOGO de la base migrada
+    // entera toda tabla en la que authenticated puede escribir y exige sus terms_required_*.
+    const names = migrationFiles().map((f) => path.basename(f));
+    expect(names).toContain(`${MIGRATION}.sql`);
+    const later = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql`);
+    for (const f of later) {
+      const sql = readSql(f);
+      if (createsPublicTable(sql)) expect(stripSqlComments(sql), path.basename(f)).toMatch(/terms_required/i);
+    }
+    // La red funciona: casos que crean tabla pública y casos que no.
+    for (const s of [
+      "create table public.x (id int);",
+      "CREATE TABLE IF NOT EXISTS Public.X (id int);",
+      'create table "public"."Rare Name" (id int);',
+      "create table x (id int);",
+      "create unlogged table public.x (id int);",
+      "Create  Unlogged  Table  If Not Exists x (id int);",
+      'create table "x" (id int);',
+    ]) expect(createsPublicTable(s), s).toBe(true);
+    for (const s of [
+      "-- create table public.x (id int);\nselect 1;",
+      "/* create table public.x\n(id int); */ select 1;",
+      "create table app_private.x (id int);",
+      'create table "app_private".x (id int);',
+      "create temp table x (id int);",
+      "create temporary table x (id int);",
+      "alter table public.x add column y int;",
+      "create or replace function f() returns void language sql as $$ select 1 $$;",
+    ]) expect(createsPublicTable(s), s).toBe(false);
   });
 });
 

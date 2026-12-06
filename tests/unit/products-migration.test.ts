@@ -74,7 +74,7 @@ describe("estructura y privilegios", () => {
     expect(r.qual).toMatch(/mfa_ok\(\).*not_anonymous\(\)/s);
   });
 
-  it("privilegios efectivos: anon nada; authenticated sin cambiar entity_id ni la autoría; service_role completo", async () => {
+  it("privilegios efectivos: anon nada; authenticated sin cambiar entity_id ni la autoría; service_role todo salvo cambiar entity_id", async () => {
     const q = async (role: string, priv: string, col?: string) =>
       (await t.one<{ ok: boolean }>(col ? `select has_column_privilege($1, 'public.products', $3, $2) as ok` : `select has_table_privilege($1, 'public.products', $2) as ok`, col ? [role, priv, col] : [role, priv])).ok;
     for (const p of ["select", "insert", "update", "delete"]) expect(await q("anon", p), `anon ${p}`).toBe(false);
@@ -85,13 +85,18 @@ describe("estructura y privilegios", () => {
     expect(await q("authenticated", "insert", "created_by")).toBe(false);
     expect(await q("authenticated", "insert", "rp_kind")).toBe(false);
     expect(await q("authenticated", "insert", "entity_id")).toBe(true);
-    for (const p of ["select", "insert", "update", "delete"]) expect(await q("service_role", p), `service ${p}`).toBe(true);
+    for (const p of ["select", "insert", "delete"]) expect(await q("service_role", p), `service ${p}`).toBe(true);
+    // Auditoría de D3 (20261207120000_app_entitlements): UPDATE por columnas, sin entity_id (no se mueven filas a otra empresa).
+    expect(await q("service_role", "update", "safety_information")).toBe(true);
+    expect(await q("service_role", "update", "entity_id")).toBe(false);
   });
 
   it("F4: sin funciones ni disparadores propios de productos (el enlace al registro es una clave foránea compuesta)", async () => {
     expect((await t.db.query(`select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app_private' and p.proname like 'product%'`)).rows).toEqual([]);
     const trg = (await t.db.query<{ tgname: string }>(`select tgname from pg_trigger where tgrelid = 'public.products'::regclass and not tgisinternal order by 1`)).rows.map((r) => r.tgname);
-    expect(trg).toEqual(["products_author", "products_cap", "products_updated"]);
+    // products_plan, products_plan_identity y products_cap_rows/_stmt son genéricas de D3 (plan_feature_guard, plan_identity_guard y
+    // entity_row_cap_fast, en app_private): ninguna es una función propia de productos.
+    expect(trg).toEqual(["products_author", "products_cap", "products_cap_rows", "products_cap_stmt", "products_plan", "products_plan_identity", "products_updated"]);
     const fk = await t.one<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'products_rp_registration_fk'`);
     expect(fk.def).toMatch(/FOREIGN KEY \(responsible_person_registration_id, entity_id, rp_kind\) REFERENCES country_registrations\(id, entity_id, kind\) ON DELETE SET NULL \(responsible_person_registration_id\)/);
     expect((await t.one<{ n: number }>(`select count(*)::int as n from pg_constraint where conname = 'products_rp_kind_check'`)).n).toBe(1);
