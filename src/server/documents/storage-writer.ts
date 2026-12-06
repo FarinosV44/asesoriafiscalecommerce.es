@@ -1,5 +1,5 @@
 import { createServiceClient } from "@/lib/supabase/server";
-import { DOCUMENTS_BUCKET, type DocumentRegistration, type DocumentWriter } from "./core";
+import { DOCUMENTS_BUCKET, SIGNED_URL_SECONDS, type DocumentRegistration, type DocumentWriter } from "./core";
 
 /**
  * ÚNICO escritor de objetos del bucket `entity-documents` (D8, auditoría F3). Usa la clave de servicio, así que:
@@ -8,10 +8,11 @@ import { DOCUMENTS_BUCKET, type DocumentRegistration, type DocumentWriter } from
  *    (`app/(plataforma)/app/documents-actions.ts`, para el borrado);
  *  - no recibe nunca una ruta, un tipo ni una empresa del navegador: la ruta `<empresa>/<uuid>.<ext>` la construye el servidor con
  *    una empresa ya autorizada y el tipo sale de los bytes;
- *  - hace tres cosas y ninguna más: guardar un objeto nuevo (sin sobrescribir), quitarlo y dar de alta su fila con
- *    `document_register` (que solo admite service_role y comprueba en la base de datos que el objeto existe con ese tamaño).
+ *  - hace cuatro cosas y ninguna más: guardar un objeto nuevo (sin sobrescribir), quitarlo, firmar el enlace de descarga de uno
+ *    (H3: el cliente no lee el bucket; el servidor firma DESPUÉS de leer la fila con la sesión de la persona) y dar de alta su fila
+ *    con `document_register` (que solo admite service_role y comprueba en la base de datos que el objeto existe con ese tamaño).
  * Resultado: `sha256`, `size_bytes` y `verified_at` son hechos comprobados por el servidor, no afirmaciones del cliente (el cliente
- * no tiene INSERT ni DELETE en el bucket: D1 intacto).
+ * no tiene INSERT, DELETE ni SELECT en el bucket).
  */
 export function createDocumentWriter(): DocumentWriter | null {
   const admin = createServiceClient();
@@ -37,6 +38,14 @@ export function createDocumentWriter(): DocumentWriter | null {
         return still.data === false;
       } catch {
         return false;
+      }
+    },
+    async sign(path, downloadName) {
+      try {
+        const { data, error } = await bucket().createSignedUrl(path, SIGNED_URL_SECONDS, { download: downloadName });
+        return error || !data?.signedUrl ? null : data.signedUrl;
+      } catch {
+        return null;
       }
     },
     async register(r: DocumentRegistration) {

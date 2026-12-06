@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Único escritor del bucket (src/server/documents/storage-writer.ts, auditoría F3): solo hace tres cosas, con la clave de servicio,
+ * Único escritor del bucket (src/server/documents/storage-writer.ts, auditoría F3): solo hace cuatro cosas (guardar, quitar, firmar la descarga y dar de alta la fila), con la clave de servicio,
  * y traduce los comportamientos de storage-js (`remove` que no falla cuando no borra; `exists` que devuelve `data: false` CON error).
  */
 const state: { client: unknown } = { client: null };
@@ -9,9 +9,9 @@ vi.mock("@/lib/supabase/server", () => ({ createServiceClient: () => state.clien
 
 import { createDocumentWriter } from "@/server/documents/storage-writer";
 
-type Calls = { upload: unknown[][]; remove: unknown[][]; exists: unknown[][]; rpc: unknown[][]; from: string[] };
-function fakeClient(opts: { upload?: unknown; remove?: unknown; exists?: unknown; rpc?: unknown; throws?: "upload" | "remove" | "exists" | "rpc" } = {}) {
-  const calls: Calls = { upload: [], remove: [], exists: [], rpc: [], from: [] };
+type Calls = { upload: unknown[][]; remove: unknown[][]; exists: unknown[][]; sign: unknown[][]; rpc: unknown[][]; from: string[] };
+function fakeClient(opts: { upload?: unknown; remove?: unknown; exists?: unknown; sign?: unknown; rpc?: unknown; throws?: "upload" | "remove" | "exists" | "sign" | "rpc" } = {}) {
+  const calls: Calls = { upload: [], remove: [], exists: [], sign: [], rpc: [], from: [] };
   const boom = (k: string) => {
     if (opts.throws === k) throw new Error("service key secret");
   };
@@ -23,6 +23,7 @@ function fakeClient(opts: { upload?: unknown; remove?: unknown; exists?: unknown
           upload: async (...a: unknown[]) => (boom("upload"), calls.upload.push(a), opts.upload ?? { data: { path: "x" }, error: null }),
           remove: async (...a: unknown[]) => (boom("remove"), calls.remove.push(a), opts.remove ?? { data: [{ name: "x" }], error: null }),
           exists: async (...a: unknown[]) => (boom("exists"), calls.exists.push(a), opts.exists ?? { data: true, error: null }),
+          createSignedUrl: async (...a: unknown[]) => (boom("sign"), calls.sign.push(a), opts.sign ?? { data: { signedUrl: "https://x.test/storage/v1/object/sign/entity-documents/p?token=t" }, error: null }),
         };
       },
     },
@@ -78,6 +79,21 @@ describe("createDocumentWriter", () => {
     expect(await createDocumentWriter()!.remove(PATH)).toBe(false);
     fakeClient({ remove: { data: [], error: null }, throws: "exists" });
     expect(await createDocumentWriter()!.remove(PATH)).toBe(false);
+  });
+
+  it("sign (H3): firma con la clave de servicio, un minuto como mucho y con el nombre de descarga que decide el servidor", async () => {
+    const calls = fakeClient();
+    expect(await createDocumentWriter()!.sign(PATH, "Certificado.pdf")).toBe("https://x.test/storage/v1/object/sign/entity-documents/p?token=t");
+    expect(calls.from).toEqual(["entity-documents"]);
+    expect(calls.sign[0]).toEqual([PATH, 60, { download: "Certificado.pdf" }]);
+  });
+  it("sign: un error, un resultado sin enlace o una excepción es null, sin propagar su texto", async () => {
+    fakeClient({ sign: { data: null, error: { message: "secret" } } });
+    expect(await createDocumentWriter()!.sign(PATH, "a.pdf")).toBeNull();
+    fakeClient({ sign: { data: {}, error: null } });
+    expect(await createDocumentWriter()!.sign(PATH, "a.pdf")).toBeNull();
+    fakeClient({ throws: "sign" });
+    expect(await createDocumentWriter()!.sign(PATH, "a.pdf")).toBeNull();
   });
 
   it("register: llama a document_register con la persona y los datos comprobados por el servidor, y devuelve el id", async () => {

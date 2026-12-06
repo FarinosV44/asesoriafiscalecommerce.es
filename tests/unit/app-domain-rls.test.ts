@@ -84,8 +84,19 @@ const EA_READS: Record<string, string> = {
   "storage.objects": `select name from storage.objects where bucket_id = 'entity-documents' and name like $1 || '/%'`,
 };
 
+/**
+ * D8 (auditoría H3, supabase/migrations/20261207090000_documents_client.sql) RETIRA la política permisiva de lectura
+ * `entity_documents_select` de storage.objects: el cliente ya no lee objetos del bucket (el servidor firma las descargas con la clave de
+ * servicio, después de leer la fila con la sesión). Siguen las restrictivas, y entre ellas `entity_documents_select_guard` («solo lo
+ * que se ve en documents»), que es la que protege el bucket si otra migración añade algún día una política permisiva de lectura. Estas
+ * pruebas siguen verificando esa guarda (visibilidad por rol, documentos del encargo, forma del plan N1) con una política permisiva de
+ * PRUEBA que hace de «otra migración»; que sin ella el cliente no lee nada lo prueba el test «sin política permisiva» de más abajo.
+ */
+const PROBE_POLICY = `create policy d1_probe_read on storage.objects for select to authenticated using (bucket_id = 'entity-documents')`;
+
 beforeAll(async () => {
   t = await createTestDb();
+  await t.db.query(PROBE_POLICY);
   await t.users(A, M, V, AD, B, PRO, SUP, ADMIN, MF);
   await t.pendingUsers(NP); // sin ninguna aceptación (LEGAL-2)
   await t.db.query(`update public.profiles set privacy_accepted_at = now(), privacy_policy_version = '2026-12-03' where id <> $1`, [NP]);
@@ -435,6 +446,24 @@ describe("preferencias de avisos", () => {
 });
 
 describe("storage: bucket entity-documents por ruta de entidad", () => {
+  it("D8 (H3): sin ninguna política permisiva de lectura, el cliente no ve ningún objeto del bucket, tenga fila o no, con aal1 o aal2", async () => {
+    expect((await t.db.query<{ policyname: string }>(`select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'entity_documents_select'`)).rows).toEqual([]);
+    await t.db.exec(`drop policy d1_probe_read on storage.objects`);
+    try {
+      for (const who of [A, M, V, AD, B, MF]) {
+        for (const aal of AALS) {
+          expect(await t.as(who, aal, `select name from storage.objects where bucket_id = 'entity-documents'`), `${who} ${aal}`).toEqual([]);
+          expect(await t.as(who, aal, `select name from storage.objects where name = $1`, [objectName]), `${who} ${aal} por nombre`).toEqual([]);
+        }
+      }
+      // La fila sí: de ella sale la ruta que firma el servidor.
+      expect((await t.as(A, "aal1", `select id from public.documents where storage_path = $1`, [objectName])).length).toBe(1);
+      expect(await t.as(B, "aal2", `select id from public.documents where storage_path = $1`, [objectName])).toEqual([]);
+    } finally {
+      await t.db.query(PROBE_POLICY);
+    }
+  });
+
   it("lee quien accede a la entidad; nadie sube, cambia ni borra desde el cliente", async () => {
     expect((await t.as(A, "aal1", `select name from storage.objects where name = $1`, [objectName])).length).toBe(1);
     expect((await t.as(V, "aal1", `select name from storage.objects where name = $1`, [objectName])).length).toBe(1);
@@ -444,12 +473,7 @@ describe("storage: bucket entity-documents por ruta de entidad", () => {
     await expect(t.as(null, "aal1", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
     expect(await t.as(null, "aal1", `delete from storage.objects where name = $1 returning name`, [objectName])).toEqual([]);
     await expect(t.as(A, "aal2", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
-    // D8 (20261207090000_documents_client.sql) abre el borrado (y la subida de lo ya registrado) de lo que el cliente gestiona:
-    // lo suyo se prueba en documents-client-rls.test.ts. Lo que sigue cerrado: lo subido por el personal y los huérfanos.
-    const staffPath = (await one<{ p: string }>(`select storage_path as p from public.documents where id = $1`, [docStaff])).p;
-    await t.db.query(`insert into storage.objects (bucket_id, name) select 'entity-documents', $1 where not exists (select 1 from storage.objects where name = $1)`, [staffPath]);
-    expect(await t.as(A, "aal2", `delete from storage.objects where name = $1 returning name`, [staffPath])).toEqual([]);
-    expect((await one<{ n: number }>(`select count(*)::int as n from storage.objects where name = $1`, [staffPath])).n).toBe(1);
+    expect(await t.as(A, "aal2", `delete from storage.objects where name = $1 returning name`, [objectName])).toEqual([]);
     expect((await one<{ n: number }>(`select count(*)::int as n from storage.objects where name = $1`, [objectName])).n).toBe(1);
   });
 
@@ -589,7 +613,7 @@ describe("auditoría de seguridad de 13548f4: RLS evaluada una vez y visibilidad
       [EA, `${EA}/${randomUUID()}.pdf`, "6".repeat(64), M],
     );
     const staffPath = (await one<{ p: string }>(`select storage_path as p from public.documents where id = $1`, [docStaff])).p;
-    await t.db.query(`insert into storage.objects (bucket_id, name) select 'entity-documents', n from unnest($1::text[]) n where not exists (select 1 from storage.objects o where o.name = n)`, [[staffPath, linkedPath]]);
+    await t.db.query(`insert into storage.objects (bucket_id, name) values ('entity-documents', $1), ('entity-documents', $2)`, [staffPath, linkedPath]);
     const docs = (who: string) => t.as<{ id: string }>(who, "aal1", `select id from public.documents where id = any ($1) order by id`, [[docStaff, linked, receipt, docClient]]);
     const objs = (who: string) => t.as<{ name: string }>(who, "aal1", `select name from storage.objects where name = any ($1) order by name`, [[staffPath, linkedPath, objectName]]);
     for (const who of [A, AD]) {
@@ -617,10 +641,7 @@ describe("auditoría de seguridad de 13548f4: RLS evaluada una vez y visibilidad
       // …pero no este: ni subir, ni cambiar, ni borrar, ni mover un objeto dentro.
       await expect(t.as(A, "aal2", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${EA}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
       expect(await t.as(A, "aal2", `update storage.objects set metadata = '{}' where name = $1 returning name`, [objectName])).toEqual([]);
-      // (Borrar lo propio lo permite D8 con su condición; aquí, lo que esa condición no cubre: lo subido por el personal.)
-      const staffObj = (await one<{ p: string }>(`select storage_path as p from public.documents where id = $1`, [docStaff])).p;
-      await t.db.query(`insert into storage.objects (bucket_id, name) select 'entity-documents', $1 where not exists (select 1 from storage.objects where name = $1)`, [staffObj]);
-      expect(await t.as(A, "aal2", `delete from storage.objects where name = $1 returning name`, [staffObj])).toEqual([]);
+      expect(await t.as(A, "aal2", `delete from storage.objects where name = $1 returning name`, [objectName])).toEqual([]);
       await expect(
         t.as(A, "aal2", `update storage.objects set bucket_id = 'entity-documents', name = $2 where name = $1`, [avatar, `${EA}/${randomUUID()}.pdf`]),
       ).rejects.toThrow(/row-level security/);

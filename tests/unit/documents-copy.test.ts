@@ -65,6 +65,10 @@ describe("documents-copy (D8)", () => {
     expect(documentsCopy("en").errors.count_limit).toMatch(/2,000/);
     expect(documentsCopy("es").errors.count_limit).toMatch(/2\.000/);
   });
+  it("D-065: la pantalla de subida pide no subir documentos de identidad, en los dos idiomas", () => {
+    expect(documentsCopy("en").upload.lead).toMatch(/do not upload identity documents.*(passport|ID card|driving licen[cs]e)/i);
+    expect(documentsCopy("es").upload.lead).toMatch(/No subas documentos de identidad.*(DNI|NIE|pasaporte)/);
+  });
   it("tipo satisface DocErrorCode", () => {
     const code: DocErrorCode = "failed";
     expect(documentsCopy("en").errors[code]).toBeTruthy();

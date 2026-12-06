@@ -9,7 +9,11 @@ export interface PdfInfo {
 
 /** Lo único que la revisión necesita de `node:zlib` (se inyecta para que la función no dependa de nada fuera de sí misma). */
 export interface PdfInflater {
-  inflateSync(buf: Uint8Array, opts: { maxOutputLength: number }): Uint8Array;
+  /**
+   * Con `info: true` devuelve `{ buffer, engine }` y `engine.bytesWritten` son los bytes de entrada que el inflado consumió. (El tipo
+   * de retorno es `unknown` porque las sobrecargas de `node:zlib` no encajan en una firma única; `scanPdf` lo estrecha.)
+   */
+  inflateSync(buf: Uint8Array, opts: { maxOutputLength: number; info: true }): unknown;
 }
 
 /**
@@ -30,6 +34,13 @@ export interface PdfInflater {
  *     o con más de un paso, claves `/F` `/DP` `/FFilter` `/FDecodeParms`, claves repetidas, parámetros que no se entienden:
  *     no inspeccionable.
  *  5. Topes: 300 flujos, 6 MB descomprimidos por flujo y 24 MB en total, profundidad 24.
+ *  6. Nada escondido dentro de los datos de un flujo (auditoría H1): un lector que localiza los objetos por la tabla xref ve un
+ *     objeto aunque esté DENTRO de los datos crudos de otro flujo, donde este recorrido no entra. Por eso los datos crudos
+ *     [start,end) de cada flujo no pueden contener una cabecera «N G obj» ni la palabra `stream`; un `/Length` entero directo tiene
+ *     que cuadrar con los datos (con o sin el salto de línea previo a `endstream`); un flujo Flate tiene que ser consumido por
+ *     completo por el inflado (solo blancos detrás); y un flujo con filtro de imagen solo se salta si no tiene `/N`, `/First` ni
+ *     `/Extends` (los de un ObjStm). Cualquiera de esas cosas deja el archivo como no inspeccionable, pero el recorrido sigue para
+ *     que el contenido activo, si lo hay, se informe como tal.
  */
 export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
   const MAX_STREAMS = 300;
@@ -235,6 +246,7 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
     if (ACTIVE.test(decodeNames(head))) return { encrypted, active: true, uninspectable: false };
     let total = 0;
     let streams = 0;
+    let suspect = false; // H1: algo en los datos de un flujo no cuadra (se sigue leyendo: el contenido activo tiene prioridad)
     let pos = 0;
     OBJ.lastIndex = 0;
     for (;;) {
@@ -268,7 +280,20 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
       streams += 1;
       if (streams > MAX_STREAMS) return fail();
 
+      // H1: lo que hay entre start y end son los datos crudos del flujo; ahí no puede haber otro objeto ni otro flujo.
+      OBJ.lastIndex = start;
+      const inner = OBJ.exec(head);
+      if ((inner !== null && inner.index < end) || strayStream(start, end)) suspect = true;
+
       const d = dv.d;
+      const declared = d["Length"];
+      if (declared !== undefined && declared.t === "num") {
+        const size = end - start;
+        let eol = 0;
+        if (size >= 1 && raw[end - 1] === 0x0a) eol = size >= 2 && raw[end - 2] === 0x0d ? 2 : 1;
+        else if (size >= 1 && raw[end - 1] === 0x0d) eol = 1;
+        if (declared.v !== size && declared.v !== size - eol) suspect = true;
+      }
       if (dv.dup || "F" in d || "DP" in d || "FFilter" in d || "FDecodeParms" in d) return fail();
       const f = d["Filter"];
       let filters: string[] = [];
@@ -281,8 +306,12 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
           }
         } else if (f.t !== "null") return fail();
       }
-      // Sin compresión su texto ya está en `head`; las imágenes no pueden esconder objetos.
-      if (filters.length === 0 || filters.every((x) => x === "DCTDecode" || x === "JPXDecode" || x === "CCITTFaxDecode" || x === "JBIG2Decode")) continue;
+      // Sin compresión su texto ya está en `head`; las imágenes no pueden esconder objetos, salvo que el diccionario sea el de un ObjStm.
+      if (filters.length === 0) continue;
+      if (filters.every((x) => x === "DCTDecode" || x === "JPXDecode" || x === "CCITTFaxDecode" || x === "JBIG2Decode")) {
+        if ("N" in d || "First" in d || "Extends" in d) suspect = true;
+        continue;
+      }
       if (filters.length !== 1 || filters[0] !== "FlateDecode") return fail();
 
       let parms: Record<string, V> | null = null;
@@ -297,7 +326,16 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
       }
       const budget = Math.min(MAX_ONE, MAX_TOTAL - total);
       if (budget <= 0) return fail();
-      const out = Buffer.from(zlib.inflateSync(raw.subarray(start, end), { maxOutputLength: budget }));
+      const inflated = zlib.inflateSync(raw.subarray(start, end), { maxOutputLength: budget, info: true }) as { buffer: Uint8Array; engine: { bytesWritten: number } };
+      const out = Buffer.from(inflated.buffer);
+      // H1: tras el final del deflate solo puede haber blancos (el salto de línea previo a endstream); cualquier otra cosa son datos
+      // que este recorrido no lee y un lector que localiza los objetos por la xref sí podría leer.
+      for (let q = start + inflated.engine.bytesWritten; q < end; q++) {
+        if (!isWs(raw[q]!)) {
+          suspect = true;
+          break;
+        }
+      }
       total += out.length;
       if (ACTIVE.test(decodeNames(out.toString("latin1")))) return { encrypted, active: true, uninspectable: false };
       const plain = unwind(out, parms);
@@ -307,7 +345,7 @@ export function scanPdf(input: Uint8Array, zlib: PdfInflater): PdfInfo {
         if (ACTIVE.test(decodeNames(plain.toString("latin1")))) return { encrypted, active: true, uninspectable: false };
       }
     }
-    return { encrypted, active: false, uninspectable: false };
+    return { encrypted, active: false, uninspectable: suspect };
   } catch {
     return fail();
   }

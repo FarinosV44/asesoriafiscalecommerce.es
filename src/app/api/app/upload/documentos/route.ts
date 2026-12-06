@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { limitIp } from "@/lib/client-ip";
 import { platformLang } from "@/lib/platform-i18n";
 import { loadEntityEntitlements } from "@/server/billing/entitlements";
 import { requireEntityAccess } from "@/server/app/entity";
@@ -31,7 +32,9 @@ export async function POST(req: Request) {
       return { enforced: e.enforced, limitMb: e.limits.storageMb };
     },
     newId: randomUUID,
-    // Único escritor del bucket (clave de servicio): solo lo usa el manejador DESPUÉS de sesión, 2FA, rol y límites.
-    writer: createDocumentWriter(),
+    // Único escritor del bucket (clave de servicio): el manejador llama a la fábrica DESPUÉS de sesión, 2FA, rol y límites.
+    writer: createDocumentWriter,
+    // H5: tope de subidas simultáneas por IP (null si no hay una IP identificable: entonces valen el de la persona y el global).
+    ip: (r) => limitIp(r.headers),
   });
 }

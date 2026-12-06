@@ -11,15 +11,16 @@ import { deleteDocumentCore, downloadDocumentCore, updateDocumentCore, type Dele
  * Acciones de los documentos de la empresa (D8). Una acción de servidor se puede invocar sin pasar por la página: cada una recibe
  * `entityId` explícito (nunca la cookie de empresa activa) y la lógica de `src/server/documents/core.ts` comprueba sesión con 2FA y
  * condiciones, pertenencia y rol, límite por titular y la entrada, y actúa con la sesión de la persona (RLS es la autorización). La
- * única excepción es quitar el objeto del bucket al borrar: lo hace el escritor del servidor (`storage-writer.ts`), tras esas
- * comprobaciones. Ningún texto de la base de datos llega al navegador.
+ * única excepción es tocar el bucket (quitar el objeto al borrar y firmar el enlace al descargar, H3): lo hace el escritor del servidor
+ * (`storage-writer.ts`, construido por una fábrica), tras esas comprobaciones. Ningún texto de la base de datos llega al navegador.
  */
-async function deps(withWriter = false): Promise<DocActionDeps> {
+async function deps(withWriter: boolean): Promise<DocActionDeps> {
   const lang = await platformLang();
   return {
     lang,
-    // Solo el borrado lo necesita, y lo usa después de comprobar sesión, 2FA, rol y que el cliente puede gestionar ese documento.
-    writer: withWriter ? createDocumentWriter() : null,
+    // Fábrica: el borrado y la descarga la llaman después de comprobar sesión, 2FA, rol y que la persona ve ese documento (la edición no
+    // la usa). Hasta entonces no se crea el cliente de servicio.
+    writer: withWriter ? createDocumentWriter : () => null,
     access: async (entityId, minRole) => {
       const a = await requireEntityAccess(entityId, minRole);
       return a ? { supabase: a.supabase, userId: a.user.id, role: a.role } : null;
@@ -30,7 +31,7 @@ async function deps(withWriter = false): Promise<DocActionDeps> {
 
 /** Enlace de descarga de un minuto, con nombre de archivo seguro. */
 export async function downloadDocument(input: { entityId: string; documentId: string }): Promise<DownloadResult> {
-  return downloadDocumentCore(await deps(), input);
+  return downloadDocumentCore(await deps(true), input);
 }
 
 /** Borra el objeto y después la fila; reintentable si se queda a medias. */
@@ -42,7 +43,7 @@ export async function deleteDocument(input: { entityId: string; documentId: stri
 
 /** Cambia nombre, categoría y caducidad. */
 export async function updateDocument(input: { entityId: string; documentId: string; title: string; category: string; expiresOn: string }): Promise<UpdateResult> {
-  const result = await updateDocumentCore(await deps(), input);
+  const result = await updateDocumentCore(await deps(false), input);
   if (result.ok) revalidatePath("/app/documentos", "layout");
   return result;
 }

@@ -292,8 +292,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const entity = url.searchParams.get("entity_id") ? eq("entity_id") : null;
     const id = url.searchParams.get("id") ? eq("id") : null;
     const sha = url.searchParams.get("sha256") ? eq("sha256") : null;
+    const spath = url.searchParams.get("storage_path") ? eq("storage_path") : null;
     const all = mock.docs
-      .filter((d) => atLeast(d.entity_id, "viewer") && (!entity || d.entity_id === entity) && (!id || d.id === id) && (!sha || d.sha256 === sha))
+      .filter((d) => atLeast(d.entity_id, "viewer") && (!entity || d.entity_id === entity) && (!id || d.id === id) && (!sha || d.sha256 === sha) && (!spath || d.storage_path === spath))
       .sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : all.length;
@@ -326,6 +327,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     mock.docs.push({ id, entity_id: String(b.p_entity), storage_path: String(b.p_path), title: String(b.p_title), category: String(b.p_category), mime_type: String(b.p_mime), size_bytes: Number(b.p_size), sha256: String(b.p_sha256), created_at: new Date().toISOString(), expires_on: b.p_expires_on ? String(b.p_expires_on) : null, uploaded_by: String(b.p_user), uploaded_by_staff: false, evidence: false, engagement_id: null });
     return send(res, 200, id);
   }
+  if (p === "/rest/v1/rpc/document_delete_begin" && req.method === "POST") {
+    // H4: reserva del borrado con la sesión de la persona; devuelve la ruta del objeto que el servidor quitará.
+    const b = await body(req);
+    const d = mock.docs.find((x) => x.id === b.p_document && manageable(x));
+    if (!d) return send(res, 400, { code: "P0001", message: "document_not_found", details: null, hint: null });
+    mock.docLog.push(`reserve:${d.id}`);
+    return send(res, 200, d.storage_path);
+  }
   if (p === "/rest/v1/rpc/document_delete" && req.method === "POST") {
     const b = await body(req);
     mock.docLog.push("delete-row");
@@ -349,7 +358,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (obj && req.method === "POST" && obj[1] === "sign") {
     const path = decodeURIComponent(obj[2]!);
     mock.docLog.push(`sign:${path}`);
-    if (mock.failSign || !mock.docs.some((d) => d.storage_path === path && atLeast(d.entity_id, "viewer"))) return send(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
+    // H3: el cliente no lee el bucket (sin SELECT): solo la clave de servicio firma. El servidor ya ha leído la fila con la sesión.
+    if (!isService) mock.docLog.push(`client-sign:${path}`);
+    if (!isService || mock.failSign || !mock.docs.some((d) => d.storage_path === path)) return send(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
     return send(res, 200, { signedURL: `/object/sign/entity-documents/${path}?token=prueba` });
   }
   if (obj && req.method === "GET" && obj[1] === "sign") {
@@ -1818,6 +1829,8 @@ test.describe("documentos (D8)", () => {
     const d = await download;
     expect(d.suggestedFilename()).toBe("Certificado-de-IVA-n.pdf");
     expect(mock.docLog).toEqual(expect.arrayContaining([expect.stringMatching(/^sign:/), "download:Certificado-de-IVA-n.pdf"]));
+    // H3: el enlace lo firma el servidor con la clave de servicio; la sesión de la persona nunca pide firmar nada al almacenamiento.
+    expect(mock.docLog.filter((l) => l.startsWith("client-sign:"))).toEqual([]);
   });
 
   test("un fallo al firmar el enlace se avisa junto al botón, sin texto interno", async ({ page, context }) => {
@@ -1867,7 +1880,7 @@ test.describe("documentos (D8)", () => {
     await expect(page.locator("h1")).toHaveText("New name");
   });
 
-  test("borrar: confirmación en la página, primero el objeto y después la fila, vuelta a la lista con aviso; «Keep it» no borra", async ({ page, context }) => {
+  test("borrar: confirmación en la página, primero la reserva, luego el objeto y después la fila, vuelta a la lista con aviso; «Keep it» no borra", async ({ page, context }) => {
     await setup(context, { members: roleMembers("owner"), docs: [docOf({ title: "To remove" })] });
     await gotoReady(page, `/app/documentos/${DOC_A}/`);
     await page.getByTestId("document-delete").click();
@@ -1882,7 +1895,7 @@ test.describe("documentos (D8)", () => {
     expect(new URL(page.url()).pathname).toBe("/app/documentos/");
     expect(mock.docs).toHaveLength(0);
     expect(mock.objects.size).toBe(0);
-    expect(mock.docLog.filter((l) => l.startsWith("delete"))).toEqual(["delete-object", "delete-row"]);
+    expect(mock.docLog.filter((l) => l.startsWith("delete") || l.startsWith("reserve:"))).toEqual([`reserve:${DOC_A}`, "delete-object", "delete-row"]);
     await expect(page.getByText("No documents yet")).toBeVisible();
   });
 

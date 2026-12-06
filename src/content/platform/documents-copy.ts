@@ -117,7 +117,7 @@ const en: DocumentsCopy = {
   paging: { label: "Document pages", previous: "Previous", next: "Next", pageOf: (page, pages) => `Page ${page} of ${pages}` },
   upload: {
     title: "Upload a document",
-    lead: "PDF, JPEG, PNG or WebP, up to 10 MB each. We check what the file really is, not just its extension. Documents with scripts or passwords are refused.",
+    lead: "PDF, JPEG, PNG or WebP, up to 10 MB each. We check what the file really is, not just its extension. Documents with scripts or passwords are refused. Please do not upload identity documents such as passports, ID cards or driving licences: we do not ask for them here.",
     file: "File",
     fileHint: "One file at a time.",
     fileChosen: (name, size) => `${name} (${size})`,
@@ -232,7 +232,7 @@ const es: DocumentsCopy = {
   paging: { label: "Páginas de documentos", previous: "Anterior", next: "Siguiente", pageOf: (page, pages) => `Página ${page} de ${pages}` },
   upload: {
     title: "Subir un documento",
-    lead: "PDF, JPEG, PNG o WebP, de hasta 10 MB cada uno. Comprobamos qué es el archivo de verdad, no solo su extensión. Los documentos con scripts o contraseña se rechazan.",
+    lead: "PDF, JPEG, PNG o WebP, de hasta 10 MB cada uno. Comprobamos qué es el archivo de verdad, no solo su extensión. Los documentos con scripts o contraseña se rechazan. No subas documentos de identidad (DNI, NIE, pasaporte o carnet de conducir): aquí no los pedimos.",
     file: "Archivo",
     fileHint: "De uno en uno.",
     fileChosen: (name, size) => `${name} (${size})`,

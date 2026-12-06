@@ -28,15 +28,21 @@ export const isDocumentCategory = (v: unknown): v is DocumentCategory => typeof 
 /** Todas las categorías que puede llevar una fila (la lista incluye las de ECC, que el cliente ve pero no elige ni edita). */
 export const ALL_CATEGORIES = [...DOCUMENT_CATEGORIES, "mandate", "engagement_letter", "payment_receipt"] as const;
 
-/** Caracteres de control, de formato (incluidos los de dirección de texto que disfrazan una extensión) y los que rompen una cabecera o un HTML. */
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"'`\\]/g;
+/**
+ * Caracteres de control, de formato (incluidos los de dirección de texto que disfrazan una extensión) y los que rompen una cabecera o
+ * un HTML (comilla doble, menor y mayor que, acento grave, barra invertida). El apóstrofo U+0027 NO está: es parte de nombres reales
+ * (O'Brien, l'entreprise) y el título solo se pinta con el escape de React. Es el mismo conjunto que el CHECK `documents_title_safe` de
+ * supabase/migrations/20261207090000_documents_client.sql (la prueba de paridad lo comprueba carácter a carácter; el SQL no lleva NUL:
+ * PostgreSQL no admite ese carácter en un texto).
+ */
+export const UNSAFE_TITLE_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"`\\]/g;
 
 /** Nombre original para mostrar: sin ruta, sin caracteres de control ni de dirección de texto, con los espacios recogidos y como mucho 160 caracteres. */
 export function safeDisplayName(raw: unknown): string {
   const s = typeof raw === "string" ? raw : "";
   const base = s.split(/[/\\]/).pop() ?? "";
   // Un nombre con caracteres «sueltos» (emparejamientos rotos al cortar) no debe acabar en un surrogado partido.
-  return Array.from(base.normalize("NFC").replace(UNSAFE, "").replace(/\s+/g, " ").trim()).slice(0, MAX_TITLE_LENGTH).join("").trim();
+  return Array.from(base.normalize("NFC").replace(UNSAFE_TITLE_CHARS, "").replace(/\s+/g, " ").trim()).slice(0, MAX_TITLE_LENGTH).join("").trim();
 }
 
 /** Título propuesto para un archivo: su nombre sin la extensión (y «Documento» si no queda nada). */
@@ -48,7 +54,7 @@ export function titleFromFileName(raw: unknown, fallback = "Document"): string {
 /** Título de usuario: recortado y sin caracteres de control. Null si queda vacío o pasa de 160. */
 export function cleanTitle(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const s = raw.normalize("NFC").replace(UNSAFE, "").replace(/\s+/g, " ").trim();
+  const s = raw.normalize("NFC").replace(UNSAFE_TITLE_CHARS, "").replace(/\s+/g, " ").trim();
   return s.length >= 1 && Array.from(s).length <= MAX_TITLE_LENGTH ? s : null;
 }
 

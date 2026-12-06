@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EntityRole } from "@/server/app/entity-core";
-import { checkFile, handleDocumentUpload, MAX_UPLOADS_IN_FLIGHT, MAX_UPLOADS_PER_USER, readBytesCapped, uploadsInFlight, uploadsInFlightFor, type UploadDeps } from "@/server/documents/upload";
+import { checkFile, handleDocumentUpload, MAX_UPLOADS_IN_FLIGHT, MAX_UPLOADS_PER_IP, MAX_UPLOADS_PER_USER, readBytesCapped, uploadsInFlight, uploadsInFlightFor, uploadsInFlightForIp, type UploadDeps } from "@/server/documents/upload";
 import { MAX_FILE_BYTES, MAX_REQUEST_BYTES } from "@/lib/documents/rules";
 import { accessFor, ENTITY, fakeDocs, OTHER_ENTITY, USER, type FakeOptions } from "./helpers/fake-docs";
 
@@ -18,6 +18,7 @@ interface Setup {
   lang?: "en" | "es";
   noWriter?: boolean;
   userId?: string;
+  ip?: string | null;
 }
 function setup(s: Setup = {}) {
   const f = fakeDocs(s.opts);
@@ -28,7 +29,8 @@ function setup(s: Setup = {}) {
     allow: () => s.allow ?? true,
     storageLimit: async () => s.plan ?? { enforced: false, limitMb: null },
     newId: () => NEW_ID.toUpperCase(),
-    writer: s.noWriter ? null : f.writer,
+    writer: s.noWriter ? () => null : f.writerFactory,
+    ip: s.ip === undefined ? undefined : () => s.ip!,
   };
   return { f, deps };
 }
@@ -291,6 +293,59 @@ describe("subida: autorización y abuso", () => {
     gates.forEach((g) => g());
     await Promise.all(running);
   });
+  it("H5: por IP: la tercera subida simultánea desde la MISMA IP (cuentas distintas) recibe 429; otra IP o una IP desconocida no se ven afectadas", async () => {
+    expect(MAX_UPLOADS_PER_IP).toBeLessThan(MAX_UPLOADS_IN_FLIGHT);
+    const gates: Array<() => void> = [];
+    const mk = (userId: string, ip: string | null) => {
+      const s = setup({ userId, ip });
+      s.deps.storageLimit = () => new Promise((r) => gates.push(() => r({ enforced: false, limitMb: null })));
+      return s;
+    };
+    const acct = (n: number) => `a${n}a${n}a${n}a${n}-a${n}a${n}-4a${n}a-8a${n}a-a${n}a${n}a${n}a${n}a${n}a${n}a${n}a${n}a${n}a${n}a${n}a${n}`;
+    const same = Array.from({ length: MAX_UPLOADS_PER_IP }, (_v, i) => handleDocumentUpload(post(form({ bytes: PDF })), mk(acct(i), "203.0.113.7").deps));
+    await vi_waitFor(() => gates.length === MAX_UPLOADS_PER_IP);
+    expect(uploadsInFlightForIp("203.0.113.7")).toBe(MAX_UPLOADS_PER_IP);
+    const blocked = mk(acct(5), "203.0.113.7");
+    const third = await handleDocumentUpload(post(form({ bytes: PDF })), blocked.deps);
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBe("10");
+    expect((await json(third)).code).toBe("too_many");
+    expect(uploadsInFlight()).toBe(MAX_UPLOADS_PER_IP); // la rechazada no tomó ranura global ni de la persona
+    expect(uploadsInFlightFor(acct(5))).toBe(0);
+    expect(blocked.f.registered).toEqual([]);
+    // Otra IP y una petición sin IP identificable pasan (solo valen el tope de la persona y el global).
+    const other = handleDocumentUpload(post(form({ bytes: PDF })), mk(acct(6), "198.51.100.9").deps);
+    const unknown = handleDocumentUpload(post(form({ bytes: PDF })), mk(acct(7), null).deps);
+    await vi_waitFor(() => gates.length === MAX_UPLOADS_PER_IP + 2);
+    gates.forEach((g) => g());
+    expect([...(await Promise.all(same)), await other, await unknown].map((r) => r.status)).toEqual(Array(MAX_UPLOADS_PER_IP + 2).fill(201));
+    expect(uploadsInFlightForIp("203.0.113.7")).toBe(0); // y la ranura de IP se libera
+  });
+  it("H5: el contador de la IP vuelve a cero también cuando la subida falla", async () => {
+    const { deps } = setup({ ip: "203.0.113.8", opts: { uploadError: true } });
+    expect((await handleDocumentUpload(post(form({ bytes: PDF })), deps)).status).toBe(502);
+    expect(uploadsInFlightForIp("203.0.113.8")).toBe(0);
+  });
+  it("el escritor (clave de servicio) no se construye hasta que pasan origen, sesión, rol, límite, tipo de contenido y tope de cabecera", async () => {
+    const cases: Array<[string, Setup, Request]> = [
+      ["otro origen", { origin: false }, post(form({ bytes: PDF }))],
+      ["sin sesión", { role: null }, post(form({ bytes: PDF }))],
+      ["lector", { role: "viewer" }, post(form({ bytes: PDF }))],
+      ["empresa ajena", {}, post(form({ bytes: PDF }), `entity=${OTHER_ENTITY}`)],
+      ["límite por titular", { allow: false }, post(form({ bytes: PDF }))],
+      ["sin multipart", {}, post("x", `entity=${ENTITY}`, { "content-type": "text/plain" })],
+      ["Content-Length excesivo", {}, post(form({ bytes: PDF }), `entity=${ENTITY}`, { "content-length": String(MAX_REQUEST_BYTES + 1) })],
+    ];
+    for (const [name, s, req] of cases) {
+      const { f, deps } = setup(s);
+      const res = await handleDocumentUpload(req, deps);
+      expect(res.status, name).toBeGreaterThanOrEqual(400);
+      expect(f.writerBuilt, name).toBe(0);
+    }
+    const ok = setup();
+    expect((await handleDocumentUpload(post(form({ bytes: PDF })), ok.deps)).status).toBe(201);
+    expect(ok.f.writerBuilt).toBe(1);
+  });
   it("sin clave de servicio en el servidor (sin escritor): 503, sin leer el cuerpo ni tocar nada", async () => {
     const { f, deps } = setup({ noWriter: true });
     const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
@@ -387,6 +442,30 @@ describe("subida: consistencia entre objeto y fila", () => {
     expect(f.calls.filter((c) => c === "remove")).toHaveLength(2);
     expect(f.objects.size).toBe(1);
     expect(f.rows).toHaveLength(0);
+  });
+  it("H7: un alta «fallida» cuya fila SÍ existe (se perdió la respuesta) cuenta como hecha y NO retira el objeto", async () => {
+    const { f, deps } = setup({ opts: { registerLosesAnswer: true, rpcError: { document_register: { message: "connection reset secret" } } } });
+    const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
+    expect(res.status).toBe(201);
+    expect(await json(res)).toMatchObject({ ok: true, id: "11111111-1111-4111-8111-111111111111" });
+    expect(f.calls).not.toContain("remove");
+    expect(f.objects.size).toBe(1);
+    expect(f.rows).toHaveLength(1);
+  });
+  it("H7: si el alta falla y no se puede comprobar si la fila existe, tampoco se retira el objeto (mejor un huérfano invisible que una fila sin archivo)", async () => {
+    const { f, deps } = setup({ opts: { registerLosesAnswer: true, listError: true, rpcError: { document_register: { message: "boom secret" } } } });
+    const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await json(res))).not.toMatch(/secret/);
+    expect(f.calls).not.toContain("remove");
+    expect(f.objects.size).toBe(1);
+  });
+  it("H7: la comprobación mira la ruta exacta de esta subida y de esta empresa (una fila de otra ruta no cuenta)", async () => {
+    const { f, deps } = setup({ opts: { rpcError: { document_register: { message: "boom secret" } }, rows: [{ id: "22222222-2222-4222-8222-222222222222", entity_id: ENTITY, storage_path: `${ENTITY}/9f9f9f9f-9f9f-4f9f-8f9f-9f9f9f9f9f9f.pdf`, title: "otra", mime_type: "application/pdf", category: "other", evidence: false, uploaded_by_staff: false, engagement_id: null }] } });
+    const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
+    expect(res.status).toBe(500);
+    expect(f.calls).toContain("remove"); // no había fila con esa ruta: el objeto se retira como antes
+    expect(f.objects.size).toBe(0);
   });
   it("una respuesta de alta que no es un uuid se trata como fallo y se retira el objeto", async () => {
     const { f, deps } = setup({ opts: { registerReturns: "no-uuid" } });

@@ -19,7 +19,9 @@ import { inspectPdf } from "./pdf-inspect";
  * dentro en un hilo con plazo (cifrado, contenido activo, lo que no se puede revisar) → datos del formulario → almacenamiento del plan
  * → hash → duplicado → el SERVIDOR escribe el objeto en el bucket (único escritor, clave de servicio; ruta `<empresa>/<uuid>.<ext>`
  * construida aquí, nunca del cliente; tipo guardado el verificado, no el declarado) → alta de la fila con `document_register`, que
- * comprueba en la base de datos que el objeto existe con el tamaño escrito → si el alta falla, el objeto se retira.
+ * comprueba en la base de datos que el objeto existe con el tamaño escrito → si el alta falla, se mira si la fila existe de todos
+ * modos (el alta pudo hacerse y perderse la respuesta, H7): si existe, la subida cuenta como hecha; si no, el objeto se retira
+ * (y si no se puede saber, se deja: un objeto sin fila es invisible y lo barrerá el barrido de huérfanos, pero uno con fila no se pierde).
  * Ningún texto de la base de datos ni del almacenamiento sale en la respuesta.
  */
 export interface UploadDeps {
@@ -31,8 +33,13 @@ export interface UploadDeps {
   /** Almacenamiento incluido en el plan de la empresa; `enforced` falso = sin límite de plan (los topes duros de la base de datos siguen). */
   storageLimit(access: DocAccess, entityId: string): Promise<{ enforced: boolean; limitMb: number | null }>;
   newId(): string;
-  /** Único escritor de objetos (clave de servicio); null si el servidor no la tiene: la subida no está disponible. */
-  writer: DocumentWriter | null;
+  /**
+   * Fábrica del escritor de objetos (clave de servicio): se llama DESPUÉS de origen, sesión, rol, límites y cabeceras, nunca antes.
+   * Devuelve null si el servidor no la tiene: la subida no está disponible.
+   */
+  writer(): DocumentWriter | null;
+  /** IP del cliente para el tope de subidas simultáneas por IP (H5); null si no hay una identificable (entonces solo valen los demás topes). */
+  ip?(req: Request): string | null;
   /** Plazos de lectura del cuerpo (por defecto `READ_LIMITS`); las pruebas los acortan. */
   readLimits?: ReadLimits;
   /** Revisión del interior de un PDF (por defecto, el hilo con plazo); las pruebas pueden sustituirla. */
@@ -142,13 +149,16 @@ export async function checkFile(
 }
 
 /**
- * Subidas en curso en este proceso. Cada una retiene hasta ~10 MB (más copias), así que se acota por persona (se toma ANTES de la
- * ranura global: una sola cuenta no puede llevarse todas) y en total.
+ * Subidas en curso en este proceso. Cada una retiene hasta ~10 MB (más copias), así que se acota por persona y por IP (se toman ANTES
+ * de la ranura global: ni una cuenta ni varias cuentas desde una misma IP pueden llevarse todas, H5) y en total.
  */
 export const MAX_UPLOADS_IN_FLIGHT = 4;
 export const MAX_UPLOADS_PER_USER = 2;
+export const MAX_UPLOADS_PER_IP = 2;
 let inFlight = 0;
 const perUser = new Map<string, number>();
+const perIp = new Map<string, number>();
+export const uploadsInFlightForIp = (ip: string) => perIp.get(ip) ?? 0;
 export const uploadsInFlight = () => inFlight;
 export const uploadsInFlightFor = (userId: string) => perUser.get(userId) ?? 0;
 
@@ -163,15 +173,21 @@ export async function handleDocumentUpload(req: Request, deps: UploadDeps): Prom
   const contentType = req.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("multipart/form-data")) return respond(docFail(lang, "bad_type"));
   if (Number(req.headers.get("content-length") ?? 0) > MAX_REQUEST_BYTES) return respond(docFail(lang, "too_large"));
-  if (!deps.writer) return respond(docFail(lang, "unavailable"), { "Retry-After": "60" });
-  // Primero la ranura de la persona y después la global.
+  const writer = deps.writer();
+  if (!writer) return respond(docFail(lang, "unavailable"), { "Retry-After": "60" });
+  // Primero la ranura de la persona, después la de la IP (H5: varias cuentas desde una misma IP no se llevan todas las ranuras) y
+  // al final la global. Se toman las tres juntas, sin esperas entre medias.
   const mine = perUser.get(access.userId) ?? 0;
   if (mine >= MAX_UPLOADS_PER_USER) return respond(docFail(lang, "too_many"), { "Retry-After": "10" });
+  const ip = deps.ip?.(req) ?? null;
+  const fromIp = ip === null ? 0 : (perIp.get(ip) ?? 0);
+  if (ip !== null && fromIp >= MAX_UPLOADS_PER_IP) return respond(docFail(lang, "too_many"), { "Retry-After": "10" });
   if (inFlight >= MAX_UPLOADS_IN_FLIGHT) return respond(docFail(lang, "unavailable"), { "Retry-After": "5" });
   perUser.set(access.userId, mine + 1);
+  if (ip !== null) perIp.set(ip, fromIp + 1);
   inFlight += 1;
   try {
-    return await upload(req, deps, deps.writer, lang, access, entityId, contentType);
+    return await upload(req, deps, writer, lang, access, entityId, contentType);
   } catch {
     return respond(docFail(lang, "failed"));
   } finally {
@@ -179,6 +195,24 @@ export async function handleDocumentUpload(req: Request, deps: UploadDeps): Prom
     const left = (perUser.get(access.userId) ?? 1) - 1;
     if (left <= 0) perUser.delete(access.userId);
     else perUser.set(access.userId, left);
+    if (ip !== null) {
+      const ipLeft = (perIp.get(ip) ?? 1) - 1;
+      if (ipLeft <= 0) perIp.delete(ip);
+      else perIp.set(ip, ipLeft);
+    }
+  }
+}
+
+/** Id de la fila de `documents` con esa ruta (la lee con la sesión de la persona: RLS), null si no hay y "unknown" si no se pudo comprobar. */
+async function rowIdForPath(access: DocAccess, entityId: string, path: string): Promise<string | null | "unknown"> {
+  try {
+    const r = await access.supabase.from("documents").select("id").eq("entity_id", entityId).eq("storage_path", path).limit(1);
+    if (r.error || !Array.isArray(r.data)) return "unknown";
+    const id = (r.data[0] as { id?: unknown } | undefined)?.id;
+    if (r.data.length === 0) return null;
+    return typeof id === "string" && UUID_RE.test(id) ? id : "unknown";
+  } catch {
+    return "unknown";
   }
 }
 
@@ -230,8 +264,13 @@ async function upload(req: Request, deps: UploadDeps, writer: DocumentWriter, la
 
   const registered = await writer.register({ entityId, userId: access.userId, path, title: meta.value.title, category: meta.value.category, mime, size: bytes.byteLength, sha256, expiresOn: meta.value.expiresOn });
   if (!registered.ok || !UUID_RE.test(registered.id)) {
-    // Sin fila no hay documento: se retira el objeto (un reintento). Si aun así quedara, es un objeto huérfano sin fila (invisible);
-    // lo barre el barrido de huérfanos pendiente (docs/LAUNCH-PLAN.md).
+    // H7: un alta «fallida» pudo haberse hecho (se perdió la respuesta): si la fila con esta ruta ya existe, la subida está hecha y NO
+    // se quita el objeto (dejaría una fila sin archivo). Si no se puede saber, tampoco se quita: un objeto sin fila es invisible y
+    // lo barre el barrido de huérfanos pendiente (docs/LAUNCH-PLAN.md); una fila sin objeto es un documento roto.
+    const existing = await rowIdForPath(access, entityId, path);
+    if (existing === "unknown") return respond(docFail(lang, registered.ok ? "failed" : classifyDocumentError(registered.error)));
+    if (existing !== null) return Response.json({ ok: true, id: existing, title: meta.value.title }, { status: 201, headers: NO_STORE });
+    // Sin fila no hay documento: se retira el objeto (un reintento).
     for (let attempt = 0; attempt < 2; attempt++) {
       if (await writer.remove(path).catch(() => false)) break;
     }

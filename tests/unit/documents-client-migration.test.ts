@@ -1,14 +1,17 @@
 /**
- * Documentos de la empresa (unidad D8, supabase/migrations/20261207090000_documents_client.sql) sobre PGlite. Modelo tras la
- * auditoría de seguridad (F2, F3, F6, F7): el SERVIDOR (service_role) es el único que escribe objetos y da de alta filas
- * (`document_register`, solo service_role, que comprueba que el objeto existe con el tamaño declarado); el cliente conserva sin
- * INSERT ni DELETE el bucket (D1 intacto); `document_delete` (sesión de la persona) se niega mientras el objeto exista; el título
- * lleva un CHECK con el conjunto prohibido de `safeDisplayName`; y `admin_document_retention_set` no marca como probatorio un
- * documento sin objeto.
+ * Documentos de la empresa (unidad D8, supabase/migrations/20261207090000_documents_client.sql) sobre PGlite, con TODAS las migraciones
+ * aplicadas en orden (esta va después de 20261206170000_terms, ya aplicada en el proyecto de ECC). Modelo tras las auditorías de seguridad
+ * (F2, F3, F6, F7, H3, H4, H6): el SERVIDOR (service_role) es el único que escribe objetos y da de alta filas (`document_register`, solo
+ * service_role, que comprueba que el objeto existe con el tamaño declarado y que quien sube tiene las condiciones vigentes); el cliente
+ * no tiene INSERT, DELETE ni SELECT en el bucket; el borrado es reserva (`document_delete_begin`), objeto del servidor y fila
+ * (`document_delete`, que se niega mientras el objeto exista); el título lleva un CHECK con el mismo conjunto prohibido que
+ * `safeDisplayName` (el apóstrofo se permite); y `admin_document_retention_set` no marca como probatorio un documento sin objeto ni
+ * uno con un borrado en curso.
  */
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { UNSAFE_TITLE_CHARS, cleanTitle } from "@/lib/documents/rules";
 import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
 const A = "a0000000-0000-4000-8000-000000000001"; // owner de EA
@@ -75,13 +78,18 @@ describe("la migración existe y deja a D1 como estaba", () => {
     expect(names.indexOf(`${MIGRATION}.sql`)).toBeGreaterThan(names.indexOf("20261203230000_app_domain.sql"));
     expect(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`))).toMatch(/drop function/i);
   });
-  it("document_register solo lo ejecuta service_role; document_delete, las personas con sesión", async () => {
-    expect(
-      await one(
-        `select has_function_privilege('anon', '${REG_SIG}', 'execute') as a, has_function_privilege('authenticated', '${REG_SIG}', 'execute') as n, has_function_privilege('public', '${REG_SIG}', 'execute') as p, has_function_privilege('service_role', '${REG_SIG}', 'execute') as s,
-                has_function_privilege('anon', 'public.document_delete(uuid)', 'execute') as da, has_function_privilege('authenticated', 'public.document_delete(uuid)', 'execute') as dn, has_function_privilege('public', 'public.document_delete(uuid)', 'execute') as dp`,
-      ),
-    ).toEqual({ a: false, n: false, p: false, s: true, da: false, dn: true, dp: false });
+  it("va después de la migración de condiciones (terms), que la usa, y es la última de las aplicadas del proyecto", () => {
+    const names = migrationFiles().map((f) => path.basename(f));
+    expect(names.indexOf(`${MIGRATION}.sql`)).toBeGreaterThan(names.indexOf("20261206170000_terms.sql"));
+    expect(names.indexOf("20261206150000_text_caps.sql")).toBeLessThan(names.indexOf(`${MIGRATION}.sql`));
+    expect(MIGRATION > "20261206170000_terms").toBe(true);
+    expect(MIGRATION < "20261207100000").toBe(true); // antes que D6 (20261207100000) y D3 (20261207120000)
+  });
+  it("document_register solo lo ejecuta service_role; document_delete_begin y document_delete, las personas con sesión; el auxiliar, nadie", async () => {
+    const priv = (sig: string) => `has_function_privilege('anon', '${sig}', 'execute') as a, has_function_privilege('authenticated', '${sig}', 'execute') as n, has_function_privilege('public', '${sig}', 'execute') as p, has_function_privilege('service_role', '${sig}', 'execute') as s`;
+    expect(await one(`select ${priv(REG_SIG)}`)).toEqual({ a: false, n: false, p: false, s: true });
+    for (const sig of ["public.document_delete_begin(uuid)", "public.document_delete(uuid)"]) expect(await one(`select ${priv(sig)}`), sig).toEqual({ a: false, n: true, p: false, s: false });
+    expect(await one(`select ${priv("app_private.document_for_client_delete(uuid)")}`)).toEqual({ a: false, n: false, p: false, s: false });
     await expect(t.as(M, "aal1", `select public.document_register($1, $2, $3, 'T', 'other', 'application/pdf', 10, $4)`, [EA, M, pathIn(EA), sha()])).rejects.toThrow(/permission denied|does not exist/);
     await expect(t.as(null, "aal1", `select public.document_register($1, $2, $3, 'T', 'other', 'application/pdf', 10, $4)`, [EA, M, pathIn(EA), sha()])).rejects.toThrow(/permission denied|does not exist/);
   });
@@ -104,6 +112,29 @@ describe("la migración existe y deja a D1 como estaba", () => {
     const names = (await t.db.query<{ policyname: string }>(`select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects'`)).rows.map((r) => r.policyname);
     expect(names.filter((n) => /^entity_documents_client_|^entity_documents_(insert|delete)_guard$|no_anon_(insert|delete)/.test(n))).toEqual([]);
     expect(names).toEqual(expect.arrayContaining(["entity_documents_no_client_insert", "entity_documents_no_client_delete"]));
+  });
+  it("H3: el cliente tampoco LEE objetos del bucket (la política permisiva entity_documents_select ya no existe); las restrictivas quedan", async () => {
+    const d = await register({ user: M });
+    const names = (await t.db.query<{ policyname: string; permissive: string; cmd: string }>(`select policyname, permissive, cmd from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`)).rows;
+    expect(names.map((n) => n.policyname)).not.toContain("entity_documents_select");
+    expect(names.filter((n) => n.permissive === "PERMISSIVE")).toEqual([]);
+    expect(names.map((n) => n.policyname)).toEqual(expect.arrayContaining(["entity_documents_select_guard", "entity_documents_no_anon_select", "entity_documents_mfa_required"]));
+    for (const who of [A, M, AD, V, B, null]) {
+      expect(await t.as(who, "aal2", `select name from storage.objects where name = $1`, [d.path]), String(who)).toEqual([]);
+      expect(await t.as(who, "aal2", `select name from storage.objects where bucket_id = 'entity-documents'`), String(who)).toEqual([]);
+    }
+    // Lo que sí ve la persona sigue siendo su fila (RLS de documents): de ahí sale la ruta que el servidor firma.
+    expect((await t.as<{ storage_path: string }>(M, "aal1", `select storage_path from public.documents where id = $1`, [d.id]))[0]?.storage_path).toBe(d.path);
+    expect(await t.as(B, "aal2", `select storage_path from public.documents where id = $1`, [d.id])).toEqual([]);
+    // Las funciones SECURITY DEFINER siguen leyendo el bucket con los privilegios de su propietario (document_delete lo necesita).
+    await expect(del(M, "aal1", d.id)).rejects.toThrow(/document_object_exists/);
+    // Una política permisiva genérica futura sigue sin abrir el objeto a quien no ve la fila (restrictiva entity_documents_select_guard).
+    await t.db.query(`create policy generic_read on storage.objects for select to authenticated using (true)`);
+    try {
+      expect(await t.as(B, "aal2", `select name from storage.objects where name = $1`, [d.path])).toEqual([]);
+    } finally {
+      await t.db.query(`drop policy generic_read on storage.objects`);
+    }
   });
 });
 
@@ -195,7 +226,6 @@ describe("título seguro: CHECK con el mismo conjunto prohibido que safeDisplayN
   const FORBIDDEN: Array<[string, string]> = [
     ["etiqueta", "<b>Factura</b>"],
     ["comillas dobles", 'Factura "final"'],
-    ["apóstrofo", "Factura d'octubre"],
     ["acento grave", "Factura `1`"],
     ["barra invertida", "Factura\\1"],
     ["salto de línea", "Factura\nfinal"],
@@ -234,6 +264,42 @@ describe("título seguro: CHECK con el mismo conjunto prohibido que safeDisplayN
   });
 });
 
+describe("título seguro: el apóstrofo se permite y el CHECK es idéntico a safeDisplayName", () => {
+  it("O'Brien, l'entreprise o Factura d'octubre valen en el alta del servidor y en la edición del cliente; el apóstrofo tipográfico, también", async () => {
+    const d = await register({ title: "O'Brien Ltd – Factura d'octubre" });
+    expect((await one<{ title: string }>(`select title from public.documents where id = $1`, [d.id])).title).toBe("O'Brien Ltd – Factura d'octubre");
+    for (const title of ["l'entreprise", "d’octubre", "'", "''quoted''"]) {
+      await t.as(M, "aal1", `update public.documents set title = $2 where id = $1`, [d.id, title]);
+      expect((await one<{ title: string }>(`select title from public.documents where id = $1`, [d.id])).title).toBe(title);
+    }
+    // Lo mismo que hace el código antes de llegar a la base de datos: el apóstrofo se conserva, el resto de lo peligroso se quita.
+    expect(cleanTitle("O'Brien <b>\"x\"</b>")).toBe("O'Brien bx/b");
+  });
+  it("paridad carácter a carácter: el conjunto del CHECK de la migración y UNSAFE_TITLE_CHARS de rules.ts prohíben exactamente lo mismo (plano básico entero)", () => {
+    const sql = readSql(path.join(path.dirname(migrationFiles()[0]!), `${MIGRATION}.sql`));
+    const cls = /title !~ '(\[[^\n]*\])'\)/.exec(sql)?.[1];
+    expect(cls, "no se encontró el CHECK documents_title_safe").toBeTruthy();
+    const db = new RegExp(cls!, "u");
+    const js = new RegExp(UNSAFE_TITLE_CHARS.source, "u");
+    const diff: string[] = [];
+    for (let cp = 1; cp <= 0xffff; cp++) {
+      if (cp >= 0xd800 && cp <= 0xdfff) continue;
+      const ch = String.fromCodePoint(cp);
+      if (db.test(ch) !== js.test(ch)) diff.push("U+" + cp.toString(16).padStart(4, "0"));
+    }
+    expect(diff).toEqual([]);
+    // La única diferencia a propósito: NUL, que PostgreSQL ni siquiera admite en un texto.
+    expect(js.test("\u0000")).toBe(true);
+    // Y el apóstrofo no está en ninguno de los dos.
+    expect(db.test("'")).toBe(false);
+    expect(js.test("'")).toBe(false);
+    for (const ch of ['"', "<", ">", "`", "\\"]) {
+      expect(db.test(ch), ch).toBe(true);
+      expect(js.test(ch), ch).toBe(true);
+    }
+  });
+});
+
 describe("document_delete (sesión de la persona; solo con el objeto ya quitado)", () => {
   it("se niega mientras el objeto exista; con el objeto quitado, borra la fila (F2)", async () => {
     const d = await register();
@@ -248,7 +314,7 @@ describe("document_delete (sesión de la persona; solo con el objeto ya quitado)
     const P = "dddddddd-0000-4000-8000-0000000000f9";
     await t.pendingUsers(P);
     await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'member')`, [EA, P]);
-    const d = await register({ user: P });
+    const d = await register({ user: A }); // (H6: el servidor no registra a nombre de quien no ha aceptado; sube otro miembro)
     await removeObject(d.path);
     await expect(del(P, "aal1", d.id)).rejects.toThrow(/terms_not_accepted/);
     expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where id = $1`, [d.id])).n).toBe(1);
@@ -293,6 +359,142 @@ describe("document_delete (sesión de la persona; solo con el objeto ya quitado)
   });
 });
 
+const begin = (who: string | null, aal: "aal1" | "aal2", id: string, extra: object = {}) => t.as<{ document_delete_begin: string }>(who, aal, `select public.document_delete_begin($1)`, [id], extra);
+const markOf = async (id: string) => (await one<{ at: string | null }>(`select delete_started_at as at from public.documents where id = $1`, [id])).at;
+
+describe("document_delete_begin: reserva del borrado (H4)", () => {
+  const setEvidence = (id: string, evidence: boolean, until: string | null = "current_date + 30") =>
+    t.asService(`select public.admin_document_retention_set($1, 'a@x.test', $2, $3, ${until}, 'Plazo legal cumplido') as ok`, [STAFF, id, evidence]);
+
+  it("un miembro reserva: devuelve la ruta del objeto, marca la fila y no toca ni la fila ni el objeto", async () => {
+    const d = await register({ user: A });
+    expect(await markOf(d.id)).toBeNull();
+    expect(await begin(M, "aal1", d.id)).toEqual([{ document_delete_begin: d.path }]);
+    expect(await markOf(d.id)).not.toBeNull();
+    expect(await objectCount(d.path)).toBe(1);
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where id = $1`, [d.id])).n).toBe(1);
+    // Reservar de nuevo (reintento) es idempotente y refresca la marca.
+    await t.db.query(`update public.documents set delete_started_at = now() - interval '5 minutes' where id = $1`, [d.id]);
+    const before = (await one<{ s: number }>(`select extract(epoch from delete_started_at)::float as s from public.documents where id = $1`, [d.id])).s;
+    expect(await begin(A, "aal1", d.id)).toEqual([{ document_delete_begin: d.path }]);
+    expect((await one<{ s: number }>(`select extract(epoch from delete_started_at)::float as s from public.documents where id = $1`, [d.id])).s).toBeGreaterThan(before + 200);
+  });
+  it("quien no puede gestionar el documento recibe «no existe» y no deja marca; sin sesión o sin segundo factor, tampoco", async () => {
+    const d = await register({ user: A });
+    for (const who of [V, B]) await expect(begin(who, who === B ? "aal2" : "aal1", d.id)).rejects.toThrow(/document_not_found/);
+    await expect(begin(null, "aal1", d.id)).rejects.toThrow(/permission denied/);
+    await expect(begin(A, "aal1", randomUUID())).rejects.toThrow(/document_not_found/);
+    const mf = await register({ entity: EF, user: MF });
+    await expect(begin(MF, "aal1", mf.id)).rejects.toThrow(/document_forbidden/);
+    await expect(begin(MF, "aal2", mf.id, { is_anonymous: true })).rejects.toThrow(/document_forbidden/);
+    for (const id of [d.id, mf.id]) expect(await markOf(id)).toBeNull();
+    // Lo probatorio, lo subido por el personal y lo del encargo (para un member) no se reservan.
+    const ev = await register({ user: A });
+    await t.db.query(`update public.documents set evidence = true, retain_until = current_date + 365 where id = $1`, [ev.id]);
+    const staff = await register({ user: A });
+    await t.db.query(`update public.documents set uploaded_by_staff = true where id = $1`, [staff.id]);
+    const receipt = await register({ user: A });
+    await t.db.query(`update public.documents set category = 'payment_receipt' where id = $1`, [receipt.id]);
+    for (const x of [ev, staff, receipt]) await expect(begin(M, "aal1", x.id), x.id).rejects.toThrow(/document_not_found/);
+    await begin(AD, "aal1", receipt.id); // owner y admin sí
+    expect(await markOf(receipt.id)).not.toBeNull();
+    expect(await markOf(ev.id)).toBeNull();
+    expect(await markOf(staff.id)).toBeNull();
+  });
+  it("sin la aceptación vigente de las condiciones no reserva (LEGAL-2)", async () => {
+    const P = "dddddddd-0000-4000-8000-0000000000fa";
+    await t.pendingUsers(P);
+    await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'member')`, [EA, P]);
+    const d = await register({ user: A });
+    await expect(begin(P, "aal1", d.id)).rejects.toThrow(/terms_not_accepted/);
+    expect(await markOf(d.id)).toBeNull();
+  });
+  it("TOCTOU: con el borrado reservado, el personal no puede convertir el documento en prueba ni cambiar su plazo (document_delete_in_progress)", async () => {
+    const d = await register({ user: A });
+    await begin(M, "aal1", d.id);
+    await expect(setEvidence(d.id, true)).rejects.toThrow(/document_delete_in_progress/);
+    await expect(setEvidence(d.id, false, "null")).rejects.toThrow(/document_delete_in_progress/);
+    expect(await one(`select evidence, retain_until from public.documents where id = $1`, [d.id])).toEqual({ evidence: false, retain_until: null });
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.admin_audit_log where target_id = $1`, [d.id])).n).toBe(0); // y sin rastro de un cambio que no ocurrió
+    // El resto del borrado sigue: el servidor quita el objeto y la fila se borra.
+    await removeObject(d.path);
+    await del(M, "aal1", d.id);
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where id = $1`, [d.id])).n).toBe(0);
+  });
+  it("TOCTOU en el otro orden: si el personal marcó antes la prueba, la reserva falla y el objeto no se toca", async () => {
+    const d = await register({ user: A });
+    expect(await setEvidence(d.id, true)).toEqual([{ ok: true }]);
+    await expect(begin(M, "aal1", d.id)).rejects.toThrow(/document_not_found/);
+    await expect(begin(A, "aal1", d.id)).rejects.toThrow(/document_not_found/);
+    expect(await objectCount(d.path)).toBe(1);
+    expect(await markOf(d.id)).toBeNull();
+  });
+  it("la marca caduca (10 minutos): un borrado que se quedó a medias no bloquea al personal para siempre, y la de hace 9 minutos sí", async () => {
+    const d = await register({ user: A });
+    await begin(M, "aal1", d.id);
+    await t.db.query(`update public.documents set delete_started_at = now() - interval '9 minutes' where id = $1`, [d.id]);
+    await expect(setEvidence(d.id, true)).rejects.toThrow(/document_delete_in_progress/);
+    await t.db.query(`update public.documents set delete_started_at = now() - interval '11 minutes' where id = $1`, [d.id]);
+    expect(await setEvidence(d.id, true)).toEqual([{ ok: true }]);
+    // Ya probatorio: la reserva ya no es posible aunque la marca vieja siga ahí.
+    await expect(begin(M, "aal1", d.id)).rejects.toThrow(/document_not_found/);
+  });
+  it("si falla la retirada del objeto no hace falta desmarcar: el objeto sigue, la fila sigue y se puede reintentar (reserva otra vez)", async () => {
+    const d = await register({ user: M });
+    await begin(M, "aal1", d.id);
+    await expect(del(M, "aal1", d.id)).rejects.toThrow(/document_object_exists/); // el servidor no pudo quitarlo
+    expect(await objectCount(d.path)).toBe(1);
+    await begin(M, "aal1", d.id); // reintento
+    await removeObject(d.path);
+    await del(M, "aal1", d.id);
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where id = $1`, [d.id])).n).toBe(0);
+  });
+  it("el cliente no puede escribir la marca por PostgREST (sin UPDATE de la columna) y la ve como cualquier otra columna de su fila", async () => {
+    const d = await register({ user: M });
+    await expect(t.as(M, "aal1", `update public.documents set delete_started_at = null where id = $1`, [d.id])).rejects.toThrow(/permission denied/);
+    await expect(t.as(M, "aal1", `update public.documents set delete_started_at = now() where id = $1`, [d.id])).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("document_register exige las condiciones vigentes de quien sube (H6)", () => {
+  const P = "dddddddd-0000-4000-8000-0000000000fb";
+  it("con las condiciones aceptadas registra; sin ellas, con una versión vieja o sin la declaración empresarial o la política de privacidad, no", async () => {
+    await t.pendingUsers(P);
+    await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'member')`, [EA, P]);
+    await expect(register({ user: P, title: "Sin aceptar" })).rejects.toThrow(/terms_not_accepted/);
+    await t.acceptCurrent(P);
+    const ok = await register({ user: P, title: "Aceptadas" });
+    expect(ok.id).toMatch(/^[0-9a-f-]{36}$/);
+    const broken: Array<[string, string]> = [
+      ["versión vieja de las condiciones", `terms_version = '2020-01-01'`],
+      ["sin declaración empresarial", `business_declared_at = null, terms_version = null, terms_accepted_at = null`],
+      ["sin política de privacidad", `privacy_accepted_at = null, privacy_policy_version = null`],
+    ];
+    for (const [label, set] of broken) {
+      await t.db.query(`update public.profiles set ${set} where id = $1`, [P]);
+      await expect(register({ user: P, title: label }), label).rejects.toThrow(/terms_not_accepted/);
+      await t.acceptCurrent(P);
+    }
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.documents where uploaded_by = $1`, [P])).n).toBe(1);
+  });
+  it("el predicado es el de terms_ok(): las mismas tres condiciones y la misma versión vigente (paridad de código)", async () => {
+    const src = (name: string) => one<{ s: string }>(`select string_agg(replace(prosrc, chr(13), ''), ' ') as s from pg_proc where proname = $1`, [name]).then((r) => r.s.replace(/\s+/g, " "));
+    const ok = await src("terms_ok");
+    const reg = await src("document_register");
+    for (const frag of ["terms_version = app_private.current_terms_version()", "business_declared_at is not null", "privacy_accepted_at is not null"]) {
+      expect(ok, "terms_ok").toContain(frag);
+      expect(reg, "document_register").toContain(frag);
+    }
+  });
+  it("un usuario sin aceptación no es miembro útil: no se le puede subir nada a su nombre aunque el servidor lo pida", async () => {
+    const before = (await one<{ n: number }>(`select count(*)::int as n from public.documents`)).n;
+    await t.db.query(`update public.profiles set privacy_accepted_at = null, privacy_policy_version = null where id = $1`, [P]);
+    await expect(register({ user: P })).rejects.toThrow(/terms_not_accepted/);
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.documents`)).n).toBe(before);
+    await t.acceptCurrent(P);
+  });
+});
+
 describe("admin_document_retention_set: lo probatorio exige un objeto que exista (F6)", () => {
   const setEvidence = (id: string, evidence: boolean, until: string | null = "current_date + 30") =>
     t.asService(`select public.admin_document_retention_set($1, 'a@x.test', $2, $3, ${until}, 'Plazo legal cumplido') as ok`, [STAFF, id, evidence]);
@@ -319,7 +521,7 @@ describe("admin_document_retention_set: lo probatorio exige un objeto que exista
 });
 
 describe("reversión", () => {
-  it("revertir quita las funciones y el CHECK, devuelve la función de D1 y se puede volver a aplicar", async () => {
+  it("revertir quita las funciones, la columna y el CHECK, devuelve la función de D1 y la política de lectura, y se puede volver a aplicar", async () => {
     const r = await createTestDb();
     await r.users(A);
     await r.db.query(`update public.profiles set privacy_accepted_at = now() where id = $1`, [A]);
@@ -331,9 +533,17 @@ describe("reversión", () => {
     await r.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
     await expect(r.asService(`select public.document_register($1, $2, $3, 'T', 'other', 'application/pdf', 10, $4)`, [E, A, `${E}/${randomUUID()}.pdf`, sha()])).rejects.toThrow(/does not exist|function/);
     expect((await r.one<{ n: number }>(`select count(*)::int as n from pg_constraint where conname = 'documents_title_safe'`)).n).toBe(0);
+    expect((await r.one<{ n: number }>(`select count(*)::int as n from information_schema.columns where table_schema = 'public' and table_name = 'documents' and column_name = 'delete_started_at'`)).n).toBe(0);
+    expect((await r.one<{ n: number }>(`select count(*)::int as n from pg_proc where proname in ('document_delete_begin', 'document_delete', 'document_for_client_delete', 'document_register')`)).n).toBe(0);
+    // La política de lectura vuelve exactamente como la creó D1.
+    expect((await r.one<{ qual: string }>(`select qual from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'entity_documents_select'`)).qual).toMatch(/entity-documents.*documents d.*storage_path = .*name/s);
+    expect(await r.as(A, "aal1", `select name from storage.objects where name = $1`, [p])).toEqual([{ name: p }]);
     expect((await r.one<{ n: number }>(`select count(*)::int as n from public.documents`)).n).toBe(1); // los datos no se tocan
     // El cliente sigue sin INSERT ni DELETE en el bucket, antes y después.
     await expect(r.as(A, "aal1", `insert into storage.objects (bucket_id, name) values ('entity-documents', $1)`, [`${E}/${randomUUID()}.pdf`])).rejects.toThrow(/row-level security/);
     await r.db.exec(readSql(path.join(path.dirname(migrationFiles()[0]!), `${MIGRATION}.sql`)));
+    // Vuelta a aplicar: la política de lectura se retira otra vez y la columna existe.
+    expect(await r.as(A, "aal1", `select name from storage.objects where name = $1`, [p])).toEqual([]);
+    expect((await r.one<{ n: number }>(`select count(*)::int as n from information_schema.columns where table_schema = 'public' and table_name = 'documents' and column_name = 'delete_started_at'`)).n).toBe(1);
   }, 60_000);
 });

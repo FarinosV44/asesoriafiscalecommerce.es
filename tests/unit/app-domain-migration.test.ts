@@ -80,15 +80,15 @@ describe("estructura y privilegios", () => {
     const storage = (await db.query<{ policyname: string; permissive: string; cmd: string }>(
       `select policyname, permissive, cmd from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`,
     )).rows;
-    // D8 (20261207090000_documents_client.sql) no toca el bucket: el cliente sigue sin INSERT ni DELETE (solo escribe el servidor con la
-    // clave de servicio; documents-client-migration.test.ts).
+    // D8 (20261207090000_documents_client.sql, H3) retira la política permisiva de lectura entity_documents_select: el cliente no tiene
+    // INSERT, DELETE ni SELECT en el bucket (el servidor escribe y firma las descargas con la clave de servicio; ver
+    // documents-client-migration.test.ts). Quedan solo las restrictivas.
     expect(storage).toEqual([
       { policyname: "entity_documents_mfa_required", permissive: "RESTRICTIVE", cmd: "ALL" },
       { policyname: "entity_documents_no_anon_select", permissive: "RESTRICTIVE", cmd: "SELECT" },
       { policyname: "entity_documents_no_client_delete", permissive: "RESTRICTIVE", cmd: "DELETE" },
       { policyname: "entity_documents_no_client_insert", permissive: "RESTRICTIVE", cmd: "INSERT" },
       { policyname: "entity_documents_no_client_update", permissive: "RESTRICTIVE", cmd: "UPDATE" },
-      { policyname: "entity_documents_select", permissive: "PERMISSIVE", cmd: "SELECT" },
       { policyname: "entity_documents_select_guard", permissive: "RESTRICTIVE", cmd: "SELECT" },
     ]);
   });

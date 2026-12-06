@@ -1,10 +1,11 @@
 -- =====================================================================
 -- Reversión de supabase/migrations/20261207090000_documents_client.sql (unidad D8)
 --
--- Quita las dos funciones y el CHECK del título, y devuelve `admin_document_retention_set` a la definición de D1 (sin la
--- comprobación de que el objeto existe). Las políticas de storage de D1 («sin INSERT ni DELETE de cliente» en entity-documents)
--- nunca se tocaron, así que no hay nada que restablecer ahí. No toca datos: las filas de `documents` y los objetos del bucket se
--- quedan donde están.
+-- Quita las funciones (document_register, document_delete_begin, document_delete y el auxiliar), la columna de borrado en curso y
+-- el CHECK del título, devuelve `admin_document_retention_set` a la definición de D1 (sin la comprobación de objeto ni la de
+-- borrado en curso) y restablece la política de lectura `entity_documents_select` de storage.objects tal como la creó D1 (H3). Las
+-- políticas de INSERT y DELETE de storage de D1 nunca se tocaron. No toca datos: las filas de `documents` (salvo la columna
+-- delete_started_at) y los objetos del bucket se quedan donde están.
 -- No está en supabase/migrations a propósito: el CLI nunca la ejecuta. Se ejecuta a mano en el editor SQL del proyecto y
 -- se borra la fila de la migración de supabase_migrations.schema_migrations si se va a volver a aplicar.
 -- Probada en PGlite: tests/unit/documents-client-migration.test.ts.
@@ -16,6 +17,15 @@ alter table public.documents drop constraint if exists documents_title_safe;
 
 drop function if exists public.document_register(uuid, uuid, text, text, text, text, integer, text, text, date, date);
 drop function if exists public.document_delete(uuid);
+drop function if exists public.document_delete_begin(uuid);
+drop function if exists app_private.document_for_client_delete(uuid);
+alter table public.documents drop column if exists delete_started_at;
+
+-- La lectura del cliente en el bucket, como la dejó 20261203230000_app_domain.sql (la retiró la migración).
+drop policy if exists entity_documents_select on storage.objects;
+create policy entity_documents_select on storage.objects for select to authenticated
+  using (bucket_id = 'entity-documents'
+         and exists (select 1 from public.documents d where d.storage_path = objects.name));
 
 -- La de D1, tal cual estaba.
 create or replace function public.admin_document_retention_set(

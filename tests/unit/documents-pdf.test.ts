@@ -167,7 +167,8 @@ describe("PDF con /OpenAction a /JavaScript dentro de un flujo de objetos Flate 
   it("el diccionario anidado se lee de verdad: el flujo de objetos del control con /X anidado y sin JavaScript se acepta", () => {
     // Variante «nested» pero limpia: se construye a mano para comprobar que el anidamiento equilibrado no rechaza lo legítimo.
     const inner = deflateSync(Buffer.from("<< /Type /Catalog >>"));
-    const body = Buffer.concat([Buffer.from("%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode /X << /Y [ << /Z (a) /W (b) >> ] >> /Length 5 >>\nstream\n"), inner, Buffer.from("\nendstream\nendobj\n")]);
+    // (H1: el /Length tiene que cuadrar con los datos; antes el fixture declaraba 5 con más bytes y ya no se acepta.)
+    const body = Buffer.concat([Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode /X << /Y [ << /Z (a) /W (b) >> ] >> /Length ${inner.length} >>\nstream\n`), inner, Buffer.from("\nendstream\nendobj\n")]);
     expect(scan(new Uint8Array(body))).toEqual(CLEAN);
   });
   it("predictor PNG: lo que solo aparece tras deshacer el predictor también se detecta", () => {
