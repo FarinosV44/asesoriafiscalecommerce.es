@@ -1,16 +1,29 @@
 import { createHash } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EntityRole } from "@/server/app/entity-core";
 import { checkFile, handleDocumentUpload, MAX_UPLOADS_IN_FLIGHT, MAX_UPLOADS_PER_IP, MAX_UPLOADS_PER_USER, readBytesCapped, uploadsInFlight, uploadsInFlightFor, uploadsInFlightForIp, type UploadDeps } from "@/server/documents/upload";
 import { MAX_FILE_BYTES, MAX_REQUEST_BYTES } from "@/lib/documents/rules";
 import { minimalPdf, withXref } from "./helpers/pdf-xref";
 import { accessFor, ENTITY, fakeDocs, OTHER_ENTITY, USER, type FakeOptions } from "./helpers/fake-docs";
 
+// Las pruebas con el hilo real (reescritura de verdad) tardan cientos de ms cada una y bastante más con la suite en paralelo.
+vi.setConfig({ testTimeout: 30_000 });
+
 const PDF = new Uint8Array(minimalPdf());
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3, 4]);
 const NEW_ID = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
 
+/**
+ * Revisión de PDF de mentira para las pruebas que no hablan del PDF (límites, tipos, base de datos, consistencia): contesta limpio y
+ * devuelve «los bytes reconstruidos» (otros distintos de los recibidos). La reescritura de verdad, con el hilo real, se prueba en
+ * documents-pdf-rewrite.test.ts y en las pruebas marcadas con `real: true` (cada hilo real tarda cientos de ms y, con la suite en
+ * paralelo, las pruebas de simultaneidad dependían de que cuatro hilos reales terminasen a tiempo).
+ */
+const fastInspect: NonNullable<UploadDeps["inspect"]> = async (b) => ({ encrypted: false, active: false, uninspectable: false, output: new Uint8Array([...Buffer.from("%PDF-1.7\n%rebuilt\n"), ...b]) });
+
 interface Setup {
+  /** Usa el hilo real de revisión y reescritura en lugar de la revisión de mentira. */
+  real?: boolean;
   role?: EntityRole | null;
   opts?: FakeOptions;
   origin?: boolean;
@@ -32,6 +45,7 @@ function setup(s: Setup = {}) {
     newId: () => NEW_ID.toUpperCase(),
     writer: s.noWriter ? () => null : f.writerFactory,
     ip: s.ip === undefined ? undefined : () => s.ip!,
+    inspect: s.real ? undefined : fastInspect,
   };
   return { f, deps };
 }
@@ -51,13 +65,18 @@ afterEach(() => expect(uploadsInFlight()).toBe(0));
 
 describe("subida: camino feliz", () => {
   it("sube un PDF: el servidor escribe el objeto y después da de alta la fila; ruta de la empresa con uuid y extensión del tipo real, MIME verificado, hash y 201 sin caché", async () => {
-    const { f, deps } = setup();
+    const { f, deps } = setup({ real: true });
     const res = await handleDocumentUpload(post(form({ bytes: PDF }, { category: "vat_certificate", title: "Certificado de IVA", expiresOn: "2027-01-31" })), deps);
     expect(res.status).toBe(201);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await json(res)).toMatchObject({ ok: true, id: "11111111-1111-4111-8111-111111111111", title: "Certificado de IVA" });
     expect(f.calls.filter((c) => c.startsWith("rpc") || c === "upload")).toEqual(["upload", "rpc:document_register"]);
+    // D-078: lo que se guarda es lo que reconstruyó el servidor, no lo que mandó el cliente; hash y tamaño salen de ello.
+    const stored = f.stored[0]!;
+    expect(f.stored).toHaveLength(1);
+    expect(Buffer.from(stored).toString("latin1").startsWith("%PDF-")).toBe(true);
+    expect(Buffer.from(stored).equals(Buffer.from(PDF))).toBe(false);
     expect(f.registered[0]).toMatchObject({
       p_entity: ENTITY,
       p_user: USER,
@@ -65,11 +84,11 @@ describe("subida: camino feliz", () => {
       p_title: "Certificado de IVA",
       p_category: "vat_certificate",
       p_mime: "application/pdf",
-      p_size: PDF.byteLength,
-      p_sha256: createHash("sha256").update(PDF).digest("hex"),
+      p_size: stored.byteLength,
+      p_sha256: createHash("sha256").update(stored).digest("hex"),
       p_expires_on: "2027-01-31",
     });
-    expect(f.uploaded).toEqual([{ path: `${ENTITY}/${NEW_ID}.pdf`, contentType: "application/pdf", size: PDF.byteLength, upsert: false }]);
+    expect(f.uploaded).toEqual([{ path: `${ENTITY}/${NEW_ID}.pdf`, contentType: "application/pdf", size: stored.byteLength, upsert: false }]);
   });
   it("sin título se usa el nombre del archivo sin extensión", async () => {
     const { f, deps } = setup();
@@ -102,7 +121,7 @@ describe("subida: el tipo sale de los bytes", () => {
       ["%PDF-1.7\n<< /Filter /FlateDecode >>\nstream\nno es zlib\nendstream\n", "pdf_uninspectable"],
     ];
     for (const [body, code] of cases) {
-      const { f, deps } = setup();
+      const { f, deps } = setup({ real: true });
       const res = await handleDocumentUpload(post(form({ bytes: new TextEncoder().encode(body) })), deps);
       expect(res.status).toBe(422);
       expect((await json(res)).code).toBe(code);
@@ -127,7 +146,13 @@ describe("subida: el tipo sale de los bytes", () => {
     const padded = (pad: number) => withXref(`%PDF-1.7
 %${"x".repeat(pad)}
 1 0 obj
-<< /Type /Catalog >>
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>
 endobj
 `);
     let pad = MAX_FILE_BYTES - padded(0).length;
@@ -138,7 +163,38 @@ endobj
   });
   it("checkFile: si la revisión del PDF revienta, el archivo se rechaza (falla cerrado)", async () => {
     expect(await checkFile(PDF, async () => { throw new Error("hilo caído"); })).toEqual({ ok: false, code: "pdf_uninspectable" });
-    expect(await checkFile(PDF, async () => ({ encrypted: false, active: false, uninspectable: false }))).toMatchObject({ ok: true });
+    const rebuilt = new Uint8Array([...Buffer.from("%PDF-1.4\n"), 1, 2, 3]);
+    const ok = await checkFile(PDF, async () => ({ encrypted: false, active: false, uninspectable: false, output: rebuilt }));
+    expect(ok).toMatchObject({ ok: true, kind: "pdf" });
+    if (ok.ok) expect(ok.bytes).toBe(rebuilt);
+  });
+  it("checkFile (D-078): una respuesta limpia SIN los bytes reconstruidos se rechaza; el original no se guarda en su lugar", async () => {
+    expect(await checkFile(PDF, async () => ({ encrypted: false, active: false, uninspectable: false }))).toEqual({ ok: false, code: "pdf_uninspectable" });
+    expect(await checkFile(PDF, async () => ({ encrypted: false, active: false, uninspectable: false, output: new Uint8Array(0) }))).toEqual({ ok: false, code: "pdf_uninspectable" });
+  });
+  it("checkFile (D-078): lo reconstruido también tiene que caber en 10 MB", async () => {
+    const huge = new Uint8Array(MAX_FILE_BYTES + 1);
+    expect(await checkFile(PDF, async () => ({ encrypted: false, active: false, uninspectable: false, output: huge }))).toEqual({ ok: false, code: "too_large" });
+  });
+  it("subida (D-078): el objeto del bucket, el tamaño y el hash son los de lo reconstruido (aunque la entrada sea otra cosa)", async () => {
+    const rebuilt = new Uint8Array([...Buffer.from("%PDF-1.4\n%rebuilt\n"), 9, 9, 9]);
+    const { f, deps } = setup();
+    deps.inspect = async () => ({ encrypted: false, active: false, uninspectable: false, output: rebuilt });
+    const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
+    expect(res.status).toBe(201);
+    expect(f.stored).toHaveLength(1);
+    expect(Buffer.from(f.stored[0]!).equals(Buffer.from(rebuilt))).toBe(true);
+    expect(f.registered[0]).toMatchObject({ p_size: rebuilt.byteLength, p_sha256: createHash("sha256").update(rebuilt).digest("hex") });
+    expect(f.registered[0]!.p_sha256).not.toBe(createHash("sha256").update(PDF).digest("hex"));
+  });
+  it("subida (D-078): sin los bytes reconstruidos no se escribe nada (422)", async () => {
+    const { f, deps } = setup();
+    deps.inspect = async () => ({ encrypted: false, active: false, uninspectable: false });
+    const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
+    expect(res.status).toBe(422);
+    expect((await json(res)).code).toBe("pdf_uninspectable");
+    expect(f.stored).toHaveLength(0);
+    expect(f.registered).toEqual([]);
   });
 });
 
@@ -425,8 +481,11 @@ describe("subida: almacenamiento del plan y topes", () => {
     expect(f.rows).toHaveLength(0);
   });
   it("el mismo contenido que ya está en la empresa: 409 antes de subir diez megas", async () => {
-    const sha256 = createHash("sha256").update(PDF).digest("hex");
-    const { f, deps } = setup({ opts: { rows: [{ id: "a", entity_id: ENTITY, storage_path: "p", title: "t", mime_type: "application/pdf", category: "other", evidence: false, uploaded_by_staff: false, engagement_id: null, size_bytes: 10, sha256 }] } });
+    // El duplicado se decide por el hash de lo que se guardaría (lo reconstruido; es determinista, así que reenviar el mismo archivo lo detecta).
+    const stored = await checkFile(PDF);
+    if (!stored.ok) throw new Error("el PDF de prueba debe aceptarse");
+    const sha256 = createHash("sha256").update(stored.bytes).digest("hex");
+    const { f, deps } = setup({ real: true, opts: { rows: [{ id: "a", entity_id: ENTITY, storage_path: "p", title: "t", mime_type: "application/pdf", category: "other", evidence: false, uploaded_by_staff: false, engagement_id: null, size_bytes: 10, sha256 }] } });
     const res = await handleDocumentUpload(post(form({ bytes: PDF })), deps);
     expect(res.status).toBe(409);
     expect((await json(res)).code).toBe("duplicate");

@@ -69,6 +69,12 @@ describe("documents-copy (D8)", () => {
     expect(documentsCopy("en").upload.lead).toMatch(/do not upload identity documents.*(passport|ID card|driving licen[cs]e)/i);
     expect(documentsCopy("es").upload.lead).toMatch(/No subas documentos de identidad.*(DNI|NIE|pasaporte)/);
   });
+  it("D-078: la pantalla de subida avisa de que el PDF se vuelve a guardar y de qué no conserva la copia, en los dos idiomas", () => {
+    expect(documentsCopy("en").upload.resaved).toMatch(/re-save every PDF.*digital signatures.*form fields.*links.*comments.*Factur-X.*contact the team/s);
+    expect(documentsCopy("es").upload.resaved).toMatch(/volvemos a guardar cada PDF.*firmas digitales.*campos de formulario.*enlaces.*comentarios.*Factur-X.*escríbenos/s);
+    expect(documentsCopy("en").upload.lead).toMatch(/attachments/);
+    expect(documentsCopy("es").upload.lead).toMatch(/adjuntos/);
+  });
   it("tipo satisface DocErrorCode", () => {
     const code: DocErrorCode = "failed";
     expect(documentsCopy("en").errors[code]).toBeTruthy();

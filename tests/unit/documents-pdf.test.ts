@@ -285,8 +285,12 @@ describe("denegación de servicio: presupuesto de tiempo con las entradas de la 
 
 describe("inspectPdf: la revisión corre en un hilo con plazo y falla cerrado", () => {
   it("devuelve el mismo resultado que scanPdf para un PDF limpio y para uno activo", async () => {
-    expect(await inspectPdf(buildPdf("clean"))).toEqual(CLEAN);
-    expect(await inspectPdf(buildPdf("control"))).toEqual({ encrypted: false, active: true, uninspectable: false });
+    // D-078: lo limpio sale con los bytes reconstruidos (`output`); lo que la revisión de la entrada rechaza se contesta tal cual, sin reescribir.
+    const clean = await inspectPdf(buildPdf("clean"));
+    expect({ encrypted: clean.encrypted, active: clean.active, uninspectable: clean.uninspectable }).toEqual(CLEAN);
+    expect(clean.output).toBeInstanceOf(Uint8Array);
+    const control = await inspectPdf(buildPdf("control"));
+    expect(control).toEqual({ encrypted: false, active: true, uninspectable: false, detail: "input_scan" });
   });
   it("no consume ni modifica los bytes del llamador (el hilo trabaja con una copia)", async () => {
     const input = buildPdf("clean");

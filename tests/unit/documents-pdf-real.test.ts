@@ -22,8 +22,11 @@ const scan = (b: Uint8Array | Buffer): PdfInfo => scanPdf(new Uint8Array(b), zli
 describe("PDF reales de LibreOffice y Chromium", () => {
   it.each(["waste-libreoffice.pdf", "waste-libreoffice-pdfa.pdf", "waste-chromium.pdf"])("%s sale limpio por scanPdf, por el hilo y por checkFile", async (f) => {
     expect(scan(read(f))).toEqual(CLEAN);
-    expect(await inspectPdf(read(f))).toEqual(CLEAN);
-    expect(await checkFile(read(f))).toEqual({ ok: true, kind: "pdf" });
+    // D-078: además de limpio, sale reconstruido por el servidor (los bytes que se guardan; ver documents-pdf-rewrite.test.ts).
+    const w = await inspectPdf(read(f));
+    expect({ encrypted: w.encrypted, active: w.active, uninspectable: w.uninspectable }).toEqual(CLEAN);
+    expect(w.output).toBeInstanceOf(Uint8Array);
+    expect(await checkFile(read(f))).toMatchObject({ ok: true, kind: "pdf" });
   });
   it("el PDF/A de LibreOffice lleva «waste stream» en el XMP y un /OpenAction con destino (lo que dio el falso positivo)", () => {
     const s = Buffer.from(read("waste-libreoffice-pdfa.pdf")).toString("latin1");

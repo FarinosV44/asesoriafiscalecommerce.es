@@ -134,6 +134,9 @@ export function DocumentUploader({ lang, entityId }: { lang: PlatformLang; entit
 
   return (
     <Card id="subir" title={c.upload.title} description={c.upload.lead}>
+      <p className="text-ink-700 mb-5 max-w-xl text-sm" data-testid="document-upload-resaved">
+        {c.upload.resaved}
+      </p>
       <form className="max-w-xl space-y-5" noValidate onSubmit={submit} data-testid="document-upload-form">
         <div>
           <label htmlFor={fileId} className="form-label">

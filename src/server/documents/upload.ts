@@ -42,8 +42,11 @@ export interface UploadDeps {
   ip?(req: Request): string | null;
   /** Plazos de lectura del cuerpo (por defecto `READ_LIMITS`); las pruebas los acortan. */
   readLimits?: ReadLimits;
-  /** Revisión del interior de un PDF (por defecto, el hilo con plazo); las pruebas pueden sustituirla. */
-  inspect?: (bytes: Uint8Array) => Promise<PdfInfo>;
+  /**
+   * Revisión y reescritura de un PDF (por defecto, el hilo con plazo); las pruebas pueden sustituirla. Si lo da por bueno, `output` son
+   * los bytes reconstruidos por el servidor, los ÚNICOS que se guardan (D-078); una respuesta limpia sin `output` se rechaza.
+   */
+  inspect?: (bytes: Uint8Array) => Promise<PdfInfo & { output?: Uint8Array }>;
 }
 
 const NO_STORE = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } as const;
@@ -130,22 +133,31 @@ export async function readBytesCapped(req: Request, maxBytes: number, limits: Re
   return buf;
 }
 
-/** Comprueba un archivo por sus bytes: vacío, tamaño, tipo real y, si es PDF, su interior (en un hilo con plazo; falla cerrado). */
+/**
+ * Comprueba un archivo por sus bytes: vacío, tamaño, tipo real y, si es PDF, su interior y su reescritura (en un hilo con plazo; falla
+ * cerrado). `bytes` son los que hay que guardar: para un PDF, los que reconstruyó el servidor (D-078; el original no se guarda nunca
+ * y el hash y el tamaño salen de estos); para una imagen, los recibidos.
+ */
 export async function checkFile(
   bytes: Uint8Array,
-  inspect: (b: Uint8Array) => Promise<PdfInfo> = inspectPdf,
-): Promise<{ ok: true; kind: NonNullable<ReturnType<typeof detectFileKind>> } | { ok: false; code: DocErrorCode }> {
+  inspect: (b: Uint8Array) => Promise<PdfInfo & { output?: Uint8Array }> = inspectPdf,
+): Promise<{ ok: true; kind: NonNullable<ReturnType<typeof detectFileKind>>; bytes: Uint8Array } | { ok: false; code: DocErrorCode }> {
   if (bytes.byteLength === 0) return { ok: false, code: "empty" };
   if (bytes.byteLength > MAX_FILE_BYTES) return { ok: false, code: "too_large" };
   const kind = detectFileKind(bytes);
   if (!kind) return { ok: false, code: "bad_type" };
   if (kind === "pdf") {
-    const pdf = await inspect(bytes).catch((): PdfInfo => ({ encrypted: false, active: false, uninspectable: true }));
+    const pdf = await inspect(bytes).catch((): PdfInfo & { output?: Uint8Array } => ({ encrypted: false, active: false, uninspectable: true }));
     if (pdf.encrypted) return { ok: false, code: "pdf_encrypted" };
     if (pdf.active) return { ok: false, code: "pdf_active" };
     if (pdf.uninspectable) return { ok: false, code: "pdf_uninspectable" };
+    // Limpio sin los bytes reconstruidos es un contrato roto: no se guarda el original en su lugar.
+    if (!(pdf.output instanceof Uint8Array) || pdf.output.byteLength === 0) return { ok: false, code: "pdf_uninspectable" };
+    // Lo reconstruido también tiene que caber en el tope (la base de datos y el bucket lo exigen sobre lo guardado).
+    if (pdf.output.byteLength > MAX_FILE_BYTES) return { ok: false, code: "too_large" };
+    return { ok: true, kind, bytes: pdf.output };
   }
-  return { ok: true, kind };
+  return { ok: true, kind, bytes };
 }
 
 /**
@@ -228,9 +240,12 @@ async function upload(req: Request, deps: UploadDeps, writer: DocumentWriter, la
   }
   const file = form.get("file");
   if (!file || typeof file !== "object" || !("arrayBuffer" in file)) return respond(docFail(lang, "empty", "file"));
-  const bytes = new Uint8Array(await (file as File).arrayBuffer());
-  const check = await checkFile(bytes, deps.inspect);
+  const received = new Uint8Array(await (file as File).arrayBuffer());
+  const check = await checkFile(received, deps.inspect);
   if (!check.ok) return respond(docFail(lang, check.code, "file"));
+  // D-078: de aquí en adelante solo existen los bytes que comprobó `checkFile` (un PDF, el reconstruido por el servidor); el tamaño, el
+  // hash, el objeto del bucket y el alta de la fila salen de ellos, nunca de lo que mandó el cliente.
+  const bytes = check.bytes;
 
   const meta = parseDocumentMeta({ title: form.get("title"), category: form.get("category"), expiresOn: form.get("expiresOn") }, titleFromFileName((file as File).name));
   if (!meta.ok) return respond(docFail(lang, meta.code, meta.field));

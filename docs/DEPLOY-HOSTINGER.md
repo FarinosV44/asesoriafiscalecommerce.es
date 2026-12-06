@@ -34,6 +34,7 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 | `TEAM_INVITE_TOKEN_SECRET` | secreto aleatorio de 32 caracteres o más, distinto del de producción (`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). **Obligatorio**: sin él no se crean, consultan ni aceptan invitaciones de equipo (falla cerrado y lo registra una vez en el log, sin el valor). El valor de desarrollo del repositorio solo se usa con `NODE_ENV` development/test y `SITE_ENV` distinto de `production`. Cambiarlo invalida las invitaciones pendientes | igual, otro valor; guárdalo solo en las variables de Hostinger (nunca en el repositorio) |
 | `MCP_ALLOWED_ORIGINS` | vacío (solo desarrollo: orígenes de navegador, separados por comas, que pueden llamar a `/api/mcp/` además del propio sitio) | vacío |
 | `NEXT_PUBLIC_GA_ID` | `off` | vacío: usa G-LGXYJQYT6K (D-055). `off` la desactiva |
+| `PDF_INSPECT_TIMEOUT_MS` | vacío (4000 ms) | vacío. Plazo de reloj del hilo que revisa y reescribe cada PDF subido (D-078; entero entre 1000 y 30000, otro valor se ignora). Súbelo solo si el servidor está tan cargado que PDF legítimos se rechazan por plazo (`reason: timeout`). Ese hilo carga `@cantoo/pdf-lib` desde `node_modules` con `process.cwd()` como raíz: arranca la app (`npm start`) desde la carpeta del proyecto y deja `node_modules` instalado (`npm ci`) |
 
 5. SSL: activa el certificado gratuito. La web envía HSTS, así que no la sirvas por HTTP.
 

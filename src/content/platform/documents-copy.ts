@@ -41,6 +41,8 @@ export interface DocumentsCopy {
   upload: {
     title: string;
     lead: string;
+    /** D-078: aviso de que todo PDF se vuelve a guardar en el servidor y qué no conserva la copia guardada. */
+    resaved: string;
     file: string;
     fileHint: string;
     fileChosen: (name: string, size: string) => string;
@@ -117,7 +119,8 @@ const en: DocumentsCopy = {
   paging: { label: "Document pages", previous: "Previous", next: "Next", pageOf: (page, pages) => `Page ${page} of ${pages}` },
   upload: {
     title: "Upload a document",
-    lead: "PDF, JPEG, PNG or WebP, up to 10 MB each. We check what the file really is, not just its extension. Documents with scripts or passwords are refused. Please do not upload identity documents such as passports, ID cards or driving licences: we do not ask for them here.",
+    lead: "PDF, JPEG, PNG or WebP, up to 10 MB each. We check what the file really is, not just its extension. Documents with scripts, attachments or passwords are refused. Please do not upload identity documents such as passports, ID cards or driving licences: we do not ask for them here.",
+    resaved: "For security we re-save every PDF on our servers, and the stored copy is the one you download. It does not keep digital signatures, form fields, links or comments. PDFs with attachments are refused, including the XML inside e-invoices such as Factur-X or ZUGFeRD. If you need a signed original kept exactly as it is, contact the team.",
     file: "File",
     fileHint: "One file at a time.",
     fileChosen: (name, size) => `${name} (${size})`,
@@ -182,7 +185,7 @@ const en: DocumentsCopy = {
     readOnlyTitle: "Read only",
     readOnlyText: "You can download this document but not change it.",
     lockedText: "This document was added by ECC or belongs to an engagement, so it cannot be changed or deleted here.",
-    facts: { type: "Type", size: "Size", added: "Added", by: "Added by", fingerprint: "Fingerprint (SHA-256)" },
+    facts: { type: "Type", size: "Size", added: "Added", by: "Added by", fingerprint: "Fingerprint of the stored copy (SHA-256)" },
     deleteTitle: "Delete this document",
     deleteText: "The file and its entry are removed for everyone in the company. This cannot be undone.",
     delete: "Delete document",
@@ -202,7 +205,7 @@ const en: DocumentsCopy = {
     too_large: "The file is larger than 10 MB. Compress it or split it and try again.",
     bad_type: "This file type is not accepted. Upload a PDF, JPEG, PNG or WebP file.",
     pdf_encrypted: "The PDF is protected with a password or encrypted. Save an unprotected copy and upload that.",
-    pdf_active: "The PDF contains scripts, forms, attachments or automatic actions, and we do not accept those. Print it to a new PDF and upload that.",
+    pdf_active: "The PDF contains scripts, forms, attachments (including the XML inside an e-invoice) or automatic actions, and we do not accept those. Print it to a new PDF and upload that.",
     pdf_uninspectable: "We could not check the inside of this PDF, so we cannot accept it. Print it to a new PDF and upload that.",
     duplicate: "This exact file is already in your documents.",
     plan_limit: "You have reached the storage included in your plan. Delete documents or change plan.",
@@ -232,7 +235,8 @@ const es: DocumentsCopy = {
   paging: { label: "Páginas de documentos", previous: "Anterior", next: "Siguiente", pageOf: (page, pages) => `Página ${page} de ${pages}` },
   upload: {
     title: "Subir un documento",
-    lead: "PDF, JPEG, PNG o WebP, de hasta 10 MB cada uno. Comprobamos qué es el archivo de verdad, no solo su extensión. Los documentos con scripts o contraseña se rechazan. No subas documentos de identidad (DNI, NIE, pasaporte o carnet de conducir): aquí no los pedimos.",
+    lead: "PDF, JPEG, PNG o WebP, de hasta 10 MB cada uno. Comprobamos qué es el archivo de verdad, no solo su extensión. Los documentos con scripts, adjuntos o contraseña se rechazan. No subas documentos de identidad (DNI, NIE, pasaporte o carnet de conducir): aquí no los pedimos.",
+    resaved: "Por seguridad volvemos a guardar cada PDF en nuestros servidores, y la copia guardada es la que descargas. No mantiene firmas digitales, campos de formulario, enlaces ni comentarios. Los PDF con archivos adjuntos se rechazan, también el XML de las facturas electrónicas como Factur-X o ZUGFeRD. Si necesitas conservar tal cual un original firmado, escríbenos.",
     file: "Archivo",
     fileHint: "De uno en uno.",
     fileChosen: (name, size) => `${name} (${size})`,
@@ -297,7 +301,7 @@ const es: DocumentsCopy = {
     readOnlyTitle: "Solo lectura",
     readOnlyText: "Puedes descargar este documento, pero no cambiarlo.",
     lockedText: "Este documento lo ha aportado ECC o pertenece a un encargo, así que no se puede cambiar ni borrar desde aquí.",
-    facts: { type: "Tipo", size: "Tamaño", added: "Añadido", by: "Añadido por", fingerprint: "Huella (SHA-256)" },
+    facts: { type: "Tipo", size: "Tamaño", added: "Añadido", by: "Añadido por", fingerprint: "Huella de la copia guardada (SHA-256)" },
     deleteTitle: "Borrar este documento",
     deleteText: "El archivo y su ficha se eliminan para todas las personas de la empresa. No se puede deshacer.",
     delete: "Borrar documento",
@@ -317,7 +321,7 @@ const es: DocumentsCopy = {
     too_large: "El archivo pesa más de 10 MB. Comprímelo o divídelo y prueba de nuevo.",
     bad_type: "Este tipo de archivo no se acepta. Sube un PDF, un JPEG, un PNG o un WebP.",
     pdf_encrypted: "El PDF está protegido con contraseña o cifrado. Guarda una copia sin protección y sube esa.",
-    pdf_active: "El PDF lleva scripts, formularios, adjuntos o acciones automáticas, y no los aceptamos. Imprímelo a un PDF nuevo y sube ese.",
+    pdf_active: "El PDF lleva scripts, formularios, adjuntos (también el XML de una factura electrónica) o acciones automáticas, y no los aceptamos. Imprímelo a un PDF nuevo y sube ese.",
     pdf_uninspectable: "No hemos podido revisar el interior de este PDF y por eso no podemos aceptarlo. Imprímelo a un PDF nuevo y sube ese.",
     duplicate: "Este mismo archivo ya está en tus documentos.",
     plan_limit: "Has llegado al almacenamiento que incluye tu plan. Borra documentos o cambia de plan.",

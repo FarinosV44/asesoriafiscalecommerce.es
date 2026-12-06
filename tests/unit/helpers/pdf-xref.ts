@@ -29,9 +29,9 @@ export function withXref(input: Buffer | string, trailerExtra = ""): Buffer {
   return Buffer.concat([body, Buffer.from(tail, "latin1")]);
 }
 
-/** PDF mínimo válido (catálogo y páginas, con xref): lo que las pruebas de subida necesitan como «un PDF bueno». */
+/** PDF mínimo válido (catálogo y UNA página, con xref): lo que las pruebas de subida necesitan como «un PDF bueno» (la reescritura, D-078, rechaza un PDF sin páginas). */
 export function minimalPdf(): Buffer {
-  return withXref("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+  return withXref("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj\n");
 }
 
 /**

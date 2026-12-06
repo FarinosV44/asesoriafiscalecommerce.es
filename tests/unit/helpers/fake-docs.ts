@@ -44,7 +44,7 @@ export function fakeDocs(opts: FakeOptions = {}) {
   const rows = [...(opts.rows ?? [])];
   const objects = new Set(opts.objects ?? []);
   const calls: string[] = [];
-  const state = { rows, objects, calls, signed: [] as Array<{ path: string; seconds: number; download: unknown }>, registered: [] as Array<Record<string, unknown>>, uploaded: [] as Array<{ path: string; contentType: unknown; size: number; upsert: unknown }>, updated: [] as Array<Record<string, unknown>>, begun: [] as string[], clientStorage: [] as string[], writerBuilt: 0 };
+  const state = { rows, objects, calls, signed: [] as Array<{ path: string; seconds: number; download: unknown }>, registered: [] as Array<Record<string, unknown>>, uploaded: [] as Array<{ path: string; contentType: unknown; size: number; upsert: unknown }>, stored: [] as Uint8Array[], updated: [] as Array<Record<string, unknown>>, begun: [] as string[], clientStorage: [] as string[], writerBuilt: 0 };
 
   const query = (table: string) => {
     const filters: Array<[string, unknown]> = [];
@@ -123,6 +123,7 @@ export function fakeDocs(opts: FakeOptions = {}) {
       if (opts.uploadError) return false;
       objects.add(path);
       state.uploaded.push({ path, contentType, size: body.byteLength, upsert: false });
+      state.stored.push(body);
       return true;
     },
     remove: async (path) => {

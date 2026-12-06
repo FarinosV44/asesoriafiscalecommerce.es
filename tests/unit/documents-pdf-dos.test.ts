@@ -114,10 +114,21 @@ describe("denegación de servicio con xref válida (10 MB hostiles)", () => {
       }
       expect(ms, `scanPdf tardó ${ms.toFixed(0)} ms (mejor de cinco)`).toBeLessThan(1_000);
       expect(typeof r.uninspectable).toBe("boolean");
-      // El camino de producción: un hilo nuevo con su plazo. Que se agote es un fallo (motivo propio), no «no inspeccionable» a secas.
+      // El camino de producción: un hilo nuevo con su plazo. Si la revisión de la entrada lo rechaza, el hilo contesta eso mismo y sin
+      // llegar a cargar la biblioteca de reescritura (un plazo agotado aquí es un fallo, con su propio motivo). Si la entrada pasa,
+      // decide la reescritura (D-078): estos archivos no son PDF con páginas, así que se rechazan; que lo hagan por un plazo agotado
+      // o por la memoria acotada del hilo también es un rechazo (falla cerrado), pero nunca una aceptación.
+      const t0 = Date.now();
       const w = await inspectPdf(bytes);
-      expect(w.reason, `el hilo no debe agotar el plazo ni fallar: ${JSON.stringify(w)}`).toBeUndefined();
-      expect({ encrypted: w.encrypted, active: w.active, uninspectable: w.uninspectable }).toEqual(r);
+      const flags = { encrypted: w.encrypted, active: w.active, uninspectable: w.uninspectable };
+      if (r.encrypted || r.active || r.uninspectable) {
+        expect(w.reason, `el hilo no debe agotar el plazo ni fallar: ${JSON.stringify(w)}`).toBeUndefined();
+        expect(flags).toEqual(r);
+        expect(w.output).toBeUndefined();
+      } else {
+        expect(w.output, "una entrada que no es un PDF con páginas no se acepta").toBeUndefined();
+        expect(w.uninspectable, `${JSON.stringify(w)} en ${Date.now() - t0} ms`).toBe(true);
+      }
     }, 60_000);
   }
 });
@@ -137,7 +148,9 @@ describe("un PDF legítimo con muchas cadenas no se rechaza por plazo", () => {
     );
     expect(pdf.length).toBeLessThan(80 * 1024);
     const w = await inspectPdf(new Uint8Array(pdf));
-    expect(w).toEqual({ encrypted: false, active: false, uninspectable: false });
+    // La revisión de la entrada lo da por limpio; la reescritura lo acepta (tiene una página) y devuelve los bytes reconstruidos.
+    expect({ encrypted: w.encrypted, active: w.active, uninspectable: w.uninspectable, reason: w.reason }).toEqual({ encrypted: false, active: false, uninspectable: false, reason: undefined });
+    expect(w.output).toBeInstanceOf(Uint8Array);
     expect(scanPdf(new Uint8Array(pdf), zlib)).toEqual({ encrypted: false, active: false, uninspectable: false });
   });
 });
