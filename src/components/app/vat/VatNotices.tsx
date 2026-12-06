@@ -4,6 +4,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
 import { countryLabel } from "@/rules/countries";
 import type { VatEstimate } from "@/rules/vat-estimate";
 import type { VatCoreResult } from "@/server/vat/core";
+import type { ImportNotesTotals } from "@/lib/app/import-notes";
 import { buttonClasses } from "@/components/ui/button";
 import { Alert } from "../ui/alert";
 import { AppLink } from "../ui/app-link";
@@ -13,7 +14,7 @@ import { Card } from "../ui/card";
  * Avisos sobre los datos de entrada: totales anuales que no entran, filas ilegibles, manual y archivo en el mismo mes y país, perfil
  * incompleto o el stock de otros países que se ha tenido en cuenta. Dicen lo que se ha dejado fuera, no lo arreglan.
  */
-export function VatDataNotes({ data, lang, canManage }: { data: Pick<VatCoreResult, "aggregation" | "profileComplete" | "stockCountries" | "stockOtherEu">; lang: PlatformLang; canManage: boolean }) {
+export function VatDataNotes({ data, lang, canManage }: { data: Pick<VatCoreResult, "aggregation" | "profileComplete" | "stockCountries" | "stockOtherEu"> & { importNotes?: ImportNotesTotals }; lang: PlatformLang; canManage: boolean }) {
   const copy = vatCopy(lang);
   const c = copy.data;
   const { aggregation: a } = data;
@@ -24,6 +25,9 @@ export function VatDataNotes({ data, lang, canManage }: { data: Pick<VatCoreResu
   if (data.stockCountries.length > 0) notes.push({ key: "stock", text: c.stock(data.stockCountries.map((k) => countryLabel(k, lang)).join(", ")), tone: "info" });
   // Stock en «otros países de la UE» sin nombrar: no se puede tratar como local. Se dice, con el matiz del art. 73 LIVA que ya da el módulo.
   if (data.stockOtherEu) notes.push({ key: "stock-other-eu", text: `${c.stockOtherEu} ${copy.notes.stock_in_other_state_threshold_nuance}`, tone: "warn" });
+  // Importaciones con filas que salen de otro Estado de la UE: el umbral puede no aplicar (art. 73 LIVA). Mismo matiz que el del stock.
+  const departure = data.importNotes?.departureOtherEu ?? 0;
+  if (departure > 0) notes.push({ key: "departure-other-eu", text: `${c.departureImported(departure)} ${copy.notes.stock_in_other_state_threshold_nuance}`, tone: "warn" });
   if (notes.length === 0 && data.profileComplete) return null;
   return (
     <div className="space-y-3" data-testid="vat-data-notes">

@@ -54,6 +54,17 @@ export type SalesAggregate = {
   txCount?: number;
 };
 
+/**
+ * Avisos de una importación que NO descartan nada: las filas cuentan, pero la persona debe saberlo. Recuentos de filas, sin valores. Se
+ * guardan junto a los descartes en `sales_imports.skipped` (jsonb de recuentos) con estas claves, que `parseSkipped` ignora.
+ */
+export interface ImportNotes {
+  /** Filas que salen de un Estado de la UE distinto del de establecimiento (stock allí): el umbral de 10.000 € puede no aplicar (art. 73 LIVA). */
+  departure_other_eu?: number;
+  /** Amazon: filas guardadas sin saber si vende el vendedor o el mercado (falta o es ilegible la columna de responsabilidad de cobro del IVA). */
+  collection_unknown?: number;
+}
+
 /** Motivos de descarte de una fila: solo recuentos por código, nunca valores del archivo. */
 export type SkipReason =
   | "missing_date"

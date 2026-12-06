@@ -2,10 +2,11 @@ import { salesCopy, type UiImportCode } from "@/content/platform/sales-copy";
 import { readAmazonVtr } from "@/lib/import/amazon-vtr";
 import { previewOf, toCommitPayload, type ImportPreview } from "@/lib/import/commit-rows";
 import { readGenericSales } from "@/lib/import/generic-sales";
+import { tooManyParts } from "@/lib/http/multipart-guard";
 import { GENERIC_SALES_LIMITS, IMPORT_SOURCES, limitsFor, type UploadSource } from "@/lib/import/limits";
 import { readShopifyOrders } from "@/lib/import/shopify-orders";
 import { STREAM_SLICE_BYTES } from "@/lib/import/stream-csv";
-import type { ImportErrorCode, ImportResult, ImportSuccess, SkipReason, ImportWarning } from "@/lib/import/types";
+import type { ImportErrorCode, ImportNotes, ImportResult, ImportSuccess, SkipReason, ImportWarning } from "@/lib/import/types";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { UUID_RE, type EntityRole } from "@/server/app/entity-core";
 import { groupIpKey } from "@/server/auth/ip-group";
@@ -17,15 +18,18 @@ import type { SalesCommitter } from "./commit";
  * empresa (multipart: `file`, `notice`, `confirmPartial`, y `pricesIncludeVat` solo en Shopify). Sin `source` es el CSV genérico y sin `mode`
  * guarda (el comportamiento de D7). `mode=preview` hace la misma guarda y la misma lectura pero NO escribe: devuelve el resumen (filas leídas,
  * descartadas por motivo, totales por país y mes) para que la persona confirme y reenvíe el archivo con `mode=save` (unidad IMPORT-UI).
- * Amazon y Shopify piden la función del plan `csv_marketplaces` y tienen topes propios (`MARKETPLACE_SALES_LIMITS`). Va por una ruta y no por una acción de servidor porque el proxy copia en memoria el cuerpo de cada petición con
- * un tope (128 KB) y truncaría el archivo: esta ruta queda fuera del proxy (matcher de `src/proxy.ts`), así que TODA la guarda es de
- * aquí. Mismo patrón que la subida de documentos de D8 (`src/server/documents/upload.ts`).
+ * Amazon y Shopify piden la función del plan `csv_marketplaces` y tienen topes propios (`MARKETPLACE_SALES_LIMITS`: 20 MB y 100.000 filas). Va
+ * por una ruta y no por una acción de servidor porque el proxy copia en memoria el cuerpo de cada petición con un tope (128 KB) y
+ * truncaría el archivo: esta ruta queda fuera del proxy (matcher de `src/proxy.ts`), así que TODA la guarda es de aquí. Mismo patrón que la
+ * subida de documentos de D8 (`src/server/documents/upload.ts`), con la misma guarda de partes (`src/lib/http/multipart-guard.ts`).
  *
  * Orden: mismo origen (403, CSRF) → sesión con 2FA y condiciones → límite por titular (429, ANTES de leer las pertenencias, como en
- * `requireEntityAccessLimited`) → pertenencia a la empresa con rol member o superior (403) → multipart (415) → Content-Length (413) → función del plan `csv_generico` (402; antes de leer el cuerpo) → escritor
- * disponible (503) → subidas simultáneas de la persona, de la IP y del proceso (429/503) → cuerpo leído en streaming con tope de
- * bytes y plazo (413 / 408) → archivo presente (422) → AVISO DE ENCARGADO aceptado en el servidor (422) → lectura por lista blanca de
- * columnas con los topes del CSV genérico (5 MB, 50.000 filas, 20 s; `GENERIC_SALES_LIMITS`) → meses parciales sin confirmar (409) → `sales_import_commit` (cupo mensual
+ * `requireEntityAccessLimited`) → pertenencia a la empresa con rol member o superior (403) → fuente y modo (422) → multipart (415) → Content-Length (413) → función del plan de
+ * la fuente, `csv_generico` o `csv_marketplaces` (402; antes de leer el cuerpo) → escritor disponible (503; la vista previa no lo pide) → subidas simultáneas de la persona, de la IP y del proceso (429/503) → cuerpo leído en streaming con tope de
+ * bytes y plazo (413 / 408) → número de partes del multipart (422; ANTES de `formData()`: un cuerpo
+ * con cientos de miles de partes de un byte lo bloqueaba casi 5 s) → archivo presente (422) → AVISO DE ENCARGADO aceptado en el servidor (422) → lectura por
+ * lista blanca de columnas con los topes de la fuente (CSV genérico 5 MB y 50.000 filas, `GENERIC_SALES_LIMITS`; Amazon y Shopify 20 MB y 100.000, `MARKETPLACE_SALES_LIMITS`; 20 s)
+ * → meses parciales sin confirmar (409, solo al guardar) → `sales_import_commit` (cupo mensual
  * y plan otra vez en la base de datos, sustitución por periodo, una importación en curso por empresa, huella para no importar dos
  * veces el mismo archivo). El archivo NO se guarda: solo agregados, huella y recuentos. Ningún texto de la base de datos ni valor del
  * archivo sale en la respuesta.
@@ -75,7 +79,7 @@ export const uploadIpKey = (ipKey: string | null): string | null => (ipKey === n
 
 const NO_STORE = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } as const;
 
-/** Cuerpo máximo del CSV genérico: el archivo más la sobrecarga del multipart. Amazon y Shopify: `maxFileBytes` y `maxRequestBytes`. */
+/** Cuerpo máximo del CSV genérico: el archivo más la sobrecarga del multipart. Por fuente: `maxFileBytes(source)` y `maxRequestBytes(source)`. */
 export const MAX_FILE_BYTES = GENERIC_SALES_LIMITS.maxBytes;
 export const MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024;
 export const maxFileBytes = (source: UploadSource): number => limitsFor(source).maxBytes;
@@ -262,17 +266,21 @@ export interface UploadSummary {
 }
 
 /** Lo que se necesita del multipart. El cuerpo leído y el `FormData` no salen de esta función: solo queda el archivo. */
+const MAX_FORM_PARTS = 4;
 type Parsed = { file: File; confirmed: boolean; pricesIncludeVat: boolean };
 
 /**
  * Lee y parte el multipart. Devuelve la respuesta de error o el archivo. Al volver, el cuerpo en bruto y el formulario ya no se
  * referencian: durante el análisis queda UNA copia del archivo, no tres (auditoría de D7, B1; el presupuesto de bytes común con la
- * subida de documentos de D8 queda para la unidad IMPORTS).
+ * subida de documentos de D8 queda para la unidad IMPORTS). Antes de interpretar el cuerpo se cuentan sus partes.
  */
 async function readForm(req: Request, deps: SalesUploadDeps, lang: PlatformLang, contentType: string, source: UploadSource): Promise<Parsed | Response> {
   const body = await readBytesCapped(req, maxRequestBytes(source), deps.readLimits);
   if (body === null) return respond(lang, "too_large");
   if (body === "timeout") return respond(lang, "upload_failed", { status: 408, headers: { Connection: "close" } });
+  // Antes de `formData()`: un cuerpo de 20 MB con ~280.000 partes de un byte bloquea el bucle de eventos casi 5 s (revisión de seguridad, H1).
+  // Campos: file, notice, confirmPartial y pricesIncludeVat. Más partes, o un boundary que no se puede leer, se rechazan sin analizar.
+  if (tooManyParts(body, contentType, MAX_FORM_PARTS)) return respond(lang, "bad_input");
   let form: FormData;
   try {
     form = await new Response(body as BodyInit, { headers: { "content-type": contentType } }).formData();
@@ -323,6 +331,7 @@ export interface PreviewSummary extends ImportPreview {
   rowsRead: number;
   rowsUsed: number;
   skipped: Partial<Record<SkipReason, number>>;
+  notes: ImportNotes;
   warnings: ImportWarning[];
   partialPeriods: string[];
 }
@@ -343,6 +352,7 @@ async function finish(read: ImportSuccess, deps: SalesUploadDeps, committer: Sal
       rowsRead: read.rowsRead,
       rowsUsed: payload.payload.rowsUsed,
       skipped: payload.payload.skipped,
+      notes: payload.payload.notes,
       warnings: read.warnings,
       partialPeriods: read.partialPeriods,
       ...previewOf(payload.payload.rows),

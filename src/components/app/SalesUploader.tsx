@@ -26,6 +26,8 @@ type Preview = {
   skipped: Partial<Record<SkipReason, number>>;
   warnings: ImportWarning[];
   partialPeriods: string[];
+  /** Filas que salen de otro Estado de la UE distinto del de establecimiento (cuentan, pero el umbral puede no aplicar). */
+  departureOtherEu: number;
   totalCents: number;
   byCountry: Array<{ country: string; cents: number }>;
   byMonth: Array<{ period: string; cents: number }>;
@@ -41,6 +43,7 @@ type Json = {
   skipped?: Done["skipped"];
   warnings?: ImportWarning[];
   partialPeriods?: string[];
+  notes?: { departure_other_eu?: number };
   totalCents?: number;
   byCountry?: Preview["byCountry"];
   byMonth?: Preview["byMonth"];
@@ -59,6 +62,7 @@ function toPreview(json: Json, source: UploadSource): Preview | null {
     skipped: json.skipped ?? {},
     warnings: json.warnings ?? [],
     partialPeriods: (json.partialPeriods ?? []).filter((p) => typeof p === "string").slice(0, 36),
+    departureOtherEu: isNum(json.notes?.departure_other_eu) && json.notes.departure_other_eu > 0 ? json.notes.departure_other_eu : 0,
     totalCents: json.totalCents,
     byCountry: json.byCountry.filter((r) => typeof r?.country === "string" && isNum(r.cents)).slice(0, 300),
     byMonth: json.byMonth.filter((r) => typeof r?.period === "string" && isNum(r.cents)).slice(0, 36),
@@ -332,6 +336,11 @@ export function SalesUploader({
               {preview.partialPeriods.length > 0 && (
                 <Alert tone="warn" title={c.partialTitle} testId="sales-preview-partial" live={false}>
                   {c.partialText(preview.partialPeriods.map((p) => periodLabel(p, lang)).join(", "))}
+                </Alert>
+              )}
+              {preview.departureOtherEu > 0 && (
+                <Alert tone="warn" title={c.departureTitle} testId="sales-preview-departure" live={false}>
+                  {c.departureText(preview.departureOtherEu)}
                 </Alert>
               )}
               {preview.byCountry.length === 0 ? (

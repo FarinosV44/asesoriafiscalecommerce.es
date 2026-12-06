@@ -46,7 +46,7 @@ import {
 export type { CountryLight, Lang, RequirementNote, StatusReasonCode, ThresholdState, ThresholdWarning } from "./status-text";
 export type { EprStream, RegistrationKind } from "./registrations";
 
-export const STATUS_VERSION = "2026.12-s1";
+export const STATUS_VERSION = "2026.12-s2";
 export const STATUS_REVIEW_STATUS: "pending" | "approved" = "pending";
 
 /* ---------- Constantes de criterio (todas entran en la huella) ---------- */

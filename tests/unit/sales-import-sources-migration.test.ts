@@ -5,6 +5,8 @@
  */
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { parseImportNotes } from "@/lib/app/import-notes";
+import { parseSkipped } from "@/lib/app/sales-uncounted";
 import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
 const MIGRATION = "20261207195000_sales_import_sources";
@@ -131,5 +133,15 @@ describe("función de pago de cada fuente en la base (D3)", () => {
     } finally {
       await setEnforce(false);
     }
+  });
+});
+
+describe("avisos de la importación en el mismo jsonb de recuentos", () => {
+  it("los avisos que no descartan filas se guardan junto a los descartes y parseImportNotes / parseSkipped los separan", async () => {
+    const file = sha();
+    await t.asService(`select * from public.sales_import_commit($1, $2, $3, 'p1', $4, 100, $5, 3, 3, $6::jsonb, $7::jsonb)`, [EP, PRO, "amazon_vtr", file, ["2026-07"], JSON.stringify({ b2b_excluded: 1, departure_other_eu: 2, collection_unknown: 3 }), rows([[2026, 7, "DE", 100]])]);
+    const saved = await t.one<{ skipped: unknown }>(`select skipped from public.sales_imports where file_sha256 = $1`, [file]);
+    expect(parseImportNotes(saved.skipped)).toEqual({ departure_other_eu: 2, collection_unknown: 3 });
+    expect(parseSkipped(saved.skipped)).toEqual({ b2b_excluded: 1 });
   });
 });

@@ -114,6 +114,7 @@ const EN = {
     profileCta: "Complete the profile",
     stock: (names: string) => `Stock in other EU countries, from your profile: ${names}. Sales to those countries are treated as local sales.`,
     stockOtherEu: "Your profile lists stock in \u201cother EU countries\u201d without naming them, so sales to those countries cannot be treated as local sales here.",
+    departureImported: (n: number) => `${n} imported ${n === 1 ? "row ships" : "rows ship"} from an EU country other than the one you are established in.`,
     noYear: (year: number) => `No sales to estimate in ${year}.`,
   },
   stats: {
@@ -266,6 +267,7 @@ const ES: Copy = {
     profileCta: "Completar el perfil",
     stock: (names: string) => `Stock en otros países de la UE, según tu perfil: ${names}. Las ventas a esos países se tratan como ventas locales.`,
     stockOtherEu: "Tu perfil indica stock en \u00abotros países de la UE\u00bb sin decir cuáles, así que aquí no se pueden tratar como ventas locales las ventas a esos países.",
+    departureImported: (n: number) => `${n === 1 ? "1 fila importada sale" : `${n} filas importadas salen`} de un país de la UE distinto de aquel en el que estás establecido.`,
     noYear: (year: number) => `No hay ventas que estimar en ${year}.`,
   },
   stats: {

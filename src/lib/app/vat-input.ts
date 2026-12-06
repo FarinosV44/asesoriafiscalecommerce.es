@@ -47,7 +47,7 @@ export interface OssSalesAggregation {
  * que esa tabla contiene (las B2B y las del proveedor presunto no llegan a ella). No trae país de salida: la estimación deduce que sale
  * del de establecimiento. Las filas que no se pueden leer se cuentan y se descartan; nunca se corrigen.
  */
-export function aggregatesFromOssSales(data: unknown): OssSalesAggregation {
+export function aggregatesFromOssSales(data: unknown, opts: { amazonSellerCollected?: boolean } = {}): OssSalesAggregation {
   const aggregates: SalesAggregate[] = [];
   let annualRows = 0;
   let unreadableRows = 0;
@@ -79,7 +79,10 @@ export function aggregatesFromOssSales(data: unknown): OssSalesAggregation {
       continue;
     }
     const period = `${year}-${String(month).padStart(2, "0")}`;
-    aggregates.push({ period, arrivalCountry: country as string, source: source as OssSaleSource, customer: "b2c", supply: "goods", netCents: cents });
+    // Amazon: al importar se dejaron fuera las ventas con IVA cobrado por el mercado; si TODAS las importaciones vigentes dejaron claro que cobra
+    // el vendedor, se dice aquí para que la estimación no avise de «proveedor presunto sin determinar» en todas las filas de Amazon.
+    const collected = opts.amazonSellerCollected === true && source === "amazon_vtr" ? ({ collectedBy: "seller" } as const) : {};
+    aggregates.push({ period, arrivalCountry: country as string, source: source as OssSaleSource, customer: "b2c", supply: "goods", netCents: cents, ...collected });
     const key = `${period}|${country as string}`;
     const set = sources.get(key) ?? new Set<string>();
     set.add(source as string);

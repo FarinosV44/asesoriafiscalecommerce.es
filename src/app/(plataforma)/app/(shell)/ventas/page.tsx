@@ -32,7 +32,7 @@ const PAGE = 10;
 
 /**
  * Ventas (unidad D7, docs/APP-DESIGN.md §1.2): el contador de ventas a distancia en la UE frente al umbral (el mismo cálculo de Inicio:
- * `ossThreshold`), la entrada manual de ventas por mes y país, la importación del CSV genérico (función `csv_generico` del plan Control)
+ * `ossThreshold`), la entrada manual de ventas por mes y país, la importación de archivos (CSV genérico: función `csv_generico`; Amazon y Shopify: `csv_marketplaces`, ambas del plan Control)
  * con su plantilla y el aviso de encargado, y la lista de importaciones. Escribir exige ser member, admin u owner de la empresa activa
  * (`canEdit`); viewer solo lee. Las acciones de servidor no usan la cookie de empresa: reciben `entityId`. La dirección
  * (`?edit=<id>`, `?p=`) solo abre el formulario o elige la página: nada de ella se guarda sin pasar por la acción.
@@ -248,6 +248,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
       {/* Cada tarjeta en su propia fila a todos los anchos: dos columnas dejaban huecos verticales bajo la más corta. */}
       <ThresholdCard threshold={th} lang={lang} showSalesLink={false} uncounted={view.uncounted} />
+      {view.notes.departureOtherEu > 0 && (
+        <Alert live={false} tone="warn" title={c.importCard.departureTitle} testId="sales-departure-notice">
+          {c.importCard.departureText(view.notes.departureOtherEu)}
+        </Alert>
+      )}
       {destinationRows.length > 0 && (
           <Card id="destinos" title={c.destinations.title} description={c.destinations.lead(th.year)} testId="sales-destinations">
             <DataTable

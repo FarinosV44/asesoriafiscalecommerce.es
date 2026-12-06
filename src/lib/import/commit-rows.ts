@@ -9,12 +9,17 @@
  *
  * Amazon y Shopify (unidad IMPORT-UI): el mismo modelo (un importe por mes y país de destino, en euros). Del agregado del lector se
  * dejan fuera, contando las filas por motivo, lo que no cuenta para el umbral de ventas a distancia: otra moneda, ventas a empresas
- * (con número de IVA), destino igual al país de establecimiento, proveedor presunto (el mercado declara) y las que no son ventas a
- * distancia (nacionales, exportaciones, importaciones, traspasos entre almacenes propios). Solo agregados: el lector ya descartó
- * nombres, direcciones, correos y números de pedido (lista blanca de columnas).
+ * (con número de IVA), destino igual al país de establecimiento, proveedor presunto (esquema de proveedor presunto o IVA cobrado por el
+ * mercado: el mercado declara) y las que no son ventas a distancia (nacionales, exportaciones, importaciones, traspasos entre almacenes
+ * propios), y por último otra moneda. Las exclusiones deliberadas van ANTES de la moneda: una venta a una empresa en dólares se cuenta
+ * como venta a empresa, no como «moneda que no es euro» (esa sí avisa a la persona). Solo agregados: el lector ya descartó nombres,
+ * direcciones, correos y números de pedido (lista blanca de columnas).
+ *
+ * Avisos que no descartan (`notes`, ImportNotes): filas con salida desde otro Estado de la UE distinto del de establecimiento (el umbral
+ * de 10.000 € puede no aplicar, art. 73 LIVA; la fila SÍ cuenta) y, en Amazon, filas guardadas sin saber quién cobra el IVA.
  */
-import { normaliseCountry } from "@/rules/countries";
-import type { ImportSource, ImportSuccess, SkipReason } from "./types";
+import { isEu27, normaliseCountry } from "@/rules/countries";
+import type { ImportNotes, ImportSource, ImportSuccess, SkipReason } from "./types";
 
 /** `oss_sales.net_amount_cents` admite hasta 100.000.000.000 céntimos por fila. */
 export const MAX_STORED_CENTS = 100_000_000_000;
@@ -35,6 +40,8 @@ export interface CommitPayload {
   rowsRead: number;
   rowsUsed: number;
   skipped: Partial<Record<SkipReason, number>>;
+  /** Avisos que no descartan filas; el escritor los guarda junto a `skipped` y la pantalla los explica. Vacío si no hay ninguno. */
+  notes: ImportNotes;
   rows: CommitRow[];
 }
 
@@ -54,6 +61,7 @@ export function toCommitPayload(r: ImportSuccess, opts: CommitOptions = {}): Com
   const own = marketplace && opts.ownCountry ? normaliseCountry(opts.ownCountry.trim().toUpperCase()) : null;
   const skipped: Partial<Record<SkipReason, number>> = { ...r.skipped };
   let leftOut = 0;
+  const notes: ImportNotes = {};
   const sums = new Map<string, number>();
   for (const a of r.aggregates) {
     if (!Number.isSafeInteger(a.netCents) || !PERIOD_RE.test(a.period) || !/^[A-Z]{2}$/.test(a.arrivalCountry)) return { ok: false, code: "bad_input" };
@@ -62,17 +70,21 @@ export function toCommitPayload(r: ImportSuccess, opts: CommitOptions = {}): Com
       if (a.currency !== "EUR") return { ok: false, code: "bad_input" };
     } else {
       const rows = Math.max(1, a.txCount ?? 1);
+      // Salida desde otro Estado de la UE: stock allí, y el umbral puede no aplicar. Se anota aunque la fila se deje fuera por otro motivo.
+      const dep = a.departureCountry ? normaliseCountry(a.departureCountry.trim().toUpperCase()) : null;
+      if (own !== null && dep !== null && dep !== own && isEu27(dep)) notes.departure_other_eu = (notes.departure_other_eu ?? 0) + rows;
       let why: SkipReason | null = null;
-      if (a.currency !== "EUR") why = "currency_not_eur";
-      else if (a.customer === "b2b") why = "b2b_excluded";
+      if (a.customer === "b2b") why = "b2b_excluded";
       else if (own !== null && a.arrivalCountry === own) why = "own_country";
-      else if (a.scheme === "deemed_supplier") why = "deemed_supplier";
+      else if (a.scheme === "deemed_supplier" || a.collectedBy === "marketplace") why = "deemed_supplier";
       else if (a.scheme && NOT_DISTANCE.has(a.scheme)) why = "not_distance_sale";
+      else if (a.currency !== "EUR") why = "currency_not_eur";
       if (why) {
         skipped[why] = (skipped[why] ?? 0) + rows;
         leftOut += rows;
         continue;
       }
+      if (r.source === "amazon_vtr" && a.collectedBy !== "seller") notes.collection_unknown = (notes.collection_unknown ?? 0) + rows;
     }
     const key = `${a.period}|${a.arrivalCountry}`;
     sums.set(key, (sums.get(key) ?? 0) + a.netCents);
@@ -92,7 +104,7 @@ export function toCommitPayload(r: ImportSuccess, opts: CommitOptions = {}): Com
   if (rowsUsed <= 0) return { ok: false, code: "no_usable_rows" };
   return {
     ok: true,
-    payload: { source: r.source, parserVersion: r.parserVersion, fileSha256: r.fileSha256, fileBytes: r.fileBytes, periods: r.periods, rowsRead: r.rowsRead, rowsUsed, skipped, rows },
+    payload: { source: r.source, parserVersion: r.parserVersion, fileSha256: r.fileSha256, fileBytes: r.fileBytes, periods: r.periods, rowsRead: r.rowsRead, rowsUsed, skipped, notes, rows },
   };
 }
 

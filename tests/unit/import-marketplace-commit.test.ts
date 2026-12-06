@@ -7,7 +7,7 @@ import { previewOf, toCommitPayload } from "@/lib/import/commit-rows";
 import { readAmazonVtr } from "@/lib/import/amazon-vtr";
 import { readShopifyOrders } from "@/lib/import/shopify-orders";
 import type { ImportSuccess } from "@/lib/import/types";
-import { amazonCsv, amazonRow, PII_MARK, shopifyCsv, shopifyOrder } from "./import-fixtures";
+import { AMAZON_HEADER, amazonCsv, amazonRow, PII_MARK, shopifyCsv, shopifyOrder } from "./import-fixtures";
 
 async function amazon(rows: Parameters<typeof amazonCsv>[0]): Promise<ImportSuccess> {
   const r = await readAmazonVtr(amazonCsv(rows));
@@ -137,5 +137,91 @@ describe("el CSV genérico no cambia", () => {
       aggregates: [{ period: "2026-01", arrivalCountry: "DE", source: "csv_generic", netCents: 100, currency: "GBP" }],
     });
     expect(r).toEqual({ ok: false, code: "bad_input" });
+  });
+});
+
+describe("revisión de seguridad de IMPORT-UI: avisos y orden de las exclusiones", () => {
+  it("M1: una venta que sale de otro Estado de la UE se guarda, se cuenta y deja un aviso (el umbral puede no aplicar, art. 73 LIVA)", async () => {
+    const r = toCommitPayload(
+      await amazon([
+        amazonRow(), // ES → DE, sale del propio país
+        amazonRow({ SALE_DEPART_COUNTRY: "PL", SALE_ARRIVAL_COUNTRY: "DE" }), // PL → DE: stock en Polonia
+        amazonRow({ SALE_DEPART_COUNTRY: "PL", SALE_ARRIVAL_COUNTRY: "FR" }),
+        amazonRow({ SALE_DEPART_COUNTRY: "GB", SALE_ARRIVAL_COUNTRY: "DE" }), // fuera de la UE: es una importación, no este aviso
+      ]),
+      { ownCountry: "ES" },
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.payload.notes.departure_other_eu).toBe(2);
+    // Las filas con salida desde Polonia SÍ cuentan en los totales.
+    expect(r.payload.rows.find((x) => x.destination_country === "FR")?.net_amount_cents).toBe(10_000);
+    expect(r.payload.rows.find((x) => x.destination_country === "DE")?.net_amount_cents).toBe(20_000);
+  });
+
+  it("M1: sin país de establecimiento no se puede saber si la salida es de otro Estado; sin salida desde otro Estado no hay aviso", async () => {
+    const unknown = toCommitPayload(await amazon([amazonRow({ SALE_DEPART_COUNTRY: "PL" })]), {});
+    expect(unknown.ok && unknown.payload.notes.departure_other_eu).toBeUndefined();
+    const own = toCommitPayload(await amazon([amazonRow(), amazonRow({ SALE_ARRIVAL_COUNTRY: "FR" })]), { ownCountry: "ES" });
+    expect(own.ok && own.payload.notes.departure_other_eu).toBeUndefined();
+    const shop = toCommitPayload(await shopify([shopifyOrder()]), { ownCountry: "ES" });
+    expect(shop.ok && shop.payload.notes).toEqual({});
+  });
+
+  it("L2: una venta a una empresa en otra moneda se cuenta como venta a empresa, no como «moneda que no es euro» (esa sí avisa)", async () => {
+    const r = toCommitPayload(
+      await amazon([
+        amazonRow(),
+        amazonRow({ TRANSACTION_CURRENCY_CODE: "GBP", BUYER_VAT_NUMBER: `${PII_MARK}VAT1` }), // empresa en libras
+        amazonRow({ TRANSACTION_CURRENCY_CODE: "GBP", SALE_ARRIVAL_COUNTRY: "US", TOTAL_ACTIVITY_VALUE_VAT_AMT: "0.00" }), // exportación en libras
+        amazonRow({ TRANSACTION_CURRENCY_CODE: "GBP" }), // venta normal en libras: esta sí es moneda
+      ]),
+      { ownCountry: "ES" },
+    );
+    expect(r.ok && r.payload.skipped).toMatchObject({ b2b_excluded: 1, not_distance_sale: 1, currency_not_eur: 1 });
+  });
+
+  it("L4: lo que cobra el mercado se deja fuera como proveedor presunto al importar, aunque el esquema no diga «DEEMED»", async () => {
+    const r = toCommitPayload(await amazon([amazonRow(), amazonRow({ TAX_COLLECTION_RESPONSIBILITY: "MARKETPLACE", SALE_ARRIVAL_COUNTRY: "IT" })]), { ownCountry: "ES" });
+    expect(r.ok && r.payload.skipped).toMatchObject({ deemed_supplier: 1 });
+    expect(r.ok && r.payload.rows.map((x) => x.destination_country)).toEqual(["DE"]);
+    expect(r.ok && r.payload.notes.collection_unknown).toBeUndefined();
+  });
+
+  it("L4: si no se sabe quién cobra el IVA (sin la columna), las filas se guardan y se anota para que la estimación lo avise", async () => {
+    const header = AMAZON_HEADER.filter((h) => h !== "TAX_COLLECTION_RESPONSIBILITY");
+    const read = await readAmazonVtr(amazonCsv([amazonRow(), amazonRow({ SALE_ARRIVAL_COUNTRY: "FR" })], { header }));
+    if (!read.ok) throw new Error(read.code);
+    const r = toCommitPayload(read, { ownCountry: "ES" });
+    expect(r.ok && r.payload.notes.collection_unknown).toBe(2);
+  });
+
+  it("M2: RETURN no resta (solo el REFUND): una venta, su reembolso y su devolución dejan 70,00", async () => {
+    const r = toCommitPayload(
+      await amazon([
+        amazonRow({ TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "100.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "19.00" }),
+        amazonRow({ TRANSACTION_TYPE: "REFUND", TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "30.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "5.70" }),
+        amazonRow({ TRANSACTION_TYPE: "RETURN", TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "30.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "5.70" }),
+      ]),
+      { ownCountry: "ES" },
+    );
+    expect(r.ok && r.payload.rows).toEqual([{ year: 2026, month: 1, destination_country: "DE", net_amount_cents: 7_000 }]);
+    expect(r.ok && r.payload.skipped).toMatchObject({ transaction_type_other: 1 });
+  });
+
+  it("L6: el mismo archivo de Shopify con «los precios incluyen IVA» tiene otra huella (no es un duplicado) y sin la opción conserva la de siempre", async () => {
+    // El mismo texto de archivo las tres veces (shopifyOrder numera los pedidos: otro pedido sería otro archivo).
+    const csv = shopifyCsv([shopifyOrder()]);
+    const read = async (opts: Parameters<typeof readShopifyOrders>[1]) => {
+      const r = await readShopifyOrders(csv, opts);
+      if (!r.ok) throw new Error(r.code);
+      return r;
+    };
+    const plain = await read({});
+    const again = await read({});
+    const withVat = await read({ pricesIncludeVat: true });
+    expect(again.fileSha256).toBe(plain.fileSha256);
+    expect(withVat.fileSha256).not.toBe(plain.fileSha256);
+    expect(withVat.fileSha256).toMatch(/^[0-9a-f]{64}$/);
   });
 });

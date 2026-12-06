@@ -2,7 +2,7 @@
  * IMPORT-UI: la ruta de subida de ventas con fuente (CSV genérico, informe de Amazon, exportación de Shopify) y modo (vista previa o guardado).
  * Mismo patrón que `sales-upload.test.ts`: dependencias simuladas, sin red ni base de datos.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CommitPayload } from "@/lib/import/commit-rows";
 import { MARKETPLACE_SALES_LIMITS } from "@/lib/import/limits";
 import type { SalesCommitter } from "@/server/sales/commit";
@@ -321,5 +321,64 @@ describe("topes de tamaño y de filas de Amazon y Shopify", () => {
     expect(calls.commit).toEqual([]);
     // Un tope de prueba más alto que el duro no sube nada: el de Amazon sigue en 100.000 filas (probado en el contrato).
     expect(MARKETPLACE_SALES_LIMITS.maxRows).toBe(100_000);
+  });
+});
+
+describe("partes del multipart (revisión de seguridad H1)", () => {
+  const rawPost = (raw: Uint8Array, contentType: string, query = "&source=amazon_vtr&mode=preview") =>
+    new Request(`http://localhost/api/app/upload/ventas/?entity=${ENTITY}${query}`, { method: "POST", body: raw as BodyInit, headers: { "content-type": contentType, "content-length": String(raw.byteLength) } });
+
+  it("un cuerpo de ~20 MB con cientos de miles de partes de un byte se rechaza rápido con 422 bad_input, SIN llamar a formData() ni al escritor", async () => {
+    const boundary = "----manyparts";
+    const part = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="f"; filename="a"\r\n\r\nx\r\n`, "latin1");
+    const end = Buffer.from(`--${boundary}--\r\n`, "latin1");
+    const n = Math.floor((maxRequestBytes("amazon_vtr") - end.length) / part.length);
+    const raw = new Uint8Array(n * part.length + end.length);
+    for (let i = 0; i < n; i++) raw.set(part, i * part.length);
+    raw.set(end, n * part.length);
+    expect(n).toBeGreaterThan(200_000);
+    expect(raw.byteLength).toBeLessThanOrEqual(maxRequestBytes("amazon_vtr"));
+    const formData = vi.spyOn(Response.prototype, "formData");
+    try {
+      const { deps, calls } = setup();
+      const t0 = performance.now();
+      const r = await handleSalesUpload(rawPost(raw, `multipart/form-data; boundary=${boundary}`), deps);
+      expect(r.status).toBe(422);
+      expect(await json(r)).toMatchObject({ ok: false, code: "bad_input" });
+      expect(formData).not.toHaveBeenCalled();
+      expect(calls.commit).toEqual([]);
+      expect(performance.now() - t0).toBeLessThan(1_500);
+      expect(uploadsInFlight()).toBe(0);
+    } finally {
+      formData.mockRestore();
+    }
+  });
+
+  it("un Content-Type multipart sin boundary utilizable se rechaza sin analizar el cuerpo", async () => {
+    const formData = vi.spyOn(Response.prototype, "formData");
+    try {
+      const { deps } = setup();
+      for (const ct of ["multipart/form-data", "multipart/form-data; boundary=", `multipart/form-data; boundary=${"x".repeat(71)}`]) {
+        const r = await handleSalesUpload(rawPost(new TextEncoder().encode("x"), ct), deps);
+        expect(r.status, ct).toBe(422);
+        expect(await json(r)).toMatchObject({ code: "bad_input" });
+      }
+      expect(formData).not.toHaveBeenCalled();
+    } finally {
+      formData.mockRestore();
+    }
+  });
+
+  it("cinco partes ya se rechazan; las cuatro del formulario de Shopify (file, notice, confirmPartial, pricesIncludeVat) pasan", async () => {
+    const { deps, calls } = setup();
+    const orders = shopifyCsv([shopifyOrder()]);
+    const five = form(orders, { confirmPartial: "1", pricesIncludeVat: "1", extra: "x" });
+    const r5 = await handleSalesUpload(post(five, "&source=shopify_orders&mode=save"), deps);
+    expect(r5.status).toBe(422);
+    expect(calls.commit).toEqual([]);
+    const four = form(orders, { confirmPartial: "1", pricesIncludeVat: "1" });
+    const r4 = await handleSalesUpload(post(four, "&source=shopify_orders&mode=save"), deps);
+    expect(r4.status).toBe(201);
+    expect(calls.commit).toHaveLength(1);
   });
 });

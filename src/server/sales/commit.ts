@@ -31,7 +31,8 @@ export function createSalesCommitter(): SalesCommitter | null {
           p_periods: p.periods,
           p_rows_read: p.rowsRead,
           p_rows_used: p.rowsUsed,
-          p_skipped: p.skipped,
+          // Los avisos que no descartan filas (ImportNotes) viajan en el mismo jsonb de recuentos: `parseSkipped` los ignora y `parseImportNotes` los lee.
+          p_skipped: { ...p.skipped, ...p.notes },
           p_rows: p.rows,
         });
         if (error) return { ok: false, error };

@@ -25,6 +25,8 @@ export interface VatCoreInput {
   /** `null` = perfil incompleto (se desconoce el stock). */
   stockMarkets: readonly string[] | null;
   oss: OssChoice;
+  /** Las importaciones vigentes de Amazon solo guardaron ventas con IVA cobrado por el vendedor (el mercado se dejó fuera al importar). */
+  amazonSellerCollected?: boolean;
 }
 
 export interface VatCoreResult {
@@ -49,7 +51,7 @@ export function stockCountriesOf(stockMarkets: readonly string[] | null, establi
 }
 
 export function computeVat(input: VatCoreInput): VatCoreResult {
-  const aggregation = aggregatesFromOssSales(input.ossSales);
+  const aggregation = aggregatesFromOssSales(input.ossSales, { amazonSellerCollected: input.amazonSellerCollected === true });
   const stockCountries = stockCountriesOf(input.stockMarkets, input.establishmentCountry);
   const ossFromRegistrations = input.registrations.some((r) => r.kind === "oss_union" && r.status === "granted");
   const ossApplied = input.oss === "auto" ? ossFromRegistrations : input.oss === "yes";

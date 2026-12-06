@@ -149,6 +149,9 @@ export interface SalesCopy {
     partialTitle: string;
     partialText: (periods: string) => string;
     partialConfirm: string;
+    /** Filas que salen de otro Estado de la UE distinto del de establecimiento: el umbral puede no aplicar (art. 73 LIVA). */
+    departureTitle: string;
+    departureText: (rows: number) => string;
     errors: Record<UiImportCode, string>;
     /** Mensajes que cambian en Amazon y Shopify (otro formato y otros topes que los del CSV genérico). */
     marketplaceErrors: (limits: { mb: number; rows: number }) => Partial<Record<UiImportCode, string>>;
@@ -399,6 +402,9 @@ const en: SalesCopy = {
     partialTitle: "Some months look incomplete",
     partialText: (p) => `The file does not cover all of ${p}. Importing replaces everything earlier files said about those months, so any sales missing from this file would no longer count.`,
     partialConfirm: "Import anyway",
+    departureTitle: "Goods shipped from another EU country",
+    departureText: (n) =>
+      `${n} ${n === 1 ? "row ships" : "rows ship"} from an EU country other than the one you are established in. Under art. 73 LIVA, the EUR 10,000 limit does not apply to intra-EU distance sales made, even partly, from another Member State, so destination VAT may be due from the first sale. ${n === 1 ? "This row is" : "These rows are"} still counted here. Confirm the position with a tax adviser.`,
     errors: {
       file_too_large: "The file is too large. The limit is 5 MB.",
       too_many_rows: "The file has too many rows. The limit is 50,000. Split it by month.",
@@ -650,6 +656,9 @@ const es: SalesCopy = {
     partialTitle: "Algunos meses parecen incompletos",
     partialText: (p) => `El archivo no cubre todo ${p}. Al importar se sustituye lo que decían los archivos anteriores sobre esos meses, así que las ventas que falten en este archivo dejarían de contar.`,
     partialConfirm: "Importar de todos modos",
+    departureTitle: "Mercancía enviada desde otro país de la UE",
+    departureText: (n) =>
+      `${n === 1 ? "1 fila sale" : `${n} filas salen`} de un país de la UE distinto de aquel en el que estás establecido. Según el art. 73 LIVA, el límite de 10.000 € no se aplica a las ventas a distancia intracomunitarias hechas, aunque sea en parte, desde otro Estado miembro, así que el IVA del país de destino puede deberse desde la primera venta. ${n === 1 ? "Esta fila se cuenta" : "Estas filas se cuentan"} igualmente aquí. Confirma tu caso con un asesor fiscal.`,
     errors: {
       file_too_large: "El archivo es demasiado grande. El límite es de 5 MB.",
       too_many_rows: "El archivo tiene demasiadas filas. El límite es de 50.000. Divídelo por meses.",
