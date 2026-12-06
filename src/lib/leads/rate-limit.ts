@@ -38,7 +38,26 @@ export interface ScopePolicy {
 }
 
 /** Públicos y anónimos: expulsan la más antigua (un formulario no puede dejar de atender a IP nuevas). */
-const EVICT_SCOPES = new Set(["lead", "mcp", "mcp-day", "mcp-link", "mcp-anon", "mcp-anon-link"]);
+const EVICT_SCOPES = new Set([
+  "lead",
+  "mcp",
+  "mcp-day",
+  "mcp-link",
+  "mcp-anon",
+  "mcp-anon-link",
+  // Acceso: claves que elige el anónimo (la dirección). Con «deny», 50.000 direcciones inventadas dejaban sin alta ni recuperación
+  // a todo el mundo durante 24 h (auditoría R1, F1). El tope por dirección lo garantiza la base (`auth_access_sends_today`), que
+  // no se vacía; una sola IP no puede vaciar su propio `ip_email` (20 claves por hora).
+  "auth-ip_email",
+  "auth-email",
+  "auth-email_strict",
+  "auth-email_day",
+  // Contadores de fallos que se anotan con `allow` y se consultan con `exhausted`: con «deny» y el mapa lleno, el fallo de una IP
+  // nueva no se anotaba y nunca llegaba a bloquearse (F2).
+  "basic-auth",
+  "calendar-feed-miss",
+  "calendar-feed-malformed",
+]);
 /** Alto valor: fallan cerrado cuando se llenan. Además, todo `auth-*` y todo `*-write` (escrituras de la app por usuario). */
 const DENY_SCOPES = new Set([
   "account-security",
@@ -49,13 +68,10 @@ const DENY_SCOPES = new Set([
   "calendar-action",
   "calendar-feed-change",
   "calendar-feed",
-  "calendar-feed-miss",
-  "calendar-feed-malformed",
   "calendar-feed-malformed-global",
   "calendar-feed-unknown-lookup",
   "billing",
   "offers",
-  "basic-auth",
 ]);
 const DENY_PATTERNS = [/^auth-/, /-write$/];
 

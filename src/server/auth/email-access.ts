@@ -290,9 +290,11 @@ export async function signUpWithEmailCore(deps: AccessDeps, raw: unknown): Promi
   const signupNext = wanted ? `${SIGNUP_NEXT}?next=${encodeURIComponent(wanted)}` : SIGNUP_NEXT;
 
   const result = await (async (): Promise<AccessResult> => {
-    // Tope diario persistente de la dirección: sin rotar ningún token ni gastar el tope global, y con la respuesta de siempre.
-    if (await overPersistentLimit(deps, "auth_signup", email)) return OK;
+    // Primero el tope global: con él agotado, la respuesta es la misma tenga la dirección cuenta o no (auditoría R1, F3: al revés,
+    // una cuenta con su tope persistente lleno respondía `ok` y una dirección sin cuenta «no disponible»). Después, el tope diario
+    // persistente de la dirección: sin rotar ningún token y con la respuesta de siempre.
     if (overGlobal(deps, "auth_signup")) return UNAVAILABLE_LATER;
+    if (await overPersistentLimit(deps, "auth_signup", email)) return OK;
     const requestLink = async (
       pwd: string,
       next: string,
@@ -407,14 +409,15 @@ export async function requestPasswordResetCore(deps: AccessDeps, raw: unknown): 
   if (limited(deps, "recovery", email)) return { ok: false, message: copy.server.tooMany };
   const started = deps.now();
 
-  // Tope diario persistente de la dirección: sin rotar ningún token ni gastar el tope global, y con la respuesta de siempre.
-  if (await overPersistentLimit(deps, "auth_recovery", email)) {
-    await padTo(deps, started);
-    return { ok: true };
-  }
+  // Primero el tope global (misma respuesta tenga la dirección cuenta o no, F3); después el persistente de la dirección, sin rotar
+  // ningún token y con la respuesta de siempre.
   if (overGlobal(deps, "auth_recovery")) {
     await padTo(deps, started);
     return { ok: false, message: copy.server.temporarilyUnavailable };
+  }
+  if (await overPersistentLimit(deps, "auth_recovery", email)) {
+    await padTo(deps, started);
+    return { ok: true };
   }
   try {
     const r = await admin.generateLink({ type: "recovery", email, options: { redirectTo: callbackLink(deps.siteUrl, RECOVERY_NEXT) } });

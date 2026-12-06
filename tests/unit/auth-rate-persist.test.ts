@@ -162,8 +162,20 @@ describe("límite persistente por dirección (antes de rotar el token y de manda
     expect(seen).toEqual([[kind, "ana@example.com"]]);
     // mismo tiempo mínimo de respuesta que el camino normal
     expect(f.clock.t - Date.parse("2026-12-06T10:00:00.000Z")).toBe(ACCESS_MIN_RESPONSE_MS);
-    // no gasta el tope global
-    expect(f.allowCalls.some((c) => c.startsWith("global:"))).toBe(false);
+    // el tope global se comprueba ANTES que el persistente (F3): con él agotado, la respuesta no depende de la cuenta
+    expect(f.allowCalls.at(-1)).toBe("global:access");
+  });
+
+  it("F3: con el tope global agotado, una cuenta con su tope persistente lleno y una dirección sin cuenta responden igual", async () => {
+    for (const run of [(d: AccessDeps) => requestPasswordResetCore(d, { email: "ana@example.com" }), (d: AccessDeps) => signUpWithEmailCore(d, signup())]) {
+      const asked: string[] = [];
+      const blocked = setup({ allow: (s) => s !== "global", sentToday: async () => (asked.push("b"), ACCESS_DAILY_MAX) });
+      const none = setup({ allow: (s) => s !== "global", sentToday: async () => (asked.push("n"), 0) });
+      expect(await run(blocked.deps)).toEqual(await run(none.deps));
+      // ni siquiera se consulta la base: el global decide primero
+      expect(asked).toEqual([]);
+      expect(blocked.generateLink).not.toHaveBeenCalled();
+    }
   });
 
   it("con uno menos del tope, sigue: la consulta va ANTES de generateLink", async () => {

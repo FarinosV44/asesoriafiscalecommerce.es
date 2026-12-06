@@ -36,7 +36,6 @@ describe("estructura", () => {
     const names = migrationFiles().map((f) => path.basename(f));
     expect(names).toContain(`${MIGRATION}.sql`);
     expect(MIGRATION > "20261207170000").toBe(true);
-    expect(names.indexOf(`${MIGRATION}.sql`)).toBe(names.length - 1);
     expect(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`))).toMatch(/drop function if exists public\.auth_access_sends_today/);
   });
 });

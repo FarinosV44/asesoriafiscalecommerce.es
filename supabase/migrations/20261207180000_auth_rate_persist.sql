@@ -37,7 +37,7 @@ begin
   end if;
   select count(*)::integer into v_n
     from public.email_log l
-   where l.user_id in (select u.id from auth.users u where u.email = lower(btrim(p_email)))
+   where l.user_id in (select u.id from auth.users u where u.email = lower(btrim(p_email)) and u.is_sso_user = false)
      and l.kind = p_kind
      and l.status in ('pending', 'sent', 'failed')
      and l.created_at > now() - interval '24 hours';

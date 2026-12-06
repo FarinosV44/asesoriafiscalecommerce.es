@@ -96,10 +96,31 @@ describe("un ámbito de alto valor lleno falla CERRADO y no libera a quien está
 
 describe("política por ámbito", () => {
   it("los ámbitos de alto valor y las escrituras por usuario fallan cerrado; los anónimos públicos conservan la expulsión", () => {
-    for (const p of ["auth-ip", "auth-ip-hour", "auth-email-day", "auth-global", "account-security", "registration-write", "service-request", "case-message", "epr-write", "document-write", "billing", "offers", "basic-auth", "calendar-feed", "calendar-feed-miss"]) {
+    for (const p of ["auth-ip", "auth-ip_hour", "auth-global", "auth-user_day", "account-security", "registration-write", "service-request", "case-message", "epr-write", "document-write", "billing", "offers", "calendar-feed"]) {
       expect(scopePolicy(p), p).toMatchObject({ whenFull: "deny" });
     }
     for (const p of ["lead", "mcp", "mcp-day", "mcp-link"]) expect(scopePolicy(p), p).toMatchObject({ whenFull: "evict" });
+    // Claves que elige el anónimo (la dirección) y contadores de fallos: expulsan dentro de su propio mapa (auditoría R1, F1 y F2).
+    for (const p of ["auth-ip_email", "auth-email", "auth-email_strict", "auth-email_day", "basic-auth", "calendar-feed-miss", "calendar-feed-malformed"]) {
+      expect(scopePolicy(p), p).toMatchObject({ whenFull: "evict", explicit: true });
+    }
+  });
+
+  it("F1: 50.000 direcciones inventadas desde 50.000 IP no dejan sin alta ni recuperación a una persona nueva", () => {
+    for (let i = 0; i < 50_000; i++) {
+      const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
+      allowAccess("ip_email", `${ip}|recovery:x${i}@example.com`, env, T0);
+      allowAccess("email_day", `recovery:x${i}@example.com`, env, T0);
+    }
+    const later = T0 + 2 * 60 * 60_000;
+    expect(allowAccess("ip_email", "198.51.100.4|recovery:nueva@example.com", env, later)).toBe(true);
+    expect(allowAccess("email_day", "recovery:nueva@example.com", env, later)).toBe(true);
+  });
+
+  it("F2: con el mapa de fallos lleno, los fallos de una IP nueva se siguen anotando y acaba bloqueada", () => {
+    for (let i = 0; i < 50_000; i++) allow(`basic-auth:10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`, 10, 15 * 60_000, T0);
+    for (let i = 0; i < 10; i++) allow("basic-auth:198.51.100.9", 10, 15 * 60_000, T0 + 1000);
+    expect(exhausted("basic-auth:198.51.100.9", 10, T0 + 2000)).toBe(true);
   });
 
   it("todo `allow(\"ámbito:…\")` del código tiene su ámbito clasificado (una unidad nueva no puede olvidar el suyo)", () => {
