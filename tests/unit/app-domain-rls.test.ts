@@ -437,7 +437,7 @@ describe("alta de empresa (create_entity)", () => {
 
 describe("expedientes por entidad", () => {
   it("open_client_case exige poder editar la entidad y deja el expediente enlazado", async () => {
-    const [{ id }] = await t.as<{ id: string }>(M, "aal1", `select public.open_client_case($1, 'eori', 'EORI', 'Necesitamos EORI.') as id`, [EA]);
+    const [{ id }] = await t.as<{ id: string }>(M, "aal1", `select public.open_client_case($1, 'eori-registration', 'EORI', 'Necesitamos EORI.') as id`, [EA]);
     expect(await one(`select client_id, entity_id from public.cases where id = $1`, [id])).toEqual({ client_id: M, entity_id: EA });
     expect((await t.as(AD, "aal1", `select id from public.cases where id = $1`, [id])).length).toBe(1);
     await expect(t.as(V, "aal1", `select public.open_client_case($1, 'oss', 'x', 'y')`, [EA])).rejects.toThrow(/permission denied/);

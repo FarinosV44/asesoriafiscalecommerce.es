@@ -1,3 +1,5 @@
+import { cleanCaseText } from "@/lib/app/case-text";
+
 /**
  * Utilidades PURAS de «Expedientes» del backoffice (estados, etiquetas, límites). Sin Next ni Supabase.
  */
@@ -42,11 +44,30 @@ export const isOpenCase = (status: string) => status !== "closed" && status !== 
 
 export const CASE_REPLY_MAX = 10_000;
 
-/** Respuesta del formulario: recortada y no vacía, o un motivo para mostrar. */
+/**
+ * Respuesta del formulario con el MISMO criterio que los mensajes del cliente y que el CHECK `case_messages_body_check` de la base
+ * (`cleanCaseText`: recortada, sin controles ni caracteres de dirección, tope en caracteres), o un motivo para mostrar.
+ */
 export function parseReplyBody(v: unknown): { ok: true; body: string } | { ok: false; reason: string } {
-  if (typeof v !== "string") return { ok: false, reason: "Escribe una respuesta." };
-  const body = v.replace(/\r\n/g, "\n").trim();
-  if (body.length === 0) return { ok: false, reason: "Escribe una respuesta." };
-  if (body.length > CASE_REPLY_MAX) return { ok: false, reason: `La respuesta no puede superar ${CASE_REPLY_MAX.toLocaleString("es-ES")} caracteres.` };
-  return { ok: true, body };
+  const r = cleanCaseText(v, CASE_REPLY_MAX);
+  if (r.ok) return { ok: true, body: r.value };
+  return { ok: false, reason: REPLY_BODY_TEXT[replyBodyResult(v) ?? "vacio"] };
+}
+
+/** Motivo de una respuesta rechazada, por clave de resultado (`?r=` de la ficha del panel). */
+export const REPLY_BODY_TEXT = {
+  vacio: "Escribe una respuesta.",
+  caracteres: "La respuesta tiene caracteres invisibles o de control que no se admiten. Quítalos (suelen venir al copiar de un correo o un PDF) y vuelve a enviarla.",
+  largo: `La respuesta no puede superar ${CASE_REPLY_MAX.toLocaleString("es-ES")} caracteres.`,
+} as const;
+export type ReplyBodyProblem = keyof typeof REPLY_BODY_TEXT;
+
+/**
+ * Clave de resultado de una respuesta que parseReplyBody rechaza (`caracteres`, `largo` o `vacio`), o null si es válida: el panel
+ * dice el motivo real en lugar de «Escribe una respuesta» (re-auditoría D9, I1).
+ */
+export function replyBodyResult(v: unknown): ReplyBodyProblem | null {
+  const r = cleanCaseText(v, CASE_REPLY_MAX);
+  if (r.ok) return null;
+  return r.reason === "chars" ? "caracteres" : r.reason === "too_long" ? "largo" : "vacio";
 }
