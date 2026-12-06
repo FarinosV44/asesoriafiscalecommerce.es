@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonNeutral, buttonPrimary, buttonSecondary, Disclosure, EmptyState, PageHeader, Panel, Pill, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
 import { LIMIT_KEYS, PLAN_LIMITS, type LimitKey, type PartialLimits, type PlanLimits } from "@/content/plan-limits";
 import { logAdmin } from "@/server/admin/audit";
@@ -81,13 +82,17 @@ function LimitFields({ prefix, values, defaults }: { prefix: string; values: Par
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
       {LIMIT_KEYS.map((k) =>
         k === "apiPrivate" ? (
-          <FilterField key={k} label={LIMIT_LABEL[k]}>
-            <select name="apiPrivate" defaultValue={limitText(values.apiPrivate)} className={inputClass}>
-              <option value="">{defaults ? `La del plan (${defaults.apiPrivate ? "incluida" : "no incluida"})` : "La del plan"}</option>
-              <option value="on">Incluida</option>
-              <option value="off">No incluida</option>
-            </select>
-          </FilterField>
+          <PremiumSelect
+            key={k}
+            name="apiPrivate"
+            label={LIMIT_LABEL[k]}
+            defaultValue={limitText(values.apiPrivate)}
+            options={[
+              { value: "", label: defaults ? `La del plan (${defaults.apiPrivate ? "incluida" : "no incluida"})` : "La del plan" },
+              { value: "on", label: "Incluida" },
+              { value: "off", label: "No incluida" },
+            ]}
+          />
         ) : (
           <FilterField key={k} label={LIMIT_LABEL[k]}>
             <input
@@ -279,14 +284,12 @@ export default async function AdminPlans({ searchParams }: Props) {
                 <FilterField label="Correo de la cuenta">
                   <input name="email" type="email" required maxLength={320} autoComplete="off" spellCheck={false} className={inputClass} />
                 </FilterField>
-                <FilterField label="Plan que se concede">
-                  <select name="plan_override" defaultValue="control" className={inputClass}>
-                    <option value="">Ninguno (solo límites)</option>
-                    {PLAN_IDS.map((p) => (
-                      <option key={p} value={p}>{PLAN_LABEL[p]}</option>
-                    ))}
-                  </select>
-                </FilterField>
+                <PremiumSelect
+                  name="plan_override"
+                  label="Plan que se concede"
+                  defaultValue="control"
+                  options={[{ value: "", label: "Ninguno (solo límites)" }, ...PLAN_IDS.map((p) => ({ value: p, label: PLAN_LABEL[p] }))]}
+                />
                 <FilterField label="Caduca (vacío = sin caducidad)">
                   <input name="expires" type="date" min={today} className={inputClass} />
                 </FilterField>

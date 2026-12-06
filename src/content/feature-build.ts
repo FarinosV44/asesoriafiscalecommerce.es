@@ -11,17 +11,17 @@
  */
 export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   // Gratis
-  "free.diagnosis": false,
+  "free.diagnosis": true, // D5: estado de cumplimiento por país a partir del perfil en /app/ y /app/paises/
   "free.calendar": true, // D6: calendario en /app/calendario/ (plazos, marcas, recordatorios y .ics)
-  "free.registrations": false,
-  "free.oss-counter": false,
+  "free.registrations": true, // D5: /app/paises/ con registros por país (altas, números, quién lo lleva)
+  "free.oss-counter": true, // D7: /app/ventas/ con entrada manual y contador del umbral de 10.000 €
   // Control
-  "control.everything-in-free": false,
+  "control.everything-in-free": true, // las cuatro funciones de Gratis están construidas
   "control.import": false,
-  "control.vat-estimate": false,
-  "control.epr-gpsr": false,
+  "control.vat-estimate": true, // VATEST: /app/iva/ con estimateVat y guarda de plan estimacion_iva
+  "control.epr-gpsr": true, // EPR en /app/epr/ y GPSR en /app/productos/ (integrados en feat/plataforma)
   "control.reports": false,
-  "control.seats": false,
+  "control.seats": true, // TEAM-UI: /app/ajustes/usuarios/ con plazas del plan (3 en Control)
   // Gestión (software + servicios)
   "gestion.control-included": false,
   "gestion.adviser": true,
@@ -30,14 +30,14 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "gestion.representation": true,
   // Empresa
   "empresa.multinational": false,
-  "empresa.multi-company": false,
+  "empresa.multi-company": true, // D4: /app/equipo/ y /app/equipo/nueva/ con tope de empresas por plan
   "empresa.integrations": true,
   "empresa.contact": false,
   "empresa.quote": true,
   // Módulos de la portada (pestañas del área privada)
-  "module.paises": false,
+  "module.paises": true, // D5: /app/paises/
   "module.calendario": true,
-  "module.umbral": false,
-  "module.documentos": false,
-  "module.servicios": false,
+  "module.umbral": true, // D7: /app/ventas/
+  "module.documentos": true, // D8: /app/documentos/ (subida con reescritura del PDF, D-078)
+  "module.servicios": true, // D9: /app/servicios/
 };
