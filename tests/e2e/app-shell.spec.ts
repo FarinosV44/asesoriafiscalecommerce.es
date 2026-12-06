@@ -2128,7 +2128,7 @@ test.describe("documentos (D8)", () => {
   const pick = (page: Page, file: Upload) => page.getByTestId("document-file").setInputFiles(file);
   const fillAndSend = async (page: Page, file: Upload, category: string) => {
     await pick(page, file);
-    await page.getByLabel("Category").selectOption({ label: category });
+    await pickOption(page.getByLabel("Category"), { label: category });
     await page.getByTestId("document-submit").click();
   };
   const noViolations = async (page: Page, label: string) => {
@@ -2186,7 +2186,7 @@ test.describe("documentos (D8)", () => {
     await expect(page.getByLabel("Name")).toHaveValue("Signed contract 2026");
     await page.getByTestId("document-submit").click();
     await expect(errorsOf(page)).toContainText("Choose a category from the list.");
-    await page.getByLabel("Category").selectOption({ label: "Contract" });
+    await pickOption(page.getByLabel("Category"), { label: "Contract" });
     await page.getByLabel("Expiry date").fill(day(200));
     await page.getByTestId("document-submit").click();
     await expect(page.getByTestId("document-uploaded")).toHaveText("Uploaded: Signed contract 2026.");
@@ -2218,7 +2218,7 @@ test.describe("documentos (D8)", () => {
     await setup(context, { members: roleMembers("owner") });
     await gotoReady(page, "/app/documentos/");
     await fillAndSend(page, { name: "form.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n1 0 obj\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>\nendobj\n") }, "Contract");
-    await expect(page.getByTestId("document-file-error")).toContainText("scripts, forms, attachments or automatic actions");
+    await expect(page.getByTestId("document-file-error")).toContainText("scripts, forms, attachments (including the XML inside an e-invoice) or automatic actions");
     expect(mock.docs).toHaveLength(0);
   });
 
@@ -2267,7 +2267,9 @@ test.describe("documentos (D8)", () => {
     await expect(page.locator("body")).not.toContainText("secreto-interno");
     expect(mock.docs).toHaveLength(0);
     expect(mock.docLog.filter((l) => l === "register" || l === "delete-row")).toEqual([]);
-    expect(mock.docLog).toEqual([expect.stringMatching(/^upload:/)]);
+    // A failed put may leave a partial object, so the server removes the path (upload.ts, round 4); it must not register or delete a row.
+    expect(mock.docLog).toEqual([expect.stringMatching(/^upload:/), "delete-object"]);
+    expect(mock.objects.size).toBe(0);
   });
 
   const MANY = (n: number) =>
@@ -2368,7 +2370,7 @@ test.describe("documentos (D8)", () => {
     await expect(errorsOf(page)).toContainText("Write a name for the document.");
     expect(mock.docLog).toEqual([]);
     await page.getByLabel("Name").fill("New name");
-    await page.getByLabel("Category").selectOption({ label: "Contract" });
+    await pickOption(page.getByLabel("Category"), { label: "Contract" });
     await page.getByLabel("Expiry date").fill(day(400));
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByTestId("document-saved")).toHaveText("Saved.");
@@ -2512,7 +2514,7 @@ test.describe("documentos (D8)", () => {
     await page.keyboard.press("Tab");
     await expect(page.getByLabel("Name")).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(page.getByLabel("Category")).toBeFocused();
+    await expect(page.getByRole("combobox", { name: "Category" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByLabel("Expiry date")).toBeFocused();
     // El campo de fecha del navegador tiene un tramo por día, mes y año: se sale de él con Tab hasta llegar al botón.
