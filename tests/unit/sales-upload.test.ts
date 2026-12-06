@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CommitPayload } from "@/lib/import/commit-rows";
 import type { EntityRole } from "@/server/app/entity-core";
 import type { SalesCommitter } from "@/server/sales/commit";
-import { MAX_REQUEST_BYTES, MAX_UPLOADS_PER_USER, handleSalesUpload, readBytesCapped, uploadsInFlight, uploadsInFlightFor, uploadsInFlightForIp, type SalesAccess, type SalesUploadDeps } from "@/server/sales/upload";
+import { MAX_REQUEST_BYTES, MAX_UPLOADS_IN_FLIGHT, MAX_UPLOADS_PER_USER, READ_LIMITS, handleSalesUpload, readBytesCapped, uploadIpKey, uploadsInFlight, uploadsInFlightFor, uploadsInFlightForIp, type SalesAccess, type SalesUploadDeps } from "@/server/sales/upload";
 
 const ENTITY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -11,10 +11,10 @@ const USER = "00000000-0000-4000-8000-0000000000a1";
 const IMPORT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const CSV = "month,destination_country,net_amount\n2026-01,DE,100.50\n2026-01,FR,20\n2026-02,DE,5\n";
 
-type Calls = { access: Array<{ entityId: unknown; minRole: EntityRole }>; commit: Array<{ entityId: string; userId: string; payload: CommitPayload }>; csvAllowed: number; committerBuilt: number; log: Array<{ op: string; code?: string }> };
+type Calls = { order: string[]; access: Array<{ entityId: unknown; minRole: EntityRole }>; commit: Array<{ entityId: string; userId: string; payload: CommitPayload }>; csvAllowed: number; committerBuilt: number; log: Array<{ op: string; code?: string }> };
 
 function setup(over: Partial<SalesUploadDeps> & { role?: EntityRole | null; commit?: SalesCommitter["commit"]; country?: string | null } = {}) {
-  const calls: Calls = { access: [], commit: [], csvAllowed: 0, committerBuilt: 0, log: [] };
+  const calls: Calls = { order: [], access: [], commit: [], csvAllowed: 0, committerBuilt: 0, log: [] };
   const committer: SalesCommitter = {
     commit:
       over.commit ??
@@ -27,12 +27,16 @@ function setup(over: Partial<SalesUploadDeps> & { role?: EntityRole | null; comm
   const deps: SalesUploadDeps = {
     lang: async () => "en",
     sameOrigin: () => true,
-    access: async (entityId, minRole) => {
+    // Igual que `requireEntityAccessLimited`: sesión, limitador y solo después la pertenencia.
+    access: async (entityId, minRole, allow) => {
       calls.access.push({ entityId, minRole });
+      calls.order.push("session");
+      if (!allow(USER)) return "rate";
+      calls.order.push("membership");
       const ok = role !== null && entityId === ENTITY && (["viewer", "member", "admin", "owner"].indexOf(role) >= ["viewer", "member", "admin", "owner"].indexOf(minRole));
       return ok ? ({ userId: USER, role: role!, country: over.country === undefined ? "ES" : over.country } satisfies SalesAccess) : null;
     },
-    allow: () => true,
+    allow: () => (calls.order.push("limiter"), true),
     csvAllowed: async () => (calls.csvAllowed++, true),
     committer: () => (calls.committerBuilt++, committer),
     log: (e) => calls.log.push(e),
@@ -82,6 +86,21 @@ describe("handleSalesUpload: orden de las comprobaciones", () => {
     const { deps, calls } = setup({ role });
     expect((await handleSalesUpload(post(form()), deps)).status).toBe(201);
     expect(calls.commit).toHaveLength(1);
+  });
+
+  it("orden de la guarda (B4): sesión, limitador y solo después la pertenencia", async () => {
+    const { deps, calls } = setup();
+    await handleSalesUpload(post(form()), deps);
+    expect(calls.order).toEqual(["session", "limiter", "membership"]);
+  });
+
+  it("quien repite la subida y está frenado por el limitador no gasta lecturas de pertenencia: 429 aunque ni siquiera sea de la empresa", async () => {
+    for (const role of ["member", null] as const) {
+      const { deps, calls } = setup({ allow: () => false, role });
+      const r = await handleSalesUpload(post(form()), deps);
+      expect(r.status, String(role)).toBe(429);
+      expect(calls.order).toEqual(["session"]);
+    }
   });
 
   it("sobre el límite por titular: 429 con Retry-After, sin leer el cuerpo", async () => {
@@ -339,6 +358,79 @@ describe("handleSalesUpload: subidas simultáneas", () => {
     await Promise.all(open);
     expect(uploadsInFlightForIp(ip)).toBe(0);
     expect(uploadsInFlight()).toBe(0);
+  });
+});
+
+describe("tope global de subidas simultáneas", () => {
+  it(`con ${MAX_UPLOADS_IN_FLIGHT} importaciones en curso de personas y direcciones distintas, la siguiente recibe 503 con Retry-After y no lee el cuerpo`, async () => {
+    const mp = { "content-type": "multipart/form-data; boundary=x" };
+    let n = 0;
+    const mk = (idle: number) => setup({ readLimits: { idleMs: idle, totalMs: 400 }, access: async () => ({ userId: `user-${n++}`, role: "member", country: "ES" }) }).deps;
+    const open: Array<Promise<Response>> = [];
+    for (let i = 0; i < MAX_UPLOADS_IN_FLIGHT; i += 1) open.push(handleSalesUpload(post(new ReadableStream<Uint8Array>({ start() {} }), ENTITY, mp), mk(150)));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(uploadsInFlight()).toBe(MAX_UPLOADS_IN_FLIGHT);
+    let read = false;
+    const body = new ReadableStream({ pull: (c) => ((read = true), c.close()) }, { highWaterMark: 0 });
+    const over = await handleSalesUpload(post(body, ENTITY, mp), mk(150));
+    expect(over.status).toBe(503);
+    expect(over.headers.get("retry-after")).toBe("5");
+    expect(await json(over)).toMatchObject({ ok: false, code: "unavailable" });
+    expect(read).toBe(false);
+    await Promise.all(open);
+    expect(uploadsInFlight()).toBe(0);
+  });
+});
+
+describe("uploadIpKey: IPv6 agrupada por /56 (B2)", () => {
+  it("dos /64 del mismo /56 comparten clave; otro /56 no; IPv4 e inexistente quedan como están", () => {
+    expect(uploadIpKey("2001:db8:1:2a00::/64")).toBe(uploadIpKey("2001:db8:1:2aff::/64"));
+    expect(uploadIpKey("2001:db8:1:2a00::/64")).not.toBe(uploadIpKey("2001:db8:1:2b00::/64"));
+    expect(uploadIpKey("203.0.113.9")).toBe("203.0.113.9");
+    expect(uploadIpKey(null)).toBeNull();
+  });
+});
+
+describe("readBytesCapped: caudal mínimo (B2)", () => {
+  const trickle = (bytesPerTick: number, everyMs: number) => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    return new ReadableStream<Uint8Array>({
+      start(c) {
+        timer = setInterval(() => c.enqueue(new Uint8Array(bytesPerTick)), everyMs);
+      },
+      cancel() {
+        clearInterval(timer);
+      },
+    });
+  };
+  const req = (body: ReadableStream) => new Request("http://x/", { method: "POST", body, duplex: "half" } as RequestInit);
+
+  it("un cliente que gotea (por debajo del mínimo, aunque nunca se quede callado) se corta pasado el margen", async () => {
+    const t0 = Date.now();
+    const out = await readBytesCapped(req(trickle(10, 15)), 1_000_000, { idleMs: 1000, totalMs: 5000, graceMs: 100, minBytesPerSec: 50_000 });
+    expect(out).toBe("timeout");
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+
+  it("sin caudal mínimo ese mismo goteo seguiría hasta el plazo total", async () => {
+    const out = await readBytesCapped(req(trickle(10, 15)), 1_000_000, { idleMs: 1000, totalMs: 300 });
+    expect(out).toBe("timeout");
+  });
+
+  it("un cliente que sube con normalidad no se corta", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        c.enqueue(new Uint8Array(64 * 1024));
+      },
+    });
+    const out = await readBytesCapped(req(body), 400_000, { idleMs: 1000, totalMs: 5000, graceMs: 0, minBytesPerSec: 50_000 });
+    expect(out).toBeNull();
+  });
+
+  it("los plazos por defecto: total de 60 s o menos y caudal mínimo exigido", () => {
+    expect(READ_LIMITS.totalMs).toBeLessThanOrEqual(60_000);
+    expect(READ_LIMITS.minBytesPerSec).toBeGreaterThan(0);
+    expect(READ_LIMITS.graceMs).toBeGreaterThan(0);
   });
 });
 

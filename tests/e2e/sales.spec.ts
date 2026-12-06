@@ -37,6 +37,8 @@ interface ImportRow {
   status: "completed" | "superseded";
   created_at: string;
   sha: string;
+  /** Recuentos de filas descartadas por código (columna `skipped` de `sales_imports`). */
+  skipped?: Record<string, number>;
 }
 interface Mock {
   role: string;
@@ -190,6 +192,22 @@ const vis = (l: Locator) => l.locator("visible=true");
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"];
 const overflow = (page: Page) => page.evaluate(() => ({ vw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth }));
 const csv = (text: string) => ({ name: "ventas.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+/**
+ * Elige una opción de un PremiumSelect (combobox con lista flotante en un portal): abre el selector, escribe en su buscador si lo tiene y
+ * pulsa la opción por su nombre accesible. Comprueba que el valor del selector es el esperado (`data-value`), igual que antes comprobaba
+ * el `<select>` nativo por valor.
+ */
+async function choose(page: Page, testId: string, label: string, value: string) {
+  const trigger = page.getByTestId(testId);
+  await trigger.click();
+  const menu = page.getByTestId(`${testId}-menu`);
+  await expect(menu).toBeVisible();
+  const search = menu.getByRole("searchbox");
+  if (await search.count()) await search.fill(label);
+  await menu.getByRole("option", { name: label, exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toHaveAttribute("data-value", value);
+}
 const eur = (cents: number) => `€${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
 
 // ── Sin sesión ──────────────────────────────────────────────────────────────────
@@ -255,8 +273,8 @@ test.describe("ventas (D7): entrada manual", () => {
     await page.getByRole("button", { name: c.form.save }).click();
     await expect(page.locator(".form-error").first()).toBeVisible();
     expect(mock.writes).toEqual([]);
-    await page.getByTestId("sales-form").getByLabel(c.form.month, { exact: true }).selectOption("3");
-    await page.getByTestId("sales-form").getByLabel(c.form.country, { exact: true }).selectOption("FR");
+    await choose(page, "sales-month", monthName(3), "3");
+    await choose(page, "sales-country", "France", "FR");
     await page.getByTestId("sales-form").getByLabel(c.form.amount).fill("1250.50");
     await page.getByRole("button", { name: c.form.save }).click();
     await expect(page.getByTestId("sales-notice")).toHaveText(c.page.saved);
@@ -269,9 +287,16 @@ test.describe("ventas (D7): entrada manual", () => {
   test("el país de la empresa no está entre los destinos y el mismo mes y país dos veces avisa en el campo", async ({ page, context }) => {
     await setup(context, { country: "ES", sales: [manual(1, 3, "FR", 100_00)] });
     await gotoReady(page, "/app/ventas/");
-    await expect(page.getByTestId("sales-form").getByLabel(c.form.country, { exact: true }).locator('option[value="ES"]')).toHaveCount(0);
-    await page.getByTestId("sales-form").getByLabel(c.form.month, { exact: true }).selectOption("3");
-    await page.getByTestId("sales-form").getByLabel(c.form.country, { exact: true }).selectOption("FR");
+    // El país de la empresa no está en la lista: al buscarlo no hay opciones.
+    await page.getByTestId("sales-country").click();
+    const countryMenu = page.getByTestId("sales-country-menu");
+    await countryMenu.getByRole("searchbox").fill("Spain");
+    await expect(countryMenu.getByRole("option")).toHaveCount(0);
+    await expect(countryMenu.getByRole("status")).toHaveText(c.form.noResults);
+    await page.keyboard.press("Escape");
+    await expect(countryMenu).toHaveCount(0);
+    await choose(page, "sales-month", monthName(3), "3");
+    await choose(page, "sales-country", "France", "FR");
     await page.getByTestId("sales-form").getByLabel(c.form.amount).fill("5");
     await page.getByRole("button", { name: c.form.save }).click();
     await expect(page.locator(".form-error")).toContainText(c.server.duplicate);
@@ -398,6 +423,8 @@ test.describe("ventas (D7): importación de CSV", () => {
     await expect(page.getByTestId("sales-upload-result")).toBeVisible();
     await vis(page.locator("#importaciones").getByRole("button", { name: new RegExp(`^${salesCopy("en").imports.removeButton}`) })).first().click();
     await expect(vis(page.getByText(salesCopy("en").imports.removeAsk)).first()).toBeVisible();
+    // Aviso del borrado (D7, M2): lo sustituido no vuelve a contar y subirlo otra vez saldría como duplicado.
+    await expect(vis(page.getByText(salesCopy("en").imports.removeNote)).first()).toContainText("come back as a duplicate");
     await vis(page.getByRole("button", { name: salesCopy("en").remove.confirm })).first().click();
     await expect(page.getByTestId("sales-notice")).toHaveText(salesCopy("en").page.importRemoved);
     expect(mock.imports).toEqual([]);
@@ -425,6 +452,7 @@ test.describe("ventas (D7): Inicio", () => {
 
 // ── Acabado visual y accesibilidad ─────────────────────────────────────────────────
 const WIDTHS = [320, 390, 768, 1024, 1280, 1920] as const;
+const monthName = (m: number) => new Date(2026, m - 1, 1).toLocaleString("en-US", { month: "long" });
 const populated = (): Parameters<typeof reset>[0] => ({
   sales: [
     manual(1, 1, "FR", 1_250_00),
@@ -436,24 +464,65 @@ const populated = (): Parameters<typeof reset>[0] => ({
   ],
   imports: [{ id: uuid(900), source: "csv_generic", periods: [`${YEAR}-03`, `${YEAR}-04`], rows_read: 124, rows_used: 118, status: "completed", created_at: `${YEAR}-04-18T10:00:00Z`, sha: "a".repeat(64) }],
 });
+/**
+ * Huecos verticales dentro de cada tarjeta y tarjetas apiladas: el propietario no quiere huecos ni alturas desiguales. Cada tarjeta ocupa su
+ * propia fila (ninguna comparte altura con otra, así que ninguna se estira) y dentro de ella el contenido no deja un vacío grande: se une
+ * el espacio vertical que ocupan todos sus descendientes y se mide el mayor tramo sin nada.
+ */
+const CARDS = ["#umbral", "#destinos", "#anadir", "#importar", "#entradas", "#importaciones"];
+const MAX_INNER_GAP = 72;
+function cardGeometry(page: Page, selectors: string[]) {
+  return page.evaluate((sels) => {
+    const out: Array<{ sel: string; top: number; bottom: number; left: number; right: number; maxGap: number }> = [];
+    for (const sel of sels) {
+      const card = document.querySelector(sel);
+      if (!card) continue;
+      const r = card.getBoundingClientRect();
+      const spans: Array<[number, number]> = [];
+      for (const el of Array.from(card.querySelectorAll("*"))) {
+        const b = el.getBoundingClientRect();
+        const st = getComputedStyle(el);
+        if (b.height <= 0 || b.width <= 0 || st.visibility === "hidden" || st.display === "none") continue;
+        // Solo cuenta lo que se ve: texto, controles, bordes y fondos; un contenedor transparente y sin borde no «rellena» nada.
+        const direct = Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== "");
+        const painted = st.backgroundColor !== "rgba(0, 0, 0, 0)" || parseFloat(st.borderTopWidth) > 0 || parseFloat(st.borderBottomWidth) > 0;
+        const control = /^(INPUT|BUTTON|SELECT|TEXTAREA|SVG|IMG|A|TD|TH|SUMMARY)$/i.test(el.tagName);
+        if (direct || painted || control) spans.push([b.top, b.bottom]);
+      }
+      spans.sort((x, y) => x[0] - y[0]);
+      let cursor = r.top;
+      let maxGap = 0;
+      for (const [t, bt] of spans) {
+        maxGap = Math.max(maxGap, t - cursor);
+        cursor = Math.max(cursor, bt);
+      }
+      maxGap = Math.max(maxGap, r.bottom - cursor);
+      out.push({ sel, top: r.top + window.scrollY, bottom: r.bottom + window.scrollY, left: r.left, right: r.right, maxGap });
+    }
+    return out;
+  }, selectors);
+}
 for (const lang of ["en", "es"] as const) {
   test.describe(`ventas (D7): acabado visual en ${lang}`, () => {
     for (const width of WIDTHS) {
-      test(`${width} px: sin desbordes, tarjetas de una fila a la misma altura, sin axe y con captura`, async ({ page, context }) => {
+      test(`${width} px: sin desbordes, cada tarjeta en su fila y sin huecos verticales, sin axe y con captura`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ reducedMotion: "reduce" });
         await setup(context, populated(), lang);
         await gotoReady(page, "/app/ventas/");
         const o = await overflow(page);
         expect(o.sw, `${lang} @${width}`).toBeLessThanOrEqual(o.vw);
-        // Las dos tarjetas de una misma fila (formulario e importación; contador y destinos) miden lo mismo cuando están una al lado de la otra.
-        const pairs: Array<[string, string, number]> = [["#anadir", '[data-testid="sales-import-card"]', 1280], ["#umbral", "#destinos", 1024]];
-        for (const [a, b, min] of pairs) {
-          if (width < min) continue;
-          const [ba, bb] = await Promise.all([page.locator(a).boundingBox(), page.locator(b).boundingBox()]);
-          expect(ba && bb, `${a} / ${b}`).toBeTruthy();
-          expect(Math.abs(ba!.height - bb!.height), `${lang} @${width} ${a} vs ${b}`).toBeLessThanOrEqual(1);
-          expect(Math.abs(ba!.y - bb!.y), `${lang} @${width} ${a} vs ${b} alineadas`).toBeLessThanOrEqual(1);
+        const cards = await cardGeometry(page, CARDS);
+        expect(cards.map((x) => x.sel), "todas las tarjetas existen").toEqual(CARDS);
+        for (let i = 0; i < cards.length; i += 1) {
+          const k = cards[i]!;
+          expect(k.maxGap, `${lang} @${width} ${k.sel}: hueco vertical dentro de la tarjeta`).toBeLessThanOrEqual(MAX_INNER_GAP);
+          // Una tarjeta por fila: empieza donde acaba la anterior (con su separación) y ocupa el mismo ancho.
+          if (i > 0) {
+            const p = cards[i - 1]!;
+            expect(k.top, `${lang} @${width} ${k.sel} bajo ${p.sel}`).toBeGreaterThanOrEqual(p.bottom - 1);
+            expect(Math.abs(k.left - p.left) + Math.abs(k.right - p.right), `${lang} @${width} ${k.sel} mismo ancho que ${p.sel}`).toBeLessThanOrEqual(2);
+          }
         }
         const { default: AxeBuilder } = await import("@axe-core/playwright");
         const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -461,5 +530,82 @@ for (const lang of ["en", "es"] as const) {
         await page.screenshot({ path: `docs/screenshots/d7/ventas-${lang}-${width}.png`, fullPage: true });
       });
     }
+    for (const width of [390, 1280] as const) {
+      test(`${width} px: el menú del selector de país se abre sin recortes ni desbordes`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await setup(context, populated(), lang);
+        await gotoReady(page, "/app/ventas/");
+        await page.locator("#anadir").scrollIntoViewIfNeeded();
+        await page.getByTestId("sales-country").click();
+        const menu = page.getByTestId("sales-country-menu");
+        await expect(menu).toBeVisible();
+        const b = await menu.boundingBox();
+        const vp = page.viewportSize()!;
+        expect(b, "menú").toBeTruthy();
+        expect(b!.x, `${lang} @${width} izquierda`).toBeGreaterThanOrEqual(0);
+        expect(b!.x + b!.width, `${lang} @${width} derecha`).toBeLessThanOrEqual(vp.width);
+        expect(b!.y, `${lang} @${width} arriba`).toBeGreaterThanOrEqual(0);
+        expect(b!.y + b!.height, `${lang} @${width} abajo`).toBeLessThanOrEqual(vp.height);
+        await expect(menu.getByRole("searchbox")).toBeFocused();
+        expect(await overflow(page).then((x) => x.sw <= x.vw)).toBe(true);
+        await page.screenshot({ path: `docs/screenshots/d7/ventas-selector-${lang}-${width}.png` });
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+        await expect(page.getByTestId("sales-country")).toBeFocused();
+      });
+    }
   });
 }
+
+// ── Lo que no se contó (M2) y la documentación de columnas plegada ──────────────────
+test.describe("ventas (D7): filas sin contar y columnas plegadas", () => {
+  const withSkips = (): Parameters<typeof reset>[0] => {
+    const base = populated()! as { sales: SaleRow[]; imports: ImportRow[] };
+    return {
+      ...base,
+      imports: [
+        { ...base.imports[0]!, skipped: { currency_not_eur: 7, bad_amount: 2, b2b_excluded: 40, own_country: 11 } },
+        { ...base.imports[0]!, id: uuid(901), sha: "b".repeat(64), status: "superseded", skipped: { currency_not_eur: 500 } },
+      ],
+    };
+  };
+  test("con filas descartadas por moneda o importe el contador lo dice siempre (9 filas, no las exclusiones deliberadas ni las de un archivo sustituido), en Ventas y en Inicio", async ({ page, context }) => {
+    await setup(context, withSkips());
+    for (const url of ["/app/ventas/", "/app/"]) {
+      await gotoReady(page, url);
+      const note = page.getByTestId("threshold-uncounted");
+      await expect(note, url).toBeVisible();
+      await expect(note, url).toContainText("9 rows in your imported files were left out");
+      await expect(note, url).toContainText("a currency other than euros");
+      await expect(note, url).toContainText("an amount we could not read");
+      await expect(note, url).toContainText("may be higher than shown");
+      await expect(note, url).not.toContainText("customer");
+    }
+  });
+  test("sin descartes, sin aviso; con un solo archivo sin euros y sin otras ventas, el aviso acompaña al estado «sin datos»", async ({ page, context }) => {
+    await setup(context, populated());
+    await gotoReady(page, "/app/ventas/");
+    await expect(page.getByTestId("threshold-uncounted")).toHaveCount(0);
+    await setup(context, { imports: [{ ...(populated()!.imports as ImportRow[])[0]!, skipped: { currency_not_eur: 12 } }] });
+    await gotoReady(page, "/app/ventas/");
+    await expect(page.getByTestId("threshold-no-data")).toBeVisible();
+    await expect(page.getByTestId("threshold-uncounted")).toContainText("12 rows");
+  });
+  test("en español, con el mismo recuento", async ({ page, context }) => {
+    await setup(context, withSkips(), "es");
+    await gotoReady(page, "/app/ventas/");
+    await expect(page.getByTestId("threshold-uncounted")).toContainText("9 filas de tus archivos importados se han dejado fuera");
+  });
+  test("la documentación de las columnas está plegada y se abre con el teclado", async ({ page, context }) => {
+    await setup(context);
+    await gotoReady(page, "/app/ventas/");
+    const details = page.getByTestId("sales-columns");
+    await expect(details).not.toHaveAttribute("open", "");
+    await expect(details.getByText("destination_country")).toBeHidden();
+    await details.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(details).toHaveAttribute("open", "");
+    await expect(details.getByText("destination_country")).toBeVisible();
+  });
+});

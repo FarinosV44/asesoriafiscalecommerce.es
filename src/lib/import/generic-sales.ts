@@ -20,6 +20,7 @@
  *    El resto de países (también fuera de la UE) se guardan: `ossThreshold` los cuenta o los excluye con su propio criterio.
  */
 import { normaliseCountry } from "@/rules/countries";
+import { GENERIC_SALES_LIMITS } from "./limits";
 import { MAX_ROW_CENTS, runSalesImport, type Columns, type Contribution, type ImportTestHooks, type RowMapper, type SalesImportOptions, type SourceSpec } from "./sales-common";
 import type { CsvInput } from "./stream-csv";
 import type { ImportResult } from "./types";
@@ -108,6 +109,9 @@ export const GENERIC_SPEC: SourceSpec = {
 };
 
 /** Lee el CSV genérico (plantilla de `/app/ventas/`) y devuelve solo agregados mensuales por país de destino, en euros. */
-export function readGenericSales(input: CsvInput, opts: SalesImportOptions = {}, hooks?: ImportTestHooks): Promise<ImportResult> {
-  return runSalesImport(input, [GENERIC_SPEC], opts, hooks);
+export function readGenericSales(input: CsvInput, opts: SalesImportOptions = {}, hooks: ImportTestHooks = {}): Promise<ImportResult> {
+  // Topes propios del CSV genérico (`limits.ts`): las pruebas pueden bajarlos aún más, nunca subirlos.
+  const maxBytes = Math.min(hooks.maxBytes ?? Infinity, GENERIC_SALES_LIMITS.maxBytes);
+  const maxRows = Math.min(hooks.maxRows ?? Infinity, GENERIC_SALES_LIMITS.maxRows);
+  return runSalesImport(input, [GENERIC_SPEC], opts, { ...hooks, maxBytes, maxRows });
 }

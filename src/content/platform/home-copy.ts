@@ -1,3 +1,4 @@
+import type { UncountedGroup } from "@/lib/app/sales-uncounted";
 import type { PlatformLang } from "@/lib/platform-lang";
 
 /**
@@ -49,6 +50,10 @@ export interface HomeCopy {
     hasOss: string;
     salesCta: string;
     lastYearLine: (amount: string, year: number) => string;
+    /** Aviso permanente de filas de archivos importados que no entraron en la cifra (auditoría de D7, M2). */
+    uncountedTitle: string;
+    uncounted: (total: number, reasons: string) => string;
+    uncountedReasons: Record<UncountedGroup, string>;
   };
   estimate: { label: string; advice: string };
 }
@@ -108,6 +113,16 @@ const en: HomeCopy = {
     hasOss: "You have an OSS registration on record, so this is for your information.",
     salesCta: "Enter your sales",
     lastYearLine: (a, y) => `${y}: ${a}`,
+    uncountedTitle: "Some rows in your files were not counted",
+    uncounted: (n, r) => `${n} ${n === 1 ? "row" : "rows"} in your imported files ${n === 1 ? "was" : "were"} left out: ${r}. ${n === 1 ? "It is" : "They are"} not in this figure, so your real sales may be higher than shown. Fix the file and import it again to count them.`,
+    uncountedReasons: {
+      currency: "a currency other than euros, or none",
+      amount: "an amount we could not read",
+      date: "a date we could not read",
+      country: "a destination we could not read",
+      customer: "a customer type we did not recognise",
+      negative: "months and countries with more refunds than sales",
+    },
   },
   estimate: { label: "Estimate, not a tax return", advice: "It is not tax or legal advice." },
 };
@@ -167,6 +182,16 @@ const es: HomeCopy = {
     hasOss: "Ya tienes un registro OSS, así que esto es solo informativo.",
     salesCta: "Introducir tus ventas",
     lastYearLine: (a, y) => `${y}: ${a}`,
+    uncountedTitle: "Hay filas de tus archivos sin contar",
+    uncounted: (n, r) => `${n === 1 ? "Una fila" : `${n} filas`} de tus archivos importados ${n === 1 ? "se ha dejado fuera" : "se han dejado fuera"}: ${r}. No ${n === 1 ? "está" : "están"} en esta cifra, así que tus ventas reales pueden ser mayores que las que ves. Corrige el archivo e impórtalo de nuevo para que cuenten.`,
+    uncountedReasons: {
+      currency: "una moneda que no es el euro, o ninguna",
+      amount: "un importe que no se ha podido leer",
+      date: "una fecha que no se ha podido leer",
+      country: "un destino que no se ha podido leer",
+      customer: "un tipo de cliente que no se reconoce",
+      negative: "meses y países con más devoluciones que ventas",
+    },
   },
   estimate: { label: "Estimación, no una declaración", advice: "No es asesoramiento fiscal ni jurídico." },
 };

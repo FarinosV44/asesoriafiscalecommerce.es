@@ -32,6 +32,8 @@ const rows = (entity: string) => t.db.query<{ id: string; year: number; month: n
   `select id, year, month, destination_country, net_amount_cents::text, source, import_id from public.oss_sales where entity_id = $1 order by year, month nulls first, destination_country, source`,
   [entity],
 );
+/** Cupo mensual de importaciones gastado por el propietario de facturación (todas las filas de `usage_counters` de la métrica). */
+const importsSpent = async (user: string) => (await t.one<{ n: number }>(`select coalesce(sum(value), 0)::int as n from public.usage_counters where user_id = $1 and metric = 'sales_imports'`, [user])).n;
 const visible = async (who: string | null, entity: string) => (await t.as(who, "aal1", `select id from public.oss_sales where entity_id = $1`, [entity])).length;
 
 async function csvPayload(csv: string, ownCountry = "ES") {
@@ -88,8 +90,10 @@ describe("D7: entrada manual (bajo RLS)", () => {
     await expect(addManual(OWNER, EA, 2026, null, "DE", 1)).rejects.toMatchObject({ code: "23505" });
   });
 
-  it("importes cero, negativos o enormes los rechaza la base aunque falle la validación del servidor", async () => {
+  it("importes negativos o por encima del máximo los rechaza la base aunque falle la validación del servidor; el cero SÍ lo admite la base (lo rechaza validateSale, no el CHECK)", async () => {
     for (const cents of [-1, 100_000_000_001]) await expect(addManual(OWNER, EA, 2025, 5, "ES", cents)).rejects.toThrow(/check|violates/);
+    expect((await addManual(OWNER, EA, 2025, 6, "ES", 0)).length).toBe(1);
+    await t.db.query(`delete from public.oss_sales where entity_id = $1 and year = 2025`, [EA]);
   });
 
   it("el cliente no puede fabricar filas de archivo ni enlazarlas a una importación", async () => {
@@ -146,12 +150,19 @@ describe("D7: importación del CSV genérico (sales_import_commit)", () => {
     expect(all.find((r) => r.source === "manual" && r.month === 1 && r.destination_country === "FR")).toBeTruthy();
   });
 
-  it("el mismo archivo otra vez es «duplicate»: ni filas nuevas ni cupo gastado; cualquier miembro con escritura (no el viewer)", async () => {
+  it("el mismo archivo otra vez es «duplicate»: ni filas nuevas, ni importación nueva, ni cupo gastado en usage_counters; cualquier miembro con escritura (no el viewer)", async () => {
     const p = await csvPayload(CSV1);
     const before = (await rows(EA)).rows.length;
+    const importsBefore = (await t.one<{ n: number }>(`select count(*)::int as n from public.sales_imports where entity_id = $1`, [EA])).n;
+    const spentBefore = await importsSpent(OWNER);
+    // No es vacuo: las importaciones anteriores de este bloque sí gastaron cupo, y es el del propietario de facturación, no el de quien sube.
+    expect(spentBefore).toBeGreaterThanOrEqual(1);
     const r = await commit(EA, MEMBER, p);
     expect(r[0].outcome).toBe("duplicate");
     expect((await rows(EA)).rows.length).toBe(before);
+    expect((await t.one<{ n: number }>(`select count(*)::int as n from public.sales_imports where entity_id = $1`, [EA])).n).toBe(importsBefore);
+    expect(await importsSpent(OWNER)).toBe(spentBefore);
+    expect(await importsSpent(MEMBER)).toBe(0);
     await expect(commit(EA, VIEWER, p)).rejects.toThrow(/permission denied/);
     await expect(commit(EO, OWNER, p)).rejects.toThrow(/permission denied/);
   });
@@ -168,9 +179,11 @@ describe("D7: importación del CSV genérico (sales_import_commit)", () => {
     expect(st.rows.map((x) => x.status).sort()).toEqual(["completed", "superseded"]);
   });
 
-  it("un destino igual al país de establecimiento y B2B no llegan a la base: el lector los descarta y los cuenta", async () => {
+  it("el lector descarta y cuenta el destino igual al país de establecimiento y las ventas B2B: el payload que llega a la base solo lleva el resto", async () => {
     const r = await readGenericSales("month,destination_country,net_amount,customer_type\n2026-03,DE,100,B2C\n2026-03,FR,100,B2B\n2026-03,IT,50,B2C\n", { ownCountry: "DE" });
     expect(r).toMatchObject({ ok: true, rowsUsed: 1, skipped: { own_country: 1, b2b_excluded: 1 } });
+    const p = toCommitPayload(r as never);
+    expect(p.ok && p.payload.rows.map((x) => x.destination_country)).toEqual(["IT"]);
   });
 
   it("el cliente no borra filas de archivo (solo sus filas manuales), pero sí la importación, que arrastra sus filas", async () => {

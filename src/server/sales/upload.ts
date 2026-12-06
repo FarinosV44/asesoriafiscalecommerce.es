@@ -1,10 +1,12 @@
 import { salesCopy, type UiImportCode } from "@/content/platform/sales-copy";
 import { toCommitPayload } from "@/lib/import/commit-rows";
 import { readGenericSales } from "@/lib/import/generic-sales";
-import { STREAM_CSV_LIMITS } from "@/lib/import/stream-csv";
+import { GENERIC_SALES_LIMITS } from "@/lib/import/limits";
+import { STREAM_SLICE_BYTES } from "@/lib/import/stream-csv";
 import type { ImportErrorCode, ImportSuccess, SkipReason, ImportWarning } from "@/lib/import/types";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { UUID_RE, type EntityRole } from "@/server/app/entity-core";
+import { groupIpKey } from "@/server/auth/ip-group";
 import { classifyDbError } from "@/server/db-errors";
 import type { SalesCommitter } from "./commit";
 
@@ -14,11 +16,11 @@ import type { SalesCommitter } from "./commit";
  * un tope (128 KB) y truncaría el archivo: esta ruta queda fuera del proxy (matcher de `src/proxy.ts`), así que TODA la guarda es de
  * aquí. Mismo patrón que la subida de documentos de D8 (`src/server/documents/upload.ts`).
  *
- * Orden: mismo origen (403, CSRF) → sesión con 2FA y condiciones, pertenencia a la empresa con rol member o superior (403) → límite por
- * titular (429) → multipart (415) → Content-Length (413) → función del plan `csv_generico` (402; antes de leer el cuerpo) → escritor
+ * Orden: mismo origen (403, CSRF) → sesión con 2FA y condiciones → límite por titular (429, ANTES de leer las pertenencias, como en
+ * `requireEntityAccessLimited`) → pertenencia a la empresa con rol member o superior (403) → multipart (415) → Content-Length (413) → función del plan `csv_generico` (402; antes de leer el cuerpo) → escritor
  * disponible (503) → subidas simultáneas de la persona, de la IP y del proceso (429/503) → cuerpo leído en streaming con tope de
  * bytes y plazo (413 / 408) → archivo presente (422) → AVISO DE ENCARGADO aceptado en el servidor (422) → lectura por lista blanca de
- * columnas con límites duros (30 MB, 300.000 filas, 20 s) → meses parciales sin confirmar (409) → `sales_import_commit` (cupo mensual
+ * columnas con los topes del CSV genérico (5 MB, 50.000 filas, 20 s; `GENERIC_SALES_LIMITS`) → meses parciales sin confirmar (409) → `sales_import_commit` (cupo mensual
  * y plan otra vez en la base de datos, sustitución por periodo, una importación en curso por empresa, huella para no importar dos
  * veces el mismo archivo). El archivo NO se guarda: solo agregados, huella y recuentos. Ningún texto de la base de datos ni valor del
  * archivo sale en la respuesta.
@@ -36,7 +38,11 @@ export interface SalesUploadDeps {
   lang(): Promise<PlatformLang>;
   /** Mismo origen: el Origin de la petición es el propio sitio. */
   sameOrigin(req: Request): boolean;
-  access(entityId: unknown, minRole: EntityRole): Promise<SalesAccess | null>;
+  /**
+   * Sesión verificada → `allow(userId)` → pertenencia y rol, en ese orden (quien repite la subida no gasta lecturas de la base).
+   * `"rate"` si el limitador la frena; null si no hay sesión, la empresa es ajena o falta rol.
+   */
+  access(entityId: unknown, minRole: EntityRole, allow: (userId: string) => boolean): Promise<SalesAccess | "rate" | null>;
   allow(userId: string): boolean;
   /** ¿Incluye el plan de la empresa la función `csv_generico`? (Con el cobro apagado, siempre.) */
   csvAllowed(access: SalesAccess, entityId: string): Promise<boolean>;
@@ -54,10 +60,16 @@ export interface SalesUploadDeps {
   log?(event: { op: string; code?: string }): void;
 }
 
+/**
+ * Clave de IP de los topes de subidas simultáneas: IPv4 tal cual e IPv6 agrupada por /56 (la del calendario de D6), porque quien
+ * controla un /64 cambia de /64 a voluntad y esquivaría un tope por /64. `null` si no hay IP identificable.
+ */
+export const uploadIpKey = (ipKey: string | null): string | null => (ipKey === null ? null : groupIpKey(ipKey, 56));
+
 const NO_STORE = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } as const;
 
 /** Cuerpo máximo: el archivo más la sobrecarga del multipart. */
-export const MAX_FILE_BYTES = STREAM_CSV_LIMITS.maxBytes;
+export const MAX_FILE_BYTES = GENERIC_SALES_LIMITS.maxBytes;
 export const MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024;
 
 type UploadStatusCode = UiImportCode;
@@ -94,8 +106,15 @@ export interface ReadLimits {
   idleMs: number;
   /** Tiempo máximo total de lectura del cuerpo. */
   totalMs: number;
+  /** Pasado este tiempo, el caudal medio debe ser al menos `minBytesPerSec`; si no, se corta (opcional: sin él no hay mínimo). */
+  graceMs?: number;
+  minBytesPerSec?: number;
 }
-export const READ_LIMITS: ReadLimits = { idleMs: 10_000, totalMs: 120_000 };
+/**
+ * Un archivo de 5 MB cabe en 60 s con 85 KB/s; el mínimo de 16 KB/s tras 10 s solo corta a quien gotea (un byte cada pocos segundos
+ * esquivaba el plazo de inactividad y retenía la ranura de la persona y de la IP los 120 s enteros; auditoría de D7, B2).
+ */
+export const READ_LIMITS: ReadLimits = { idleMs: 10_000, totalMs: 60_000, graceMs: 10_000, minBytesPerSec: 16 * 1024 };
 
 const TIMED_OUT = Symbol("timed-out");
 
@@ -133,6 +152,11 @@ export async function readBytesCapped(req: Request, maxBytes: number, limits: Re
       return null;
     }
     chunks.push(got.value);
+    const elapsed = Date.now() - startedAt;
+    if (limits.minBytesPerSec && elapsed > (limits.graceMs ?? 0) && (total * 1000) / elapsed < limits.minBytesPerSec) {
+      await reader.cancel().catch(() => {});
+      return "timeout";
+    }
   }
   const buf = new Uint8Array(total);
   let o = 0;
@@ -144,7 +168,7 @@ export async function readBytesCapped(req: Request, maxBytes: number, limits: Re
 }
 
 /**
- * Importaciones en curso en este proceso. Cada una retiene hasta ~30 MB (más copias al partir el multipart), así que se acota por
+ * Importaciones en curso en este proceso. Cada una retiene hasta ~5 MB (el archivo, una sola copia mientras se analiza), así que se acota por
  * persona y por IP (se toman ANTES de la ranura global: ni una cuenta ni varias desde una misma IP se llevan todas) y en total.
  */
 export const MAX_UPLOADS_IN_FLIGHT = 3;
@@ -162,13 +186,13 @@ export async function handleSalesUpload(req: Request, deps: SalesUploadDeps): Pr
   if (!deps.sameOrigin(req)) return respond(lang, "forbidden");
   const entityParam = new URL(req.url).searchParams.get("entity");
   const entityId = entityParam && UUID_RE.test(entityParam) ? entityParam.toLowerCase() : null;
-  const access = entityId ? await deps.access(entityId, "member") : null;
+  const access = entityId ? await deps.access(entityId, "member", deps.allow) : null;
+  if (access === "rate") return respond(lang, "too_many", { headers: { "Retry-After": "60" } });
   if (!access || !entityId) return respond(lang, "forbidden");
-  if (!deps.allow(access.userId)) return respond(lang, "too_many", { headers: { "Retry-After": "60" } });
   const contentType = req.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("multipart/form-data")) return respond(lang, "bad_type");
   if (Number(req.headers.get("content-length") ?? 0) > MAX_REQUEST_BYTES) return respond(lang, "too_large");
-  // La función de pago, antes de leer 30 MB: Gratis recibe el aviso de plan sin retener nada. La base de datos la vuelve a exigir.
+  // La función de pago, antes de leer el cuerpo: Gratis recibe el aviso de plan sin retener nada. La base de datos la vuelve a exigir.
   let allowed: boolean;
   try {
     allowed = await deps.csvAllowed(access, entityId);
@@ -219,7 +243,15 @@ export interface UploadSummary {
   warnings: ImportWarning[];
 }
 
-async function upload(req: Request, deps: SalesUploadDeps, committer: SalesCommitter, lang: PlatformLang, access: SalesAccess, entityId: string, contentType: string): Promise<Response> {
+/** Lo que se necesita del multipart. El cuerpo leído y el `FormData` no salen de esta función: solo queda el archivo. */
+type Parsed = { file: File; confirmed: boolean };
+
+/**
+ * Lee y parte el multipart. Devuelve la respuesta de error o el archivo. Al volver, el cuerpo en bruto y el formulario ya no se
+ * referencian: durante el análisis queda UNA copia del archivo, no tres (auditoría de D7, B1; el presupuesto de bytes común con la
+ * subida de documentos de D8 queda para la unidad IMPORTS).
+ */
+async function readForm(req: Request, deps: SalesUploadDeps, lang: PlatformLang, contentType: string): Promise<Parsed | Response> {
   const body = await readBytesCapped(req, MAX_REQUEST_BYTES, deps.readLimits);
   if (body === null) return respond(lang, "too_large");
   if (body === "timeout") return respond(lang, "upload_failed", { status: 408, headers: { Connection: "close" } });
@@ -230,16 +262,29 @@ async function upload(req: Request, deps: SalesUploadDeps, committer: SalesCommi
     return respond(lang, "failed");
   }
   const file = form.get("file");
-  if (!file || typeof file !== "object" || !("arrayBuffer" in file)) return respond(lang, "empty", { field: "file" });
+  if (!file || typeof file !== "object" || !("stream" in file)) return respond(lang, "empty", { field: "file" });
   // El aviso se exige en el servidor: la casilla del navegador solo orienta.
   if (form.get("notice") !== "accepted") return respond(lang, "notice_required", { field: "notice" });
-  const bytes = new Uint8Array(await (file as File).arrayBuffer());
-  if (bytes.byteLength === 0) return respond(lang, "empty", { field: "file" });
-  if (bytes.byteLength > MAX_FILE_BYTES) return respond(lang, "too_large", { field: "file" });
+  if (file.size === 0) return respond(lang, "empty", { field: "file" });
+  if (file.size > MAX_FILE_BYTES) return respond(lang, "too_large", { field: "file" });
+  return { file: file as File, confirmed: form.get("confirmPartial") === "1" };
+}
 
-  const read = await readGenericSales(bytes, { ...(access.country ? { ownCountry: access.country } : {}) }, deps.readerHooks);
+/**
+ * Entrega el archivo por porciones de 64 KB. `File.stream()` de Node devuelve el archivo ENTERO en un solo bloque (otra copia de
+ * hasta 5 MB viva durante todo el análisis) y `arrayBuffer()` también: cortando con `slice` solo hay una porción en memoria.
+ */
+async function* fileSlices(file: Blob): AsyncGenerator<Uint8Array, void, undefined> {
+  for (let off = 0; off < file.size; off += STREAM_SLICE_BYTES) yield new Uint8Array(await file.slice(off, off + STREAM_SLICE_BYTES).arrayBuffer());
+}
+
+async function upload(req: Request, deps: SalesUploadDeps, committer: SalesCommitter, lang: PlatformLang, access: SalesAccess, entityId: string, contentType: string): Promise<Response> {
+  const parsed = await readForm(req, deps, lang, contentType);
+  if (parsed instanceof Response) return parsed;
+  // Por porciones (`fileSlices`), no `arrayBuffer()`: no se materializa otra copia del archivo.
+  const read = await readGenericSales(fileSlices(parsed.file), { ...(access.country ? { ownCountry: access.country } : {}) }, deps.readerHooks);
   if (!read.ok) return respond(lang, read.code);
-  return finish(read, deps, committer, lang, access, entityId, form.get("confirmPartial") === "1");
+  return finish(read, deps, committer, lang, access, entityId, parsed.confirmed);
 }
 
 async function finish(read: ImportSuccess, deps: SalesUploadDeps, committer: SalesCommitter, lang: PlatformLang, access: SalesAccess, entityId: string, confirmed: boolean): Promise<Response> {

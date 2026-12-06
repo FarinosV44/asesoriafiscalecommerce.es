@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { saveSale } from "@/app/(plataforma)/app/sales-actions";
 import { buttonClasses } from "@/components/ui/button";
-import { FormAlert, SelectField, SubmitButton, TextField } from "@/components/ui/form";
+import { FormAlert, SubmitButton, TextField } from "@/components/ui/form";
 import { authCopy } from "@/content/platform/auth-copy";
 import { salesCopy } from "@/content/platform/sales-copy";
 import { ANNUAL, validateSale, type SaleField, type SaleInput } from "@/lib/app/sales-input";
@@ -12,9 +12,13 @@ import { monthName } from "@/lib/app/sales-format";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { compareCountries, countryLabel, EU27, normaliseCountry } from "@/rules/countries";
 import { AppLink } from "./ui/app-link";
+import { PremiumSelect } from "./ui/premium-select";
 import { Card } from "./ui/card";
 
 type El = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
+/** Ids de los selectores (botones combobox): sin `inputRef`, el foco al fallar la validación va por id. */
+const SELECT_IDS = { year: "sales-year-select", month: "sales-month-select", country: "sales-country-select" } as const;
+const focusField = (f: SaleField, refs: Partial<Record<SaleField, El>>) => (f === "amount" ? refs.amount : document.getElementById(SELECT_IDS[f as "year" | "month" | "country"]))?.focus();
 
 /**
  * Alta y edición manual de una entrada de ventas (solo para member, admin y owner; la página no lo pinta para viewer y el servidor lo
@@ -49,7 +53,7 @@ export function SalesForm({ lang, entityId, saleId, initial, today, ownCountry, 
     const checked = validateSale(v, { today, ownCountry });
     if (!checked.ok) {
       setErrors({ [checked.field]: c.errors[checked.code] });
-      return refs.current[checked.field]?.focus();
+      return focusField(checked.field, refs.current);
     }
     setErrors({});
     setLoading(true);
@@ -59,7 +63,7 @@ export function SalesForm({ lang, entityId, saleId, initial, today, ownCountry, 
     if (!r.ok) {
       if (r.field) {
         setErrors({ [r.field]: r.message });
-        return refs.current[r.field]?.focus();
+        return focusField(r.field, refs.current);
       }
       return setFailed(r.message);
     }
@@ -68,22 +72,20 @@ export function SalesForm({ lang, entityId, saleId, initial, today, ownCountry, 
   }
 
   return (
-    <form noValidate onSubmit={submit} data-testid="sales-form" aria-label={saleId ? c.form.editTitle : c.form.addTitle} className="h-full">
-      <Card id="anadir" fill className="scroll-mt-20" title={saleId ? c.form.editTitle : c.form.addTitle} description={c.form.lead}>
-        <div className="flex flex-1 flex-col gap-5">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <SelectField label={c.form.year} value={v.year} onChange={set("year")} options={years.map((y) => ({ value: String(y), label: String(y) }))} error={errors.year} inputRef={ref("year")} />
-            <SelectField label={c.form.month} placeholder={c.form.monthPlaceholder} value={v.month} onChange={set("month")} options={months} error={errors.month} inputRef={ref("month")} />
-          </div>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <SelectField label={c.form.country} placeholder={c.form.countryPlaceholder} value={v.country} onChange={set("country")} options={countries} error={errors.country} hint={c.form.countryHint} inputRef={ref("country")} />
+    <form noValidate onSubmit={submit} data-testid="sales-form" aria-label={saleId ? c.form.editTitle : c.form.addTitle}>
+      <Card id="anadir" className="scroll-mt-20" title={saleId ? c.form.editTitle : c.form.addTitle} description={c.form.lead}>
+        <div className="flex flex-col gap-5">
+          <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <PremiumSelect id={SELECT_IDS.year} testId="sales-year" label={c.form.year} value={v.year} onChange={set("year")} options={years.map((y) => ({ value: String(y), label: String(y) }))} error={errors.year} searchPlaceholder={c.form.searchPlaceholder} noResultsLabel={c.form.noResults} />
+            <PremiumSelect id={SELECT_IDS.month} testId="sales-month" label={c.form.month} placeholder={c.form.monthPlaceholder} value={v.month} onChange={set("month")} options={months} error={errors.month} searchPlaceholder={c.form.searchPlaceholder} noResultsLabel={c.form.noResults} />
+            <PremiumSelect id={SELECT_IDS.country} testId="sales-country" label={c.form.country} placeholder={c.form.countryPlaceholder} value={v.country} onChange={set("country")} options={countries} error={errors.country} hint={c.form.countryHint} searchPlaceholder={c.form.searchPlaceholder} noResultsLabel={c.form.noResults} />
             <TextField label={c.form.amount} value={v.amount} onChange={set("amount")} error={errors.amount} hint={c.form.amountHint} inputMode="text" autoComplete="off" maxLength={24} inputRef={ref("amount")} />
           </div>
           <p className="border-sand-300 bg-cream-100 text-ink-700 rounded-card border p-4 text-sm" data-testid="sales-mix-note">
             {c.entries.mixNote}
           </p>
           {failed && <FormAlert>{failed}</FormAlert>}
-          <div className="mt-auto flex flex-col gap-3 sm:flex-row sm:items-stretch">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
             <div className="sm:w-48">
               <SubmitButton loading={loading} loadingLabel={c.form.saving}>
                 {c.form.save}

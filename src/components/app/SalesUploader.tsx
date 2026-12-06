@@ -5,13 +5,14 @@ import { useRef, useState } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { CheckField, SubmitButton } from "@/components/ui/form";
 import { salesCopy, UPLOAD_ERROR_CODES, type UiImportCode } from "@/content/platform/sales-copy";
+import { GENERIC_SALES_LIMITS } from "@/lib/import/limits";
 import { IMPORT_ERROR_CODES, type ImportWarning, type SkipReason } from "@/lib/import/types";
 import { periodLabel } from "@/lib/app/sales-format";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { Alert } from "./ui/alert";
 
-/** Mismo tope que el lector (`STREAM_CSV_LIMITS.maxBytes`): se repite aquí solo para avisar antes de subir; el servidor lo vuelve a exigir. */
-const MAX_MB = 30;
+/** Mismo tope que el lector del CSV genérico (`GENERIC_SALES_LIMITS`): solo avisa antes de subir; el servidor lo vuelve a exigir. */
+const MAX_MB = GENERIC_SALES_LIMITS.maxBytes / (1024 * 1024);
 
 type Done = { outcome: "created" | "duplicate"; months: number; rowsUsed: number; skipped: Partial<Record<SkipReason, number>>; warnings: ImportWarning[] };
 const KNOWN = new Set<string>([...IMPORT_ERROR_CODES, ...UPLOAD_ERROR_CODES]);

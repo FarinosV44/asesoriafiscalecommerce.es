@@ -146,20 +146,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     ) : null;
 
   const importCard = (
-    <Card id="importar" fill title={c.importCard.title} description={c.importCard.lead} testId="sales-import-card">
+    <Card id="importar" title={c.importCard.title} description={c.importCard.lead} testId="sales-import-card">
       {!csvAllowed ? (
-        <div className="flex flex-1 flex-col gap-4">
+        <div className="flex flex-col gap-4">
           <Alert live={false} tone="info" title={c.importCard.planTitle} testId="sales-plan-gate">
             {c.importCard.planText}
           </Alert>
-          <div className="mt-auto">
+          <div>
             <a href={plansHref(lang)} className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
               {c.importCard.planCta}
             </a>
           </div>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col gap-4">
+        <div className="flex flex-col gap-4">
           <div>
             <a href="/app/ventas/plantilla/" download className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })} data-testid="sales-template">
               <AppIcon name="download" className="size-4" />
@@ -167,15 +167,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
             </a>
           </div>
           <div>
-            <h3 className="text-sm font-semibold">{c.importCard.columnsTitle}</h3>
-            <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
-              {c.importCard.columns.map((col) => (
-                <div key={col.name} className="contents">
-                  <dt className="font-mono font-semibold wrap-anywhere">{col.name}</dt>
-                  <dd className="text-ink-700">{col.text}</dd>
-                </div>
-              ))}
-            </dl>
+            {/* La documentación de las columnas va plegada: la plantilla descargable ya las trae y así la tarjeta no crece sin necesidad. */}
+            <details className="border-sand-300 rounded-card border" data-testid="sales-columns">
+              <summary className="focus-visible:outline-coral-600 rounded-card min-h-11 cursor-pointer px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">{c.importCard.columnsTitle}</summary>
+              <dl className="grid gap-x-4 gap-y-1.5 px-4 pb-4 text-sm sm:grid-cols-[auto_1fr]">
+                {c.importCard.columns.map((col) => (
+                  <div key={col.name} className="contents">
+                    <dt className="font-mono font-semibold wrap-anywhere">{col.name}</dt>
+                    <dd className="text-ink-700">{col.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
             <ul className="text-ink-700 mt-3 list-disc space-y-1 pl-5 text-sm">
               {c.importCard.rules.map((r) => (
                 <li key={r}>{r}</li>
@@ -223,10 +226,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
         </Alert>
       )}
 
-      <div className={destinationRows.length > 0 ? "grid items-stretch gap-6 lg:grid-cols-2" : ""}>
-        <ThresholdCard threshold={th} lang={lang} showSalesLink={false} />
-        {destinationRows.length > 0 && (
-          <Card id="destinos" fill title={c.destinations.title} description={c.destinations.lead(th.year)} testId="sales-destinations">
+      {/* Cada tarjeta en su propia fila a todos los anchos: dos columnas dejaban huecos verticales bajo la más corta. */}
+      <ThresholdCard threshold={th} lang={lang} showSalesLink={false} uncounted={view.uncounted} />
+      {destinationRows.length > 0 && (
+          <Card id="destinos" title={c.destinations.title} description={c.destinations.lead(th.year)} testId="sales-destinations">
             <DataTable
               caption={c.destinations.caption}
               columns={[
@@ -240,11 +243,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
               maxHeight="max-h-none"
             />
           </Card>
-        )}
-      </div>
+      )}
 
       {applies && canEdit && (
-        <div className="grid items-stretch gap-6 xl:grid-cols-2">
+        <>
           <SalesForm
             key={editRow?.id ?? "add"}
             lang={lang}
@@ -257,7 +259,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
             cancelHref={editRow ? "/app/ventas/" : undefined}
           />
           {importCard}
-        </div>
+        </>
       )}
 
       {applies && (

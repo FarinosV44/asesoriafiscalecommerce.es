@@ -1,5 +1,6 @@
 import { homeCopy } from "@/content/platform/home-copy";
 import { formatEuros } from "@/lib/app/format";
+import { UNCOUNTED_GROUPS, type Uncounted } from "@/lib/app/sales-uncounted";
 import type { PlatformLang } from "@/lib/platform-lang";
 import type { ThresholdStatus, ThresholdState } from "@/rules/status";
 import { statusCatalog } from "@/rules/status-text";
@@ -19,8 +20,30 @@ const BAR: Record<ThresholdState, string> = { below: "bg-success-700", near: "bg
  * el mensaje del estado, los avisos y la nota de estimación. Solo muestra lo que calcula `status.ts` con las ventas introducidas;
  * ningún importe sale de otra parte.
  */
-export function ThresholdCard({ threshold: th, lang, showSalesLink = true }: { threshold: ThresholdStatus; lang: PlatformLang; /** Falso en la propia pantalla de ventas (D7): enlazarse a sí misma no sirve. */ showSalesLink?: boolean }) {
+export function ThresholdCard({
+  threshold: th,
+  lang,
+  showSalesLink = true,
+  uncounted = null,
+}: {
+  threshold: ThresholdStatus;
+  lang: PlatformLang;
+  /** Falso en la propia pantalla de ventas (D7): enlazarse a sí misma no sirve. */
+  showSalesLink?: boolean;
+  /** Filas de archivos importados que no entraron en la cifra (otra moneda, importe ilegible…): aviso permanente (D7, M2). */
+  uncounted?: Uncounted | null;
+}) {
   const c = homeCopy(lang).threshold;
+  const uncountedNote = uncounted ? (
+    <Alert live={false} tone="warn" title={c.uncountedTitle} testId="threshold-uncounted">
+      {c.uncounted(
+        uncounted.total,
+        UNCOUNTED_GROUPS.filter((g) => uncounted.groups[g])
+          .map((g) => c.uncountedReasons[g])
+          .join("; "),
+      )}
+    </Alert>
+  ) : null;
   const salesLink = SALES_ROUTE_READY && showSalesLink;
   const catalog = statusCatalog(lang);
   const applies = th.state !== "not_applicable";
@@ -35,6 +58,7 @@ export function ThresholdCard({ threshold: th, lang, showSalesLink = true }: { t
           <Alert live={false} tone="info" title={c.noSalesTitle} testId="threshold-no-data">
             {c.noSales}
           </Alert>
+          {uncountedNote}
           {salesLink && (
             <div>
               <AppLink href="/app/ventas/" className={buttonClasses({ variant: "ghost", className: "w-full sm:w-auto" })}>
@@ -51,7 +75,7 @@ export function ThresholdCard({ threshold: th, lang, showSalesLink = true }: { t
     <Card id="umbral" title={c.title} description={c.lead} fill testId="threshold-card">
       <div className="flex flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Pill tone={TONE[th.state]} className="whitespace-normal">
+          <Pill tone={TONE[th.state]} className="whitespace-normal" testId="threshold-state">
             {catalog.thresholdState[th.state]}
           </Pill>
         </div>
@@ -81,6 +105,7 @@ export function ThresholdCard({ threshold: th, lang, showSalesLink = true }: { t
             ))}
           </ul>
         )}
+        {uncountedNote}
         {th.hasOssRegistration && applies && <p className="text-ink-700 text-sm">{c.hasOss}</p>}
         {salesLink && applies && (
           <div>

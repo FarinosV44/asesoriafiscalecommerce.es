@@ -108,6 +108,8 @@ export const config = {
   // staging no le pide contraseña. La ruta valida la firma de Stripe por sí misma. Con trailingSlash, la URL registrada en
   // Stripe debe acabar en barra. Lo mismo vale para las subidas de archivos del área privada (`/api/app/upload/…`, D7 y D8): un archivo
   // de hasta 10 MB se truncaría en silencio con ese tope. Esas rutas no cuentan con el proxy: cada una comprueba por sí misma el mismo
-  // origen, la sesión con segundo factor, la pertenencia y el rol (ver src/server/documents/upload.ts).
-  matcher: ["/((?!_next/static|_next/image|brand/|og.png|api/stripe/webhook/?$|api/app/upload/).*)"],
+  // origen, la sesión con segundo factor, la pertenencia y el rol (ver src/server/documents/upload.ts). Se enumeran las rutas EXACTAS
+  // (con o sin barra final), no el prefijo: una ruta nueva bajo `api/app/upload/` pasa por el proxy hasta que se añada aquí a propósito
+  // (la prueba de proxy.test.ts recorre los `route.ts` de esa carpeta y los compara con la lista revisada).
+  matcher: ["/((?!_next/static|_next/image|brand/|og.png|api/stripe/webhook/?$|api/app/upload/(?:ventas|documentos)/?$).*)"],
 };

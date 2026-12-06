@@ -137,6 +137,7 @@ describe("tarjetas de la pantalla", () => {
     expect(html).toContain("€9,123.45");
     expect(html).toContain("€10,000.00");
     expect(html).toContain('role="meter"');
+    expect(html).toContain('data-testid="threshold-state"');
     expect(html).toContain('aria-valuenow="91"');
     expect(html).toMatch(/91% of the threshold/);
     expect(html).toContain("Close to the threshold");
@@ -152,11 +153,12 @@ describe("tarjetas de la pantalla", () => {
   it("sin ventas registradas (ni este año ni el anterior) el umbral es un estado neutro: sin píldora, sin cifra, sin medidor ni mensaje de «por debajo»; la nota se mantiene", () => {
     const none = buildStatusView({ entity: { country: "DE", vatNumber: null, createdAt: "" }, detail: { complianceProfile: {}, intraEuOperations: null, intrastatObliged: null }, registrations: [], sales: [], today: "2026-12-05", lang: "en" });
     for (const lang of ["en", "es"] as const) {
-      // Sin el enlace a Ventas: el botón también es una píldora y aquí se comprueba que no hay píldora de estado.
-      const html = render(createElement(ThresholdCard, { threshold: { ...none.threshold, lang }, lang, showSalesLink: false }));
+      // El caso real de Inicio (con el enlace a Ventas, que lleva un botón): la píldora de estado se identifica por su testid.
+      const html = render(createElement(ThresholdCard, { threshold: { ...none.threshold, lang }, lang }));
+      expect(html).toMatch(/href="\/app\/ventas\/?"/);
+      expect(html).not.toContain('data-testid="threshold-state"');
       expect(html).toContain('data-testid="threshold-no-data"');
       expect(html).toContain(lang === "en" ? "No sales data yet" : "Aún no hay datos de ventas");
-      expect(html).not.toContain("rounded-pill");
       expect(html).not.toContain("threshold-message");
       expect(html).not.toContain("threshold-amount");
       expect(html).not.toContain('role="meter"');

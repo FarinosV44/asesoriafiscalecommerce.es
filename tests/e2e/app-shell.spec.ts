@@ -378,6 +378,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   };
   if (p === "/rest/v1/documents" || (p === "/rest/v1/deadline_marks" && !calendarMode)) return send(res, 200, []);
   if (p === "/rest/v1/oss_sales" && req.method === "GET") return send(res, 200, pageOf(mock.sales));
+  // Inicio lee las importaciones vigentes para avisar de las filas sin contar (D7, M2): sin importaciones.
+  if (p === "/rest/v1/sales_imports" && req.method === "GET") return send(res, 200, pageOf([]));
   if (p === "/rest/v1/custom_deadlines" && req.method === "GET" && !calendarMode) return send(res, 200, pageOf(mock.customDeadlines));
   if (p === "/rest/v1/country_registrations" && !calendarMode) {
     const eq = (k: string) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
@@ -2748,7 +2750,7 @@ test.describe("Inicio y Países y registros (D5)", () => {
   const sales = [{ year: YEAR, month: 3, destination_country: "FR", net_amount_cents: 912_345, source: "manual" }];
   const table = (page: Page) => page.locator("#registros table:visible");
 
-  test("Inicio con el perfil contestado: estado por país, plazos, umbral OSS, notas de estimación con versiones y sin enlace a Ventas", async ({ page, context }) => {
+  test("Inicio con el perfil contestado: estado por país, plazos, umbral OSS, notas de estimación con versiones y enlace a Ventas (D7)", async ({ page, context }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await setup(context, withProfile("owner", { sales }));
     const csp = watchCsp(page);
@@ -2771,7 +2773,8 @@ test.describe("Inicio y Países y registros (D5)", () => {
     expect(await page.getByTestId("estimate-note").count()).toBeGreaterThanOrEqual(3);
     await expect(page.getByTestId("estimate-versions").first()).toContainText(/Rules .* · Status .*/);
     await expect(page.getByTestId("estimate-note").first()).toContainText("not tax or legal advice");
-    await expect(page.locator('a[href*="/app/ventas"]')).toHaveCount(0);
+    // D7 creó /app/ventas/: el contador de Inicio enlaza a ella (antes de D7 no había enlace) y el menú tiene su pestaña.
+    await expect(page.getByTestId("threshold-card").locator('a[href*="/app/ventas"]')).toHaveCount(1);
     const nav = page.getByRole("navigation", { name: "Private area" });
     await expect(nav.getByRole("link", { name: "Countries", exact: true })).toBeVisible();
     expect(csp).toEqual([]);

@@ -71,7 +71,7 @@ export function allowSalesWrite(userId: string, now = Date.now()): boolean {
   return allow(`sales-write:${userId}`, 60, 60_000, now);
 }
 
-/** Subidas de CSV de ventas (D7): 5 por minuto y titular (cada una retiene hasta 30 MB en memoria mientras se lee). */
+/** Subidas de CSV de ventas (D7): 5 por minuto y titular (cada una retiene hasta 5 MB en memoria mientras se lee). */
 export function allowSalesUpload(userId: string, now = Date.now()): boolean {
   return allow(`sales-upload:${userId}`, 5, 60_000, now);
 }

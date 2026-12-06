@@ -75,6 +75,9 @@ export interface SalesCopy {
     country: string;
     countryPlaceholder: string;
     countryHint: string;
+    /** Buscador y mensaje vacío del selector de listas largas (países). */
+    searchPlaceholder: string;
+    noResults: string;
     amount: string;
     amountHint: string;
     save: string;
@@ -218,6 +221,8 @@ const en: SalesCopy = {
     country: "Destination country",
     countryPlaceholder: "Choose a country",
     countryHint: "Only EU countries other than the one your company is established in.",
+    searchPlaceholder: "Search countries",
+    noResults: "No matches",
     amount: "Net sales in euros",
     amountHint: "Without VAT, for example 1250.50 or 1250,50.",
     save: "Save",
@@ -289,8 +294,8 @@ const en: SalesCopy = {
     partialText: (p) => `The file does not cover all of ${p}. Importing replaces everything earlier files said about those months, so any sales missing from this file would no longer count.`,
     partialConfirm: "Import anyway",
     errors: {
-      file_too_large: "The file is too large. The limit is 30 MB.",
-      too_many_rows: "The file has too many rows. The limit is 300,000. Split it by month.",
+      file_too_large: "The file is too large. The limit is 5 MB.",
+      too_many_rows: "The file has too many rows. The limit is 50,000. Split it by month.",
       too_many_columns: "The file has too many columns.",
       cell_too_long: "A cell in the file is too long.",
       timeout: "Reading the file took too long. Try a smaller file.",
@@ -311,7 +316,7 @@ const en: SalesCopy = {
       forbidden: "You do not have permission to import sales for this company.",
       not_found: "We could not find that company.",
       bad_type: "Send the file as a form upload.",
-      too_large: "The file is too large. The limit is 30 MB.",
+      too_large: "The file is too large. The limit is 5 MB.",
       empty: "Choose a file first.",
       notice_required: "Confirm that you have read the notice about how we handle your file.",
       plan_limit: "CSV import is part of the Control plan. Upgrade to import files.",
@@ -337,7 +342,7 @@ const en: SalesCopy = {
     remove: (label) => `Delete import ${label}`,
     removeButton: "Delete",
     removeAsk: "Delete this import and its sales?",
-    removeNote: "Months it covered will have no file data until you import again. Your monthly import allowance is not given back.",
+    removeNote: "Months it covered will have no file data until you import again. A file it replaced does not count again: if you upload that file again it will come back as a duplicate, unless you first delete its “Replaced by a newer file” entry. Your monthly import allowance is not given back.",
     emptyTitle: "No files imported yet",
     emptyText: "When you import a CSV file it will be listed here, by the months it covers.",
     more: (n) => `+${n} more`,
@@ -392,6 +397,8 @@ const es: SalesCopy = {
     country: "País de destino",
     countryPlaceholder: "Elige un país",
     countryHint: "Solo países de la UE distintos de aquel donde está establecida tu empresa.",
+    searchPlaceholder: "Buscar país",
+    noResults: "Sin resultados",
     amount: "Ventas netas en euros",
     amountHint: "Sin IVA, por ejemplo 1250,50 o 1250.50.",
     save: "Guardar",
@@ -463,8 +470,8 @@ const es: SalesCopy = {
     partialText: (p) => `El archivo no cubre todo ${p}. Al importar se sustituye lo que decían los archivos anteriores sobre esos meses, así que las ventas que falten en este archivo dejarían de contar.`,
     partialConfirm: "Importar de todos modos",
     errors: {
-      file_too_large: "El archivo es demasiado grande. El límite es de 30 MB.",
-      too_many_rows: "El archivo tiene demasiadas filas. El límite es de 300.000. Divídelo por meses.",
+      file_too_large: "El archivo es demasiado grande. El límite es de 5 MB.",
+      too_many_rows: "El archivo tiene demasiadas filas. El límite es de 50.000. Divídelo por meses.",
       too_many_columns: "El archivo tiene demasiadas columnas.",
       cell_too_long: "Una celda del archivo es demasiado larga.",
       timeout: "Leer el archivo ha tardado demasiado. Prueba con uno más pequeño.",
@@ -485,7 +492,7 @@ const es: SalesCopy = {
       forbidden: "No tienes permiso para importar ventas de esta empresa.",
       not_found: "No hemos encontrado esa empresa.",
       bad_type: "Envía el archivo como una subida de formulario.",
-      too_large: "El archivo es demasiado grande. El límite es de 30 MB.",
+      too_large: "El archivo es demasiado grande. El límite es de 5 MB.",
       empty: "Elige primero un archivo.",
       notice_required: "Confirma que has leído el aviso sobre cómo tratamos tu archivo.",
       plan_limit: "La importación de CSV es del plan Control. Cambia de plan para importar archivos.",
@@ -511,7 +518,7 @@ const es: SalesCopy = {
     remove: (label) => `Borrar la importación ${label}`,
     removeButton: "Borrar",
     removeAsk: "¿Borrar esta importación y sus ventas?",
-    removeNote: "Los meses que cubría quedarán sin datos de archivo hasta que importes de nuevo. Tu cupo mensual de importaciones no se devuelve.",
+    removeNote: "Los meses que cubría quedarán sin datos de archivo hasta que importes de nuevo. Un archivo que esta importación sustituyó no vuelve a contar: si lo subes otra vez, saldrá como duplicado salvo que antes borres su entrada «Sustituido por uno más reciente». Tu cupo mensual de importaciones no se devuelve.",
     emptyTitle: "Todavía no has importado ningún archivo",
     emptyText: "Cuando importes un CSV aparecerá aquí, con los meses que cubre.",
     more: (n) => `+${n} más`,

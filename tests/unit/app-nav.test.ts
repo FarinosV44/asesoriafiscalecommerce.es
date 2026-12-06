@@ -63,7 +63,7 @@ describe("nav-config: contrato del menú", () => {
     const nav = [...APP_NAV, extra];
     const groups = navByGroup(nav);
     expect(groups.map((g) => g.group.id)).toEqual(["resumen", "cumplimiento", "gestion", "cuenta"]);
-    expect(groups[1]!.items.map((n) => n.id)).toEqual(["paises", "calendario"]);
+    expect(groups[1]!.items.map((n) => n.id)).toEqual(["paises", "calendario", "ventas"]);
     expect(groups[2]!.items.map((n) => n.id)).toEqual(["servicios", "extra"]);
     // Una entrada con `enabled: false` no sale aunque esté en la lista.
     expect(visibleNav([...nav, { ...extra, id: "x", href: "/app/x/", enabled: false }]).some((n) => n.id === "x")).toBe(false);

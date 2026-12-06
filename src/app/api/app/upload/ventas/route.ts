@@ -2,11 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { limitIp } from "@/lib/client-ip";
 import { sameOriginRequest } from "@/lib/security/same-origin";
 import { platformLang } from "@/lib/platform-i18n";
-import { requireEntityAccess } from "@/server/app/entity";
+import { requireEntityAccessLimited } from "@/server/app/entity";
 import { allowSalesUpload } from "@/server/auth/limiters";
 import { featureAccess, loadEntityEntitlements } from "@/server/billing/entitlements";
 import { createSalesCommitter } from "@/server/sales/commit";
-import { handleSalesUpload } from "@/server/sales/upload";
+import { handleSalesUpload, uploadIpKey } from "@/server/sales/upload";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,16 +22,20 @@ export async function POST(req: Request) {
   return handleSalesUpload(req, {
     lang: platformLang,
     sameOrigin: (r) => sameOriginRequest(r.headers.get("origin"), r.headers.get("host"), r.headers.get("x-forwarded-host")),
-    access: async (entityId, minRole) => {
-      const a = await requireEntityAccess(entityId, minRole);
-      return a ? { userId: a.user.id, role: a.role, country: a.entity.country ?? null, client: a.supabase } : null;
+    // Sesión, después limitador por titular y al final la pertenencia (el contrato de D4/D9: quien repite no gasta lecturas de la base).
+    access: async (entityId, minRole, allow) => {
+      const r = await requireEntityAccessLimited(entityId, minRole, allow);
+      if (!r.ok) return r.reason === "rate" ? "rate" : null;
+      const a = r.access;
+      return { userId: a.user.id, role: a.role, country: a.entity.country ?? null, client: a.supabase };
     },
     allow: (userId) => allowSalesUpload(userId),
     // Derechos de la empresa con la sesión de la persona (RPC `entity_entitlements`); con el cobro apagado, abierto.
     csvAllowed: async (access, entityId) => featureAccess(await loadEntityEntitlements(access.client as SupabaseClient, entityId), "csv_generico").allowed,
     // Único escritor (clave de servicio): el manejador llama a la fábrica DESPUÉS de sesión, 2FA, rol, plan y cabeceras.
     committer: createSalesCommitter,
-    ip: (r) => limitIp(r.headers),
+    // IPv6 agrupada por /56 (como las claves del calendario de D6): quien controla un /64 cambia de /64 a voluntad.
+    ip: (r) => uploadIpKey(limitIp(r.headers)),
     log: (e) => console.error("[sales-upload]", e.op, e.code ?? ""),
   });
 }

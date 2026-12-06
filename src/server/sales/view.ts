@@ -1,6 +1,8 @@
 import { compareCountries } from "@/rules/countries";
 import type { Lang } from "@/rules/i18n/core";
 import type { OssSaleRow } from "@/rules/status";
+import { parseSkipped } from "@/lib/app/sales-uncounted";
+import type { SkipReason } from "@/lib/import/types";
 
 /**
  * Filas de la base de datos → lo que pinta `/app/ventas/` (unidad D7). Puro: sin Next ni Supabase. Una fila malformada se descarta
@@ -52,6 +54,8 @@ export interface ImportEntry {
   rowsRead: number;
   rowsUsed: number;
   status: "completed" | "superseded";
+  /** Filas descartadas por código (solo recuentos): de ahí sale el aviso de lo que no entró en el contador. */
+  skipped: Partial<Record<SkipReason, number>>;
   /** Instante ISO de la importación. */
   createdAt: string;
 }
@@ -63,7 +67,7 @@ export function importEntries(data: unknown): ImportEntry[] {
     if (r.status !== "completed" && r.status !== "superseded") continue;
     if (!Array.isArray(r.periods) || !r.periods.every((p) => typeof p === "string" && /^\d{4}-\d{2}$/.test(p))) continue;
     if (typeof r.created_at !== "string" || !Number.isInteger(Number(r.rows_read)) || !Number.isInteger(Number(r.rows_used))) continue;
-    out.push({ id: r.id, source: r.source, periods: [...(r.periods as string[])].sort(), rowsRead: Number(r.rows_read), rowsUsed: Number(r.rows_used), status: r.status, createdAt: r.created_at });
+    out.push({ id: r.id, source: r.source, periods: [...(r.periods as string[])].sort(), rowsRead: Number(r.rows_read), rowsUsed: Number(r.rows_used), status: r.status, skipped: parseSkipped(r.skipped), createdAt: r.created_at });
   }
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
 }
