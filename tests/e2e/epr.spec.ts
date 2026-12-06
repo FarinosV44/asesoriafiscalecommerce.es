@@ -527,17 +527,17 @@ test.describe("EPR (interfaz): maquetación", () => {
         const byTop = new Map<number, number[]>();
         for (const b of boxes) byTop.set(b.top, [...(byTop.get(b.top) ?? []), b.height]);
         for (const [top, hs] of byTop) if (hs.length > 1) expect(Math.max(...hs) - Math.min(...hs), `fila a ${top}px`).toBeLessThanOrEqual(1);
-        // Dos columnas desde 1280 px (xl); por debajo, una sola, todas del mismo ancho.
-        if (width >= 1280) expect(byTop.size, "dos columnas desde 1280 px").toBeLessThan(boxes.length);
-        if (width < 1280) expect(new Set(boxes.map((b) => b.width)).size, "una columna").toBe(1);
+        // Una tarjeta por fila a todos los anchos (95b94d7), todas del mismo ancho.
+        expect(byTop.size, "una tarjeta por fila").toBe(boxes.length);
+        expect(new Set(boxes.map((b) => b.width)).size, "una columna").toBe(1);
         // Las tres cifras de arriba: en una fila desde 640 px (sin la tercera sola) y apiladas por debajo.
         const stats = await page.getByLabel(lang === "en" ? "EPR summary" : "Resumen de EPR").locator("> div").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), height: Math.round(r.height), width: Math.round(r.width) })));
         expect(stats).toHaveLength(3);
         expect(new Set(stats.map((b) => b.top)).size, "cifras en una fila").toBe(width >= 640 ? 1 : 3);
         expect(new Set(stats.map((b) => b.height)).size, "cifras de igual altura").toBe(width >= 640 ? 1 : new Set(stats.map((b) => b.height)).size);
-        // La ayuda: tres columnas desde 1024 px.
+        // La ayuda: tres columnas desde 1280 px (xl, 95b94d7); por debajo, apilada.
         const help = await page.getByTestId("epr-help").locator("ul > li").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-        expect(new Set(help).size, "ayuda").toBe(width >= 1024 ? 1 : 3);
+        expect(new Set(help).size, "ayuda").toBe(width >= 1280 ? 1 : 3);
         if (SHOTS) await page.screenshot({ path: `docs/screenshots/epr/epr-${lang}-${width}.png`, fullPage: true });
         expect(problems, `${lang} @${width}`).toEqual([]);
       });
