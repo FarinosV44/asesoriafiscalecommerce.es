@@ -15,7 +15,7 @@ import { profileLabels } from "@/server/app/compliance-profile";
 import { listMyEntities, type MembershipClient } from "@/server/app/entity";
 import { accountFillPlan } from "@/server/app/entity-core";
 import { isProfileComplete, markOnboardingDone, ONBOARDING_DONE, ONBOARDING_PATH, type ProfileWriteClient } from "@/server/app/profile";
-import { requirePrivacyAccepted, requireSessionUser } from "@/server/session";
+import { requireSessionUser } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: entityCopy(await platformLang()).onboarding.title, robots: { index: false, follow: false } };
@@ -37,8 +37,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   const sp = await searchParams;
   const requested = safeNext(Array.isArray(sp.next) ? sp.next[0] : sp.next);
   const next = requested.startsWith(ONBOARDING_PATH) ? "/app/" : requested;
+  // requireSessionUser exige también la aceptación vigente de las condiciones (LEGAL-2): la incorporación es parte de /app.
   const { supabase, user } = await requireSessionUser(`${ONBOARDING_PATH}${next === "/app/" ? "" : `?next=${encodeURIComponent(next)}`}`);
-  await requirePrivacyAccepted(supabase, user.id);
   // Un error de lectura no es «cuenta sin datos»: se propaga (error.tsx) en lugar de sobrescribir o de entrar en bucle.
   const read = async () => {
     const r = await loadProfileChecked(supabase as unknown as ProfileCheckedReadClient, user.id);
