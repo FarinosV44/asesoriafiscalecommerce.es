@@ -24,7 +24,7 @@ import { scanPdf, type PdfInfo } from "@/lib/documents/pdf-scan";
 export const PDF_INSPECT_TIMEOUT_MS = 4_000;
 
 /**
- * Plazo efectivo: 4 s, o el valor (entero entre 1.000 y 30.000 ms) de la variable de entorno `PDF_INSPECT_TIMEOUT_MS`. Existe porque el
+ * Plazo efectivo: 4 s, o el valor (entero entre 1.000 y 10.000 ms) de la variable de entorno `PDF_INSPECT_TIMEOUT_MS`. Existe porque el
  * plazo es de reloj, no de CPU: cargar la biblioteca de reescritura cuesta unos 250 a 450 ms en una máquina libre y varios segundos en
  * una saturada (la suite de pruebas en paralelo, un servidor compartido), donde un PDF legítimo se rechazaría por plazo. Cualquier
  * otro valor se ignora y vale el de 4 s: no se puede apagar el plazo.
@@ -32,7 +32,7 @@ export const PDF_INSPECT_TIMEOUT_MS = 4_000;
 export function pdfInspectTimeoutMs(env: Record<string, string | undefined> = process.env): number {
   const raw = env.PDF_INSPECT_TIMEOUT_MS;
   const n = raw !== undefined && /^[0-9]{4,5}$/.test(raw) ? Number(raw) : NaN;
-  return n >= 1_000 && n <= 30_000 ? n : PDF_INSPECT_TIMEOUT_MS;
+  return n >= 1_000 && n <= 10_000 ? n : PDF_INSPECT_TIMEOUT_MS;
 }
 
 const WORKER_SOURCE = `const { parentPort, workerData } = require("node:worker_threads");
@@ -91,14 +91,27 @@ export function runPdfWorker(bytes: Uint8Array, opts: { scanInput: boolean; time
   const timeoutMs = opts.timeoutMs ?? pdfInspectTimeoutMs();
   return new Promise<PdfInspection>((resolve) => {
     let settled = false;
+    let answer: PdfInspection = FAILED;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let worker: Worker | undefined;
+    // La promesa (y con ella la ranura de subida de quien llama) se resuelve cuando el hilo HA SALIDO, no al agotar el plazo: un hilo
+    // que sigue vivo tras el plazo seguiría ocupando memoria y CPU mientras la ranura ya estaría libre para otra subida.
+    let done = false;
+    const resolveOnce = () => {
+      if (done) return;
+      done = true;
+      resolve(answer);
+    };
     const finish = (r: PdfInspection) => {
       if (settled) return;
       settled = true;
+      answer = r;
       if (timer) clearTimeout(timer);
-      void worker?.terminate().catch(() => {});
-      resolve(r);
+      if (!worker) return resolveOnce();
+      worker.terminate().then(
+        () => {},
+        () => resolveOnce(),
+      );
     };
     try {
       const copy = new Uint8Array(bytes);
@@ -116,7 +129,10 @@ export function runPdfWorker(bytes: Uint8Array, opts: { scanInput: boolean; time
     timer = setTimeout(() => finish(TIMED_OUT), timeoutMs);
     worker.once("message", (m: unknown) => finish(parseAnswer(m)));
     worker.once("error", () => finish(FAILED));
-    worker.once("exit", () => finish(FAILED));
+    worker.once("exit", () => {
+      finish(FAILED);
+      resolveOnce();
+    });
   });
 }
 

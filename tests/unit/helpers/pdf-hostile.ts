@@ -117,3 +117,34 @@ export function buildXRefStreamBomb(mib: number): Buffer {
   const off3 = head.length + body.length;
   return Buffer.concat([head, body, L(`3 0 obj\n<< /Type /XRef /Size 3 /W [1 4 2] /Root 1 0 R /Filter /FlateDecode /Length ${z.length} >>\nstream\n`), z, L(`\nendstream\nendobj\nstartxref\n${off3}\n%%EOF\n`)]);
 }
+
+/** PDF clásico a mano: `objs[i]` es el cuerpo del objeto i+1; el 1 es el catálogo. */
+function assemble(objs: string[]): Buffer {
+  let out = "%PDF-1.7\n";
+  const offs: number[] = [];
+  objs.forEach((body, i) => {
+    offs.push(Buffer.byteLength(out, "latin1"));
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefAt = Buffer.byteLength(out, "latin1");
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;
+  return L(out);
+}
+
+/**
+ * Amplificación (H1 de la verificación de 5a2652c): un nodo /Pages con un /Resources DIRECTO y largo, y `pages` páginas vacías que lo
+ * heredan. El copiador lo deduplica por identidad pero el escritor lo cuenta una vez por página (`pages` x `pad` bytes en un solo búfer).
+ */
+export function buildResourcesAmplification(pages: number, pad: number): Buffer {
+  const kids = Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`).join(" ");
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Count ${pages} /Kids [${kids}] /MediaBox [0 0 200 200] /Resources << /ProcSet [/PDF] /Pad (${"A".repeat(pad)}) >> >>`];
+  for (let i = 0; i < pages; i++) objs.push("<< /Type /Page /Parent 2 0 R >>");
+  return assemble(objs);
+}
+
+/** Variante: UNA página con /Resources directo y largo, listada `times` veces en /Kids. */
+export function buildDuplicateKids(times: number, pad: number): Buffer {
+  const kids = Array.from({ length: times }, () => "3 0 R").join(" ");
+  return assemble(["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Count ${times} /Kids [${kids}] >>`, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Pad (${"A".repeat(pad)}) >> >>`]);
+}

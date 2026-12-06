@@ -19,6 +19,8 @@ export const PDF_REWRITE_LIMITS = {
   maxPages: 500,
   /** Tamaño máximo de la entrada (el mismo que `MAX_FILE_BYTES`). */
   maxInputBytes: 10 * 1024 * 1024,
+  /** Tamaño máximo de lo reconstruido, comprobado ANTES de pedir el búfer de escritura. */
+  maxOutputBytes: 10 * 1024 * 1024,
   /** Bytes que puede producir la descompresión de UN flujo (flujos de objetos y de referencias al cargar). */
   maxDecodedPerStream: 64 * 1024 * 1024,
   /** Bytes que puede producir la descompresión de todos los flujos juntos en una revisión. */
@@ -110,7 +112,7 @@ export async function rewritePdf(
     guard: DecodeGuard;
     scan: (bytes: Uint8Array, zlib: PdfInflater) => PdfInfo;
     zlib: PdfInflater;
-    limits: { maxPages: number; maxInputBytes: number };
+    limits: { maxPages: number; maxInputBytes: number; maxOutputBytes: number };
   },
 ): Promise<PdfRewriteResult> {
   const { lib, guard, scan, zlib, limits } = deps;
@@ -155,8 +157,14 @@ export async function rewritePdf(
   if (guard.tripped()) return reject("decode_limit");
   if (pages.length === 0) return reject("no_pages");
   if (pages.length > limits.maxPages) return reject("too_many_pages");
+  // Un mismo nodo de página repetido en /Kids: el copiador lo registra una vez por entrada y cada copia arrastra sus objetos directos.
+  // pdf.js tampoco lo acepta.
+  if (new Set(pages.map((p) => p.node)).size !== pages.length) return reject("duplicate_pages");
 
   const ctx = src.context;
+  // Un /Resources DIRECTO heredado se registra una sola vez como objeto indirecto y todas las páginas llevan su referencia: puesto
+  // directo en cada página, el copiador lo deduplica por identidad pero el escritor lo cuenta (y lo escribe) una vez por página.
+  const registered = new Map<unknown, unknown>();
   const finite = (n: number) => typeof n === "number" && Number.isFinite(n);
   try {
     for (const page of pages) {
@@ -189,7 +197,14 @@ export async function rewritePdf(
       node.set(PDFName.of("MediaBox"), ctx.obj([mb.x, mb.y, mb.x + mb.width, mb.y + mb.height]));
       node.set(PDFName.of("CropBox"), ctx.obj(cropOk ? [cb.x, cb.y, cb.x + cb.width, cb.y + cb.height] : [mb.x, mb.y, mb.x + mb.width, mb.y + mb.height]));
       node.set(PDFName.of("Rotate"), ctx.obj(angle));
-      if (resolvedResources) node.set(PDFName.of("Resources"), rawResources instanceof PDFRef ? rawResources : resolvedResources);
+      if (resolvedResources) {
+        let resRef = rawResources instanceof PDFRef ? rawResources : registered.get(resolvedResources);
+        if (!resRef) {
+          resRef = ctx.register(resolvedResources);
+          registered.set(resolvedResources, resRef);
+        }
+        node.set(PDFName.of("Resources"), resRef as never);
+      }
       else node.delete(PDFName.of("Resources"));
       if (keptContents) node.set(PDFName.of("Contents"), keptContents as never);
       else node.delete(PDFName.of("Contents"));
@@ -259,6 +274,15 @@ export async function rewritePdf(
     );
     if (remaining > 0) return { encrypted: false, active: true, uninspectable: false, detail: "rewrite_active" };
 
+    // Tamaño de lo que se va a escribir, ANTES de pedir el búfer: el escritor reserva `new Uint8Array(size)` de una vez y cuenta un
+    // objeto directo compartido una vez por cada sitio en que aparece (con 500 páginas que comparten 10 MB serían 5 GB). Misma
+    // aritmética que `PDFWriter.computeBufferSize`, sin reservar nada; se corta en cuanto pasa del tope.
+    let planned = 0;
+    for (const [ref, obj] of octx.enumerateIndirectObjects()) {
+      planned += ref.sizeInBytes() + 3 + obj.sizeInBytes() + 9 + 32;
+      if (planned > limits.maxOutputBytes) return reject("output_too_large");
+    }
+
     bytes = await out.save({ useObjectStreams: false, addDefaultPage: false });
   } catch {
     return reject(guard.tripped() ? "decode_limit" : "rewrite_failed");
@@ -269,7 +293,7 @@ export async function rewritePdf(
   const out = new Uint8Array(bytes);
   const txt = Buffer.from(out.buffer, out.byteOffset, out.byteLength).toString("latin1");
   if (txt.split("startxref").length !== 2 || txt.split("%%EOF").length !== 2 || !/startxref\r?\n\d+\r?\n%%EOF\r?\n?$/.test(txt)) return reject("bad_tail");
-  if (out.byteLength > limits.maxInputBytes) return reject("output_too_large");
+  if (out.byteLength > limits.maxOutputBytes) return reject("output_too_large");
 
   const verdict = scan(out, zlib);
   if (verdict.encrypted || verdict.active || verdict.uninspectable) return { encrypted: false, active: verdict.active, uninspectable: !verdict.active, detail: "output_scan" };

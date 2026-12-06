@@ -16,7 +16,7 @@ import { installDecodeGuard, PDF_REWRITE_LIMITS, rewritePdf, type PdfRewriteResu
 import { scanPdf } from "@/lib/documents/pdf-scan";
 import { inspectPdf, PDF_INSPECT_TIMEOUT_MS, pdfInspectTimeoutMs, runPdfWorker } from "@/server/documents/pdf-inspect";
 import { checkFile } from "@/server/documents/upload";
-import { buildClassicObjStmBomb, buildHostile, buildInherited, buildManyObjects, buildObjStmBomb, buildPages, buildXRefStreamBomb } from "./helpers/pdf-hostile";
+import { buildClassicObjStmBomb, buildDuplicateKids, buildHostile, buildInherited, buildManyObjects, buildObjStmBomb, buildPages, buildResourcesAmplification, buildXRefStreamBomb } from "./helpers/pdf-hostile";
 import { HIDDEN_GENS, POCS, buildHidden, buildNested, buildRecovery } from "./helpers/pdf-poc";
 
 // Cada revisión por el hilo carga la biblioteca (cientos de ms) y, con la suite en paralelo, bastante más.
@@ -174,11 +174,65 @@ describe("todas las PoC de las rondas 3, 4 y 5: la reescritura sola las neutrali
 });
 
 describe("plazo del hilo", () => {
-  it("vale 4 s, o el entero de PDF_INSPECT_TIMEOUT_MS entre 1.000 y 30.000; cualquier otra cosa se ignora (no se puede apagar)", () => {
+  it("vale 4 s, o el entero de PDF_INSPECT_TIMEOUT_MS entre 1.000 y 10.000; cualquier otra cosa se ignora (no se puede apagar)", () => {
     expect(PDF_INSPECT_TIMEOUT_MS).toBe(4_000);
     expect(pdfInspectTimeoutMs({})).toBe(4_000);
-    expect(pdfInspectTimeoutMs({ PDF_INSPECT_TIMEOUT_MS: "12000" })).toBe(12_000);
-    for (const bad of ["0", "999", "30001", "-5", "abc", "1e4", "", " 5000", "5000 ", "0x1000", "99999999"]) expect(pdfInspectTimeoutMs({ PDF_INSPECT_TIMEOUT_MS: bad }), bad).toBe(4_000);
+    expect(pdfInspectTimeoutMs({ PDF_INSPECT_TIMEOUT_MS: "8000" })).toBe(8_000);
+    expect(pdfInspectTimeoutMs({ PDF_INSPECT_TIMEOUT_MS: "10000" })).toBe(10_000);
+    for (const bad of ["0", "999", "10001", "12000", "30000", "-5", "abc", "1e4", "", " 5000", "5000 ", "0x1000", "99999999"]) expect(pdfInspectTimeoutMs({ PDF_INSPECT_TIMEOUT_MS: bad }), bad).toBe(4_000);
+  });
+});
+
+/** Como `rewrite`, pero cuenta las llamadas a `save()` del documento nuevo (el escritor reserva el búfer de golpe). */
+async function rewriteCountingSaves(b: Uint8Array | Buffer, limits = PDF_REWRITE_LIMITS as { maxPages: number; maxInputBytes: number; maxOutputBytes: number }): Promise<{ r: PdfRewriteResult; saves: number }> {
+  let saves = 0;
+  const Spy = Object.assign(Object.create(lib.PDFDocument), {
+    create: async (o: never) => {
+      const d = await lib.PDFDocument.create(o);
+      const save = d.save.bind(d);
+      d.save = ((...a: Parameters<typeof save>) => {
+        saves++;
+        return save(...a);
+      }) as typeof d.save;
+      return d;
+    },
+  });
+  const r = await rewritePdf(new Uint8Array(b), { lib: { ...lib, PDFDocument: Spy } as never, guard: { tripped: () => false }, scan: scanPdf, zlib, limits });
+  return { r, saves };
+}
+
+describe("amplación por objetos directos compartidos (H1): se rechaza antes de reservar el búfer de save()", () => {
+  it("500 páginas heredan un /Resources directo de 200 KB (entrada de 200 KB): sale UNA copia (el recurso se registra una vez), no 100 MB", async () => {
+    const pdf = buildResourcesAmplification(500, 200_000);
+    expect(pdf.byteLength).toBeLessThan(400_000);
+    const { r, saves } = await rewriteCountingSaves(pdf);
+    expect(r).toMatchObject(CLEAN);
+    expect(saves).toBe(1);
+    expect(r.output!.byteLength).toBeLessThan(400_000);
+  });
+  it("el tamaño de lo que se va a escribir se calcula ANTES de save(): por encima del tope, output_too_large sin llamarlo", async () => {
+    const { r, saves } = await rewriteCountingSaves(buildResourcesAmplification(50, 200_000), { ...PDF_REWRITE_LIMITS, maxOutputBytes: 100_000 });
+    expect(r).toMatchObject({ uninspectable: true, detail: "output_too_large" });
+    expect(r.output).toBeUndefined();
+    expect(saves).toBe(0);
+  });
+  it("una página con /Resources propio listada 500 veces en /Kids: se rechaza (páginas repetidas) y save() no se llama", async () => {
+    const { r, saves } = await rewriteCountingSaves(buildDuplicateKids(500, 200_000));
+    expect(r).toMatchObject({ uninspectable: true, detail: "duplicate_pages" });
+    expect(saves).toBe(0);
+  });
+  it("el /Resources directo heredado se escribe UNA vez (objeto indirecto compartido), no una por página", async () => {
+    const r = await rewrite(buildResourcesAmplification(50, 1000));
+    expect(r).toMatchObject(CLEAN);
+    expect(r.output!.byteLength).toBeLessThan(20_000);
+    expect(text(r.output!).split("/Pad").length - 1).toBe(1);
+    expect((await pageBoxes(r.output!)).length).toBe(50);
+  });
+  it("por el hilo real también: sin plazo agotado y con una salida pequeña", async () => {
+    const r = await runPdfWorker(new Uint8Array(buildResourcesAmplification(500, 200_000)), { scanInput: false });
+    expect(r.reason).toBeUndefined();
+    expect(r).toMatchObject(CLEAN);
+    expect(r.output!.byteLength).toBeLessThan(400_000);
   });
 });
 
