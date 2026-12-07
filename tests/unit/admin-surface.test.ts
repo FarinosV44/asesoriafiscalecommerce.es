@@ -103,6 +103,10 @@ const SERVER_ADMIN_EXCEPTIONS: { file: string; module: string }[] = [
   // El proxy decide con la MISMA función pura que la guarda (paridad de la 404, F2): decisión y hechos, sin service_role.
   { file: "lib/supabase/proxy.ts", module: "server/admin/access" },
   { file: "lib/supabase/proxy.ts", module: "server/admin/facts" },
+  // Acceso del equipo en un paso (D-084): decide con la MISMA función pura (decideAdminAccess) y los mismos hechos con la sesión de la
+  // propia persona; sin service_role. La acción «use server» no importa administración: lo hace solo este cableado.
+  { file: "server/auth/team-signin.ts", module: "server/admin/access" },
+  { file: "server/auth/team-signin-live.ts", module: "server/admin/facts" },
 ];
 /** Quién puede importar el almacén de solicitudes web (ficheros en disco: datos personales). Además de app/admin/(panel). */
 const LEADS_STORE_ALLOWED = [
@@ -120,6 +124,7 @@ const LIB_ADMIN_ALLOWED: string[] = [];
 const USE_SERVER_REVIEWED = [
   // Plataforma pública (acceso): validan su entrada y no usan administración ni el cliente de servicio salvo access-live.
   "app/(plataforma)/(acceso)/acceso/mfa/activar/actions.ts",
+  "app/(plataforma)/(acceso)/acceso/equipo/actions.ts", // D-084: acceso del equipo en un paso; límite por IP y correo, validación propia y un único error; redirección fija a /admin/
   "app/(plataforma)/(acceso)/aceptar-condiciones/actions.ts",
   "app/(plataforma)/(acceso)/recuperar/actions.ts",
   "app/(plataforma)/(acceso)/recuperar/nueva/actions.ts",

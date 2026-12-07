@@ -53,6 +53,17 @@ export function allowAccess(scope: LimitScope, key: string, env: NodeJS.ProcessE
   return allow(`auth-${scope}:${key}`, l.max, l.windowMs, now);
 }
 
+/**
+ * Pantalla de acceso del equipo (/acceso/equipo/: correo, contraseña y código TOTP en un solo formulario). CADA envío cuenta, acierte
+ * o no, y antes de llamar a Supabase: por IP (IPv6 por /48), 10 cada 15 min, y por correo normalizado (limitEmailKey), 6 cada 15 min
+ * desde cualquier IP (el tope que frena la adivinación de la contraseña repartida entre IP; a cambio, quien conozca el correo puede
+ * bloquear 15 min esa pantalla al titular, que mantiene /acceso/ y /acceso/mfa/). El prefijo `auth-` los clasifica como de alto valor:
+ * con el mapa lleno, las claves nuevas se deniegan (falla cerrado).
+ */
+export function allowTeamSignIn(scope: "ip" | "email", key: string, now = Date.now()): boolean {
+  return scope === "ip" ? allow(`auth-team-ip:${key}`, 10, WINDOW_15_MIN, now) : allow(`auth-team-email:${key}`, 6, WINDOW_15_MIN, now);
+}
+
 /** Cambios de seguridad de una cuenta (nueva contraseña, 2FA): 5 por minuto y titular. */
 export function allowAccountSecurity(userId: string, op: string, now = Date.now()): boolean {
   return allow(`account-security:${op}:${userId}`, 5, 60_000, now);
