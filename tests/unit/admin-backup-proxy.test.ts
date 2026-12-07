@@ -86,10 +86,10 @@ describe("proxy: /admin con la cookie de la contraseña de emergencia", () => {
     }
   });
 
-  it("D-071: con la cookie pasa también el administrador sin factor vinculado o con uno de más; sin ella, la 404 fija de siempre", async () => {
+  it("D-071: con la cookie pasa también el administrador sin factor vinculado o con uno de más; sin ella, el desafío (D-086)", async () => {
     for (const over of [{ totp_factor_id: null }, { factors: [] as (typeof factor)[], totp_factor_id: null }, { factors: [factor, { id: "f2", factor_type: "totp", status: "verified" }] }]) {
       asPendingAdmin(over);
-      expect(outcome(await proxy(req("/admin/usuarios/"))), JSON.stringify(over)).toBe("404");
+      expect(outcome(await proxy(req("/admin/usuarios/"))), JSON.stringify(over)).toBe("challenge");
       expect(outcome(await proxy(req("/admin/usuarios/", sign()))), JSON.stringify(over)).toBe("pass");
     }
   });
@@ -114,9 +114,9 @@ describe("proxy: /admin con la cookie de la contraseña de emergencia", () => {
     expect(outcome(await proxy(req("/admin/", valid)))).toBe("challenge");
   });
 
-  it("cookie de otra persona sobre una sesión sin factor vinculado: 404 fija, no el desafío (no revela nada)", async () => {
+  it("cookie de otra persona sobre una sesión sin factor vinculado: como sin cookie, el desafío (D-086)", async () => {
     asPendingAdmin({ totp_factor_id: null });
-    expect(outcome(await proxy(req("/admin/", sign(OTHER))))).toBe("404");
+    expect(outcome(await proxy(req("/admin/", sign(OTHER))))).toBe("challenge");
   });
 
   it("quien no es administrador activo, confirmado y autorizado recibe la MISMA 404 fija aunque lleve una cookie válida de su propio id", async () => {

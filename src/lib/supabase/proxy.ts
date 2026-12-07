@@ -90,7 +90,8 @@ export async function privateAreaProxy(request: NextRequest, opts: { redirectAno
       // Solo un administrador verificado al que le falta el segundo factor (mfa-required) sabe que /admin existe: se le lleva al
       // desafío aquí mismo, con un destino FIJO (/admin/, nunca la ruta pedida), para no revelar qué rutas /admin/... existen.
       // La guarda (requireAdmin) hace la misma redirección como segunda capa. Cualquier otro caso: la 404 fija del anónimo.
-      const out = decision.reason === "mfa-required" ? redirectTo("/acceso/mfa/", `?next=${encodeURIComponent(ADMIN_MFA_NEXT)}`) : fixed404();
+      // mfa-bootstrap (admin verificado sin TOTP vinculado) también: en /acceso/mfa/ tiene la contraseña de emergencia (D-085).
+      const out = decision.reason === "mfa-required" || decision.reason === "mfa-bootstrap" ? redirectTo("/acceso/mfa/", `?next=${encodeURIComponent(ADMIN_MFA_NEXT)}`) : fixed404();
       response.cookies.getAll().forEach((c) => out.cookies.set(c));
       return out;
     }

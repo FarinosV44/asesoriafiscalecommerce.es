@@ -53,7 +53,16 @@ const digestOf = async (p: Promise<unknown>) => {
 const isNotFound = (d: string) => d.startsWith("NEXT_HTTP_ERROR_FALLBACK;404");
 const isRedirect = (d: string) => d.startsWith("NEXT_REDIRECT");
 /** Sesiones cuyo único defecto es el segundo factor: se redirigen al desafío en vez de recibir la 404. */
-const NEEDS_MFA = new Set(["administrador con sesión aal1 (sin segundo factor)", "administrador aal2 con el TOTP de hace 13 horas", "administrador aal2 sin marca de tiempo del TOTP"]);
+// D-086: también el admin con el factor sin vincular, con uno de más o con otro (mfa-bootstrap): en el desafío tiene la contraseña de emergencia.
+const NEEDS_MFA = new Set([
+  "administrador con sesión aal1 (sin segundo factor)",
+  "administrador aal2 con el TOTP de hace 13 horas",
+  "administrador aal2 sin marca de tiempo del TOTP",
+  "administrador con un segundo factor TOTP inscrito después del rol",
+  "administrador cuyo único factor no es el vinculado",
+  "administrador con la fila de staff sin factor vinculado",
+  "administrador sin ningún factor",
+]);
 
 const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
   ["setLeadStatus", () => leadActions.setLeadStatus(form({ reference: "ECC-20261128-AAAAAA", status: "contactado" }))],

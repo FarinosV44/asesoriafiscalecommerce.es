@@ -70,9 +70,9 @@ describe("requireAdmin con la cookie de la contraseña de emergencia", () => {
     expect(await guard(PENDING, sign())).toBe("ok");
   });
 
-  it("D-071: el administrador sin TOTP vinculado (el caso del propietario) y el que tiene un factor de más también entran con la cookie; sin ella, 404", async () => {
+  it("D-071: el administrador sin TOTP vinculado (el caso del propietario) y el que tiene un factor de más también entran con la cookie; sin ella, el desafío (D-086)", async () => {
     for (const s of [NO_TOTP, EXTRA_FACTOR]) {
-      expect(isNotFound(await guard(s)), `${s.name} sin cookie`).toBe(true);
+      expect(redirectTarget(await guard(s)), `${s.name} sin cookie`).toBe("/acceso/mfa/?next=/admin/");
       expect(await guard(s, sign()), `${s.name} con cookie`).toBe("ok");
     }
   });
@@ -84,7 +84,7 @@ describe("requireAdmin con la cookie de la contraseña de emergencia", () => {
 
   it("cookie de otra persona: no vale (sigue el desafío o la 404 de siempre)", async () => {
     expect(redirectTarget(await guard(PENDING, sign(OTHER)))).toBe("/acceso/mfa/?next=/admin/");
-    expect(isNotFound(await guard(NO_TOTP, sign(OTHER)))).toBe(true);
+    expect(redirectTarget(await guard(NO_TOTP, sign(OTHER)))).toBe("/acceso/mfa/?next=/admin/");
   });
 
   it("cookie caducada, manipulada, con caducidad excesiva o de una contraseña anterior: no vale", async () => {

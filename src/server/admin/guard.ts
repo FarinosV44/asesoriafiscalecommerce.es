@@ -73,7 +73,8 @@ const resolveAdmin = cache(async function resolveAdmin(): Promise<Resolution> {
 export async function requireAdmin(): Promise<AdminContext> {
   const r = await resolveAdmin();
   if (r.ok) return r.ctx;
-  if (r.reason === "mfa-required") redirect(mfaChallengeUrl("/admin/"));
+  // mfa-bootstrap: admin verificado sin TOTP vinculado; en el desafío tiene la contraseña de emergencia (D-085). Igual que el proxy.
+  if (r.reason === "mfa-required" || r.reason === "mfa-bootstrap") redirect(mfaChallengeUrl("/admin/"));
   notFound();
 }
 

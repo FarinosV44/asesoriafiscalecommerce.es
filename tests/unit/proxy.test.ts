@@ -268,8 +268,7 @@ describe("proxy() de punta a punta (NextRequest)", () => {
       ["profesional", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "professional", active: true, totp_factor_id: "f1" }; }],
       ["administrador desactivado", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "admin", active: false, totp_factor_id: "f1" }; }],
       ["administrador con correo sin confirmar", () => { session.user = { id: "u1", email: "u@example.test", factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "admin", active: true, totp_factor_id: "f1" }; }],
-      ["administrador con un factor de más", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }, { id: "f2", factor_type: "totp", status: "verified" }] }; session.staff = { role: "admin", active: true, totp_factor_id: "f1" }; }],
-      ["administrador sin factor vinculado", () => { session.user = { id: "u1", ...confirmed, factors: [{ id: "f1", factor_type: "totp", status: "verified" }] }; session.staff = { role: "admin", active: true, totp_factor_id: null }; }],
+      // D-086: el admin con un factor de más o sin vincular ya no recibe la 404: va al desafío (tests/unit/admin-backup-proxy.test.ts).
     ];
     const anonymous = await proxy(req("/admin/usuarios/", auth));
     for (const [name, setup] of cases) {
