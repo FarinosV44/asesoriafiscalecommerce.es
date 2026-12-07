@@ -43,11 +43,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const switcher = entities.length > 1 && active ? <EntitySwitcher lang={lang} entities={entities.map((e) => ({ id: e.id, name: e.legalName }))} activeId={active.id} /> : null;
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <a href="#contenido" className="bg-ink-900 text-cream-50 sr-only z-[60] rounded-md px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
+    // Al imprimir (ficha de /app/informes/ficha/) no hay marco: ni menú, ni barra, ni selector de empresa; el contenido ocupa toda la hoja.
+    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] print:block">
+      <a href="#contenido" className="bg-ink-900 text-cream-50 sr-only z-[60] rounded-md px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3 print:hidden">
         {authCopy(lang).common.skipToContent}
       </a>
-      <header className="border-sand-300 bg-cream-50 sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b px-4 lg:hidden">
+      <header className="border-sand-300 bg-cream-50 sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b px-4 lg:hidden print:hidden">
         {/* Enlace normal, no <Link>: sale de la raíz de la plataforma a la de la web pública (carga completa). */}
         <a href={home} aria-label={shell.homeLink} className="rounded-md">
           <Logo className="h-8" />
@@ -58,11 +59,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </MobileMenu>
       </header>
       {switcher && (
-        <section aria-label={entityCopy(lang).switcher.label} className="border-sand-300 bg-cream-50 border-b px-4 py-3 lg:hidden">
+        <section aria-label={entityCopy(lang).switcher.label} className="border-sand-300 bg-cream-50 border-b px-4 py-3 lg:hidden print:hidden">
           {switcher}
         </section>
       )}
-      <aside className="border-sand-300 bg-cream-50 hidden border-r lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
+      <aside className="border-sand-300 bg-cream-50 hidden border-r lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto print:hidden">
         <div className="flex h-20 shrink-0 items-center px-6">
           <a href={home} aria-label={shell.homeLink} className="rounded-md">
             <Logo className="h-9" />
@@ -74,7 +75,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
         <div className="p-3">{account}</div>
       </aside>
-      <main id="contenido" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 px-4 py-6 outline-none sm:px-8 sm:py-8 lg:px-10 lg:py-10">
+      <main id="contenido" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 px-4 py-6 outline-none sm:px-8 sm:py-8 lg:px-10 lg:py-10 print:max-w-none print:p-0">
         {children}
       </main>
     </div>

@@ -85,6 +85,8 @@ const DENY_SCOPES = new Set([
   // Documentos (D8): subida, descarga, edición y borrado por titular con sesión verificada y 2FA; la clave no la elige un anónimo.
   "doc-upload",
   "doc-action",
+  // Descargas de informes en CSV (REPORTS): por titular con sesión verificada; falla cerrado.
+  "report-export",
 ]);
 const DENY_PATTERNS = [/^auth-/, /-write$/];
 
