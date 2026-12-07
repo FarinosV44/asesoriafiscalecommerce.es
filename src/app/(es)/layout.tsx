@@ -11,6 +11,7 @@ import { buildLangMap, langFallback } from "@/components/intl/lang-map";
 import { AnalyticsLoader } from "@/components/layout/analytics-loader";
 import { JsonLd } from "@/components/seo/json-ld";
 import { isProduction, site } from "@/content/site";
+import { platformLive } from "@/lib/platform";
 import { organizationLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -32,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Saltar al contenido
         </a>
         <SiteChrome>
-          <SiteHeader menus={nav.menus} links={nav.links} langMap={buildLangMap()} langLinks={langFallback} />
+          <SiteHeader menus={nav.menus} links={nav.links} langMap={buildLangMap()} langLinks={langFallback} platformLive={platformLive} />
         </SiteChrome>
         <main id="contenido">{children}</main>
         <SiteChrome>

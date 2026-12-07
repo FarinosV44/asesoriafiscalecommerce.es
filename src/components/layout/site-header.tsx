@@ -19,12 +19,15 @@ export function SiteHeader({
   links,
   langMap,
   langLinks,
+  platformLive = false,
 }: {
   menus: NavMenu[];
   links: NavItem[];
   /** Selector de idioma (#40): enlaza a la versión equivalente si existe; si no, a la portada de ese idioma. */
   langMap?: Record<string, Record<string, string>>;
   langLinks?: LangLink[];
+  /** Plataforma abierta y con alta (src/lib/platform.ts): muestra «Acceder» y «Crear cuenta gratis». Llega del layout (servidor). */
+  platformLive?: boolean;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const [mobile, setMobile] = useState(false);
@@ -96,8 +99,8 @@ export function SiteHeader({
             ))}
             {links.map((l, i) => (
               // El contenedor no pasa de 84rem, así que caben dos enlaces: «Tarifas» siempre y «Blog» desde 1360 px.
-              // «Quiénes somos» queda en el menú móvil y en el pie.
-              <li key={l.href} className={cn("shrink-0", i === 1 && "hidden min-[1360px]:block", i > 1 && "hidden")}>
+              // «Quiénes somos» queda en el menú móvil y en el pie. Con la plataforma abierta, el hueco de «Blog» es para «Acceder».
+              <li key={l.href} className={cn("shrink-0", i === 1 && (platformLive ? "hidden" : "hidden min-[1360px]:block"), i > 1 && "hidden")}>
                 <Link href={l.href} className={linkClass}>
                   {l.label}
                 </Link>
@@ -108,7 +111,23 @@ export function SiteHeader({
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {langMap && langLinks ? <LangSwitch current="ES" label="Idioma" map={langMap} fallback={langLinks} /> : null}
-          <div className="hidden sm:block">
+          {platformLive ? (
+            <>
+              {/* Con la plataforma abierta, «Acceder» ocupa el hueco de «Blog» (desde 1360 px); por debajo, en el menú móvil. */}
+              <span className="hidden min-[1360px]:block">
+                <Link href="/acceso/" className={linkClass}>
+                  Acceder
+                </Link>
+              </span>
+              <div className="hidden sm:block">
+                <ButtonLink href="/registro/" className="whitespace-nowrap">
+                  Crear cuenta gratis
+                </ButtonLink>
+              </div>
+            </>
+          ) : null}
+          {/* Abierta: con la barra de menús completa (xl; el contenedor no pasa de 84rem) solo cabe «Crear cuenta gratis»; el presupuesto sigue en tableta, en el menú móvil y en cada página. */}
+          <div className={cn("hidden", platformLive ? "lg:max-xl:block" : "sm:block")}>
             <ButtonLink href="/presupuesto/" variant="secondary" icon="arrowRight" className="whitespace-nowrap">
               Pedir presupuesto
             </ButtonLink>
@@ -193,7 +212,17 @@ export function SiteHeader({
             </Link>
           ))}
           <div className="mt-8 grid gap-3">
-            <ButtonLink href="/presupuesto/" size="lg" icon="arrowRight">
+            {platformLive ? (
+              <>
+                <ButtonLink href="/registro/" size="lg">
+                  Crear cuenta gratis
+                </ButtonLink>
+                <ButtonLink href="/acceso/" size="lg" variant="ghost">
+                  Acceder
+                </ButtonLink>
+              </>
+            ) : null}
+            <ButtonLink href="/presupuesto/" size="lg" variant={platformLive ? "secondary" : "primary"} icon="arrowRight">
               Pedir presupuesto
             </ButtonLink>
             <ButtonLink href={site.phoneHref} size="lg" variant="ghost">
