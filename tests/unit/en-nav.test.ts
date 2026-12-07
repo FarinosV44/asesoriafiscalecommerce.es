@@ -37,8 +37,8 @@ describe("navegación inglesa (D-083)", () => {
 
   it("omite las secciones sin páginas inglesas y conserva Servicios, Herramientas y Planes", () => {
     const nav = buildEnNav(enRegistry);
-    // Países y marketplaces ya tienen páginas inglesas (D-083, unidad 2); soluciones aparecerá al registrarse sus rutas.
-    expect(nav.menus.map((m) => m.label)).toEqual(["Services", "Countries", "Marketplaces", "Tools"]);
+    // Países, marketplaces y soluciones ya tienen páginas inglesas (D-083, unidad 2).
+    expect(nav.menus.map((m) => m.label)).toEqual(["Services", "Countries", "Marketplaces", "Solutions", "Tools"]);
     expect(nav.links.map((l) => l.label)).toEqual(["Plans"]);
     expect(buildEnFooter(enRegistry).columns.map((c) => c.title)).toEqual(["Services", "Countries", "Marketplaces", "Tools and resources"]);
   });

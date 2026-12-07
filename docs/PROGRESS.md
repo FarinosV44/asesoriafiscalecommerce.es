@@ -1,6 +1,9 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Plataforma, inglés con la estructura del español, unidad 2C: soluciones (07/12/2026, D-083, rama del agente en-content, sin push)
+- Hecho: `/en/solutions/` y seis páginas inglesas (`suspended-amazon-account`, `amazon-held-funds`, `lucid-registration-germany`, `tax-inspection-online-shop`, `bring-online-shop-into-compliance`, `regularise-back-vat`), una por cada solución española. Contenido en `src/content/intl/en-pages/solutions.ts`; mismo modelo que países y marketplaces. «Solutions» aparece solo en el menú inglés.
+
 ## Plataforma, inglés con la estructura del español, unidad 2B: marketplaces (07/12/2026, D-083, rama del agente en-content, sin push)
 - Hecho: `/en/marketplaces/` y once páginas inglesas de canal (`amazon-fba`, `amazon-pan-european-fba`, `shopify`, `tiktok-shop`, `woocommerce`, `miravia`, `amazon-fbm`, `etsy`, `ebay`, `dropshipping`, `digital-products-saas`), una por cada página española de `marketplaces.ts`, `extra.ts` y `channels.ts` (las tres fuentes están enrutadas). Contenido en `src/content/intl/en-pages/marketplaces.ts`. Mismo modelo que países (2A): hereda relacionadas, herramientas, formulario y proveedor de la española, nace `pending`, hreflang recíproco con las españolas y sitemap; «Marketplaces» aparece solo en el menú y el pie ingleses.
 - Etiquetas inglesas de los honorarios de OSS y producto digital añadidas a `priceLabelEn` (las cifras siguen saliendo de `prices.ts`).
