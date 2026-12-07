@@ -87,6 +87,14 @@ const SERVICE_CLIENT_ALLOWED = [
   // sesión con 2FA y condiciones, pertenencia con rol member o superior y la función csv_generico del plan; la empresa y el usuario
   // salen de esa comprobación, nunca del cuerpo. Hace una sola llamada con agregados ya validados y no devuelve el error de la base.
   "server/sales/commit.ts",
+  // Contraseña de emergencia del segundo factor de /admin (D-085). Acción de ACCESO, no del panel: no usa requireAdmin (a quien no es
+  // administrador pendiente del segundo factor le contesta lo mismo que a quien se equivoca). Orden fijo antes de crear el cliente de
+  // servicio: origen propio, opción configurada (ADMIN_BACKUP_PASSWORD ≥ 16 y clave HMAC), sesión verificada y la MISMA decisión pura que la
+  // guarda y el proxy (pendingStrongAuth: administrador activo, correo confirmado, en ADMIN_EMAILS, al que solo le falta el segundo
+  // factor). El cliente de servicio solo llama a admin_backup_reserve y admin_backup_record (funciones que solo ejecuta service_role,
+  // que reciben el id de la SESIÓN, nunca uno del formulario, y que vuelven a comprobar en SQL que es personal admin activo); la
+  // contraseña se compara en tiempo constante y no se registra ni se devuelve. Pruebas: tests/unit/admin-backup.test.ts.
+  "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts",
 ];
 /**
  * Rutas de unidades que aún no están en esta rama (vistas en la rama de U7; la ruta del cron ya se integró y está revisada arriba). NO son una exención: ninguna
@@ -103,6 +111,16 @@ const SERVER_ADMIN_EXCEPTIONS: { file: string; module: string }[] = [
   // El proxy decide con la MISMA función pura que la guarda (paridad de la 404, F2): decisión y hechos, sin service_role.
   { file: "lib/supabase/proxy.ts", module: "server/admin/access" },
   { file: "lib/supabase/proxy.ts", module: "server/admin/facts" },
+  // Contraseña de emergencia (D-085): el proxy lee la cookie con la constante de su nombre (módulo puro, solo node:crypto).
+  { file: "lib/supabase/proxy.ts", module: "server/admin/backup" },
+  // La pantalla del desafío MFA ofrece la opción solo si está configurada y la sesión es de un administrador pendiente del segundo factor:
+  // la misma decisión pura (pendingStrongAuth, en access) con los mismos hechos que la guarda y el proxy (facts). Sin service_role.
+  { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/backup" },
+  { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/facts" },
+  // La acción de la contraseña de emergencia (revisada en SERVICE_CLIENT_ALLOWED) decide con las mismas piezas puras y compara la contraseña.
+  { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/access" },
+  { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/backup" },
+  { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/facts" },
 ];
 /** Quién puede importar el almacén de solicitudes web (ficheros en disco: datos personales). Además de app/admin/(panel). */
 const LEADS_STORE_ALLOWED = [
@@ -120,6 +138,8 @@ const LIB_ADMIN_ALLOWED: string[] = [];
 const USE_SERVER_REVIEWED = [
   // Plataforma pública (acceso): validan su entrada y no usan administración ni el cliente de servicio salvo access-live.
   "app/(plataforma)/(acceso)/acceso/mfa/activar/actions.ts",
+  // Contraseña de emergencia del segundo factor (D-085): ver la justificación en SERVICE_CLIENT_ALLOWED. Solo acepta la contraseña del formulario.
+  "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts",
   "app/(plataforma)/(acceso)/aceptar-condiciones/actions.ts",
   "app/(plataforma)/(acceso)/recuperar/actions.ts",
   "app/(plataforma)/(acceso)/recuperar/nueva/actions.ts",
@@ -192,6 +212,10 @@ const SUPABASE_FACTORY_IMPORTERS = [
 const SERVICE_KEY_MENTIONS = [
   ...SERVICE_CLIENT_ALLOWED,
   "server/email/deliver.ts", // solo la cita en un mensaje de registro («sin registro de envíos (SUPABASE_SERVICE_ROLE_KEY)»)
+  // Contraseña de emergencia (D-085): módulo PURO (solo node:crypto; lo importan el proxy, la pantalla del desafío y la acción de acceso). Lee la
+  // clave de servicio solo como material para derivar la clave HMAC de la cookie cuando falta ADMIN_BACKUP_HMAC_KEY (como Asesoría Fiscal Digital);
+  // no crea ningún cliente, no la envía ni la registra, y una HMAC con etiqueta propia no la revela.
+  "server/admin/backup.ts",
 ];
 
 // ---------------------------------------------------------------------------------------------------------------------

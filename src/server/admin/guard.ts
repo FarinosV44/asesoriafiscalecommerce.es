@@ -1,12 +1,14 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { mfaChallengeUrl } from "@/lib/mfa-gate";
 import { sessionMfaState } from "@/lib/supabase/mfa-session";
 import { createServiceClient, createSessionClient } from "@/lib/supabase/server";
 import { decideAdminAccess, type AdminAccessFacts, type AdminDenyReason } from "./access";
+import { BACKUP_COOKIE } from "./backup";
 import { loadAdminFacts } from "./facts";
 
 /**
@@ -37,7 +39,9 @@ const gather = cache(async function gather(): Promise<Gathered | null> {
   const session = await createSessionClient();
   if (!session) return null;
   const state = await sessionMfaState(session);
-  const facts = await loadAdminFacts(session, state);
+  // Cookie de la contraseña de emergencia (D-085): solo llega a /admin (path=/admin); loadAdminFacts la liga al usuario de la sesión.
+  const backupCookie = (await cookies()).get(BACKUP_COOKIE)?.value ?? null;
+  const facts = await loadAdminFacts(session, state, process.env, undefined, backupCookie);
   return { user: state ? { id: state.user.id, email: state.user.email ?? null } : null, facts };
 });
 

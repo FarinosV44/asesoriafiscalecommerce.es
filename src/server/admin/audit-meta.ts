@@ -82,5 +82,9 @@ export const AUDIT_ACTIONS = [
   "offer.session_expired",
   "offer.expire_sweep",
   "offer.purge",
+  // Escritas por admin_backup_record (migración 20261207210000, D-085): contraseña de emergencia del segundo factor. Nunca llevan la contraseña.
+  "admin.backup.ok",
+  "admin.backup.fail",
+  "admin.backup.locked",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

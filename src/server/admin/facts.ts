@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { totpFresh } from "@/lib/mfa-gate";
 import type { SessionMfaState } from "@/lib/supabase/mfa-session";
 import { ADMIN_STRONG_AUTH_MAX_AGE_S, mfaRequired, parseAdminEmails, type AdminAccessFacts } from "./access";
+import { verifyBackupCookie } from "./backup";
 
 /**
  * Hechos de acceso al backoffice a partir de la sesión de Supabase (sin Next y sin `server-only`, para que los use tanto la
@@ -15,10 +16,12 @@ export async function loadAdminFacts(
   state: SessionMfaState | null,
   env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
   nowSec: number = Math.floor(Date.now() / 1000),
+  /** Valor de la cookie de la contraseña de emergencia (D-085). Solo la guarda y el proxy la pasan, porque la cookie solo viaja a /admin. */
+  backupCookie?: string | null,
 ): Promise<AdminAccessFacts> {
   const allowEmails = parseAdminEmails(env.ADMIN_EMAILS);
   const requireMfa = mfaRequired(env);
-  if (!state) return { user: null, staff: null, aal: null, totpFresh: false, verifiedTotpFactorIds: [], allowEmails, requireMfa };
+  if (!state) return { user: null, staff: null, aal: null, totpFresh: false, verifiedTotpFactorIds: [], backupCookieValid: false, allowEmails, requireMfa };
 
   // RLS (staff_self): un usuario solo ve su propia fila (y staff no lleva la política restrictiva de MFA).
   const { data: staff, error } = await session.from("staff").select("role, active, totp_factor_id").eq("user_id", state.user.id).maybeSingle();
@@ -31,6 +34,8 @@ export async function loadAdminFacts(
     aal: state.aal,
     totpFresh: totpFresh(state.amr, nowSec, ADMIN_STRONG_AUTH_MAX_AGE_S),
     verifiedTotpFactorIds: (state.user.factors ?? []).filter((f) => f.factor_type === "totp" && f.status === "verified").map((f) => f.id),
+    // Ligada al user_id de ESTA sesión: la cookie de otra persona, caducada o de otra contraseña no cuenta.
+    backupCookieValid: verifyBackupCookie(backupCookie, state.user.id, env, nowSec),
     allowEmails,
     requireMfa,
   };

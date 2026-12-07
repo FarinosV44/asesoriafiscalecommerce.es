@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/(plataforma)/actions";
-import { AuthShell } from "@/components/auth/AuthShell";
+import { AUTH_LINK, AuthShell } from "@/components/auth/AuthShell";
+import { BackupPasswordForm } from "@/components/auth/BackupPasswordForm";
 import { MfaChallengeForm } from "@/components/auth/MfaChallengeForm";
 import { SignedInAs } from "@/components/auth/SignedInAs";
 import { buttonClasses } from "@/components/ui/button";
@@ -13,7 +14,9 @@ import { safeNext } from "@/lib/safe-next";
 import { isAdminAreaPath } from "@/lib/security/private-paths";
 import { sessionMfaState } from "@/lib/supabase/mfa-session";
 import { createSessionClient } from "@/lib/supabase/server";
-import { ADMIN_STRONG_AUTH_MAX_AGE_S } from "@/server/admin/access";
+import { ADMIN_STRONG_AUTH_MAX_AGE_S, pendingStrongAuth } from "@/server/admin/access";
+import { backupPasswordConfigured } from "@/server/admin/backup";
+import { loadAdminFacts } from "@/server/admin/facts";
 
 export async function generateMetadata(): Promise<Metadata> {
   const c = authCopy(await platformLang());
@@ -29,9 +32,13 @@ export const dynamic = "force-dynamic";
  * destino. «Verificada» es aal2 y, si el destino es /admin, además con un TOTP de hace ≤ 12 h (la misma regla que
  * requireAdmin()): sin esa condición, un administrador aal2 con el código caducado rebotaría para siempre entre la guarda y
  * esta pantalla. Al verificar de nuevo, Supabase añade un `totp` con marca de tiempo nueva al amr y la guarda lo acepta.
- * No se porta la contraseña de emergencia de AFD (docs/PLATFORM-PORT.md, U8).
+ * Contraseña de emergencia (D-085): solo se ofrece si el destino es /admin, la opción está configurada (ADMIN_BACKUP_PASSWORD) y la
+ * sesión es de un administrador al que solo le falta el segundo factor (`pendingStrongAuth`, la decisión de la guarda y el proxy).
+ * Para cualquier otra persona la pantalla es la de siempre (y sin la opción configurada no se consulta nada más). Un administrador que
+ * aún no tiene TOTP (sin vincular) llega aquí a mano, por /acceso/mfa/?next=/admin/ (D-084: no hay página propia del equipo) y ve
+ * directamente la contraseña de emergencia en lugar de ir a la activación.
  */
-export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string | string[]; backup?: string | string[] }> }) {
   const lang = await platformLang();
   const sp = await searchParams;
   const next = safeNext(Array.isArray(sp.next) ? sp.next[0] : sp.next);
@@ -39,27 +46,60 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   if (!supabase) redirect("/acceso/");
   const state = await sessionMfaState(supabase);
   if (!state) redirect(`/acceso/?next=${encodeURIComponent(next)}`);
-  if (!hasVerifiedTotp(state.user.factors)) redirect(mfaEnrolUrl(next));
   const toAdmin = isAdminAreaPath(next);
-  const fresh = state.aal === "aal2" && (!toAdmin || totpFresh(state.amr, Math.floor(Date.now() / 1000), ADMIN_STRONG_AUTH_MAX_AGE_S));
-  if (fresh) redirect(next);
+  const hasTotp = hasVerifiedTotp(state.user.factors);
+  // Una lectura de la fila de staff propia, y solo si hay opción que ofrecer: sin ADMIN_BACKUP_PASSWORD no cambia nada.
+  const offerBackup = async () => toAdmin && backupPasswordConfigured(process.env) && pendingStrongAuth(await loadAdminFacts(supabase, state));
+  let backupAvailable = false;
+  if (!hasTotp) {
+    backupAvailable = await offerBackup();
+    if (!backupAvailable) redirect(mfaEnrolUrl(next));
+  } else {
+    const fresh = state.aal === "aal2" && (!toAdmin || totpFresh(state.amr, Math.floor(Date.now() / 1000), ADMIN_STRONG_AUTH_MAX_AGE_S));
+    if (fresh) redirect(next);
+    backupAvailable = await offerBackup();
+  }
+  const showBackup = backupAvailable && (!hasTotp || sp.backup === "1");
   const copy = authCopy(lang);
+  const here = `/acceso/mfa/?next=${encodeURIComponent(next)}`;
+  // Quien no tiene el código a mano (o queda bloqueado) puede cerrar la sesión.
+  const signOutForm = (
+    <form action={signOut}>
+      <button type="submit" className={buttonClasses({ variant: "ghost" })}>
+        {copy.signOutLabel}
+      </button>
+    </form>
+  );
   return (
     <AuthShell
       lang={lang}
-      title={copy.mfa.title}
-      lead={copy.mfa.lead}
+      title={showBackup ? copy.backup.title : copy.mfa.title}
+      lead={showBackup ? copy.backup.lead : copy.mfa.lead}
       footer={
-        // Quien no tiene el código a mano (o queda bloqueado) puede cerrar la sesión.
-        <form action={signOut}>
-          <button type="submit" className={buttonClasses({ variant: "ghost" })}>
-            {copy.signOutLabel}
-          </button>
-        </form>
+        // Sin la opción de emergencia, el pie es exactamente el de siempre.
+        !backupAvailable ? (
+          signOutForm
+        ) : (
+          <div className="flex flex-col items-center gap-3">
+            {showBackup ? (
+              <a className={AUTH_LINK} href={hasTotp ? here : mfaEnrolUrl(next)}>
+                {hasTotp ? copy.backup.back : copy.backup.enrol}
+              </a>
+            ) : (
+              <p>
+                {copy.backup.prompt}{" "}
+                <a className={AUTH_LINK} href={`${here}&backup=1`}>
+                  {copy.backup.link}
+                </a>
+              </p>
+            )}
+            {signOutForm}
+          </div>
+        )
       }
     >
       <SignedInAs lang={lang} email={state.user.email} />
-      <MfaChallengeForm lang={lang} next={next} enrolHref={mfaEnrolUrl(next)} />
+      {showBackup ? <BackupPasswordForm lang={lang} /> : <MfaChallengeForm lang={lang} next={next} enrolHref={mfaEnrolUrl(next)} />}
     </AuthShell>
   );
 }
