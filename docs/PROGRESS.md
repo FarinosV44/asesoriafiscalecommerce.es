@@ -1,6 +1,11 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Plataforma, inglés con la estructura del español, unidad 2B: marketplaces (07/12/2026, D-083, rama del agente en-content, sin push)
+- Hecho: `/en/marketplaces/` y once páginas inglesas de canal (`amazon-fba`, `amazon-pan-european-fba`, `shopify`, `tiktok-shop`, `woocommerce`, `miravia`, `amazon-fbm`, `etsy`, `ebay`, `dropshipping`, `digital-products-saas`), una por cada página española de `marketplaces.ts`, `extra.ts` y `channels.ts` (las tres fuentes están enrutadas). Contenido en `src/content/intl/en-pages/marketplaces.ts`. Mismo modelo que países (2A): hereda relacionadas, herramientas, formulario y proveedor de la española, nace `pending`, hreflang recíproco con las españolas y sitemap; «Marketplaces» aparece solo en el menú y el pie ingleses.
+- Etiquetas inglesas de los honorarios de OSS y producto digital añadidas a `priceLabelEn` (las cifras siguen saliendo de `prices.ts`).
+- Siguiente: 2C soluciones; 2D quiénes somos, contacto y presupuesto.
+
 ## Plataforma, inglés con la estructura del español, unidad 2A: países (07/12/2026, D-083, rama del agente en-content sobre feat/plataforma e27b800, sin push)
 - Hecho: nueve páginas inglesas de país (`/en/countries/spain|germany|france|italy|portugal|united-kingdom|netherlands|belgium|poland/`) más el índice `/en/countries/`, adaptadas para vendedores internacionales y con los mismos hechos que las españolas. Contenido en `src/content/intl/en-pages/countries.ts`; el modelo y el registro, en `src/content/intl/en-content.ts` (hereda de la página española relacionadas, herramientas, formulario, proveedor y plazo de revisión, así que no pueden divergir). Todas nacen `pending`: una traducción adaptada necesita su propia revisión (docs/LEGAL-REVIEW.md); se indexan como las españolas (D-039, `HOLD_UNREVIEWED`).
 - Reutiliza `ContentPageView` con una vista inglesa (`EnView`, `src/content/intl/en-view.ts`): héroe, formulario internacional con la necesidad precargada, secciones, honorarios con las cifras de `prices.ts` (etiquetas en `priceLabelEn`), FAQ con schema, fuentes, relacionadas (solo las que existen en inglés), herramientas inglesas, CTA y migas. La salida española no cambia.
