@@ -1,6 +1,14 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Plataforma, inglés con la estructura del español, unidad 2A: países (07/12/2026, D-083, rama del agente en-content sobre feat/plataforma e27b800, sin push)
+- Hecho: nueve páginas inglesas de país (`/en/countries/spain|germany|france|italy|portugal|united-kingdom|netherlands|belgium|poland/`) más el índice `/en/countries/`, adaptadas para vendedores internacionales y con los mismos hechos que las españolas. Contenido en `src/content/intl/en-pages/countries.ts`; el modelo y el registro, en `src/content/intl/en-content.ts` (hereda de la página española relacionadas, herramientas, formulario, proveedor y plazo de revisión, así que no pueden divergir). Todas nacen `pending`: una traducción adaptada necesita su propia revisión (docs/LEGAL-REVIEW.md); se indexan como las españolas (D-039, `HOLD_UNREVIEWED`).
+- Reutiliza `ContentPageView` con una vista inglesa (`EnView`, `src/content/intl/en-view.ts`): héroe, formulario internacional con la necesidad precargada, secciones, honorarios con las cifras de `prices.ts` (etiquetas en `priceLabelEn`), FAQ con schema, fuentes, relacionadas (solo las que existen en inglés), herramientas inglesas, CTA y migas. La salida española no cambia.
+- SEO: canonical por `meta({ path })`, hreflang recíproco ES↔EN con x-default inglés en las páginas y en los índices (`/paises/` ↔ `/en/countries/`), declarado en `alternatesForEsPath` y en `src/app/sitemap.ts`; el selector de idioma cruza cada página con su equivalente (`lang-map.ts`).
+- Menú y pie ingleses: «Countries» aparece solo (`enRegistry` lee el registro).
+- Pruebas: `tests/unit/en-content.test.ts` (equivalencia, hreflang, sitemap, selector, menús, honorarios, render sin español visible) y `en-nav.test.ts` actualizado.
+- Siguiente: 2B marketplaces, 2C soluciones, 2D quiénes somos, contacto y presupuesto.
+
 ## Plataforma, inglés con la estructura del español, unidad 1: cabecera y pie (07/12/2026, D-083)
 - Hecho: `/en/` usa `SiteHeader` y `SiteFooter` con textos ingleses y el modelo de `src/content/intl/en-nav.ts`; fr/de/it/nl siguen con `IntlHeader` e `IntlFooter`. Comprobado en navegador a 320, 375, 768, 1024, 1280, 1366, 1440 y 1920 px (/en/, /en/plans/, /fr/): sin desbordes ni solapes ni errores de consola.
 - Siguiente: unidad 2, portada inglesa con todas las secciones de la española (`src/content/intl/home-en.ts`). Después, páginas inglesas de países, marketplaces, soluciones, blog, quiénes somos y contacto: al registrarlas en `enRegistry` aparecen solas en el menú y el pie.

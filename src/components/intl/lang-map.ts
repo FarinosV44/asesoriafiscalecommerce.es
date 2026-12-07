@@ -1,4 +1,5 @@
 import { hubPath, intlPages, intlPath, privacySlug } from "@/content/intl";
+import { enHubPath, enKinds, enPages, enPagesOf, enPathOf, esHubPath, esPathOfEn } from "@/content/intl/en-content";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intlLocales } from "@/content/intl/types";
 import { legalKeys, legalPaths } from "@/content/legal/paths";
@@ -29,6 +30,18 @@ export function buildLangMap(): Record<string, Record<string, string>> {
     const eq = { ...hubs, en: toolEnPath(t), es: `/herramientas/${t.esSlug}/` };
     map[toolEnPath(t)] = eq;
     map[`/herramientas/${t.esSlug}/`] = eq;
+  }
+  // Países, marketplaces y soluciones (D-083): español e inglés; el resto de idiomas va a su portada.
+  for (const kind of enKinds) {
+    if (!enPagesOf(kind).length) continue;
+    const eq = { ...hubs, en: enHubPath(kind), es: esHubPath(kind) };
+    map[enHubPath(kind)] = eq;
+    map[esHubPath(kind)] = eq;
+  }
+  for (const p of enPages) {
+    const eq = { ...hubs, en: enPathOf(p), es: esPathOfEn(p) };
+    map[enPathOf(p)] = eq;
+    map[esPathOfEn(p)] = eq;
   }
   // Condiciones y encargo de tratamiento: solo español e inglés; el resto de idiomas va a su portada.
   for (const key of legalKeys) {
