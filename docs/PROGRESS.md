@@ -4,7 +4,6 @@ Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama fe
 ## Plataforma, inglés con la estructura del español, unidad 2C: soluciones (07/12/2026, D-083, rama del agente en-content, sin push)
 - Hecho: `/en/solutions/` y seis páginas inglesas (`suspended-amazon-account`, `amazon-held-funds`, `lucid-registration-germany`, `tax-inspection-online-shop`, `bring-online-shop-into-compliance`, `regularise-back-vat`), una por cada solución española. Contenido en `src/content/intl/en-pages/solutions.ts`; mismo modelo que países y marketplaces. «Solutions» aparece solo en el menú inglés.
 
-=======
 ## Plataforma, inglés con la estructura del español, unidad 2: portada (07/12/2026, D-083)
 - Hecho: `/en/` tiene las 14 secciones de la portada española (copy en `home-en.ts`, bloques compartidos en `home-blocks.tsx`). La portada española sale con el mismo HTML. Comprobado en navegador a 320 a 1920 px (/en/, /fr/, /): sin desbordes, sin errores de consola. hreflang y canonical de `/en/` sin cambios.
 - Pendiente: revisión lingüística del inglés (no se muestra al visitante, D-039); páginas inglesas de países, canales, soluciones, blog, quiénes somos y contacto (al registrarlas en `enRegistry` sustituyen el texto por enlaces).
