@@ -127,7 +127,7 @@ function es(): LegalDoc {
         p: [
           "Las cuotas recurrentes de una oferta (por ejemplo, la gestión periódica de un país) no se cancelan desde el portal de Stripe. Se dan de baja solo a través de ECC: escríbenos a " + site.email + " y ECC cierra el encargo y la cuota a la vez.",
           "Mientras dure el encargo, tu cuenta incluye el plan Control. Al cerrarse, vuelve al plan que corresponda.",
-          "La baja de una cuota recurrente surte efecto desde la fecha en que nos la pides y no se cobra ninguna cuota que empiece después de esa fecha; te confirmaremos esa fecha por escrito. No hace falta preaviso. La parte ya pagada del periodo en curso no se devuelve, salvo en los casos de la sección «Reembolsos». Los plazos de conservación y de acceso a tus datos tras el cierre se indican en el contrato de encargo de tratamiento.",
+          "Puedes pedir la baja de una cuota recurrente en cualquier momento, sin preaviso. Surte efecto al final del periodo ya pagado y no se vuelve a cobrar; te confirmaremos esa fecha por escrito. Los periodos ya iniciados no se reembolsan, salvo en los casos de la sección «Reembolsos». Los plazos de conservación y de acceso a tus datos tras el cierre se indican en el contrato de encargo de tratamiento.",
         ],
         lawyer: "Efecto de la baja desde la fecha de la solicitud (criterio del propietario para la redacción), parte ya pagada del periodo, preaviso y periodo de gracia al terminar un encargo (pregunta abierta del propietario: plazos aún sin decidir). Revisar que reservar la baja a ECC sea válido frente a clientes que contraten en línea.",
       },
@@ -193,7 +193,8 @@ function es(): LegalDoc {
         h2: "Responsabilidad",
         p: [
           "Nada de lo dispuesto en estas condiciones limita la responsabilidad que no pueda limitarse conforme a la ley.",
-          "Salvo dolo o culpa grave, la responsabilidad total de ECC por la plataforma se limita a lo que le hayas pagado por ella en los doce meses anteriores al hecho que causa el daño, y ECC no responde de daños indirectos ni del lucro cesante.",
+          "La responsabilidad total de ECC frente a ti se limita a las cantidades que le hayas pagado en los doce meses anteriores al hecho que da lugar a la reclamación. ECC no responde de los daños indirectos ni del lucro cesante.",
+          "Este límite y esta exclusión no se aplican en caso de dolo o culpa grave de ECC.",
           "Respondes de la exactitud y de la integridad de los datos que introduces o importas: las estimaciones de la plataforma se calculan con ellos. Los servicios profesionales se rigen por su hoja de encargo y están cubiertos por el seguro de responsabilidad civil que figura en el aviso legal.",
         ],
         lawyer: "Marcador de posición. El letrado redacta la limitación de responsabilidad dentro de lo que permite el Derecho español y de lo que cubra el seguro.",
@@ -226,7 +227,7 @@ function es(): LegalDoc {
         h2: "Ley aplicable, idiomas y jurisdicción",
         p: [
           "Estas condiciones se rigen por la ley española.",
-          "Hay versión en español y en inglés. Si difieren, prevalece la española.",
+          "Hay versión en español y en inglés. Si difieren, prevalece la inglesa.",
           "Para cualquier controversia, las partes se someten a los juzgados y tribunales de Valencia (España), salvo que la ley imponga otro fuero.",
         ],
         lawyer: "Jurisdicción y fuero aplicables (cliente empresa de otro país) y qué versión prevalece: el texto no lo decide, porque el inglés es el primer idioma de la plataforma (D-066) y la decisión es del letrado y del propietario.",
@@ -346,7 +347,7 @@ function en(): LegalDoc {
         p: [
           `Recurring fees from an offer (for example periodic management of a country) cannot be cancelled from the Stripe portal. They are cancelled only through ECC: write to ${site.email} and ECC closes the engagement and the fee at the same time.`,
           "While the engagement lasts, your account includes the Control plan. When it closes, the account returns to the plan that applies.",
-          "Cancelling a recurring fee takes effect from the date you ask for it and no fee that starts after that date is charged; we will confirm that date in writing. No notice is needed. The part of the current period already paid is not refunded, except in the cases in the \"Refunds\" section. Retention periods and access to your data after closure are set out in the data processing agreement.",
+          "You can ask to cancel a recurring fee at any time, without notice. It takes effect at the end of the period you have already paid for and you are not charged again; we will confirm that date in writing. Periods that have already started are not refunded, except in the cases in the \"Refunds\" section. Retention periods and access to your data after closure are set out in the data processing agreement.",
         ],
         lawyer: "Effect of cancellation from the date of the request (drafting assumption), the part of the period already paid, notice, and grace period when an engagement ends (open question for the owner: periods not yet decided). Check that reserving cancellation to ECC is valid against customers who buy online.",
       },
@@ -412,7 +413,8 @@ function en(): LegalDoc {
         h2: "Liability",
         p: [
           "Nothing in these terms limits any liability that cannot be limited by law.",
-          "Except in cases of wilful misconduct or gross negligence, ECC's total liability for the platform is limited to what you have paid it for the platform in the twelve months before the event that causes the loss, and ECC is not liable for indirect loss or loss of profit.",
+          "ECC's total liability to you is limited to the amounts you have paid ECC in the twelve months before the event giving rise to the claim. ECC is not liable for indirect or consequential loss or for loss of profit.",
+          "This cap and this exclusion do not apply in cases of wilful misconduct or gross negligence by ECC.",
           "You are responsible for the accuracy and completeness of the data you enter or import: the platform's estimates are calculated from it. Professional services are governed by their engagement letter and covered by the professional indemnity insurance stated in the legal notice.",
         ],
         lawyer: "Placeholder. The lawyer drafts the limitation of liability within what Spanish law allows and what the insurance covers.",
@@ -445,7 +447,7 @@ function en(): LegalDoc {
         h2: "Governing law, languages and jurisdiction",
         p: [
           "These terms are governed by Spanish law.",
-          "There is a Spanish and an English version. If they differ, the Spanish one prevails.",
+          "There is a Spanish and an English version. If they differ, the English version prevails.",
           "Any dispute is submitted to the courts of Valencia (Spain), unless the law requires another venue.",
         ],
         lawyer: "Jurisdiction and venue (business customer in another country) and which version prevails: the text does not decide it, because English is the platform's first language (D-066) and the decision is for the lawyer and the owner.",

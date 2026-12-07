@@ -88,7 +88,7 @@ const contractHash = () => createHash("sha256").update(contractText()).digest("h
 const PUBLISHED_TEXT_HASHES: Record<string, string> = {
   // 07/12/2026 (D-082): texto aprobado con los plazos rellenados. Se mantiene la versión 2026-12-05 y solo cambia el hash
   // porque nadie había aceptado ninguna versión (producción con 0 usuarios y 0 aceptaciones, comprobado). Antes: 8096df8a…69669.
-  "2026-12-05": "9e618f55d09efa418f76e71f523524c44df3f364ae9d8b95104a803f6678e046",
+  "2026-12-05": "e90ebb8191bcaf9507c6da64b8becd9c57444f950444e8c3e7be83c9088d2bd8",
 };
 
 describe("texto y versión van atados (F4)", () => {
@@ -201,13 +201,14 @@ describe("condiciones: contenido exigido", () => {
     expect(en).toMatch(/deadlines for filing returns[^.]*remain your responsibility/);
   });
 
-  it("las cuotas recurrentes de ofertas solo se cancelan a través de ECC, con efecto desde la fecha de la solicitud (T3)", () => {
+  it("las cuotas recurrentes de ofertas solo se cancelan a través de ECC, con efecto al final del periodo pagado (D-082, sustituye a T3)", () => {
     expect(section("terms", "es", "cuotas").p![0]).toMatch(/no se cancelan desde el portal de Stripe/);
     expect(section("terms", "en", "cuotas").p![0]).toMatch(/cannot be cancelled from the Stripe portal/);
-    expect(sectionText("terms", "es", "cuotas")).toMatch(/surte efecto desde la fecha en que nos la pides/);
-    expect(sectionText("terms", "en", "cuotas")).toMatch(/takes effect from the date you ask for it/);
-    expect(sectionText("terms", "es", "cuotas")).toMatch(/La parte ya pagada del periodo en curso no se devuelve, salvo en los casos de la sección «Reembolsos»/);
-    expect(sectionText("terms", "en", "cuotas")).toMatch(/The part of the current period already paid is not refunded, except in the cases in the "Refunds" section/);
+    expect(sectionText("terms", "es", "cuotas")).toMatch(/Surte efecto al final del periodo ya pagado y no se vuelve a cobrar/);
+    expect(sectionText("terms", "en", "cuotas")).toMatch(/It takes effect at the end of the period you have already paid for/);
+    expect(sectionText("terms", "es", "cuotas")).toMatch(/Los periodos ya iniciados no se reembolsan, salvo en los casos de la sección «Reembolsos»/);
+    expect(sectionText("terms", "en", "cuotas")).toMatch(/Periods that have already started are not refunded, except in the cases in the "Refunds" section/);
+    for (const l of locales) expect(sectionText("terms", l, "cuotas")).not.toMatch(/desde la fecha en que nos la pides|from the date you ask for it/);
   });
 
   it("D-082: preavisos de 30 días (precio, resolución por ECC, cambio de condiciones) y 30 días para exportar al terminar", () => {
@@ -235,11 +236,12 @@ describe("condiciones: contenido exigido", () => {
     expect(sectionText("terms", "en", "cuenta")).toMatch(/unless it results from a security failure on ECC's side/);
   });
 
-  it("T6 y D-082: prevalece la versión española y fuero de Valencia, igual en condiciones y encargo", () => {
+  it("T6 y D-082: prevalece la versión inglesa y fuero de Valencia, igual en condiciones y encargo", () => {
     for (const doc of ["terms", "dpa"] as const) {
-      expect(sectionText(doc, "es", "ley"), doc).toMatch(/si difieren, prevalece la española/i);
+      expect(sectionText(doc, "es", "ley"), doc).toMatch(/si difieren, prevalece la inglesa/i);
       expect(sectionText(doc, "es", "ley"), doc).toMatch(/juzgados y tribunales de Valencia \(España\), salvo que la ley imponga otro fuero/);
-      expect(sectionText(doc, "en", "ley"), doc).toMatch(/if they differ, the Spanish one prevails/i);
+      expect(sectionText(doc, "en", "ley"), doc).toMatch(/if they differ, the English version prevails/i);
+      expect(sectionText(doc, "es", "ley") + sectionText(doc, "en", "ley"), doc).not.toMatch(/prevalece la española|Spanish (one|version) prevails/i);
       expect(sectionText(doc, "en", "ley"), doc).toMatch(/courts of Valencia \(Spain\), unless the law requires another venue/);
     }
   });
@@ -258,9 +260,12 @@ describe("condiciones: contenido exigido", () => {
     expect(en).toMatch(/proportionate part[^.]*if ECC terminates the contract without any breach on your part/);
   });
 
-  it("D-082: la responsabilidad tiene límite (doce meses pagados), excluye dolo y culpa grave y daños indirectos; el encargo remite a ella", () => {
-    expect(sectionText("terms", "es", "responsabilidad")).toMatch(/Salvo dolo o culpa grave[^.]*doce meses anteriores[^.]*daños indirectos ni del lucro cesante/);
-    expect(sectionText("terms", "en", "responsabilidad")).toMatch(/wilful misconduct or gross negligence[^.]*twelve months[^.]*indirect loss or loss of profit/);
+  it("D-082: la responsabilidad tiene límite (lo pagado a ECC en doce meses), sin daños indirectos ni lucro cesante, salvo dolo o culpa grave; el encargo remite a ella", () => {
+    expect(sectionText("terms", "es", "responsabilidad")).toMatch(/se limita a las cantidades que le hayas pagado en los doce meses anteriores al hecho que da lugar a la reclamación. ECC no responde de los daños indirectos ni del lucro cesante/);
+    expect(sectionText("terms", "es", "responsabilidad")).toMatch(/no se aplican en caso de dolo o culpa grave de ECC/);
+    expect(sectionText("terms", "es", "responsabilidad")).toMatch(/Nada de lo dispuesto en estas condiciones limita la responsabilidad que no pueda limitarse conforme a la ley/);
+    expect(sectionText("terms", "en", "responsabilidad")).toMatch(/limited to the amounts you have paid ECC in the twelve months before the event giving rise to the claim. ECC is not liable for indirect or consequential loss or for loss of profit/);
+    expect(sectionText("terms", "en", "responsabilidad")).toMatch(/do not apply in cases of wilful misconduct or gross negligence by ECC/);
     expect(sectionText("dpa", "es", "responsabilidad")).toMatch(/cláusula de responsabilidad de las condiciones de uso/);
     expect(sectionText("dpa", "en", "responsabilidad")).toMatch(/liability clause of the terms of use/);
   });

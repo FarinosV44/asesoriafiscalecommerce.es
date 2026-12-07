@@ -217,7 +217,7 @@ function es(): LegalDoc {
       {
         id: "ley",
         h2: "Ley aplicable",
-        p: ["Este contrato se rige por la ley española y por el RGPD. Hay versión en español y en inglés; si difieren, prevalece la española. Para cualquier controversia, las partes se someten a los juzgados y tribunales de Valencia (España), salvo que la ley imponga otro fuero."],
+        p: ["Este contrato se rige por la ley española y por el RGPD. Hay versión en español y en inglés; si difieren, prevalece la inglesa. Para cualquier controversia, las partes se someten a los juzgados y tribunales de Valencia (España), salvo que la ley imponga otro fuero."],
         lawyer: "Jurisdicción y qué versión prevalece: el texto no lo decide, porque el inglés es el primer idioma de la plataforma (D-066). Coherente con las condiciones.",
       },
     ],
@@ -376,7 +376,7 @@ function en(): LegalDoc {
       {
         id: "ley",
         h2: "Governing law",
-        p: ["This agreement is governed by Spanish law and the GDPR. There is a Spanish and an English version; if they differ, the Spanish one prevails. Any dispute is submitted to the courts of Valencia (Spain), unless the law requires another venue."],
+        p: ["This agreement is governed by Spanish law and the GDPR. There is a Spanish and an English version; if they differ, the English version prevails. Any dispute is submitted to the courts of Valencia (Spain), unless the law requires another venue."],
         lawyer: "Jurisdiction and which version prevails: the text does not decide it, because English is the platform's first language (D-066). Consistent with the terms.",
       },
     ],
