@@ -9,7 +9,7 @@ import { requireAdmin } from "@/server/admin/guard";
 import { assertSameOrigin } from "@/server/admin/request-guard";
 
 /**
- * Acciones de las solicitudes web (leads en disco, D-008). Una acción de servidor se invoca por POST a la URL de la página,
+ * Acciones de las solicitudes web (solicitudes web: Supabase y copia en disco, D-087). Una acción de servidor se invoca por POST a la URL de la página,
  * sin pasar por el layout: cada una comprueba por su cuenta origen propio y requireAdmin() (admin activo con segundo factor).
  * La fila de auditoría se escribe ANTES del cambio: sin rastro no hay cambio.
  */

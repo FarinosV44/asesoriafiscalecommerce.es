@@ -50,6 +50,14 @@ const SERVICE_CLIENT_ALLOWED = [
   "server/admin/system.ts", // solo comprueba si la clave existe (booleano), nunca la lee
   "server/auth/access-live.ts", // enlaces de acceso por Resend (auth.admin.generateLink)
   "server/email/service-db.ts", // registro de envíos (email_log)
+  // Solicitudes web (D-087): almacén principal en la tabla web_leads (RLS sin políticas, solo service_role) con el disco como respaldo.
+  // Lo importan solo las rutas de LEADS_STORE_ALLOWED y el panel. Alta pública (POST /api/leads/): el visitante no manda nada que no
+  // haya validado ya leadSchema; el almacén solo inserta una fila con la referencia generada por el servidor. Lecturas y cambios de estado: solo
+  // tras requireAdmin() (panel) o Basic Auth (/interno). La referencia se valida (^ECC-\d{8}-[0-9A-F]{6}$) antes de usarla en cualquier
+  // consulta o ruta de disco. Plazo de 8 s por petición, errores registrados solo con etiqueta y código (nunca el contenido). Pruebas: tests/unit/leads-store.test.ts.
+  "lib/leads/store.ts",
+  // Solo comprueba si hay URL, clave pública y clave de servicio (booleano para /api/health/ y el panel): no crea ningún cliente ni devuelve el valor.
+  "lib/supabase/service-config.ts",
   "server/email/account-emails.ts", // usa service-db
   // Cron (integrado en feat/plataforma). Revisada en la fusión con U8: ruta de SERVIDOR sin sesión de usuario; lo primero que hace
   // es cronAuthorised() (Authorization: Bearer <CRON_SECRET>, mínimo 24 caracteres, resúmenes SHA-256 con timingSafeEqual; sin
@@ -124,7 +132,7 @@ const SERVER_ADMIN_EXCEPTIONS: { file: string; module: string }[] = [
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/backup" },
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/facts" },
 ];
-/** Quién puede importar el almacén de solicitudes web (ficheros en disco: datos personales). Además de app/admin/(panel). */
+/** Quién puede importar el almacén de solicitudes web (tabla web_leads y ficheros de respaldo: datos personales). Además de app/admin/(panel). */
 const LEADS_STORE_ALLOWED = [
   "app/(es)/interno/reenviar/route.ts", // Basic Auth
   "app/(es)/interno/solicitudes/page.tsx", // Basic Auth
@@ -132,6 +140,7 @@ const LEADS_STORE_ALLOWED = [
   "lib/admin/overview.ts", // solo tipos
   "lib/leads/format.ts", // solo tipos
   "lib/leads/notify.ts", // solo tipos
+  "server/cron/jobs/leads-purge.ts", // cron (CRON_SECRET): purga de 12 meses de la copia de disco (purgeDiskLeads); la tabla se purga con web_leads_purge()
 ];
 /** Quién puede importar @/lib/admin/* (cifras del panel). Además de app/admin/(panel). */
 const LIB_ADMIN_ALLOWED: string[] = [];
@@ -214,6 +223,9 @@ const SUPABASE_FACTORY_IMPORTERS = [
 const SERVICE_KEY_MENTIONS = [
   ...SERVICE_CLIENT_ALLOWED,
   "server/email/deliver.ts", // solo la cita en un mensaje de registro («sin registro de envíos (SUPABASE_SERVICE_ROLE_KEY)»)
+  // Solo el NOMBRE de la variable en un texto (lista «faltan» de /api/health/ y consejo del panel de ajustes): la lectura va por serviceClientConfigured().
+  "app/api/health/route.ts",
+  "lib/admin/overview.ts",
   // Contraseña de emergencia (D-085): módulo PURO (solo node:crypto; lo importan el proxy, la pantalla del desafío y la acción de acceso). Lee la
   // clave de servicio solo como material para derivar la clave HMAC de la cookie cuando falta ADMIN_BACKUP_HMAC_KEY (como Asesoría Fiscal Digital);
   // no crea ningún cliente, no la envía ni la registra, y una HMAC con etiqueta propia no la revela.

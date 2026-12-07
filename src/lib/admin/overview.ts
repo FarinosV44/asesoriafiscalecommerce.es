@@ -6,6 +6,7 @@ import { indexUnreviewed, isProduction, siteEnv } from "@/content/site";
 import { tools } from "@/content/tools";
 import { agentCatalog, toolsIndexable } from "@/lib/agent/catalog";
 import type { StoredLead } from "@/lib/leads/store";
+import { serviceClientConfigured } from "@/lib/supabase/service-config";
 import { CALENDAR_VERSION } from "@/rules/calendar";
 import { RULES_REVIEW_STATUS, RULES_VERSION } from "@/rules/engine";
 import { VAT_RATES_CHECKED, VAT_RATES_REVIEW } from "@/rules/vat-rates";
@@ -90,9 +91,11 @@ export function seoState() {
 export function configChecks() {
   const env = process.env;
   const email = !!(env.RESEND_API_KEY && env.EMAIL_FROM && env.EMAIL_TEAM_TO);
+  const leadsDb = serviceClientConfigured(env);
   return [
     { id: "env", label: "Entorno", ok: isProduction, value: siteEnv, fix: "SITE_ENV=production (o sin definir en el servidor)" },
-    { id: "leads", label: "Carpeta de solicitudes fuera de la app", ok: !!env.LEADS_DIR, value: env.LEADS_DIR ? "configurada" : "por defecto (se borra en cada despliegue)", fix: "LEADS_DIR=/home/<usuario>/ecc-data/leads" },
+    { id: "leadsdb", label: "Solicitudes web en Supabase (almacén principal)", ok: leadsDb, value: leadsDb ? "configurado" : "sin configurar (solo copia en disco)", fix: "NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY y la migración web_leads" },
+    { id: "leads", label: "Copia de solicitudes en disco, fuera de la app", ok: !!env.LEADS_DIR || leadsDb, value: env.LEADS_DIR ? "configurada" : leadsDb ? "por defecto (opcional: Supabase es el principal)" : "por defecto (se borra en cada despliegue)", fix: "LEADS_DIR=/home/<usuario>/ecc-data/leads" },
     { id: "email", label: "Correo al equipo (Resend)", ok: email, value: email ? "configurado" : "sin configurar", fix: "RESEND_API_KEY, EMAIL_FROM, EMAIL_TEAM_TO" },
     { id: "confirm", label: "Confirmación al cliente", ok: email && env.SEND_CLIENT_CONFIRMATION === "true", value: env.SEND_CLIENT_CONFIRMATION === "true" ? "activada" : "desactivada", fix: "SEND_CLIENT_CONFIRMATION=true" },
     { id: "admin", label: "Acceso al panel", ok: !!(env.ADMIN_USER && env.ADMIN_PASSWORD), value: env.ADMIN_USER ? "con usuario y contraseña" : "sin configurar", fix: "ADMIN_USER y ADMIN_PASSWORD" },

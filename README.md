@@ -20,7 +20,7 @@ npm run build && npm run start  # o: npm run dev
 Abre http://localhost:3000.
 
 - Listado privado de solicitudes: http://localhost:3000/interno/solicitudes/ (requiere `ADMIN_USER` y `ADMIN_PASSWORD` en `.env.local`).
-- Sin `RESEND_API_KEY` y `EMAIL_FROM` las solicitudes **se guardan** en `LEADS_DIR` pero **no se envía correo**; el listado lo indica como `no_configurado`.
+- Sin `RESEND_API_KEY` y `EMAIL_FROM` las solicitudes **se guardan** (en Supabase y, como copia de respaldo, en `LEADS_DIR`; D-087) pero **no se envía correo**; el listado lo indica como `no_configurado`.
 - Con `STAGING_USER` y `STAGING_PASSWORD` todo el sitio pide contraseña (staging).
 - Despliegue en Hostinger: `docs/DEPLOY-HOSTINGER.md`.
 - Fuera de `SITE_ENV=production` todo el sitio va con `noindex` y `robots.txt` bloquea el rastreo.
