@@ -35,8 +35,8 @@ describe("páginas inglesas de países, marketplaces y soluciones", () => {
     for (const p of enPages) expect(enPathOf(p)).toMatch(/^\/en\/(countries|marketplaces|solutions)\/[a-z0-9-]+\/$/);
   });
 
-  it("toda página española de país o marketplace tiene su versión inglesa (lotes A y B)", () => {
-    for (const kind of ["pais", "marketplace"] as const) {
+  it("toda página española de país, marketplace o solución tiene su versión inglesa (lotes A, B y C)", () => {
+    for (const kind of ["pais", "marketplace", "solucion"] as const) {
       const have = new Set(enPagesOf(kind).map((p) => p.esSlug));
       for (const es of pagesOf(kind)) expect(have.has(es.slug), `falta la versión inglesa de ${kind}/${es.slug}`).toBe(true);
     }

@@ -11,6 +11,7 @@ import { kindBase, pageSchema, type ContentPage, type PageKind } from "@/content
 import { indexUnreviewed, site } from "@/content/site";
 import { countriesInput } from "./en-pages/countries";
 import { marketplacesInput } from "./en-pages/marketplaces";
+import { solutionsInput } from "./en-pages/solutions";
 
 export type EnKind = Extract<PageKind, "pais" | "marketplace" | "solucion">;
 export const enKinds: EnKind[] = ["pais", "marketplace", "solucion"];
@@ -62,7 +63,7 @@ export function enPage(kind: EnKind, i: EnInput): EnContentPage {
   return { ...page, esSlug: i.es, need };
 }
 
-export const enPages: EnContentPage[] = [...countriesInput.map((i) => enPage("pais", i)), ...marketplacesInput.map((i) => enPage("marketplace", i))];
+export const enPages: EnContentPage[] = [...countriesInput.map((i) => enPage("pais", i)), ...marketplacesInput.map((i) => enPage("marketplace", i)), ...solutionsInput.map((i) => enPage("solucion", i))];
 
 export const enPagesOf = (kind: EnKind): EnContentPage[] => enPages.filter((p) => p.kind === kind);
 export const getEnPage = (kind: EnKind, slug: string): EnContentPage | undefined => enPages.find((p) => p.kind === kind && p.slug === slug);
@@ -134,4 +135,15 @@ export const priceLabelEn: Record<string, string> = {
   "Alta en la ventanilla única OSS": "Registration in the OSS one-stop shop",
   "Declaración OSS trimestral (modelo 369)": "Quarterly OSS return (form 369)",
   "Condiciones de venta y suscripción para producto digital": "Terms of sale and subscription for a digital product",
+  "Diagnóstico de la situación de IVA": "Diagnosis of your VAT position",
+  "Regularización (declaraciones complementarias, altas atrasadas)": "Regularisation (supplementary returns, overdue registrations)",
+  "Análisis de la suspensión y plan de acción (POA)": "Analysis of the suspension and plan of action (POA)",
+  "Recurso o reclamación posterior": "Subsequent appeal or claim",
+  "Estudio y reclamación de fondos retenidos": "Review and claim of withheld funds",
+  "Registro en LUCID y coordinación del sistema dual": "LUCID registration and dual-system coordination",
+  "Comunicación anual de cantidades": "Annual quantity report",
+  "Primera revisión del requerimiento o de la comprobación": "First review of the request or audit",
+  "Defensa en el procedimiento": "Defence in the proceedings",
+  "Auditoría legal de la tienda online": "Legal audit of the online shop",
+  "Textos legales a medida": "Tailor-made legal texts",
 };
