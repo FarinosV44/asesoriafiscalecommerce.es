@@ -2,10 +2,10 @@ import Link from "next/link";
 import { ExpressContact } from "@/components/forms/express-contact";
 import { QuickQuote } from "@/components/forms/quick-quote";
 import { CommitmentsSection } from "@/components/home/commitments-section";
+import { AreasSection, BackingSection, ChannelsSection, FaqSection, IncidentsSection, MarketsSection, ModalitiesSection, ProcessSection, ToolsSection, TrustBand } from "@/components/home/home-blocks";
 import { PlansTeaser } from "@/components/home/plans-teaser";
 import { JsonLd } from "@/components/seo/json-ld";
-import { CtaBand, Eyebrow, FaqList, SectionHeading } from "@/components/sections/blocks";
-import { EuropeMap } from "@/components/sections/europe-map";
+import { CtaBand, Eyebrow } from "@/components/sections/blocks";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { intlLocales } from "@/content/intl/types";
@@ -157,260 +157,97 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-label="Respaldo profesional y trámites frecuentes" className="bg-ink-900 text-cream-50">
-        <div className="container-page grid gap-10 py-12 lg:grid-cols-12 lg:items-center lg:py-14">
-          {/* Solo hechos comprobables: site.ts, tarifas publicadas, idiomas de las páginas y herramientas publicadas */}
-          <dl className="grid gap-6 sm:grid-cols-2 lg:col-span-7">
-            {[
-              { k: "Respaldo jurídico", v: `${site.legalBacking}, letrado colegiado n.º ${site.provider.barNumber} del ${barShort}` },
-              { k: "Presupuesto cerrado", v: "Alcance, plazos y quién presta cada parte, por escrito" },
-              { k: "Tarifas publicadas", v: "Honorarios orientativos de cada servicio, sin IVA", href: "/tarifas/" },
-              { k: `${countWord[languages.count] ?? languages.count} idiomas`, v: languages.text.charAt(0).toUpperCase() + languages.text.slice(1) },
-              { k: `${tools.length} herramientas gratuitas`, v: "Sin registro y sin dejar el correo", href: "/herramientas/" },
-              { k: "Un solo equipo", v: "IVA, envases, producto y derecho, coordinados" },
-            ].map(({ k, v, href }) => (
-              <div key={k} className="border-coral-500 border-l-2 pl-4">
-                <dt className="font-display text-lg font-semibold">
-                  {href ? (
-                    <Link href={href} className="decoration-coral-500 hover:decoration-cream-50 underline underline-offset-4">
-                      {k}
-                    </Link>
-                  ) : (
-                    k
-                  )}
-                </dt>
-                <dd className="text-cream-200 mt-1 text-[0.95rem]">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="lg:col-span-5">
-            <p className="text-coral-500 text-xs font-semibold tracking-[0.14em] uppercase">Trámites más pedidos</p>
-            <ul className="mt-4 flex flex-wrap gap-2">
-              {[
-                ["IVA en Alemania", "/paises/alemania/"],
-                ["Alta en OSS", "/servicios/oss-ioss/"],
-                ["Registro LUCID", "/soluciones/registro-lucid-alemania/"],
-                ["GPSR", "/servicios/gpsr-seguridad-productos/"],
-                ["Cuenta de Amazon suspendida", "/soluciones/cuenta-amazon-suspendida/"],
-                ["Registro de envases", "/servicios/epr-registro-envases/"],
-              ].map(([l, h]) => (
-                <li key={h}>
-                  <Link href={h} className="border-cream-50/20 hover:border-coral-500 inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-[0.93rem] font-medium transition-colors">
-                    {l}
-                    <Icon name="arrowRight" className="text-coral-500 size-4" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-      <section className="border-sand-300 bg-cream-50 border-y">
-        <div className="container-page py-16 lg:py-24">
-          <SectionHeading
-            eyebrow="Qué hacemos"
-            title="Cuatro áreas, un único interlocutor"
-            intro="Vender fuera de España toca a la vez a Hacienda, a los registros medioambientales, a la seguridad de los productos y a tus contratos. Lo vemos todo junto para que nada se quede entre dos asesores."
-          />
-          <ul className="mt-12 grid gap-5 md:grid-cols-2">
-            {areas.map((a) => (
-              <li key={a.title}>
-                <Link href={a.href} className="group border-sand-300 bg-cream-100 hover:border-ink-900 flex h-full flex-col rounded-[var(--radius-card)] border p-7 transition-colors sm:p-8">
-                  <div className="flex items-center justify-between">
-                    <span className="bg-ink-900 text-cream-50 inline-flex size-12 items-center justify-center rounded-2xl">
-                      <Icon name={a.icon} className="size-6" />
-                    </span>
-                    <Icon name="arrowUpRight" className="text-ink-500 group-hover:text-coral-600 size-6 transition-colors" />
-                  </div>
-                  <h3 className="font-display mt-6 text-2xl font-semibold">{a.title}</h3>
-                  <p className="text-ink-700 mt-2">{a.text}</p>
-                  <ul className="mt-5 grid gap-1.5 sm:grid-cols-2">
-                    {a.items.map((it) => (
-                      <li key={it} className="text-ink-700 flex gap-2 text-[0.93rem]">
-                        <span aria-hidden="true" className="bg-coral-500 mt-2 h-1.5 w-1.5 shrink-0 rounded-full" />
-                        {it}
-                      </li>
-                    ))}
-                  </ul>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <TrustBand
+        ariaLabel="Respaldo profesional y trámites frecuentes"
+        // Solo hechos comprobables: site.ts, tarifas publicadas, idiomas de las páginas y herramientas publicadas
+        facts={[
+          { k: "Respaldo jurídico", v: `${site.legalBacking}, letrado colegiado n.º ${site.provider.barNumber} del ${barShort}` },
+          { k: "Presupuesto cerrado", v: "Alcance, plazos y quién presta cada parte, por escrito" },
+          { k: "Tarifas publicadas", v: "Honorarios orientativos de cada servicio, sin IVA", href: "/tarifas/" },
+          { k: `${countWord[languages.count] ?? languages.count} idiomas`, v: languages.text.charAt(0).toUpperCase() + languages.text.slice(1) },
+          { k: `${tools.length} herramientas gratuitas`, v: "Sin registro y sin dejar el correo", href: "/herramientas/" },
+          { k: "Un solo equipo", v: "IVA, envases, producto y derecho, coordinados" },
+        ]}
+        chipsTitle="Trámites más pedidos"
+        chips={[
+          ["IVA en Alemania", "/paises/alemania/"],
+          ["Alta en OSS", "/servicios/oss-ioss/"],
+          ["Registro LUCID", "/soluciones/registro-lucid-alemania/"],
+          ["GPSR", "/servicios/gpsr-seguridad-productos/"],
+          ["Cuenta de Amazon suspendida", "/soluciones/cuenta-amazon-suspendida/"],
+          ["Registro de envases", "/servicios/epr-registro-envases/"],
+        ]}
+      />
+      <AreasSection
+        eyebrow="Qué hacemos"
+        title="Cuatro áreas, un único interlocutor"
+        intro="Vender fuera de España toca a la vez a Hacienda, a los registros medioambientales, a la seguridad de los productos y a tus contratos. Lo vemos todo junto para que nada se quede entre dos asesores."
+        areas={areas}
+      />
 
-      <section className="bg-ink-900 text-cream-50">
-        <div className="container-page grid items-center gap-12 py-16 lg:grid-cols-12 lg:py-24">
-          <div className="lg:col-span-6">
-            <SectionHeading
-              tone="dark"
-              eyebrow="Mercados"
-              title="Desde España, a cada país donde vendes"
-              intro="Cada mercado tiene su registro de IVA, su sistema de envases y sus particularidades. Empezamos por los países donde más venden las empresas españolas."
-            />
-            <ul className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {countries.map((c) => (
-                <li key={c.slug}>
-                  <Link href={pathOf(c)} className="border-cream-50/15 hover:border-coral-500 hover:bg-cream-50/5 flex items-center justify-between rounded-2xl border px-4 py-3.5 font-semibold transition-colors">
-                    {c.navLabel}
-                    <Icon name="arrowRight" className="text-coral-500 size-4" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="lg:col-span-6">
-            <div className="bg-cream-100 rounded-[2rem] p-6 sm:p-8">
-              <EuropeMap />
-            </div>
-          </div>
-        </div>
-      </section>
+      <MarketsSection
+        eyebrow="Mercados"
+        title="Desde España, a cada país donde vendes"
+        intro="Cada mercado tiene su registro de IVA, su sistema de envases y sus particularidades. Empezamos por los países donde más venden las empresas españolas."
+        items={countries.map((c) => ({ label: c.navLabel, href: pathOf(c) }))}
+      />
 
-      <section className="container-page py-16 lg:py-24">
-        <SectionHeading eyebrow="Modalidades" title="Como mejor te encaje" intro="No hace falta cambiar de asesoría para trabajar con nosotros. Puedes encargarnos un trámite suelto o todo el cumplimiento internacional." />
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ["Trámite puntual", "Un alta de IVA, un registro de envases o una reclamación concreta."],
-            ["Consultoría cerrada", "Antes de abrir la tienda o de entrar en un país nuevo: informe y plan de acción."],
-            ["Cumplimiento recurrente", "Declaraciones periódicas de IVA y envases en cada país, con calendario."],
-            ["Defensa e incidencias", "Requerimientos, sanciones, cuentas bloqueadas y conflictos con plataformas."],
-          ].map(([t, d]) => (
-            <li key={t} className="border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6">
-              <p className="font-display text-lg font-semibold">{t}</p>
-              <p className="text-ink-700 mt-2 text-[0.95rem]">{d}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ModalitiesSection
+        eyebrow="Modalidades"
+        title="Como mejor te encaje"
+        intro="No hace falta cambiar de asesoría para trabajar con nosotros. Puedes encargarnos un trámite suelto o todo el cumplimiento internacional."
+        items={[
+          ["Trámite puntual", "Un alta de IVA, un registro de envases o una reclamación concreta."],
+          ["Consultoría cerrada", "Antes de abrir la tienda o de entrar en un país nuevo: informe y plan de acción."],
+          ["Cumplimiento recurrente", "Declaraciones periódicas de IVA y envases en cada país, con calendario."],
+          ["Defensa e incidencias", "Requerimientos, sanciones, cuentas bloqueadas y conflictos con plataformas."],
+        ]}
+      />
 
       <PlansTeaser />
 
-      <section className="container-page py-16 lg:py-24">
-        <div className="grid gap-12 lg:grid-cols-12">
-          <div className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
-            <SectionHeading
-              eyebrow="Herramientas gratuitas"
-              title="Sabe qué te toca antes de hablar con nadie"
-              intro="Evaluadores con reglas revisables y resultado inmediato, sin dejar el correo. Si quieres, conviertes el resultado en una solicitud de presupuesto sin repetir datos."
-            />
-            <ButtonLink href="/herramientas/" variant="ghost" className="mt-8" icon="arrowRight">
-              Ver las {tools.length} herramientas
-            </ButtonLink>
-          </div>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-            {tools.slice(0, 7).map((t, i) => (
-              <li key={t.slug} className={i === 0 ? "sm:col-span-2" : undefined}>
-                <Link
-                  href={`/herramientas/${t.slug}/`}
-                  className={`group flex h-full flex-col rounded-[var(--radius-card)] border p-6 transition-colors ${i === 0 ? "bg-coral-500 border-coral-500 text-ink-900" : "border-sand-300 bg-cream-50 hover:border-ink-900"}`}
-                >
-                  <span className={`text-xs font-semibold tracking-[0.12em] uppercase ${i === 0 ? "" : "text-ink-700"}`}>{t.minutes} min · sin registro</span>
-                  <span className="font-display mt-2 text-xl font-semibold">{t.name}</span>
-                  {i === 0 ? <span className="mt-2 max-w-lg">{t.intro}</span> : null}
-                  <Icon name="arrowRight" className="mt-4 size-5 transition-transform group-hover:translate-x-1" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <ToolsSection
+        eyebrow="Herramientas gratuitas"
+        title="Sabe qué te toca antes de hablar con nadie"
+        intro="Evaluadores con reglas revisables y resultado inmediato, sin dejar el correo. Si quieres, conviertes el resultado en una solicitud de presupuesto sin repetir datos."
+        cta={{ label: `Ver las ${tools.length} herramientas`, href: "/herramientas/" }}
+        tools={tools.slice(0, 7).map((t) => ({ slug: t.slug, href: `/herramientas/${t.slug}/`, name: t.name, meta: `${t.minutes} min · sin registro`, intro: t.intro }))}
+      />
 
-      <section className="border-sand-300 bg-cream-50 border-y">
-        <div className="container-page py-16 lg:py-24">
-          <SectionHeading eyebrow="Canales de venta" title="Sabemos cómo funciona tu marketplace" />
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {marketplaces.map((m) => (
-              <li key={m.slug}>
-                <Link href={pathOf(m)} className="group border-sand-300 bg-cream-100 hover:border-ink-900 flex h-full flex-col rounded-[var(--radius-card)] border p-6 transition-colors">
-                  <Icon name="store" className="text-coral-600 size-6" />
-                  <span className="font-display mt-4 text-lg font-semibold">{m.navLabel}</span>
-                  <span className="text-ink-700 mt-2 text-[0.93rem]">{m.intro.split(". ")[0]}.</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <ChannelsSection
+        eyebrow="Canales de venta"
+        title="Sabemos cómo funciona tu marketplace"
+        items={marketplaces.map((m) => ({ label: m.navLabel, href: pathOf(m), text: `${m.intro.split(". ")[0]}.` }))}
+      />
 
-      <section className="bg-cream-200">
-        <div className="container-page py-16 lg:py-24">
-          <SectionHeading eyebrow="Cómo trabajamos" title="Del primer mensaje al calendario de vencimientos" />
-          <ol className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {steps.map((s) => (
-              <li key={s.n} className="border-ink-900 border-t-2 pt-5">
-                <span className="text-coral-700 font-display text-sm font-bold tracking-widest">{s.n}</span>
-                <p className="font-display mt-2 text-xl font-semibold">{s.title}</p>
-                <p className="text-ink-700 mt-2">{s.text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+      <ProcessSection eyebrow="Cómo trabajamos" title="Del primer mensaje al calendario de vencimientos" steps={steps} />
 
-      <section id="contacto-expres" className="container-page scroll-mt-24 py-16 lg:py-24">
-        <div className="grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <SectionHeading eyebrow="Incidencias" title="¿Te ha pasado esto?" intro="Cuando hay un plazo corriendo o una cuenta bloqueada, lo primero es no empeorarlo. Escríbenos o llámanos y te decimos qué hacer hoy." />
-            <ul className="mt-8 grid gap-2">
-              {solutions.map((s) => (
-                <li key={s.slug}>
-                  <Link href={pathOf(s)} className="group border-sand-300 hover:border-ink-900 flex items-center justify-between gap-4 border-b py-4 text-lg font-medium">
-                    {s.navLabel}
-                    <Icon name="arrowRight" className="text-coral-600 size-5 shrink-0 transition-transform group-hover:translate-x-1" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="lg:col-span-6">
-            <p className="font-display mb-4 text-2xl font-semibold">Contacto exprés</p>
-            <ExpressContact />
-          </div>
-        </div>
-      </section>
+      <IncidentsSection
+        id="contacto-expres"
+        eyebrow="Incidencias"
+        title="¿Te ha pasado esto?"
+        intro="Cuando hay un plazo corriendo o una cuenta bloqueada, lo primero es no empeorarlo. Escríbenos o llámanos y te decimos qué hacer hoy."
+        items={solutions.map((s) => ({ label: s.navLabel, href: pathOf(s) }))}
+        formTitle="Contacto exprés"
+        form={<ExpressContact />}
+      />
 
-      <section className="container-page py-16 lg:py-24">
-        <div className="grid items-center gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <SectionHeading
-              eyebrow="Respaldo jurídico"
-              title="Detrás hay un despacho de abogados"
-              intro="European Commerce Compliance es una línea de servicio de Praetoria. Los asuntos jurídicos y fiscales los firma Praetoria Abogados; la tecnología de la plataforma la desarrolla Praetoria Tecnológica."
-            />
-            <ButtonLink href="/quienes-somos/" variant="ghost" className="mt-8" icon="arrowRight">
-              Conocer al equipo
-            </ButtonLink>
-          </div>
-          <div className="lg:col-span-6">
-            <dl className="grid gap-4 sm:grid-cols-2">
-              {[
-                ["Jurídico y fiscal", site.legalBacking],
-                ["Tecnología", site.techPartner],
-                ["Teléfono", site.phone],
-                ["Correo", site.email],
-              ].map(([k, v]) => (
-                <div key={k} className={`border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6 ${k === "Correo" || k === "Teléfono" ? "sm:col-span-2" : ""}`}>
-                  <dt className="text-ink-500 text-sm">{k}</dt>
-                  <dd className="font-display mt-1 text-[1.05rem] font-semibold [overflow-wrap:anywhere]">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </div>
-      </section>
+      <BackingSection
+        eyebrow="Respaldo jurídico"
+        title="Detrás hay un despacho de abogados"
+        intro="European Commerce Compliance es una línea de servicio de Praetoria. Los asuntos jurídicos y fiscales los firma Praetoria Abogados; la tecnología de la plataforma la desarrolla Praetoria Tecnológica."
+        cta={{ label: "Conocer al equipo", href: "/quienes-somos/" }}
+        facts={[
+          { k: "Jurídico y fiscal", v: site.legalBacking },
+          { k: "Tecnología", v: site.techPartner },
+          { k: "Teléfono", v: site.phone, wide: true },
+          { k: "Correo", v: site.email, wide: true },
+        ]}
+      />
 
       <CommitmentsSection />
 
-      <section className="container-page grid gap-10 pb-8 lg:grid-cols-12">
-        <div className="lg:col-span-4">
-          <Eyebrow>Preguntas frecuentes</Eyebrow>
-          <h2 className="text-display-md font-bold">Antes de pedir presupuesto</h2>
-        </div>
-        <div className="lg:col-span-8">
-          <FaqList faqs={homeFaqs} />
-        </div>
-      </section>
+      <FaqSection eyebrow="Preguntas frecuentes" title="Antes de pedir presupuesto" faqs={homeFaqs} />
 
       <CtaBand title="Tu presupuesto, en tres pasos" text="Dinos dónde vendes y qué necesitas. Te contestamos con un presupuesto cerrado." href="#presupuesto" />
     </>

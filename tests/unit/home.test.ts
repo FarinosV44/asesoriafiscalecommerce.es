@@ -10,7 +10,8 @@ import { hubCopy } from "@/content/intl";
 import { NOTIFY_ANCHOR, PLANS_ANCHOR, PLANS_PAGE, PLANS_PAGE_EN, REGISTER_ROUTE_READY, platformLive, plansHref } from "@/lib/platform";
 
 const root = process.cwd();
-const esHome = readFileSync(join(root, "src/app/(es)/page.tsx"), "utf8");
+// Las secciones compartidas con la portada inglesa viven en home-blocks.tsx (D-083): se lee la página y sus bloques.
+const esHome = readFileSync(join(root, "src/app/(es)/page.tsx"), "utf8") + readFileSync(join(root, "src/components/home/home-blocks.tsx"), "utf8");
 
 describe("portada española", () => {
   it("meta description de 160 caracteres como máximo, con las palabras clave de ECC", () => {
@@ -47,7 +48,8 @@ describe("portada española", () => {
     expect(esHome).toMatch(/platformLive\s*\?\s*`Es una cuenta[^`]*Tiene un plan gratuito/);
     expect(esHome).toMatch(/:\s*`Es el área privada que estamos preparando[^`]*Tendrá un plan gratuito/);
     expect(esHome).toContain("<JsonLd data={faqLd(homeFaqs)} />");
-    expect(esHome).toContain("<FaqList faqs={homeFaqs} />");
+    expect(esHome).toContain("faqs={homeFaqs} />");
+    expect(esHome).toContain("<FaqList faqs={faqs} />");
     expect(esHome).not.toMatch(/El diagnóstico inicial no tiene coste|Revisamos dónde estás, dónde vendes y qué te falta\. Sin coste/);
   });
 
@@ -66,7 +68,7 @@ describe("portada inglesa", () => {
 
   it("el adelanto de planes y los compromisos solo se añaden en inglés", () => {
     const hub = readFileSync(join(root, "src/app/(intl)/[locale]/page.tsx"), "utf8");
-    expect(hub).toMatch(/locale === "en" \? \(\s*<>\s*<PlansTeaser locale="en" \/>\s*<CommitmentsSection locale="en" \/>/);
+    expect(hub).toMatch(/\{en \? \(\s*<>[\s\S]*<PlansTeaser locale="en" \/>[\s\S]*<CommitmentsSection locale="en" \/>[\s\S]*<\/>\s*\) : \(/);
   });
 });
 
