@@ -13,7 +13,7 @@ import { HOUSEKEEPING_JOBS } from "@/server/cron/registry";
 // `vi.importActual`: su lista exacta, que corren todos con sus llamadas y que la concesión cubre el peor caso.
 vi.mock("@/server/cron/registry", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/server/cron/registry")>();
-  return { ...real, HOUSEKEEPING_JOBS: real.HOUSEKEEPING_JOBS.filter((j) => j.name !== "team_invitations_expire") };
+  return { ...real, HOUSEKEEPING_JOBS: real.HOUSEKEEPING_JOBS.filter((j) => !["team_invitations_expire", "web_leads_purge"].includes(j.name)) };
 });
 const realRegistry = () => vi.importActual<typeof import("@/server/cron/registry")>("@/server/cron/registry").then((m) => m.HOUSEKEEPING_JOBS);
 
@@ -260,13 +260,13 @@ describe("runHousekeeping (registro de trabajos)", () => {
     await expect(runHousekeeping([j("a"), j("a")], ctx(), quiet)).rejects.toThrow();
     await expect(runHousekeeping([j("Mal Nombre")], ctx(), quiet)).rejects.toThrow();
   });
-  it("el registro real: purgas de email_log y advisory_requests, barrido de invitaciones (TEAM) y recordatorios de plazos (D6), con nombres únicos y todos se ejecutan", async () => {
+  it("el registro real: purgas de email_log y advisory_requests, purga de solicitudes web (D-087), barrido de invitaciones (TEAM) y recordatorios de plazos (D6), con nombres únicos y todos se ejecutan", async () => {
     const REAL = await realRegistry();
-    expect(REAL.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire", "deadline_reminders"]);
-    const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null }, team_invitations_expire_due: { data: 3, error: null }, deadline_reminder_sources: { data: [], error: null } });
+    expect(REAL.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge", "web_leads_purge", "team_invitations_expire", "deadline_reminders"]);
+    const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null }, web_leads_purge: { data: 4, error: null }, team_invitations_expire_due: { data: 3, error: null }, deadline_reminder_sources: { data: [], error: null } });
     const r = await runHousekeeping(REAL, { db: f.db as never, now: () => 0 }, quiet);
     expect(r.ok).toBe(true);
-    expect(f.calls.slice(0, 3)).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire_due"]);
+    expect(f.calls.slice(0, 4)).toEqual(["email_log_purge", "advisory_requests_purge", "web_leads_purge", "team_invitations_expire_due"]);
   });
 });
 
@@ -312,7 +312,7 @@ describe("F1: concesión, un solo run a la vez", () => {
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
     const acq = f.log[0]!.args as { p_name: string; p_ttl_seconds: number; p_holder: string };
     const rel = f.log[3]!.args as { p_name: string; p_holder: string };
-    expect(acq).toEqual({ p_name: "housekeeping", p_ttl_seconds: 360, p_holder: expect.stringMatching(UUID) });
+    expect(acq).toEqual({ p_name: "housekeeping", p_ttl_seconds: LEASE_TTL_SECONDS, p_holder: expect.stringMatching(UUID) });
     expect(rel).toEqual({ p_name: "housekeeping", p_holder: acq.p_holder }); // libera con el mismo titular con el que reservó
   });
   it("cada ejecución usa un titular distinto", async () => {

@@ -5,7 +5,8 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 ## Qué necesita la app
 - Node.js 22 (`.nvmrc`). Mínimo 22.6: el `prebuild` (puerta de lanzamiento) lee `.ts` con `--experimental-strip-types`. **Comprueba la versión en el panel**: en Mobility el builder de Hostinger venía en Node 20 aunque el proyecto pedía otra (L-014 de Mobility).
 - Comandos: instalación `npm ci`, compilación `npm run build` (ya es `next build --webpack`), arranque `npm start` (escucha en `PORT`).
-- Una carpeta persistente para las solicitudes **fuera** del directorio de la app (`LEADS_DIR`), para que sobreviva a cada despliegue.
+- Solicitudes web (D-087): el almacén principal es **Supabase** (tabla `web_leads`, migración `20261207220000_web_leads.sql`, que aplica el propietario antes de desplegar). Con `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` puestas no se pierde ninguna solicitud en un despliegue. Comprueba `/api/health/`: `leadsDb` debe ser `true`.
+- Una carpeta persistente para la copia de respaldo de las solicitudes **fuera** del directorio de la app (`LEADS_DIR`). Recomendada; es opcional si Supabase está configurado, y obligatoria si no lo está (sin ella las solicitudes se pierden en cada despliegue).
 
 ## Por qué webpack y 4 CPUs (aprendido en Mobility)
 - Con Turbopack, el build de Hostinger revienta en `globals.css` (`TurbopackInternalError … node process exited`): Turbopack lanza PostCSS en un proceso aparte y Hostinger no deja conectarlo. Por eso `npm run build` usa `--webpack` (L-002 de Mobility).
@@ -24,7 +25,8 @@ Estado: **listo para desplegar** desde la rama `main` (versión 0.3.0). Compila 
 | `HOLD_UNREVIEWED` | vacío (staging ya es `noindex`) | vacío: todo se indexa (D-039). `true` vuelve a cerrar lo no revisado. `INDEX_UNREVIEWED` ya no se usa |
 | `STAGING_USER` / `STAGING_PASSWORD` | usuario y contraseña para ver la web | vacíos |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | acceso a `/interno/solicitudes/` | igual, distintos de los de staging |
-| `LEADS_DIR` | ruta absoluta fuera de la app, p. ej. `/home/<usuario>/ecc-data/leads` | igual |
+| `LEADS_DIR` | copia de respaldo de las solicitudes: ruta absoluta fuera de la app, p. ej. `/home/<usuario>/ecc-data/leads` (opcional con Supabase configurado, D-087) | igual |
+| `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | proyecto de Supabase de ECC (nunca el de AFD). Con las tres, las solicitudes web se guardan en la tabla `web_leads` (D-087); la clave de servicio solo se usa en el servidor | igual |
 | `RESEND_API_KEY` | clave de Resend con permiso solo de envío | igual |
 | `EMAIL_FROM` | `European Commerce Compliance <solicitudes@asesoriafiscalecommerce.es>` | igual |
 | `EMAIL_TEAM_TO` / `EMAIL_REPLY_TO` | `comercial@asesoriafiscalecommerce.es` | igual |

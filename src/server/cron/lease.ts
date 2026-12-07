@@ -12,4 +12,4 @@ export const LEASE_RPC_TIMEOUT_MS = 10_000;
  * llamadas de la concesión y un margen de 60 s (`tests/unit/cron-housekeeping.test.ts` lo comprueba). Si caduca antes de que
  * acabe, otra ejecución puede empezar mientras la primera sigue.
  */
-export const LEASE_TTL_SECONDS = 360;
+export const LEASE_TTL_SECONDS = 420;

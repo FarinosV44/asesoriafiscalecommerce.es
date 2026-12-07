@@ -50,7 +50,7 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   calendar_feed_tokens: () => [`select user_id from public.calendar_feed_tokens where entity_id = $1`, [entityA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
-const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events", "entity_account_managers"];
+const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events", "entity_account_managers", "web_leads"];
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -104,6 +104,8 @@ beforeAll(async () => {
   await t.db.query(`insert into public.entity_team_events (entity_id, actor_id, action, role) values ($1, $2, 'invite', 'member')`, [entityA, A]);
   await t.db.query(`insert into public.epr_quantities (entity_id, country, stream, category, year, period, unit, quantity) values ($1, 'ES', 'packaging', 'paper', 2026, 'Y', 'kg', 100)`, [entityA]);
   await t.db.query(`insert into public.products (entity_id, name, category) values ($1, 'Auriculares', 'electronics')`, [entityA]);
+  // Solicitudes web (*_web_leads.sql): solo servidor; personas que aún no son clientes (tests/unit/web-leads-migration.test.ts).
+  await t.db.query(`insert into public.web_leads (reference, received_at, payload) values ('ECC-20261207-0A1B2C', now(), '{"funnel":"quick","name":"Prueba"}')`);
   await t.db.query(`insert into public.calendar_feed_tokens (entity_id, user_id, token_hash) values ($1, $2, $3)`, [entityA, A, "f".repeat(64)]);
 }, 60_000);
 
