@@ -10,6 +10,7 @@ import { getPage } from "@/content/registry";
 import { kindBase, pageSchema, type ContentPage, type PageKind } from "@/content/schema";
 import { indexUnreviewed, site } from "@/content/site";
 import { countriesInput } from "./en-pages/countries";
+import { marketplacesInput } from "./en-pages/marketplaces";
 
 export type EnKind = Extract<PageKind, "pais" | "marketplace" | "solucion">;
 export const enKinds: EnKind[] = ["pais", "marketplace", "solucion"];
@@ -61,7 +62,7 @@ export function enPage(kind: EnKind, i: EnInput): EnContentPage {
   return { ...page, esSlug: i.es, need };
 }
 
-export const enPages: EnContentPage[] = [...countriesInput.map((i) => enPage("pais", i))];
+export const enPages: EnContentPage[] = [...countriesInput.map((i) => enPage("pais", i)), ...marketplacesInput.map((i) => enPage("marketplace", i))];
 
 export const enPagesOf = (kind: EnKind): EnContentPage[] => enPages.filter((p) => p.kind === kind);
 export const getEnPage = (kind: EnKind, slug: string): EnContentPage | undefined => enPages.find((p) => p.kind === kind && p.slug === slug);
@@ -130,4 +131,7 @@ export const priceLabelEn: Record<string, string> = {
     "Sole trader (autónomo) selling to other EU countries or on marketplaces in other countries (bookkeeping, VAT, income tax and OSS)",
   "Sociedad limitada con tienda online o marketplace": "Limited company (SL) with an online shop or marketplace",
   "Alta censal y puesta en marcha (036, OSS si procede)": "Tax census registration and set-up (form 036, OSS where applicable)",
+  "Alta en la ventanilla única OSS": "Registration in the OSS one-stop shop",
+  "Declaración OSS trimestral (modelo 369)": "Quarterly OSS return (form 369)",
+  "Condiciones de venta y suscripción para producto digital": "Terms of sale and subscription for a digital product",
 };

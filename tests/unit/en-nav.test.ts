@@ -37,10 +37,10 @@ describe("navegación inglesa (D-083)", () => {
 
   it("omite las secciones sin páginas inglesas y conserva Servicios, Herramientas y Planes", () => {
     const nav = buildEnNav(enRegistry);
-    // Los países ya tienen páginas inglesas (D-083, unidad 2); marketplaces y soluciones aparecerán al registrarse sus rutas.
-    expect(nav.menus.map((m) => m.label)).toEqual(["Services", "Countries", "Tools"]);
+    // Países y marketplaces ya tienen páginas inglesas (D-083, unidad 2); soluciones aparecerá al registrarse sus rutas.
+    expect(nav.menus.map((m) => m.label)).toEqual(["Services", "Countries", "Marketplaces", "Tools"]);
     expect(nav.links.map((l) => l.label)).toEqual(["Plans"]);
-    expect(buildEnFooter(enRegistry).columns.map((c) => c.title)).toEqual(["Services", "Countries", "Tools and resources"]);
+    expect(buildEnFooter(enRegistry).columns.map((c) => c.title)).toEqual(["Services", "Countries", "Marketplaces", "Tools and resources"]);
   });
 
   it("agrupa las siete páginas de intención y la evaluación integral hace de tarjeta destacada", () => {

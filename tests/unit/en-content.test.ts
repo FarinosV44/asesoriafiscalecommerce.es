@@ -35,9 +35,11 @@ describe("páginas inglesas de países, marketplaces y soluciones", () => {
     for (const p of enPages) expect(enPathOf(p)).toMatch(/^\/en\/(countries|marketplaces|solutions)\/[a-z0-9-]+\/$/);
   });
 
-  it("todo país español tiene su versión inglesa (lote A)", () => {
-    const have = new Set(enPagesOf("pais").map((p) => p.esSlug));
-    for (const es of pagesOf("pais")) expect(have.has(es.slug), `falta la versión inglesa de ${es.slug}`).toBe(true);
+  it("toda página española de país o marketplace tiene su versión inglesa (lotes A y B)", () => {
+    for (const kind of ["pais", "marketplace"] as const) {
+      const have = new Set(enPagesOf(kind).map((p) => p.esSlug));
+      for (const es of pagesOf(kind)) expect(have.has(es.slug), `falta la versión inglesa de ${kind}/${es.slug}`).toBe(true);
+    }
   });
 
   it("títulos, descripciones y H1 no se repiten, y no llevan español", () => {
