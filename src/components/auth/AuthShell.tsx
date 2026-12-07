@@ -11,27 +11,8 @@ import type { PlatformLang } from "@/lib/platform-lang";
  * El texto del panel va centrado en vertical (M1, ronda final). La marca de agua va ANCLADA abajo y recortada en su propio hueco (N8): ocupa solo
  * el espacio que sobra bajo el texto, así que en una tarjeta corta queda recortada o fuera y nunca pisa los puntos.
  */
-export function AuthShell({
-  lang,
-  title,
-  lead,
-  children,
-  footer,
-  testId,
-  spacious = false,
-  aside,
-}: {
-  lang: PlatformLang;
-  title: string;
-  lead?: string;
-  children: ReactNode;
-  footer?: ReactNode;
-  testId?: string;
-  spacious?: boolean;
-  /** Texto propio del panel lateral (p. ej. el acceso del equipo); por defecto, el de las pantallas de cliente. */
-  aside?: ReturnType<typeof authCopy>["shell"];
-}) {
-  const c = aside ?? authCopy(lang).shell;
+export function AuthShell({ lang, title, lead, children, footer, testId, spacious = false }: { lang: PlatformLang; title: string; lead?: string; children: ReactNode; footer?: ReactNode; testId?: string; spacious?: boolean }) {
+  const c = authCopy(lang).shell;
   return (
     <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1.05fr] lg:items-stretch lg:gap-0 lg:py-16">
       <aside className="bg-ink-900 text-cream-100 relative hidden flex-col rounded-l-[1.5rem] p-10 lg:flex" aria-label={c.asideLabel}>
