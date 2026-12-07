@@ -130,7 +130,12 @@ export default function Home() {
             <p className="text-ink-700 mt-7 max-w-2xl animate-[rise-in_600ms_var(--ease-out-soft)_120ms_both] text-lg leading-relaxed sm:text-xl">
               IVA, EPR y seguridad de producto para vender en España y en el resto de Europa, también si tu empresa está fuera de la UE. Para tiendas online y vendedores de Amazon, Shopify y otros marketplaces, con el respaldo jurídico de {site.legalBacking} para cuando una plataforma te bloquee la cuenta.
             </p>
-            <div className="mt-9 flex animate-[rise-in_600ms_var(--ease-out-soft)_220ms_both] flex-col gap-3 sm:flex-row">
+            <div className="mt-9 flex animate-[rise-in_600ms_var(--ease-out-soft)_220ms_both] flex-col gap-3 sm:flex-row sm:flex-wrap">
+              {platformLive ? (
+                <ButtonLink href="/registro/" size="lg" variant="primary">
+                  Crear cuenta gratis
+                </ButtonLink>
+              ) : null}
               <ButtonLink href="#presupuesto" size="lg" variant="secondary" icon="arrowRight">
                 Solicitar presupuesto
               </ButtonLink>
