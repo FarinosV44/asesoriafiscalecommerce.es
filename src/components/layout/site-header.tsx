@@ -14,12 +14,50 @@ import { LangSwitch, type LangLink } from "@/components/intl/lang-switch";
 const linkClass =
   "inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-pill px-2 text-[0.93rem] font-medium text-ink-900 transition-colors hover:bg-cream-200";
 
+/** Textos y destinos de la cabecera. Por defecto, los españoles; la versión inglesa pasa los suyos (D-083). */
+export type HeaderCopy = {
+  homeHref: string;
+  homeLabel: string;
+  navLabel: string;
+  mobileNavLabel: string;
+  openMenu: string;
+  closeMenu: string;
+  langLabel: string;
+  langCurrent: string;
+  login: string;
+  loginHref: string;
+  signup: string;
+  signupHref: string;
+  quote: string;
+  quoteHref: string;
+  call: string;
+};
+
+export const esHeaderCopy: HeaderCopy = {
+  homeHref: "/",
+  homeLabel: "European Commerce Compliance, inicio",
+  navLabel: "Principal",
+  mobileNavLabel: "Menú móvil",
+  openMenu: "Abrir menú",
+  closeMenu: "Cerrar menú",
+  langLabel: "Idioma",
+  langCurrent: "ES",
+  login: "Acceder",
+  loginHref: "/acceso/",
+  signup: "Crear cuenta gratis",
+  signupHref: "/registro/",
+  quote: "Pedir presupuesto",
+  quoteHref: "/presupuesto/",
+  call: "Llamar al",
+};
+
 export function SiteHeader({
   menus,
   links,
   langMap,
   langLinks,
   platformLive = false,
+  copy = esHeaderCopy,
 }: {
   menus: NavMenu[];
   links: NavItem[];
@@ -28,6 +66,7 @@ export function SiteHeader({
   langLinks?: LangLink[];
   /** Plataforma abierta y con alta (src/lib/platform.ts): muestra «Acceder» y «Crear cuenta gratis». Llega del layout (servidor). */
   platformLive?: boolean;
+  copy?: HeaderCopy;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const [mobile, setMobile] = useState(false);
@@ -77,11 +116,11 @@ export function SiteHeader({
     >
       {/* Cabecera algo más ancha que el contenido para que menú, idioma y presupuesto quepan en una línea (D-036). */}
       <div className="container-page flex h-16 items-center justify-between gap-2 sm:gap-4 lg:h-[4.75rem] xl:max-w-[84rem]">
-        <Link href="/" className="shrink-0 rounded-md" aria-label="European Commerce Compliance, inicio">
+        <Link href={copy.homeHref} className="shrink-0 rounded-md" aria-label={copy.homeLabel}>
           <Logo className="h-7 min-[360px]:h-8 lg:h-10" />
         </Link>
 
-        <nav aria-label="Principal" className="hidden xl:block">
+        <nav aria-label={copy.navLabel} className="hidden xl:block">
           <ul className="flex items-center gap-0.5">
             {menus.map((m, i) => (
               <li key={m.label} className="shrink-0">
@@ -110,26 +149,26 @@ export function SiteHeader({
         </nav>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          {langMap && langLinks ? <LangSwitch current="ES" label="Idioma" map={langMap} fallback={langLinks} /> : null}
+          {langMap && langLinks ? <LangSwitch current={copy.langCurrent} label={copy.langLabel} map={langMap} fallback={langLinks} /> : null}
           {platformLive ? (
             <>
               {/* Con la plataforma abierta, «Acceder» ocupa el hueco de «Blog» (desde 1360 px); por debajo, en el menú móvil. */}
               <span className="hidden min-[1360px]:block">
-                <Link href="/acceso/" className={linkClass}>
-                  Acceder
+                <Link href={copy.loginHref} className={linkClass}>
+                  {copy.login}
                 </Link>
               </span>
               <div className="hidden sm:block">
-                <ButtonLink href="/registro/" className="whitespace-nowrap">
-                  Crear cuenta gratis
+                <ButtonLink href={copy.signupHref} className="whitespace-nowrap">
+                  {copy.signup}
                 </ButtonLink>
               </div>
             </>
           ) : null}
           {/* Abierta: con la barra de menús completa (xl; el contenedor no pasa de 84rem) solo cabe «Crear cuenta gratis»; el presupuesto sigue en tableta, en el menú móvil y en cada página. */}
           <div className={cn("hidden", platformLive ? "lg:max-xl:block" : "sm:block")}>
-            <ButtonLink href="/presupuesto/" variant="secondary" icon="arrowRight" className="whitespace-nowrap">
-              Pedir presupuesto
+            <ButtonLink href={copy.quoteHref} variant="secondary" icon="arrowRight" className="whitespace-nowrap">
+              {copy.quote}
             </ButtonLink>
           </div>
           <button
@@ -137,7 +176,7 @@ export function SiteHeader({
             className="ring-sand-500 inline-flex size-11 items-center justify-center rounded-full ring-1 ring-inset xl:hidden"
             aria-expanded={mobile}
             aria-controls="mobile-menu"
-            aria-label={mobile ? "Cerrar menú" : "Abrir menú"}
+            aria-label={mobile ? copy.closeMenu : copy.openMenu}
             onClick={() => setMobile(!mobile)}
           >
             <Icon name={mobile ? "close" : "menu"} />
@@ -188,7 +227,7 @@ export function SiteHeader({
       )}
 
       <div id="mobile-menu" hidden={!mobile} className="bg-cream-100 fixed inset-x-0 top-16 bottom-0 overflow-y-auto xl:hidden">
-        <nav aria-label="Menú móvil" className="container-page py-6">
+        <nav aria-label={copy.mobileNavLabel} className="container-page py-6">
           {menus.map((m) => (
             <details key={m.label} className="border-sand-300 group border-b">
               <summary className="font-display flex min-h-14 cursor-pointer list-none items-center justify-between text-xl font-semibold">
@@ -214,19 +253,19 @@ export function SiteHeader({
           <div className="mt-8 grid gap-3">
             {platformLive ? (
               <>
-                <ButtonLink href="/registro/" size="lg">
-                  Crear cuenta gratis
+                <ButtonLink href={copy.signupHref} size="lg">
+                  {copy.signup}
                 </ButtonLink>
-                <ButtonLink href="/acceso/" size="lg" variant="ghost">
-                  Acceder
+                <ButtonLink href={copy.loginHref} size="lg" variant="ghost">
+                  {copy.login}
                 </ButtonLink>
               </>
             ) : null}
-            <ButtonLink href="/presupuesto/" size="lg" variant={platformLive ? "secondary" : "primary"} icon="arrowRight">
-              Pedir presupuesto
+            <ButtonLink href={copy.quoteHref} size="lg" variant={platformLive ? "secondary" : "primary"} icon="arrowRight">
+              {copy.quote}
             </ButtonLink>
             <ButtonLink href={site.phoneHref} size="lg" variant="ghost">
-              Llamar al {site.phone}
+              {copy.call} {site.phone}
             </ButtonLink>
           </div>
         </nav>

@@ -1,6 +1,10 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Plataforma, inglés con la estructura del español, unidad 1: cabecera y pie (07/12/2026, D-083)
+- Hecho: `/en/` usa `SiteHeader` y `SiteFooter` con textos ingleses y el modelo de `src/content/intl/en-nav.ts`; fr/de/it/nl siguen con `IntlHeader` e `IntlFooter`. Comprobado en navegador a 320, 375, 768, 1024, 1280, 1366, 1440 y 1920 px (/en/, /en/plans/, /fr/): sin desbordes ni solapes ni errores de consola.
+- Siguiente: unidad 2, portada inglesa con todas las secciones de la española (`src/content/intl/home-en.ts`). Después, páginas inglesas de países, marketplaces, soluciones, blog, quiénes somos y contacto: al registrarlas en `enRegistry` aparecen solas en el menú y el pie.
+
 ## Plataforma, LEGAL aprobado: condiciones y encargo de tratamiento (07/12/2026, D-082, en feat/plataforma, sin push)
 - Hecho: rellenados todos los corchetes de `src/content/legal/terms.ts` y `dpa.ts` (español e inglés) con los valores del propietario y la redacción de LEGAL-REVIEW.md («Aprobados (D-082)»); `LEGAL_DOCS_REVIEW_STATUS = "approved"`. Las cuatro páginas pasan a indexables, al sitemap y a los enlaces del pie y la privacidad aunque la plataforma siga cerrada; ya no salen el aviso de revisión ni las marcas de cláusula. El nombre del revisor no aparece en ninguna página pública (instrucción del propietario; un test lo comprueba).
 - `TERMS_VERSION` sigue en 2026-12-05; solo cambia su hash (0 usuarios y 0 aceptaciones en producción).
