@@ -131,6 +131,12 @@ describe("páginas inglesas de países, marketplaces y soluciones", () => {
     }
   });
 
+  it("la portada inglesa enlaza todos sus países y soluciones (las etiquetas coinciden con las del registro)", async () => {
+    const { homeEn } = await import("@/content/intl/home-en");
+    for (const l of homeEn.markets.list()) expect(l.href, l.label).toMatch(/^\/en\/countries\//);
+    for (const l of homeEn.incidents.list()) expect(l.href, l.label).toMatch(/^\/en\/solutions\//);
+  });
+
   it("los menús ingleses listan exactamente las páginas inglesas y solo enlazan a /en/", () => {
     expect(enRegistry.countries.map((i) => i.href)).toEqual(enPagesOf("pais").map(enPathOf));
     expect(enRegistry.marketplaces.map((i) => i.href)).toEqual(enPagesOf("marketplace").map(enPathOf));
