@@ -54,21 +54,14 @@ describe("decideProxy: /interno (D-028, sin cambios)", () => {
   });
 });
 
-describe("decideProxy: /admin (doble guarda D-062: Basic Auth y después sesión)", () => {
-  it("sin ADMIN_* configurado, la 404 fija (falla cerrado), también con la contraseña de staging", () => {
-    expect(decideProxy(input("/admin/"), {})).toEqual({ action: "admin-not-found" });
-    expect(decideProxy(input("/admin/", { authorization: basic("stg", "spw") }), STAGING)).toEqual({ action: "admin-not-found" });
-  });
-  it("sin Basic Auth válida, 401", () => {
-    for (const p of ["/admin/", "/admin/solicitudes/", "/%61dmin/", "/ADMIN/"]) expect(decideProxy(input(p), ADMIN)).toEqual({ action: "challenge", realm: "ECC interno" });
-  });
-  it("con Basic Auth válida, pasa a la sesión (privateAreaProxy sin redirección)", () => {
-    expect(decideProxy(input("/admin/seo/", { authorization: basic("adm", "a:pw") }), ADMIN)).toEqual({ action: "private", area: "admin" });
-  });
-  it("en staging, /admin usa las credenciales del panel, no las de staging (el navegador envía una sola)", () => {
-    const env = { ...ADMIN, ...STAGING };
-    expect(decideProxy(input("/admin/", { authorization: basic("adm", "a:pw") }), env)).toEqual({ action: "private", area: "admin" });
-    expect(decideProxy(input("/admin/", { authorization: basic("stg", "spw") }), env)).toEqual({ action: "challenge", realm: "ECC interno" });
+describe("decideProxy: /admin (D-086: sin Basic Auth; solo la sesión)", () => {
+  it("nunca pide Basic Auth: con o sin ADMIN_*, en staging o con un bloqueo de IP, pasa a la sesión (que da la 404 fija a quien no es admin)", () => {
+    for (const p of ["/admin/", "/admin/solicitudes/", "/%61dmin/", "/ADMIN/"]) {
+      expect(decideProxy(input(p), ADMIN)).toEqual({ action: "private", area: "admin" });
+      expect(decideProxy(input(p), {})).toEqual({ action: "private", area: "admin" });
+      expect(decideProxy(input(p), { ...ADMIN, ...STAGING })).toEqual({ action: "private", area: "admin" });
+      expect(decideProxy(input(p, { authBlocked: true }), ADMIN)).toEqual({ action: "private", area: "admin" });
+    }
   });
 });
 
@@ -202,11 +195,14 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     }
   });
 
-  it("/admin sin Basic Auth: 401; sin ADMIN_* configurado: la misma 404 fija", async () => {
-    expect((await proxy(req("/admin/"))).status).toBe(401);
-    vi.stubEnv("ADMIN_USER", "");
-    const res = await proxy(req("/admin/"));
-    expect(new URL(rewriteOf(res)!).pathname).toBe("/nf-404/");
+  it("/admin sin sesión: la 404 fija y nunca la ventana de Basic Auth (D-086), con o sin ADMIN_*", async () => {
+    for (const user of ["adm", ""]) {
+      vi.stubEnv("ADMIN_USER", user);
+      const res = await proxy(req("/admin/"));
+      expect(res.status).not.toBe(401);
+      expect(res.headers.get("www-authenticate")).toBeNull();
+      expect(new URL(rewriteOf(res)!).pathname).toBe("/nf-404/");
+    }
   });
 
   it("con Supabase configurado: /app sin sesión redirige; con TOTP y aal1, a /acceso/mfa/; con aal2 pasa", async () => {
@@ -399,7 +395,8 @@ describe("proxy() de punta a punta (NextRequest)", () => {
       const blocked = await proxy(req("/interno/solicitudes/", from(ip, basic("adm", "a:pw"))));
       expect(blocked.status).toBe(429);
       expect(blocked.headers.get("retry-after")).toBe("600");
-      expect((await proxy(req("/admin/", from(ip, basic("adm", "a:pw"))))).status).toBe(429);
+      // /admin ya no usa Basic Auth (D-086): el bloqueo de IP no le afecta; sin sesión, la 404 fija.
+      expect((await proxy(req("/admin/", from(ip, basic("adm", "a:pw"))))).status).not.toBe(429);
       expect((await proxy(req("/interno/solicitudes/", from("203.0.113.11", basic("adm", "a:pw"))))).status).toBe(200);
       // Las páginas públicas no piden contraseña fuera de staging: no se bloquean.
       expect((await proxy(req("/", from(ip)))).status).toBe(200);

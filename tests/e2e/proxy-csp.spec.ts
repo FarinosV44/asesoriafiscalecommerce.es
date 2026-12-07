@@ -42,9 +42,10 @@ function watchCsp(page: Page) {
 }
 
 test.describe("/admin: doble guarda (Basic Auth y sesión)", () => {
-  test("sin Basic Auth, 401", async ({ request }) => {
-    test.skip(NO_ADMIN, "servidor sin ADMIN_*");
-    expect((await request.get("/admin/", { maxRedirects: 0 })).status()).toBe(401);
+  test("D-086: sin Basic Auth, la 404 fija y sin ventana del navegador", async ({ request }) => {
+    const res = await request.get("/admin/", { maxRedirects: 0 });
+    expect(res.status()).toBe(404);
+    expect(res.headers()["www-authenticate"]).toBeUndefined();
   });
 
   test("con Basic Auth y sin sesión: la misma 404 noindex y privada en cualquier subruta, con CSP estricta", async ({ request }) => {

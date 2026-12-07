@@ -7,8 +7,8 @@ import { isAdminAreaPath, isInternalPath, isInvitationSessionPath, isNoindexPath
  *
  * Orden:
  *  1. /interno: Basic Auth con ADMIN_USER / ADMIN_PASSWORD (D-028). Sin credenciales configuradas, 404.
- *  2. /admin: doble guarda durante la transición (D-062). Primero la misma Basic Auth; después, la sesión de Supabase
- *     (privateAreaProxy), que al anónimo le reescribe una 404 fija. Sin ADMIN_* configurado, la misma 404 (falla cerrado).
+ *  2. /admin: solo la sesión de Supabase (privateAreaProxy), que al anónimo y a quien no es admin le reescribe una 404 fija
+ *     (D-086: se retira la Basic Auth de la transición D-062).
  *     /interno y /admin no piden además la contraseña de staging: el navegador solo envía una cabecera Authorization.
  *  3. Staging (STAGING_USER y STAGING_PASSWORD): todo pide contraseña salvo STAGING_EXEMPT_PATHS.
  *  4. /app: sesión obligatoria (privateAreaProxy redirige a /acceso/?next= o a /acceso/mfa/).
@@ -101,12 +101,10 @@ export function decideProxy(input: ProxyInput, env: ProxyEnv): ProxyDecision {
     return { action: "next" };
   }
 
-  if (isAdminAreaPath(pathname)) {
-    if (!env.adminUser || !env.adminPassword) return { action: "admin-not-found" };
-    if (authBlocked) return { action: "too-many-attempts" };
-    if (!basicAuthorized(authorization, env.adminUser, env.adminPassword)) return { action: "challenge", realm: "ECC interno" };
-    return { action: "private", area: "admin" };
-  }
+  // D-086 (propietario, 07/12/2026): /admin sin Basic Auth, como en AFD. La guarda es la sesión de Supabase (privateAreaProxy):
+  // al anónimo y a quien no es admin, 404 fija; al admin sin segundo factor, /acceso/mfa/ (código o contraseña de emergencia).
+  // La ventana del navegador delataba que la ruta existe.
+  if (isAdminAreaPath(pathname)) return { action: "private", area: "admin" };
 
   if (env.stagingUser && env.stagingPassword && !isStagingExemptPath(pathname)) {
     if (authBlocked) return { action: "too-many-attempts" };
