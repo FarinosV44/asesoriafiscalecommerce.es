@@ -1,12 +1,14 @@
 import { Breadcrumbs, CtaBand, Eyebrow, SectionHeading } from "@/components/sections/blocks";
 import { JsonLd } from "@/components/seo/json-ld";
 import { site } from "@/content/site";
+import { alternatesForEsPath } from "@/content/intl";
 import { meta } from "@/lib/seo";
 
 export const metadata = meta({
   title: "Quiénes somos | European Commerce Compliance y Praetoria",
   description: "European Commerce Compliance es la línea de Praetoria para empresas de comercio electrónico: fiscalidad, EPR, cumplimiento de productos y servicios jurídicos.",
   path: "/quienes-somos/",
+  languages: alternatesForEsPath("/quienes-somos/"),
 });
 
 export default function About() {

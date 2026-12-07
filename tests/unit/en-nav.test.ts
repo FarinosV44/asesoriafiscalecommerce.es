@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildEnFooter, buildEnNav, enHeaderCopy, enQuoteHref, enRegistry, type EnRegistry } from "@/content/intl/en-nav";
 import { intlPages, intlPath } from "@/content/intl";
 import { enPages, enPathOf } from "@/content/intl/en-content";
+import { enStatic } from "@/content/intl/en-static";
 import { toolEnPath, toolsEn, TOOLS_EN_HUB } from "@/content/intl/tools-en";
 
 /** Rutas inglesas que existen hoy: páginas de intención, herramientas, planes, privacidad, portada. */
@@ -16,6 +17,7 @@ const existing = new Set<string>([
   ...toolsEn.map(toolEnPath),
   // Países, marketplaces y soluciones ingleses (D-083, unidad 2).
   ...enPages.map(enPathOf),
+  ...enStatic.map((p) => p.en),
 ]);
 
 const hrefs = (r: EnRegistry) => {
@@ -39,7 +41,8 @@ describe("navegación inglesa (D-083)", () => {
     const nav = buildEnNav(enRegistry);
     // Países, marketplaces y soluciones ya tienen páginas inglesas (D-083, unidad 2).
     expect(nav.menus.map((m) => m.label)).toEqual(["Services", "Countries", "Marketplaces", "Solutions", "Tools"]);
-    expect(nav.links.map((l) => l.label)).toEqual(["Plans"]);
+    // Quiénes somos ya existe en inglés (unidad 2D); el blog y las novedades normativas siguen sin versión inglesa y no aparecen.
+    expect(nav.links.map((l) => l.label)).toEqual(["Plans", "About us"]);
     expect(buildEnFooter(enRegistry).columns.map((c) => c.title)).toEqual(["Services", "Countries", "Marketplaces", "Tools and resources"]);
   });
 
@@ -87,6 +90,6 @@ describe("navegación inglesa (D-083)", () => {
     for (const route of [enHeaderCopy.loginHref, enHeaderCopy.signupHref]) {
       expect(existsSync(path.join(ROOT, "src/app/(plataforma)/(acceso)", route.replace(/\//g, ""), "page.tsx"))).toBe(true);
     }
-    expect(enHeaderCopy.quoteHref).toBe("/en/#quote");
+    expect(enHeaderCopy.quoteHref).toBe("/en/quote/");
   });
 });

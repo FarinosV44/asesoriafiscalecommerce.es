@@ -8,6 +8,7 @@
 import type { HeaderCopy } from "@/components/layout/site-header";
 import type { NavItem, NavMenu } from "@/components/layout/nav-model";
 import { enPagesOf, enPathOf, type EnKind } from "./en-content";
+import { enStaticByKey } from "./en-static";
 import { intlByKey, intlPath } from "./index";
 import { toolEnPath, toolsEn, TOOLS_EN_HUB } from "./tools-en";
 import type { IntentKey } from "./types";
@@ -33,9 +34,9 @@ export const enRegistry: EnRegistry = {
   marketplaces: enItems("marketplace"),
   solutions: enItems("solucion"),
   blog: null,
-  about: null,
-  contact: null,
-  quote: null,
+  about: { label: enStaticByKey("about").label, href: enStaticByKey("about").en },
+  contact: { label: enStaticByKey("contact").label, href: enStaticByKey("contact").en },
+  quote: enStaticByKey("quote").en,
   regulatory: null,
 };
 
