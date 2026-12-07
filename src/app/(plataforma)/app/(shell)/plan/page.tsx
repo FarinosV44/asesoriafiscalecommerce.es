@@ -5,7 +5,7 @@ import { CancelSubscriptionFlow } from "@/components/app/plan/CancelSubscription
 import { agreedResult, eur, longDate, yearlySaving } from "@/components/app/plan/format";
 import { UsageMeters, type Meter } from "@/components/app/plan/PlanParts";
 import { buttonClasses } from "@/components/ui/button";
-import { CONTROL_PRICE, plans as planTiers, type PlanId } from "@/content/plans";
+import { CONTROL_PRICE, plans as planTiers, planPriceText, planText, type PlanId } from "@/content/plans";
 import { pick, planCopy } from "@/content/platform/plan-copy";
 import { plansHref } from "@/lib/platform";
 import { platformLang } from "@/lib/platform-i18n";
@@ -204,17 +204,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       {open && (
         <Card id="planes" title={c.plans.title} description={c.plans.lead}>
           <ul className="grid gap-4 sm:grid-cols-2" data-testid="available-plans">
+            {/* Gratis y Control se contratan aquí; Gestión y Empresa se presupuestan: su tarjeta lleva al formulario público. */}
             {planTiers
-              .filter((p) => p.id === "free" || p.id === "control")
               .map((p) => {
                 const isControl = p.id === "control";
+                const quoted = p.id === "gestion" || p.id === "empresa";
                 const current = p.id === displayPlan;
+                const quotedPrice = quoted ? planPriceText(p, lang) : null;
                 return (
                   <li key={p.id} data-testid={`available-plan-${p.id}`} className={`flex min-w-0 flex-col rounded-card border p-5 ${current ? "border-coral-600 bg-coral-50/70" : "border-sand-300 bg-cream-50"}`}>
-                    <h3 className="text-lg font-semibold">{isControl ? c.plans.controlName : c.plans.freeName}</h3>
-                    <p className="text-ink-700">{isControl ? c.plans.controlLead : c.plans.freeLead}</p>
+                    <h3 className="text-lg font-semibold">{quoted ? planText(p, lang).name : isControl ? c.plans.controlName : c.plans.freeName}</h3>
+                    <p className="text-ink-700">{quoted ? planText(p, lang).audience : isControl ? c.plans.controlLead : c.plans.freeLead}</p>
                     <p className="mt-3 text-xl font-semibold tabular-nums">
-                      {isControl ? (
+                      {quotedPrice ? (
+                        <>
+                          {quotedPrice.amount} <span className="text-ink-700 block text-sm font-normal">{quotedPrice.detail}</span>
+                        </>
+                      ) : isControl ? (
                         <>
                           {c.yourPlan.priceMonth(eur(monthlyCents, lang))} <span className="text-ink-700 text-sm font-normal">{c.plans.plusVat}</span>
                         </>
@@ -237,6 +243,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                         <p className="font-semibold" data-testid={`current-${p.id}`}>
                           {source === "subscription" || source === "free" ? c.plans.current : source === "engagement" ? c.plans.includedEngagement : c.plans.included}
                         </p>
+                      ) : quoted ? (
+                        <>
+                          <a href={lang === "en" ? "/en/quote/" : "/presupuesto/"} className={buttonClasses({ variant: "secondary", className: "w-full" })} data-testid={`quote-${p.id}`}>
+                            {c.plans.requestQuote}
+                          </a>
+                          <p className="text-ink-700 mt-2 text-sm">{c.plans.quoteHelp}</p>
+                        </>
                       ) : isControl && canSubscribe ? (
                         <form action={startCheckout}>
                           <input type="hidden" name="locale" value={lang} />

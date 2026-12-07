@@ -85,6 +85,9 @@ export interface PlanCopy {
     subscribeHelp: string;
     goesToStripe: string;
     comparePlans: string;
+    /** Gestión y Empresa: se contratan con presupuesto (formulario público), no desde aquí. */
+    requestQuote: string;
+    quoteHelp: string;
     youAreOnControl: string;
     cancelToFree: string;
   };
@@ -248,6 +251,8 @@ const en: PlanCopy = {
     subscribeHelp: "You pay on Stripe’s secure page. You see the VAT and the total before you confirm.",
     goesToStripe: "Opens Stripe’s secure checkout.",
     comparePlans: "Compare all plans",
+    requestQuote: "Request a quote",
+    quoteHelp: "We prepare it for your company and countries. No commitment.",
     youAreOnControl: "You are on Control.",
     cancelToFree: "If you cancel, your account moves to Free at the end of the period you have paid for.",
   },
@@ -432,6 +437,8 @@ const es: PlanCopy = {
     subscribeHelp: "Pagas en la página segura de Stripe. Ves el IVA y el total antes de confirmar.",
     goesToStripe: "Abre el pago seguro de Stripe.",
     comparePlans: "Comparar todos los planes",
+    requestQuote: "Pedir presupuesto",
+    quoteHelp: "Lo preparamos según tu empresa y tus países. Sin compromiso.",
     youAreOnControl: "Estás en Control.",
     cancelToFree: "Si cancelas, tu cuenta pasa a Gratis al final del periodo que has pagado.",
   },

@@ -33,6 +33,15 @@ const nextConfig: NextConfig = {
   // Por encima del tope Next no corta: trunca el cuerpo en silencio. Por eso el webhook de Stripe (eventos de hasta ~512 KB) queda
   // fuera del matcher de src/proxy.ts y no se le aplica este límite.
   experimental: { cpus: Number(process.env.NEXT_BUILD_CPUS) || 4, globalNotFound: true, proxyClientMaxBodySize: "128kb" },
+  // Direcciones cortas de la política de privacidad (verificación de marca de Google OAuth y enlaces habituales).
+  async redirects() {
+    return [
+      { source: "/en/privacy/", destination: "/en/privacy-notice/", permanent: true },
+      { source: "/privacy/", destination: "/en/privacy-notice/", permanent: true },
+      { source: "/privacy-policy/", destination: "/en/privacy-notice/", permanent: true },
+      { source: "/en/privacy-policy/", destination: "/en/privacy-notice/", permanent: true },
+    ];
+  },
   async headers() {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },

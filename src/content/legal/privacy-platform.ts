@@ -33,6 +33,16 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
       ],
     },
     {
+      h2: "Datos de usuario de Google (inicio de sesión con Google)",
+      p: [
+        "Qué recibimos. Cuando eliges «Iniciar sesión con Google», pedimos a Google solo los permisos básicos openid, email y profile. Con ellos Google nos facilita el identificador de tu cuenta de Google, tu correo y si está verificado, tu nombre y, si la tienes, la dirección de tu foto de perfil. No pedimos acceso a Gmail, Google Drive, Contactos, Calendar ni a ningún otro servicio de Google, y no podemos leer ni cambiar nada de tu cuenta de Google.",
+        "Para qué los usamos. Solo para crear tu cuenta en la plataforma, iniciar tu sesión y mostrar tu nombre y tu correo dentro de tu cuenta. No los usamos para publicidad, no los vendemos, no hacemos perfiles con ellos ni los usamos para entrenar modelos de inteligencia artificial.",
+        "Con quién los compartimos. No compartimos los datos de usuario de Google con terceros, salvo con Supabase, el proveedor de autenticación y base de datos que guarda tu cuenta por cuenta nuestra como encargado. Solo podríamos comunicarlos cuando lo exija la ley.",
+        "Cuánto tiempo los guardamos y cómo borrarlos. Los guardamos mientras exista tu cuenta. Si la borras, o nos lo pides en la dirección de contacto que figura en esta política, los eliminamos, salvo lo que debamos conservar por ley. También puedes retirarnos el acceso en cualquier momento desde la configuración de tu cuenta de Google (myaccount.google.com/permissions).",
+        "El uso que ECC hace de la información recibida de las API de Google, y su transferencia a cualquier otra aplicación, se ajusta a la Política de datos de usuario de los servicios de API de Google (Google API Services User Data Policy), incluidos los requisitos de uso limitado (Limited Use).",
+      ],
+    },
+    {
       h2: "Proveedores de la plataforma",
       p: [
         "Para prestar la plataforma usamos como encargados de tratamiento a Supabase (base de datos, autenticación y, cuando esa función esté disponible, almacenamiento de archivos), Hostinger (alojamiento de la aplicación), Resend (correos de la plataforma) y Stripe (pagos). Supabase y Resend son empresas de Estados Unidos y Hostinger puede tener su centro de datos fuera del Espacio Económico Europeo: las transferencias se amparan en las garantías del capítulo V del RGPD que se detallan en el contrato de encargo de tratamiento. El acuerdo de tratamiento con cada proveedor, la región de sus servidores y esas garantías están pendientes de verificar y se confirmarán antes de abrir la plataforma.",
@@ -80,6 +90,16 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
         "If you create an account on the platform, we process as controller the email, name, company name, country of establishment and VAT number you give us, your language, your consents (with the version and the date of what you accept), sign-in and security data (for example sign-in alerts and whether you have turned on two-factor authentication) and your subscription and billing data. We do not see your password and we do not store it in plain text: the authentication system manages it.",
         "If you sign in with Google, we receive from Google your account identifier, name and email. We send Google no sales data or documents. Google processes your Google account data as controller, under its own policy.",
         "Payments for plans, fees and offers are processed by Stripe. We do not store your card details. Stripe acts as our processor to collect payments and as an independent controller for part of the data (for example to prevent fraud and meet its own regulatory duties), under its own privacy policy.",
+      ],
+    },
+    {
+      h2: "Google user data (Sign in with Google)",
+      p: [
+        "What we access. When you choose “Sign in with Google”, we ask Google only for the basic scopes openid, email and profile. With them Google shares your Google account identifier, your email address and whether it is verified, your name and, if you have one, the address of your profile picture. We do not request access to Gmail, Google Drive, Contacts, Calendar or any other Google service, and we cannot read or change anything in your Google account.",
+        "How we use it. We use these data only to create your platform account, to sign you in and to show your name and email inside your account. We do not use them for advertising, we do not sell them, we do not use them to build profiles and we do not use them to train artificial intelligence models.",
+        "Who we share it with. We do not share Google user data with third parties, except with Supabase, the authentication and database provider that stores your account for us as processor. We may disclose them only where the law requires it.",
+        "How long we keep it and how to delete it. We keep these data while your account exists. If you delete your account, or ask us to by writing to the contact address given in this notice, we delete them, except what we must keep by law. You can also remove our access at any time in your Google account settings (myaccount.google.com/permissions).",
+        "ECC’s use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
       ],
     },
     {
