@@ -23,6 +23,8 @@ export type EngagementScope = string;
 /** Contexto de la persona para decidir qué entradas ve. En la Fase 1 siempre `{ scopes: [] }`. */
 export interface NavContext {
   scopes: readonly EngagementScope[];
+  /** La persona es propietaria de al menos dos empresas o tiene el plan Empresa: ve la vista de grupo (/app/grupo/). */
+  hasGroup?: boolean;
 }
 
 export const NO_NAV_CONTEXT: NavContext = { scopes: [] };
@@ -40,6 +42,8 @@ export interface AppNavItem {
   enabled?: boolean;
   /** Solo visible si la entidad activa tiene un encargo activo con alguno de estos alcances (`"any"`: con cualquiera). Sin campo, siempre visible. */
   requiresScope?: readonly EngagementScope[] | "any";
+  /** Solo visible con `NavContext.hasGroup` (vista de grupo: dos o más empresas propias o plan Empresa). */
+  requiresGroup?: true;
 }
 
 /**
@@ -56,6 +60,7 @@ export const PLAN_TAB_ENABLED = true;
  */
 export const APP_NAV: readonly AppNavItem[] = [
   { id: "inicio", href: "/app/", label: { en: "Home", es: "Inicio" }, icon: "dashboard", group: "resumen" },
+  { id: "grupo", href: "/app/grupo/", label: { en: "Group overview", es: "Vista de grupo" }, icon: "building", group: "resumen", requiresGroup: true },
   { id: "paises", href: "/app/paises/", label: { en: "Countries", es: "Países y registros" }, icon: "globe", group: "cumplimiento" },
   { id: "iva", href: "/app/iva/", label: { en: "VAT by country", es: "IVA por país" }, icon: "euro", group: "cumplimiento" },
   { id: "epr", href: "/app/epr/", label: { en: "EPR", es: "EPR" }, icon: "box", group: "cumplimiento" },
@@ -72,8 +77,9 @@ export const APP_NAV: readonly AppNavItem[] = [
   { id: "seguridad", href: "/app/seguridad/", label: { en: "Security", es: "Seguridad" }, icon: "shield", group: "cuenta" },
 ];
 
-/** ¿Cumple la entrada su `requiresScope` con el contexto dado? */
+/** ¿Cumple la entrada su `requiresScope` (y `requiresGroup`) con el contexto dado? */
 function scopeAllows(item: AppNavItem, ctx: NavContext): boolean {
+  if (item.requiresGroup && !ctx.hasGroup) return false;
   const need = item.requiresScope;
   if (need === undefined) return true;
   if (need === "any") return ctx.scopes.length > 0;

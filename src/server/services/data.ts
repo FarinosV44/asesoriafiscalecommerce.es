@@ -78,6 +78,19 @@ export interface ContactView {
   credential: string | null;
 }
 
+/**
+ * «Tu gestor de cuenta» (plan Empresa, D-081): el personal que el equipo asignó a la empresa (`entity_account_manager`, solo nombre y
+ * credencial verificada; sin teléfono ni correo). Null si aún no hay ninguno. Quien lo pinta decide si la cuenta es Empresa.
+ */
+export async function loadAccountManager(supabase: SupabaseClient, entityId: string): Promise<ContactView | null> {
+  const r = await supabase.rpc("entity_account_manager", { p_entity: entityId });
+  if (r.error) return fail("account manager");
+  const row = Array.isArray(r.data) ? (r.data as Array<Record<string, unknown>>)[0] : undefined;
+  const name = row && typeof row.display_name === "string" ? row.display_name.slice(0, 120) : "";
+  if (!name) return null;
+  return { name, credential: typeof row?.verified_credentials === "string" && row.verified_credentials ? row.verified_credentials.slice(0, 200) : null };
+}
+
 /** «Tu contacto»: el personal asignado a solicitudes abiertas de la empresa (`entity_contacts`, solo nombre y credencial verificada). */
 export async function loadContacts(supabase: SupabaseClient, entityId: string): Promise<ContactView[]> {
   const r = await supabase.rpc("entity_contacts", { p_entity: entityId });

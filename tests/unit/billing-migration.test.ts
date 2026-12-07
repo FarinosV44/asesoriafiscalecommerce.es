@@ -209,6 +209,40 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
     });
   });
 
+  // CONTROL-INCLUDED (D-081): lo que hace el personal desde /admin/gestion/ con las funciones admin_engagement_*. El plan Control llega
+  // solo con el encargo ACTIVO que incluye la app y se va al suspenderlo o terminarlo; los datos de la cuenta no se tocan.
+  it("ciclo del encargo con la app: Control solo mientras está activo; sin ella o suspendido o terminado, el plan propio", async () => {
+    const u = uid();
+    await t.users(u);
+    const e = await entityFor(u);
+    const plan = async () => (await t.one<{ plan: string; source: string }>(`select plan, source from app_private.account_entitlement($1)`, [u]));
+    const svc = <R = Record<string, unknown>>(sql: string, params: unknown[]) => t.asService<R>(sql, params);
+    const [eng] = await svc<{ id: string }>(`select * from public.admin_engagement_create($1, 'a@x.test', $2, '{oss-returns}', '{DE}', 'direct', '{}', false, null)`, [ADMIN, e]);
+    // La referencia correlativa de la función puede chocar con las que inventan los demás casos de este fichero.
+    await t.db.query(`update public.engagements set reference = 'ECC-E-2026-8001' where id = $1`, [eng.id]);
+    const go = (to: string, reason: string | null = null) => svc(`select public.admin_engagement_transition($1, 'a@x.test', $2, $3, $4)`, [ADMIN, eng.id, to, reason]);
+    const patch = (p: object) => svc(`select public.admin_engagement_update($1, 'a@x.test', $2, $3)`, [ADMIN, eng.id, JSON.stringify(p)]);
+    expect((await plan()).plan).toBe("free"); // borrador
+    await patch({ conflict_checked_at: "2026-12-01T10:00:00Z", kyc_completed_at: "2026-12-01T10:00:00Z", engagement_letter_signed_at: "2026-12-02T10:00:00Z" });
+    await go("sent");
+    await go("accepted");
+    await go("active");
+    expect(await plan()).toMatchObject({ plan: "free" }); // activo, pero sin la app incluida: nada cambia
+    await patch({ includes_app: true });
+    expect(await plan()).toEqual({ plan: "control", source: "engagement" });
+    await go("suspended");
+    expect((await plan()).plan).toBe("free");
+    await go("active");
+    expect((await plan()).plan).toBe("control");
+    await patch({ includes_app: false }); // el personal la quita con el encargo activo
+    expect((await plan()).plan).toBe("free");
+    await patch({ includes_app: true });
+    await go("ended", "completed");
+    expect(await plan()).toEqual({ plan: "free", source: "free" });
+    // Los datos de la empresa siguen ahí.
+    expect((await t.one<{ n: number }>(`select count(*)::int as n from public.entities where id = $1`, [e])).n).toBe(1);
+  });
+
   describe("contratos que se duplican en TypeScript", () => {
     it("plan_default_limits coincide con PLAN_LIMITS en todos los planes", async () => {
       for (const p of PLAN_ORDER) {

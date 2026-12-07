@@ -235,7 +235,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                     <div className="mt-auto pt-5">
                       {current ? (
                         <p className="font-semibold" data-testid={`current-${p.id}`}>
-                          {source === "subscription" || source === "free" ? c.plans.current : c.plans.included}
+                          {source === "subscription" || source === "free" ? c.plans.current : source === "engagement" ? c.plans.includedEngagement : c.plans.included}
                         </p>
                       ) : isControl && canSubscribe ? (
                         <form action={startCheckout}>

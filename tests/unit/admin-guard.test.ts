@@ -31,6 +31,7 @@ const caseActions = await import("@/app/admin/(panel)/expedientes/actions");
 const requestActions = await import("@/app/admin/(panel)/encargos/actions");
 const planActions = await import("@/app/admin/(panel)/planes/actions");
 const offerActions = await import("@/app/admin/(panel)/ofertas/actions");
+const engagementActions = await import("@/app/admin/(panel)/gestion/actions");
 const exportRoute = await import("@/app/admin/(panel)/usuarios/export/route");
 const { saveLead } = await import("@/lib/leads/store");
 
@@ -62,6 +63,10 @@ const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
   ["assignCaseAction", () => caseActions.assignCaseAction(form({ case_id: ID, assignee: MSG }))],
   ["markEmailedAction", () => caseActions.markEmailedAction(form({ case_id: ID, message_id: MSG }))],
   ["updateAdvisoryRequestAction", () => requestActions.updateAdvisoryRequestAction(form({ id: ID, status: "contactada", payment_link: "", admin_note: "" }))],
+  ["createEngagementAction", () => engagementActions.createEngagementAction(form({ entity_id: ID, scopes: "oss-returns", mode: "direct", countries: "DE", collaborator_names: "" }))],
+  ["updateEngagementAction", () => engagementActions.updateEngagementAction(form({ id: ID, includes_app: "on", starts_on: "", ends_on: "" }))],
+  ["transitionEngagementAction", () => engagementActions.transitionEngagementAction(form({ id: ID, to: "suspended" }))],
+  ["setAccountManagerAction", () => engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG }))],
   ["savePlanLimitsAction", () => planActions.savePlanLimitsAction(form({ plan: "control", limit_entities: "3" }))],
   ["resetPlanLimitsAction", () => planActions.resetPlanLimitsAction(form({ plan: "control" }))],
   ["saveOverrideAction", () => planActions.saveOverrideAction(form({ email: "ana@example.org", plan_override: "control", note: "piloto", expires: "2999-01-01" }))],
@@ -170,6 +175,57 @@ describe("el administrador sí llega a la base (el arnés no rechaza todo)", () 
     const d = await digestOf(caseActions.replyCaseAction(form({ case_id: ID, body: "  Gracias  ", status: "in_progress" })));
     expect(d).toContain(`/admin/expedientes/${ID}/?r=ok`);
     expect(h.db.calls).toEqual([{ rpc: "admin_reply_case", args: { p_case: ID, p_admin: "00000000-0000-4000-8000-0000000000aa", p_body: "Gracias", p_status: "in_progress", p_admin_email: "admin@example.test" } }]);
+  });
+
+  it("encargos de gestión (D-081): includes_app llega siempre como booleano explícito; los errores de la base vuelven como clave cerrada y los datos malos no llegan a la base", async () => {
+    const ADMIN_ID = "00000000-0000-4000-8000-0000000000aa";
+    h.db.on("admin_engagement_create", () => [{ id: MSG, reference: "ECC-E-2026-0001" }]).on("admin_engagement_update", () => true).on("admin_engagement_transition", () => true);
+    expect(await digestOf(engagementActions.createEngagementAction(form({ entity_id: ID, scopes: "oss-returns", mode: "direct", countries: "de" })))).toContain(`/admin/gestion/${MSG}/?r=creado`);
+    expect(h.db.calls[0]).toEqual({ rpc: "admin_engagement_create", args: { p_admin: ADMIN_ID, p_admin_email: "admin@example.test", p_entity: ID, p_scopes: ["oss-returns"], p_countries: ["DE"], p_mode: "direct", p_collaborator_names: [], p_includes_app: false, p_advisory_request_id: null } });
+    expect(await digestOf(engagementActions.updateEngagementAction(form({ id: ID, includes_app: "on", starts_on: "", ends_on: "" })))).toContain(`/admin/gestion/${ID}/?r=ok`);
+    expect(h.db.calls[1].args).toMatchObject({ p_id: ID, p_patch: { includes_app: true, starts_on: null, ends_on: null } });
+    expect(await digestOf(engagementActions.transitionEngagementAction(form({ id: ID, to: "suspended" })))).toContain("r=estado-ok");
+    // Con los campos `*_was` de la ficha real: solo viaja lo que cambió, y sin cambios no se llama a la base.
+    const sent = h.db.calls.length;
+    expect(await digestOf(engagementActions.updateEngagementAction(form({ id: ID, includes_app: "on", includes_app_was: "1", starts_on: "", starts_on_was: "", ends_on: "", ends_on_was: "" })))).toContain(`/admin/gestion/${ID}/?r=ok`);
+    expect(h.db.calls.length).toBe(sent);
+    expect(await digestOf(engagementActions.updateEngagementAction(form({ id: ID, includes_app_was: "1", starts_on: "", starts_on_was: "", ends_on: "", ends_on_was: "" })))).toContain("r=ok");
+    expect(h.db.calls.at(-1)).toMatchObject({ rpc: "admin_engagement_update", args: { p_id: ID, p_patch: { includes_app: false } } });
+    expect(Object.keys((h.db.calls.at(-1)!.args as { p_patch: object }).p_patch)).toEqual(["includes_app"]);
+    const before = h.db.calls.length;
+    expect(await digestOf(engagementActions.createEngagementAction(form({ entity_id: "no-uuid", scopes: "oss-returns", mode: "direct" })))).toContain("r=empresa");
+    expect(await digestOf(engagementActions.createEngagementAction(form({ entity_id: ID, scopes: "inventado", mode: "direct" })))).toContain("r=alcance");
+    expect(await digestOf(engagementActions.updateEngagementAction(form({ id: ID, starts_on: "2026-02-30" })))).toContain("r=fecha");
+    expect(await digestOf(engagementActions.transitionEngagementAction(form({ id: ID, to: "ended" })))).toContain("r=motivo");
+    expect(isNotFound(await digestOf(engagementActions.updateEngagementAction(form({ id: "no-uuid" }))))).toBe(true);
+    expect(h.db.calls.length).toBe(before);
+    h.db.on("admin_engagement_transition", () => { throw new Error("engagement_transition_invalid ana@example.com"); });
+    const d = await digestOf(engagementActions.transitionEngagementAction(form({ id: ID, to: "active" })));
+    expect(d).toContain("r=transicion");
+    expect(d).not.toContain("ana@example.com");
+  });
+
+  it("gestor de cuenta (D-081): llega a admin_set_account_manager con la identidad del administrador; vacío lo quita; los datos malos no llegan a la base y los errores no filtran el mensaje", async () => {
+    const ADMIN_ID = "00000000-0000-4000-8000-0000000000aa";
+    h.db.on("admin_set_account_manager", () => true);
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG, from_user: MSG })))).toContain(`/admin/usuarios/${MSG}/?r=gestor-ok`);
+    expect(h.db.calls[0]).toEqual({ rpc: "admin_set_account_manager", args: { p_admin: ADMIN_ID, p_admin_email: "admin@example.test", p_entity: ID, p_staff: MSG } });
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: "" })))).toContain("/admin/gestion/?r=gestor-quitado");
+    expect(h.db.calls[1].args).toMatchObject({ p_staff: null });
+    const before = h.db.calls.length;
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: "no-uuid", staff_id: MSG })))).toContain("r=empresa");
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: "no-uuid" })))).toContain("r=gestor-personal");
+    expect(h.db.calls.length).toBe(before);
+    h.db.on("admin_set_account_manager", () => { throw new Error("account_manager_not_staff ana@example.com"); });
+    const notStaff = await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG })));
+    expect(notStaff).toContain("r=gestor-personal");
+    expect(notStaff).not.toContain("ana@example.com");
+    h.db.on("admin_set_account_manager", () => { throw new Error("boom ana@example.com"); });
+    const bad = await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG })));
+    expect(bad).toContain("r=gestor-error");
+    expect(bad).not.toContain("ana@example.com");
+    h.db.on("admin_set_account_manager", () => false);
+    expect(await digestOf(engagementActions.setAccountManagerAction(form({ entity_id: ID, staff_id: MSG })))).toContain("r=empresa");
   });
 
   it("asignar a quien ya lo tiene (la función devuelve false) redirige a «sin cambio», no a «asignado»", async () => {

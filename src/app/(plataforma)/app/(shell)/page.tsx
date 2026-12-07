@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CountryStatusCard } from "@/components/app/CountryStatusCard";
 import { EstimateNote } from "@/components/app/EstimateNote";
+import { HomeAccountManager } from "@/components/app/services/HomeAccountManager";
 import { HomeServiceBlocks } from "@/components/app/services/HomeServiceBlocks";
 import { ThresholdCard } from "@/components/app/ThresholdCard";
 import { UpcomingCard } from "@/components/app/UpcomingCard";
@@ -98,6 +99,8 @@ export default async function Page() {
       </div>
 
       <HomeServiceBlocks lang={lang} supabase={supabase} userId={user.id} entityId={entity.id} canManage={canManage} profileMissing={false} />
+
+      <HomeAccountManager lang={lang} supabase={supabase} entityId={entity.id} canRequest={ctx.canEdit} />
 
       <div className="grid items-stretch gap-6 lg:grid-cols-2">
         <Card id="empresa" title={c.companyTitle} fill>

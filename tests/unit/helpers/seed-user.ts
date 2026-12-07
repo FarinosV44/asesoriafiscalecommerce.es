@@ -51,6 +51,12 @@ export async function seedUserData(db: PGlite, u: string, vatNumber: string): Pr
   // Importación de ventas y encargo en borrador (también cuelgan de la empresa).
   await db.query("insert into public.sales_imports (entity_id, source, parser_version, file_sha256, file_bytes, periods, rows_read, rows_used, created_by) values ($1, 'csv_generic', 'generic-1', $2, 100, '{2026-01}', 3, 3, $3)", [e, "e".repeat(64), u]);
   await db.query("insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-' || lpad((abs(hashtext($2)) % 100000)::text, 5, '0'), '{vat-registration}', 'direct')", [e, u]);
+  // Gestor de cuenta del plan Empresa (CONTROL-INCLUDED, D-081): una persona DISTINTA del cliente sembrado (el cliente no es personal) figura como
+  // personal y gestora de su empresa. Su id sale del del cliente para que cada sembrado tenga el suyo.
+  const mgr = (await db.query<{ id: string }>("select md5($1::text || 'account-manager')::uuid as id", [u])).rows[0].id;
+  await db.query("insert into auth.users (id, email) values ($1, $2) on conflict (id) do nothing", [mgr, mgr + "@example.test"]);
+  await db.query("insert into public.staff (user_id, role, display_name) values ($1, 'professional', $2) on conflict (user_id) do nothing", [mgr, "Gestor " + short]);
+  await db.query("insert into public.entity_account_managers (entity_id, staff_user_id, assigned_by) values ($1, $2, $2)", [e, mgr]);
   // Usuarios de la empresa (TEAM): una invitación pendiente con su huella y pista del correo, y un evento de la traza.
   await db.query(
     "insert into public.entity_invitations (entity_id, email_key, email_hint, role, token_hash, invited_by, expires_at) values ($1, $2, app_private.team_email_hint('guest@example.test'), 'member', $3, $4, now() + interval '7 days')",

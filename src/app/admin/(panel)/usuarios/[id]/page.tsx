@@ -1,18 +1,24 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { setAccountManagerAction } from "@/app/admin/(panel)/gestion/actions";
 import { AdminShell } from "@/components/admin/shell";
-import { DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
+import { ResultNotice } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
+import { buttonSecondary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
+import { listManagerChoices, managersOf } from "@/server/admin/account-managers";
 import { logAdmin } from "@/server/admin/audit";
+import { listUserCompanies } from "@/server/admin/companies";
 import { getUserDetail } from "@/server/admin/data";
+import { RESULT_MESSAGES } from "@/server/admin/engagements-form";
 import { fmtDate, fmtDateTime } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 import { isUuid, PLAN_LABEL, STATUS_LABEL } from "@/server/admin/query";
 
 export const generateMetadata = adminMetadata("Usuario");
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ r?: string }> };
 
-export default async function AdminUser({ params }: Props) {
+export default async function AdminUser({ params, searchParams }: Props) {
   await connection();
   const admin = await requireAdmin();
   const { id } = await params;
@@ -20,6 +26,10 @@ export default async function AdminUser({ params }: Props) {
   const u = await getUserDetail(admin, id);
   if (!u) notFound();
   await logAdmin(admin, "user.view", `/admin/usuarios/${u.id}/`, { targetId: u.id });
+  const companies = await listUserCompanies(admin, u.id);
+  const { r } = (await searchParams) ?? {};
+  const owned = companies.filter((c) => c.ownerId === u.id);
+  const [choices, managers] = await Promise.all([owned.length > 0 ? listManagerChoices(admin) : Promise.resolve([]), managersOf(admin, owned.map((c) => c.id))]);
   const sub = u.subscription;
   const effective = sub && (sub.status === "active" || sub.status === "trialing") ? sub.plan : "free";
 
@@ -36,6 +46,7 @@ export default async function AdminUser({ params }: Props) {
           </>
         }
       />
+      <ResultNotice result={r} messages={RESULT_MESSAGES} />
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel title="Cuenta y empresa" description="Metadatos de la cuenta. El NIF-IVA no se muestra: solo si consta.">
           <DefinitionList
@@ -70,6 +81,36 @@ export default async function AdminUser({ params }: Props) {
               />
             ) : (
               <p className="text-ink-500 text-sm">Sin suscripción: plan gratuito.</p>
+            )}
+          </Panel>
+          <Panel title="Empresas" description="Empresas a las que pertenece (nombre legal, identificador y rol). Un encargo con la app incluida da Control a toda la cuenta del propietario.">
+            {companies.length === 0 ? (
+              <p className="text-ink-500 text-sm">Sin empresas en la plataforma.</p>
+            ) : (
+              <ul className="grid gap-3">
+                {companies.map((c) => (
+                  <li key={c.id} className="border-sand-300 min-w-0 border-b pb-3 text-sm last:border-b-0 last:pb-0">
+                    <p className="font-semibold [overflow-wrap:anywhere]">{c.legalName} <span className="text-ink-500 font-normal">({c.country} · {c.role === "owner" ? "propietario" : c.role})</span></p>
+                    <p className="text-ink-500 font-mono text-xs [overflow-wrap:anywhere]">{c.id}</p>
+                    {c.ownerId !== u.id ? <p className="text-ink-500 text-xs [overflow-wrap:anywhere]">Cuenta propietaria: {c.ownerEmail ?? "sin correo"}</p> : null}
+                    <a className="text-coral-700 mt-1 inline-block font-semibold hover:underline" href={`/admin/gestion/?entity=${c.id}#nuevo`}>Crear encargo de gestión</a>
+                    {c.ownerId === u.id ? (
+                      <form action={setAccountManagerAction} className="mt-2 flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="entity_id" value={c.id} />
+                        <input type="hidden" name="from_user" value={u.id} />
+                        <PremiumSelect
+                          name="staff_id"
+                          label="Gestor de cuenta (plan Empresa)"
+                          defaultValue={managers.get(c.id) ?? ""}
+                          className="w-full sm:w-64"
+                          options={[{ value: "", label: "Sin gestor" }, ...choices.map((s) => ({ value: s.userId, label: `${s.name} (${s.role === "admin" ? "administración" : "profesional"})` }))]}
+                        />
+                        <button type="submit" className={buttonSecondary}>Guardar gestor</button>
+                      </form>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             )}
           </Panel>
           <Panel title="Expedientes">

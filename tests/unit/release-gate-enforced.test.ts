@@ -63,7 +63,10 @@ describe("billingEnabled", () => {
 describe("assertReleaseGate (next.config.ts)", () => {
   it("apertura pedida con funciones sin construir: lanza y las enumera", () => {
     expect(() => assertReleaseGate({ NEXT_PUBLIC_PLATFORM_OPEN: "true" }, noModule)).toThrow(/module\.paises/);
-    expect(() => assertReleaseGate({ NEXT_PUBLIC_PLATFORM_OPEN: "true" }, FEATURE_BUILT)).toThrow(/release gate/i);
+    // Con el mapa real, lanza mientras quede alguna función sin construir; con todo construido (D-081 construyó las dos de Empresa) ya no hay motivo.
+    const real = expect(() => assertReleaseGate({ NEXT_PUBLIC_PLATFORM_OPEN: "true" }, FEATURE_BUILT));
+    if (Object.values(FEATURE_BUILT).every(Boolean)) real.not.toThrow();
+    else real.toThrow(/release gate/i);
   });
   it("cobro pedido con Control sin construir: lanza; con solo módulos sin construir no", () => {
     expect(() => assertReleaseGate({ BILLING_ENABLED: "true" }, noControl)).toThrow(/control\.import/);

@@ -62,6 +62,8 @@ export interface ServicesCopy {
       pagination: string;
     };
     contact: { title: string; lead: string; empty: string; credential: string };
+    /** Plan Empresa: el gestor de cuenta dedicado que asigna el equipo (D-081). */
+    accountManager: { title: string; lead: string; pendingTitle: string; pending: string; credential: string; write: string; home: string };
   };
   request: {
     title: string;
@@ -265,6 +267,15 @@ const en: ServicesCopy = {
       empty: "No professional is assigned yet. We will tell you in your request when someone is.",
       credential: "Verified credential",
     },
+    accountManager: {
+      title: "Your account manager",
+      lead: "Your dedicated contact at European Commerce Compliance, included in the Empresa plan.",
+      pendingTitle: "Your account manager will be assigned within one business day",
+      pending: "We will show you here who it is. In the meantime you can send us a request and we will answer it.",
+      credential: "Verified credential",
+      write: "Send a request",
+      home: "Account manager",
+    },
   },
   request: {
     title: "Request a service",
@@ -422,6 +433,15 @@ const es: ServicesCopy = {
       lead: "El profesional asignado a tus solicitudes abiertas.",
       empty: "Todavía no hay ningún profesional asignado. Te lo diremos en tu solicitud cuando lo haya.",
       credential: "Credencial verificada",
+    },
+    accountManager: {
+      title: "Tu gestor de cuenta",
+      lead: "Tu interlocutor dedicado en European Commerce Compliance, incluido en el plan Empresa.",
+      pendingTitle: "Te asignaremos tu gestor de cuenta en un día laborable",
+      pending: "Te mostraremos aquí quién es. Mientras tanto, puedes enviarnos una solicitud y la atenderemos.",
+      credential: "Credencial verificada",
+      write: "Enviar una solicitud",
+      home: "Gestor de cuenta",
     },
   },
   request: {

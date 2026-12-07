@@ -5,12 +5,12 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { appCopy } from "@/content/platform/app-copy";
 import type { PlatformLang } from "@/lib/platform-lang";
-import { currentNavLabel, isNavActive, navByGroup, visibleNav, type AppNavItem } from "./nav-config";
+import { APP_NAV, currentNavLabel, isNavActive, navByGroup, visibleNav, type AppNavItem, type NavContext } from "./nav-config";
 import { AppLink } from "./ui/app-link";
 import { AppIcon } from "./ui/icons";
 
-function NavList({ items, pathname, lang, labelledBy }: { items: readonly AppNavItem[]; pathname: string; lang: PlatformLang; labelledBy?: string }) {
-  const all = visibleNav();
+function NavList({ items, pathname, lang, labelledBy, ctx }: { items: readonly AppNavItem[]; pathname: string; lang: PlatformLang; labelledBy?: string; ctx?: NavContext }) {
+  const all = visibleNav(APP_NAV, ctx);
   return (
     <ul className="space-y-1" aria-labelledby={labelledBy}>
       {items.map((n) => {
@@ -35,10 +35,10 @@ function NavList({ items, pathname, lang, labelledBy }: { items: readonly AppNav
 }
 
 /** Menú del área privada con la entrada activa marcada (aria-current). Se alimenta de nav-config.ts. */
-export function AppNav({ lang }: { lang: PlatformLang }) {
+export function AppNav({ lang, ctx }: { lang: PlatformLang; ctx?: NavContext }) {
   const pathname = usePathname() ?? "/app/";
   const copy = appCopy(lang).shell;
-  const groups = navByGroup();
+  const groups = navByGroup(APP_NAV, ctx);
   // AppNav se pinta dos veces (barra lateral y panel móvil): los ids de los títulos de grupo no pueden repetirse.
   const uid = useId();
   return (
@@ -50,7 +50,7 @@ export function AppNav({ lang }: { lang: PlatformLang }) {
               {group.label[lang]}
             </p>
           )}
-          <NavList items={items} pathname={pathname} lang={lang} labelledBy={group.label ? `${uid}-group-${group.id}` : undefined} />
+          <NavList items={items} pathname={pathname} lang={lang} ctx={ctx} labelledBy={group.label ? `${uid}-group-${group.id}` : undefined} />
         </div>
       ))}
     </nav>
@@ -65,7 +65,7 @@ const FOCUSABLE = "a[href], button:not([disabled]), input, select, textarea, [ta
  * ancestro tiene filtro, transformación ni `backdrop-filter` (con alguno, `fixed` se mediría contra él y el panel se abriría sin
  * altura, D-060).
  */
-export function MobileMenu({ lang, children }: { lang: PlatformLang; children: ReactNode }) {
+export function MobileMenu({ lang, children, ctx }: { lang: PlatformLang; children: ReactNode; ctx?: NavContext }) {
   const pathname = usePathname() ?? "/app/";
   const copy = appCopy(lang).shell;
   // El menú queda abierto solo en la ruta donde se abrió: al navegar (el layout no se vuelve a montar) se cierra solo.
@@ -122,7 +122,7 @@ export function MobileMenu({ lang, children }: { lang: PlatformLang; children: R
   }, [open, panelId]);
 
   // WCAG 2.5.3: el nombre accesible contiene el texto visible (la sección actual, o «Cerrar»).
-  const label = currentNavLabel(pathname, lang, copy.menu);
+  const label = currentNavLabel(pathname, lang, copy.menu, visibleNav(APP_NAV, ctx));
   const toggle = "border-sand-500 bg-cream-50 text-ink-900 hover:bg-cream-200 inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 font-semibold";
   return (
     <div className="min-w-0 lg:hidden">

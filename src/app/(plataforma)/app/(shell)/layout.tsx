@@ -10,6 +10,8 @@ import { appCopy } from "@/content/platform/app-copy";
 import { platformLang } from "@/lib/platform-i18n";
 import { loadEntityState } from "@/server/app/entity";
 import { requireAppSession } from "@/server/app/guard";
+import { loadMyEntitlements } from "@/server/billing/entitlements";
+import { onEmpresaPlan } from "@/content/plan-limits";
 import { queueSessionEmails } from "@/server/email/account-emails";
 
 export const metadata: Metadata = { robots: { index: false, follow: false, nocache: true } };
@@ -33,6 +35,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const shell = appCopy(lang).shell;
   // Empresas de la persona y la activa (D4). Si no se pueden leer, el marco sigue sin selector: cada página que necesita la empresa falla por su cuenta.
   const { entities, active } = await loadEntityState(supabase, user.id).catch(() => ({ entities: [], active: null }));
+  // Vista de grupo (/app/grupo/): con dos o más empresas propias, o con el plan Empresa y al menos una. Si no se puede leer el plan, solo cuentan las empresas.
+  const owned = entities.filter((e) => e.role === "owner").length;
+  const hasGroup = owned >= 2 || (owned >= 1 && (await loadMyEntitlements(supabase).then(onEmpresaPlan, () => false)));
+  const navCtx = { scopes: [], hasGroup };
   const account = <AccountCard lang={lang} email={user.email ?? ""} company={active?.legalName ?? profile?.company_name ?? null} />;
   const switcher = entities.length > 1 && active ? <EntitySwitcher lang={lang} entities={entities.map((e) => ({ id: e.id, name: e.legalName }))} activeId={active.id} /> : null;
 
@@ -47,8 +53,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <a href={home} aria-label={shell.homeLink} className="rounded-md">
           <Logo className="h-8" />
         </a>
-        <MobileMenu lang={lang}>
-          <AppNav lang={lang} />
+        <MobileMenu lang={lang} ctx={navCtx}>
+          <AppNav lang={lang} ctx={navCtx} />
           <div className="mt-6">{account}</div>
         </MobileMenu>
       </header>
@@ -65,7 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
         {switcher && <div className="px-3 pb-2">{switcher}</div>}
         <div className="flex-1 px-3 pt-2">
-          <AppNav lang={lang} />
+          <AppNav lang={lang} ctx={navCtx} />
         </div>
         <div className="p-3">{account}</div>
       </aside>

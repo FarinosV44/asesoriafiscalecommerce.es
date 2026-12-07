@@ -75,6 +75,7 @@ export interface PlanCopy {
     controlLead: string;
     current: string;
     included: string;
+    includedEngagement: string;
     periodLegend: string;
     monthly: (price: string) => string;
     yearly: (price: string) => string;
@@ -206,7 +207,7 @@ const en: PlanCopy = {
     endsHelp: "You keep your data. You can reactivate any time before that date.",
     freeLead: "No cost and no card. You can subscribe to Control whenever it suits you, without a lock-in.",
     sourceOverride: "This plan is included in your account by European Commerce Compliance. It is not a paid subscription: you are not charged for it.",
-    sourceEngagement: "This plan is included with your engagement with European Commerce Compliance.",
+    sourceEngagement: "Control is included with your engagement with European Commerce Compliance, for as long as the engagement is active. If it ends, your account returns to its own plan and you keep all your data.",
     includes: "What is included",
     pastDue: "We could not collect your last payment. Update your payment method in “Payment method and invoices” to keep your plan.",
     unpaid: "Your subscription is unpaid. Update your payment method to restore your plan.",
@@ -237,6 +238,7 @@ const en: PlanCopy = {
     controlLead: "Self-managed compliance.",
     current: "Your current plan",
     included: "Included in your account",
+    includedEngagement: "Control included with your engagement",
     periodLegend: "Billing period",
     monthly: (p) => `Monthly: ${p} + VAT`,
     yearly: (p) => `Yearly: ${p} + VAT`,
@@ -389,7 +391,7 @@ const es: PlanCopy = {
     endsHelp: "Conservas tus datos. Puedes reactivarlo cuando quieras antes de esa fecha.",
     freeLead: "Sin coste y sin tarjeta. Puedes contratar Control cuando te convenga, sin permanencia.",
     sourceOverride: "Este plan está incluido en tu cuenta por European Commerce Compliance. No es una suscripción de pago: no se te cobra nada por él.",
-    sourceEngagement: "Este plan está incluido en tu encargo con European Commerce Compliance.",
+    sourceEngagement: "Control está incluido en tu encargo con European Commerce Compliance mientras el encargo siga activo. Si termina, tu cuenta vuelve a su propio plan y conservas todos tus datos.",
     includes: "Qué incluye",
     pastDue: "No hemos podido cobrar tu última cuota. Actualiza tu método de pago en «Método de pago y facturas» para no perder el plan.",
     unpaid: "Tu suscripción está impagada. Actualiza tu método de pago para recuperar el plan.",
@@ -420,6 +422,7 @@ const es: PlanCopy = {
     controlLead: "Cumplimiento autogestionado.",
     current: "Tu plan actual",
     included: "Incluido en tu cuenta",
+    includedEngagement: "Control incluido en tu encargo",
     periodLegend: "Periodo de pago",
     monthly: (p) => `Mensual: ${p} + IVA`,
     yearly: (p) => `Anual: ${p} + IVA`,

@@ -30,6 +30,7 @@ const AUTHENTICATED_EXECUTE = [
   "public.delete_entity",
   "public.document_delete",
   "public.document_delete_begin",
+  "public.entity_account_manager", // CONTROL-INCLUDED (D-081): gestor de cuenta del plan Empresa, nombre y credencial
   "public.entity_contacts",
   "public.entity_entitlements",
   "public.my_entitlements",
