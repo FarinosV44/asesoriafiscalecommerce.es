@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { configChecks } from "@/lib/admin/overview";
+import { probeLeadsDb } from "@/lib/leads/db-probe";
 import { logAdmin } from "@/server/admin/audit";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 
@@ -12,7 +13,7 @@ export default async function SettingsPage() {
   await connection();
   const admin = await requireAdmin();
   await logAdmin(admin, "settings.view", "/admin/ajustes/");
-  const checks = configChecks();
+  const checks = configChecks(await probeLeadsDb({ fresh: true }));
   return (
     <AdminShell current="settings">
       <PageHeader

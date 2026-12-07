@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import path from "node:path";
 import { connection } from "next/server";
 import { siteEnv } from "@/content/site";
-import { serviceClientConfigured } from "@/lib/supabase/service-config";
+import { probeLeadsDb } from "@/lib/leads/db-probe";
 import { cronSecretConfigured } from "@/server/cron/auth";
 
 /**
@@ -11,15 +11,17 @@ import { cronSecretConfigured } from "@/server/cron/auth";
  * pieza está configurada, nunca valores, claves ni rutas, y `missing` lista NOMBRES de variables.
  * Queda fuera de la contraseña de staging para poder comprobarlo sin el navegador.
  *
- * Solicitudes web (D-087): el almacén principal es Supabase (`leadsDb`: solo dice si está configurado, no consulta la base) y el disco, la
- * copia de respaldo (`leadsWritable`). Con Supabase configurado LEADS_DIR es opcional y un disco no escribible no tumba la comprobación.
+ * Solicitudes web (D-087): el almacén principal es Supabase (`leadsDb`: true solo si está configurado Y la tabla web_leads contesta a una
+ * consulta de cabeceras; el resultado se memoriza 60 s, db-probe.ts) y el disco, la copia de respaldo (`leadsWritable`). Mientras la sonda
+ * falle, `leadsDb` es false y LEADS_DIR vuelve a contar como necesario. Con la tabla respondiendo, LEADS_DIR es opcional.
  */
 export async function GET() {
   await connection(); // se evalúa en cada petición, no al compilar
   const env = process.env;
   const missing: string[] = [];
 
-  const leadsDb = serviceClientConfigured(env);
+  const probe = await probeLeadsDb();
+  const leadsDb = probe === "ok";
   let leadsWritable = false;
   try {
     const dir = path.resolve(/*turbopackIgnore: true*/ env.LEADS_DIR ?? "./data/leads");
@@ -29,7 +31,8 @@ export async function GET() {
   } catch {
     if (!leadsDb) missing.push("LEADS_DIR (carpeta con permiso de escritura)");
   }
-  if (!leadsDb) missing.push("SUPABASE_SERVICE_ROLE_KEY / NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY (solicitudes web)");
+  if (probe === "unconfigured") missing.push("SUPABASE_SERVICE_ROLE_KEY / NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY (solicitudes web)");
+  if (probe === "failed") missing.push("tabla web_leads de Supabase (migración 20261207220000 sin aplicar o clave de servicio incorrecta)");
   if (!env.LEADS_DIR && !leadsDb) missing.push("LEADS_DIR");
   // Alguno de los dos almacenes debe poder guardar solicitudes.
   const leadsStore = leadsDb || leadsWritable;

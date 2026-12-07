@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { notify } from "@/lib/leads/notify";
-import { getLead, leadStatuses, listLeads, updateNotification, updateStatus, type StoredLead } from "@/lib/leads/store";
+import { eraseLead, getLead, leadStatuses, listLeads, updateNotification, updateStatus, type StoredLead } from "@/lib/leads/store";
 import { logAdmin } from "@/server/admin/audit";
 import { requireAdmin } from "@/server/admin/guard";
 import { assertSameOrigin } from "@/server/admin/request-guard";
@@ -26,6 +26,28 @@ export async function setLeadStatus(form: FormData) {
   if (!(await updateStatus(lead.reference, status))) notFound();
   revalidatePath("/admin", "layout");
   redirect(`/admin/solicitudes/${lead.reference}/?guardado=1`);
+}
+
+/**
+ * Borra una solicitud web de los DOS almacenes (tabla y copia de disco): derecho de supresión o solicitud de prueba. Definitivo y sin
+ * deshacer, por eso pide la casilla de confirmación. La referencia viene del navegador: se valida contra el almacén ANTES de auditar. La
+ * fila de auditoría (`lead.erase`) lleva solo la referencia y el estado, nunca los datos de la solicitud, y se escribe antes del borrado.
+ */
+export async function eraseWebLead(form: FormData) {
+  await assertSameOrigin();
+  const admin = await requireAdmin();
+  const lead = await getLead(String(form.get("reference") ?? ""));
+  if (!lead) notFound();
+  if (form.get("confirm") !== "borrar") redirect(`/admin/solicitudes/${lead.reference}/?sin_confirmar=1`);
+  await logAdmin(admin, "lead.erase", `/admin/solicitudes/${lead.reference}/`, { targetId: lead.reference, meta: { status: lead.status } });
+  let failed = false;
+  try {
+    await eraseLead(lead.reference);
+  } catch {
+    failed = true; // eraseLead ya ha registrado la etiqueta; se puede repetir
+  }
+  revalidatePath("/admin", "layout");
+  redirect(failed ? `/admin/solicitudes/${lead.reference}/?no_borrada=1` : "/admin/solicitudes/?borrada=1");
 }
 
 export async function retryEmails() {

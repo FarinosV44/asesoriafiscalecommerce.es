@@ -12,12 +12,12 @@ export const generateMetadata = adminMetadata("Solicitudes web");
 
 const fmt = new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
 
-type Props = { searchParams: Promise<{ estado?: string; q?: string; reintentadas?: string }> };
+type Props = { searchParams: Promise<{ estado?: string; q?: string; reintentadas?: string; borrada?: string }> };
 
 export default async function LeadsPage({ searchParams }: Props) {
   await connection();
   const admin = await requireAdmin();
-  const { estado, q, reintentadas } = await searchParams;
+  const { estado, q, reintentadas, borrada } = await searchParams;
   // El texto buscado puede ser un correo o un teléfono: al registro solo va su longitud.
   await logAdmin(admin, "leads.list", "/admin/solicitudes/", { meta: { status: estado ?? null, q_len: (q ?? "").length } });
   const all = await listLeads();
@@ -43,6 +43,7 @@ export default async function LeadsPage({ searchParams }: Props) {
         }
       />
       {reintentadas ? <p role="status" className="border-sand-300 mb-4 border bg-white p-3 text-sm">Se han reintentado {reintentadas} correos.</p> : null}
+      {borrada ? <p role="status" className="border-sand-300 mb-4 border bg-white p-3 text-sm">Solicitud borrada.</p> : null}
 
       <StatGrid columns={6} label="Por estado">
         <StatCard label="Todas" value={s.total} href="/admin/solicitudes/" active={!estado} />

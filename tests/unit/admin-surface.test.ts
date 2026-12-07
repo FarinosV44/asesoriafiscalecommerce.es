@@ -58,6 +58,10 @@ const SERVICE_CLIENT_ALLOWED = [
   "lib/leads/store.ts",
   // Solo comprueba si hay URL, clave pública y clave de servicio (booleano para /api/health/ y el panel): no crea ningún cliente ni devuelve el valor.
   "lib/supabase/service-config.ts",
+  // Sonda de la tabla web_leads para /api/health/ (pública) y el panel de ajustes: una consulta solo de cabeceras (head, limit 1, ninguna fila
+  // viaja ni se devuelve), plazo de 3 s, resultado de tres valores ("ok" | "unconfigured" | "failed") y, si falla, solo el código del error en el
+  // registro. La ruta pública la memoriza 60 s y comparte la petición en vuelo: no se puede usar para golpear la base. Pruebas: tests/unit/leads-api-health.test.ts.
+  "lib/leads/db-probe.ts",
   "server/email/account-emails.ts", // usa service-db
   // Cron (integrado en feat/plataforma). Revisada en la fusión con U8: ruta de SERVIDOR sin sesión de usuario; lo primero que hace
   // es cronAuthorised() (Authorization: Bearer <CRON_SECRET>, mínimo 24 caracteres, resúmenes SHA-256 con timingSafeEqual; sin

@@ -16,6 +16,7 @@ En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status
 - Comprobar que todos los enlaces de fuentes oficiales funcionan (algunos apuntan a portadas institucionales).
 
 ## Puntos concretos a verificar
+- **Encargados del tratamiento en el formulario web (D-087, 07/12/2026).** Las solicitudes de los formularios de la web ahora se guardan en Supabase (tabla `web_leads`; proyecto propio de ECC, región por confirmar con el propietario), además de la copia en el servidor de Hostinger y del correo por Resend. El aviso de privacidad de la web aún no lista a Supabase como encargado de esos datos. Hay que añadirlo en los seis idiomas (ES, EN, FR, DE, IT, NL) —con la finalidad, la ubicación de los datos y la base de las transferencias internacionales si procede— y comprobar el contrato de encargo con Supabase. NO se ha tocado el texto: lo decide el revisor. La conservación efectiva ya aplica los 12 meses del aviso (se conserva lo ganado, que pasa a encargo, salvo el aviso de apertura) a la tabla y a las copias de disco.
 - Art. 164.Uno.7.º LIVA y países con asistencia mutua (representación fiscal).
 - Oficina tributaria alemana competente para empresas españolas y periodicidad de declaraciones.
 - Lista vigente de países de almacenamiento de Amazon Pan-European FBA.
