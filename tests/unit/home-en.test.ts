@@ -3,8 +3,11 @@ import { homeEn, homeFaqsEn } from "@/content/intl/home-en";
 import { intlPages, intlPath } from "@/content/intl";
 import { toolEnPath, toolsEn, TOOLS_EN_HUB } from "@/content/intl/tools-en";
 import { CONTROL_PRICE } from "@/content/plans";
+import { enRegistry } from "@/content/intl/en-nav";
 
-const existing = new Set<string>(["/en/", "/en/plans/", TOOLS_EN_HUB, ...intlPages.filter((p) => p.locale === "en").map(intlPath), ...toolsEn.map(toolEnPath)]);
+const existing = new Set<string>(["/en/", "/en/plans/", TOOLS_EN_HUB, ...intlPages.filter((p) => p.locale === "en").map(intlPath), ...toolsEn.map(toolEnPath),
+  // Páginas inglesas registradas (países, marketplaces, soluciones): existen como rutas /en/… (tests/unit/en-content.test.ts).
+  ...[...enRegistry.countries, ...enRegistry.marketplaces, ...enRegistry.solutions].map((i) => i.href)]);
 
 describe("portada inglesa (D-083)", () => {
   it("solo enlaza a páginas inglesas que existen", () => {
