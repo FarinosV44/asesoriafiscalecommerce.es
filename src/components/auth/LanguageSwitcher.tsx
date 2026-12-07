@@ -22,7 +22,8 @@ export function LanguageSwitcher({ lang }: { lang: PlatformLang }) {
   return (
     <form action={setLanguage} data-testid="lang-switch" className="shrink-0">
       <input type="hidden" name="next" value={next} />
-      <div role="group" aria-label={copy.languageLabel} className="border-sand-500 inline-flex rounded-full border text-sm">
+      {/* Selector segmentado: carril claro y la opción activa como pastilla blanca elevada (07/12/2026, a petición del propietario). */}
+      <div role="group" aria-label={copy.languageLabel} className="bg-cream-200 ring-sand-300 inline-flex gap-1 rounded-full p-1 text-sm ring-1 ring-inset">
         {items.map((i) => (
           <button
             key={i.code}
@@ -31,7 +32,7 @@ export function LanguageSwitcher({ lang }: { lang: PlatformLang }) {
             value={i.code}
             lang={i.code}
             aria-pressed={i.code === lang}
-            className={`min-h-11 min-w-11 px-2 font-medium first:rounded-l-full last:rounded-r-full min-[360px]:px-3 sm:px-3.5 ${i.code === lang ? "bg-ink-900 text-cream-50" : "text-ink-900 hover:bg-cream-200"}`}
+            className={`inline-flex min-h-10 min-w-11 items-center justify-center rounded-full px-3 font-medium transition-colors sm:px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral-600 ${i.code === lang ? "text-ink-900 bg-white shadow-[0_1px_3px_rgb(27_21_18/0.18)]" : "text-ink-700 hover:text-ink-900 hover:bg-cream-50/70"}`}
           >
             {i.label}
           </button>
