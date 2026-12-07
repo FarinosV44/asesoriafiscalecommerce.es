@@ -89,11 +89,13 @@ export function planAllows(plan: PlanId, feature: FeatureId, enforced = true): b
 }
 
 /**
- * ¿La cuenta está de verdad en el plan Empresa? Con el cobro apagado (`enforced` falso) los derechos son los de Empresa para todos
- * (`OPEN_ENTITLEMENTS`), así que no cuenta: el gestor de cuenta y la vista de grupo son de quien tiene Empresa, no de quien lo ve abierto.
+ * ¿La cuenta está de verdad en el plan Empresa? Cuenta el que sale de una suscripción al corriente (incluida la de prueba) o de una
+ * excepción vigente del personal (`source` `subscription` o `override`), con independencia de `enforce_limits`: apagar los límites en la base
+ * no quita un plan contratado. NO cuentan los derechos abiertos con el cobro apagado (`source: "open"`, plan Empresa para todos) ni Control
+ * por encargo. El gestor de cuenta y la vista de grupo son de quien tiene Empresa, no de quien lo ve abierto.
  */
-export function onEmpresaPlan(ent: { plan: PlanId; enforced: boolean }): boolean {
-  return ent.enforced && ent.plan === "empresa";
+export function onEmpresaPlan(ent: { plan: PlanId; source: EntitlementSource }): boolean {
+  return ent.plan === "empresa" && (ent.source === "subscription" || ent.source === "override");
 }
 
 /** ¿Este límite numérico se ha alcanzado? `null` = sin límite. */
@@ -117,7 +119,8 @@ export function parseLimits(raw: unknown): PartialLimits {
 
 export const mergeLimits = (base: PlanLimits, over: PartialLimits | null | undefined): PlanLimits => ({ ...base, ...(over ?? {}) });
 
-export type EntitlementSource = "subscription" | "override" | "engagement" | "free";
+/** `open` marca los derechos con el cobro apagado (`OPEN_ENTITLEMENTS`): nunca salen de la base de datos ni significan un plan contratado. */
+export type EntitlementSource = "subscription" | "override" | "engagement" | "free" | "open";
 
 export interface Entitlements {
   plan: PlanId;
@@ -167,7 +170,7 @@ export function resolveEntitlements(input: EntitlementInput): Omit<Entitlements,
 }
 
 /** Derechos con el cobro apagado: todo abierto. */
-export const OPEN_ENTITLEMENTS: Readonly<Entitlements> = { plan: "empresa", source: "free", limits: OPEN_LIMITS, enforced: false, scopes: [] };
+export const OPEN_ENTITLEMENTS: Readonly<Entitlements> = { plan: "empresa", source: "open", limits: OPEN_LIMITS, enforced: false, scopes: [] };
 
 /** Derechos si no se pueden leer: Gratis (falla cerrado respecto a lo de pago). */
 export const FREE_ENTITLEMENTS: Readonly<Entitlements> = { plan: "free", source: "free", limits: PLAN_LIMITS.free, enforced: true, scopes: [] };

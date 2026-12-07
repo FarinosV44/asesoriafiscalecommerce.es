@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FEATURE_BUILT } from "@/content/feature-build";
 import { groupCopy } from "@/content/platform/group-copy";
 import { servicesCopy } from "@/content/platform/services-copy";
-import { FEATURE_MIN_PLAN, onEmpresaPlan, planAllows } from "@/content/plan-limits";
+import { FEATURE_MIN_PLAN, FREE_ENTITLEMENTS, OPEN_ENTITLEMENTS, onEmpresaPlan, parseEntitlements, planAllows, resolveEntitlements } from "@/content/plan-limits";
 import { REGISTRATION_STATUSES } from "@/rules/registrations";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/grupo/", useRouter: () => ({ replace: () => {}, refresh: () => {}, push: () => {} }), useSearchParams: () => new URLSearchParams() }));
@@ -54,11 +54,21 @@ describe("plan Empresa (D-081): claves y banderas", () => {
     expect(FEATURE_BUILT["empresa.contact"]).toBe(true);
   });
 
-  it("`onEmpresaPlan` exige plan Empresa Y cobro activo: con los derechos abiertos (enforced falso) nadie cuenta como Empresa", () => {
-    expect(onEmpresaPlan({ plan: "empresa", enforced: true })).toBe(true);
-    expect(onEmpresaPlan({ plan: "empresa", enforced: false })).toBe(false);
-    expect(onEmpresaPlan({ plan: "control", enforced: true })).toBe(false);
-    expect(onEmpresaPlan({ plan: "free", enforced: true })).toBe(false);
+  it("`onEmpresaPlan`: verdadero con un plan Empresa contratado (suscripción, prueba o excepción del personal) aunque enforce_limits esté apagado; falso con los derechos abiertos del cobro apagado, con Control por encargo y con otros planes", () => {
+    const real = (source: "subscription" | "override") => resolveEntitlements({ subscription: source === "subscription" ? { plan: "empresa", status: "active" } : null, override: source === "override" ? { plan_override: "empresa", expires_at: null } : null, engagementActive: false });
+    expect(onEmpresaPlan(real("subscription"))).toBe(true);
+    expect(onEmpresaPlan(resolveEntitlements({ subscription: { plan: "empresa", status: "trialing" }, override: null, engagementActive: false }))).toBe(true);
+    expect(onEmpresaPlan(real("override"))).toBe(true);
+    // enforce_limits apagado en la base con un plan contratado: parseEntitlements conserva la fuente, así que sigue contando.
+    expect(onEmpresaPlan(parseEntitlements({ plan: "empresa", source: "subscription", enforced: false, limits: {}, scopes: [] }))).toBe(true);
+    expect(onEmpresaPlan(OPEN_ENTITLEMENTS)).toBe(false);
+    expect(OPEN_ENTITLEMENTS.source).toBe("open");
+    expect(onEmpresaPlan(resolveEntitlements({ subscription: null, override: null, engagementActive: true }))).toBe(false);
+    expect(onEmpresaPlan(resolveEntitlements({ subscription: { plan: "control", status: "active" }, override: null, engagementActive: false }))).toBe(false);
+    expect(onEmpresaPlan(resolveEntitlements({ subscription: { plan: "empresa", status: "canceled" }, override: null, engagementActive: false }))).toBe(false);
+    expect(onEmpresaPlan(FREE_ENTITLEMENTS)).toBe(false);
+    expect(onEmpresaPlan(parseEntitlements({ plan: "empresa", source: "inventada" }))).toBe(false);
+    expect(onEmpresaPlan(parseEntitlements("basura"))).toBe(false);
   });
 });
 

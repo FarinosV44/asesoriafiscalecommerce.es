@@ -79,7 +79,8 @@ export function parseCompanyQuery(v: unknown): string | null {
   const s = (Array.isArray(v) ? v[0] : v);
   if (typeof s !== "string") return null;
   // eslint-disable-next-line no-control-regex
-  const q = s.replace(/[\u0000-\u001f\u007f]/g, " ").trim().replace(/\s+/g, " ");
+  // `*` también es comodín de `ilike` en PostgREST (además de `%`, que escapeLike ya escapa): se quita para buscar literal.
+  const q = s.replace(/[\u0000-\u001f\u007f*]/g, " ").trim().replace(/\s+/g, " ");
   return q.length >= 3 && q.length <= 100 ? q : null;
 }
 
@@ -148,14 +149,21 @@ const MILESTONES = [
  * hitos que cambian (marcar fija la hora actual, desmarcar la borra). Lo que no cambia no se envía.
  */
 export function parseEditForm(form: FormData, now: Date = new Date()): Parsed<Record<string, string | boolean | null>> {
-  const patch: Record<string, string | boolean | null> = { includes_app: checked(form.get("includes_app")) };
+  const patch: Record<string, string | boolean | null> = {};
   const starts = parseDate(text(form.get("starts_on")));
   const ends = parseDate(text(form.get("ends_on")));
   if (!starts.ok) return starts;
   if (!ends.ok) return ends;
   if (starts.value && ends.value && ends.value < starts.value) return { ok: false, error: "fecha" };
-  patch.starts_on = starts.value;
-  patch.ends_on = ends.value;
+  // `includes_app` (quién concede Control) y las fechas (cuándo) solo se envían si cambian respecto al estado con el que se pintó la ficha
+  // (campos ocultos `*_was`), igual que los hitos: así la auditoría de la base solo registra lo que alguien tocó de verdad. Sin el campo
+  // `*_was` (otro cliente del formulario) se envía el valor explícito, como antes.
+  const app = checked(form.get("includes_app"));
+  if (!form.has("includes_app_was") || app !== checked(form.get("includes_app_was"))) patch.includes_app = app;
+  for (const [key, value] of [["starts_on", starts.value], ["ends_on", ends.value]] as const) {
+    const was = form.has(`${key}_was`) ? parseDate(text(form.get(`${key}_was`))) : null;
+    if (!was || !was.ok || was.value !== value) patch[key] = value;
+  }
   for (const [key, column] of MILESTONES) {
     const now1 = checked(form.get(key));
     const was = checked(form.get(`${key}_was`));

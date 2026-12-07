@@ -30,7 +30,10 @@ export interface Company {
 
 const COLUMNS = "id, legal_name, country_of_establishment, billing_owner_id";
 
-/** Correo de cada propietario (una consulta por propietario distinto: como mucho COMPANY_SEARCH_MAX). */
+/**
+ * Correo de cada propietario: una lectura `admin_user_detail` por propietario distinto. Son como mucho COMPANY_SEARCH_MAX en la búsqueda y,
+ * en la ficha de un usuario (`listUserCompanies`, hasta 50 empresas), hasta 50 si todas tienen propietarios distintos.
+ */
 async function ownerEmails(admin: AdminContext, ids: string[]): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>();
   await Promise.all([...new Set(ids)].map(async (id) => out.set(id, (await getUserDetail(admin, id))?.email ?? null)));

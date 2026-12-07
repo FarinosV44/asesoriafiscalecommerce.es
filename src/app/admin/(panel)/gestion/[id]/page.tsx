@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { transitionEngagementAction, updateEngagementAction } from "@/app/admin/(panel)/gestion/actions";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { servicesCopy } from "@/content/platform/services-copy";
 import { logAdmin } from "@/server/admin/audit";
@@ -87,14 +88,7 @@ export default async function AdminEngagement({ params, searchParams }: Props) {
                   <input type="hidden" name="id" value={e.id} />
                   <input type="hidden" name="to" value={to} />
                   {to === "ended" ? (
-                    <FilterField label="Motivo del cierre">
-                      <select name="end_reason" required defaultValue="" className={inputClass}>
-                        <option value="" disabled>Elige…</option>
-                        {END_REASONS.map((m) => (
-                          <option key={m} value={m}>{END_REASON_LABEL[m]}</option>
-                        ))}
-                      </select>
-                    </FilterField>
+                    <PremiumSelect name="end_reason" label="Motivo del cierre" required defaultValue="" placeholder="Elige…" options={END_REASONS.map((m) => ({ value: m, label: END_REASON_LABEL[m] }))} />
                   ) : null}
                   <div><button type="submit" className={buttonPrimary}>Pasar a «{ENGAGEMENT_STATUS_LABEL[to]}»</button></div>
                 </form>
@@ -108,6 +102,9 @@ export default async function AdminEngagement({ params, searchParams }: Props) {
         <Panel className="mt-5" title="Datos y plan" description="La casilla del plan Control se aplica en cuanto el encargo está activo (y, si hay fechas, dentro de ellas).">
           <form action={updateEngagementAction} className="grid gap-3 md:grid-cols-2">
             <input type="hidden" name="id" value={e.id} />
+            <input type="hidden" name="includes_app_was" value={e.includes_app ? "1" : "0"} />
+            <input type="hidden" name="starts_on_was" value={e.starts_on ?? ""} />
+            <input type="hidden" name="ends_on_was" value={e.ends_on ?? ""} />
             <label className="border-sand-300 flex items-start gap-3 border p-3 text-sm md:col-span-2">
               <input type="checkbox" name="includes_app" defaultChecked={e.includes_app} className="mt-0.5 size-4" />
               <span>

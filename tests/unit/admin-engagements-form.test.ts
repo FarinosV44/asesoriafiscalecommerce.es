@@ -85,9 +85,18 @@ describe("países, nombres y fechas", () => {
 
 describe("parseEditForm", () => {
   const NOW = new Date("2026-12-06T10:00:00Z");
-  it("includes_app va siempre, como booleano, aunque la casilla no llegue", () => {
+  it("sin campos `*_was` (otro cliente del formulario) includes_app y las fechas van siempre, como valor explícito, aunque la casilla no llegue", () => {
     expect(parseEditForm(form([["starts_on", ""], ["ends_on", ""]]), NOW)).toEqual({ ok: true, value: { includes_app: false, starts_on: null, ends_on: null } });
     expect(parseEditForm(form([["includes_app", "on"], ["starts_on", "2026-12-01"], ["ends_on", "2027-12-01"]]), NOW)).toEqual({ ok: true, value: { includes_app: true, starts_on: "2026-12-01", ends_on: "2027-12-01" } });
+  });
+  it("con los campos `*_was` (la ficha real): includes_app y las fechas solo van si cambian; sin cambios el parche queda vacío", () => {
+    const was: [string, string][] = [["includes_app_was", "0"], ["starts_on_was", "2026-12-01"], ["ends_on_was", ""]];
+    expect(parseEditForm(form([...was, ["starts_on", "2026-12-01"], ["ends_on", ""]]), NOW)).toEqual({ ok: true, value: {} });
+    expect(parseEditForm(form([...was, ["includes_app", "on"], ["starts_on", "2026-12-01"], ["ends_on", ""]]), NOW)).toEqual({ ok: true, value: { includes_app: true } });
+    expect(parseEditForm(form([["includes_app_was", "1"], ["starts_on_was", ""], ["ends_on_was", ""], ["starts_on", ""], ["ends_on", ""]]), NOW)).toEqual({ ok: true, value: { includes_app: false } });
+    expect(parseEditForm(form([...was, ["starts_on", "2026-12-02"], ["ends_on", "2027-01-01"]]), NOW)).toEqual({ ok: true, value: { starts_on: "2026-12-02", ends_on: "2027-01-01" } });
+    // Una fecha anterior ilegible no oculta un cambio: se envía.
+    expect(parseEditForm(form([["includes_app_was", "0"], ["starts_on_was", "basura"], ["ends_on_was", ""], ["starts_on", "2026-12-01"], ["ends_on", ""]]), NOW)).toEqual({ ok: true, value: { starts_on: "2026-12-01" } });
   });
   it("el fin no puede ser anterior al inicio", () => {
     expect(parseEditForm(form([["starts_on", "2026-12-05"], ["ends_on", "2026-12-01"]]), NOW)).toEqual({ ok: false, error: "fecha" });
@@ -125,6 +134,12 @@ describe("búsqueda de empresa", () => {
     expect(parseCompanyQuery(undefined)).toBeNull();
     expect(parseCompanyQuery(["Nordlicht", "otro"])).toBe("Nordlicht");
     expect(parseCompanyQuery("a\u0000\nb c")).toBe("a b c");
+  });
+  it("quita `*` (comodín de PostgREST en ilike): «***» no es una búsqueda y «Nord*licht» se busca como «Nord licht»", () => {
+    expect(parseCompanyQuery("***")).toBeNull();
+    expect(parseCompanyQuery("*a*")).toBeNull();
+    expect(parseCompanyQuery("Nord*licht")).toBe("Nord licht");
+    expect(parseCompanyQuery("*Nordlicht*")).toBe("Nordlicht");
   });
   it("escapa los comodines de LIKE", () => {
     expect(escapeLike("100%_a\\b")).toBe("100\\%\\_a\\\\b");

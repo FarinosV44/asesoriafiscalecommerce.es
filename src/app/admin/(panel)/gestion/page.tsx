@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { createEngagementAction } from "@/app/admin/(panel)/gestion/actions";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { servicesCopy } from "@/content/platform/services-copy";
 import { logAdmin } from "@/server/admin/audit";
@@ -44,14 +45,13 @@ export default async function AdminManagement({ searchParams }: Props) {
       <ResultNotice result={r} messages={RESULT_MESSAGES} />
 
       <form method="get" action="/admin/gestion/" role="search" aria-label="Filtrar encargos de gestión" className="mb-5 flex flex-wrap items-end gap-2">
-        <FilterField label="Estado">
-          <select name="estado" defaultValue={status ?? ""} className={inputClass}>
-            <option value="">Todos</option>
-            {ENGAGEMENT_STATUSES.map((s) => (
-              <option key={s} value={s}>{ENGAGEMENT_STATUS_LABEL[s]}</option>
-            ))}
-          </select>
-        </FilterField>
+        <PremiumSelect
+          name="estado"
+          label="Estado"
+          defaultValue={status ?? ""}
+          className="w-full sm:w-56"
+          options={[{ value: "", label: "Todos" }, ...ENGAGEMENT_STATUSES.map((s) => ({ value: s, label: ENGAGEMENT_STATUS_LABEL[s] }))]}
+        />
         <button type="submit" className={buttonPrimary}>Filtrar</button>
         {status ? <Link href="/admin/gestion/" className={buttonSecondary}>Limpiar</Link> : null}
       </form>
@@ -161,13 +161,7 @@ export default async function AdminManagement({ searchParams }: Props) {
               ))}
             </div>
           </fieldset>
-          <FilterField label="Modo">
-            <select name="mode" defaultValue="direct" className={inputClass}>
-              {ENGAGEMENT_MODES.map((m) => (
-                <option key={m} value={m}>{ENGAGEMENT_MODE_LABEL[m]}</option>
-              ))}
-            </select>
-          </FilterField>
+          <PremiumSelect name="mode" label="Modo" defaultValue="direct" options={ENGAGEMENT_MODES.map((m) => ({ value: m, label: ENGAGEMENT_MODE_LABEL[m] }))} />
           <FilterField label="Países (ISO, separados por comas)">
             <input name="countries" maxLength={120} autoComplete="off" placeholder="DE, FR, IT" className={inputClass} />
           </FilterField>

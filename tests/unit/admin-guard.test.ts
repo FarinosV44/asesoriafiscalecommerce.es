@@ -185,6 +185,13 @@ describe("el administrador sí llega a la base (el arnés no rechaza todo)", () 
     expect(await digestOf(engagementActions.updateEngagementAction(form({ id: ID, includes_app: "on", starts_on: "", ends_on: "" })))).toContain(`/admin/gestion/${ID}/?r=ok`);
     expect(h.db.calls[1].args).toMatchObject({ p_id: ID, p_patch: { includes_app: true, starts_on: null, ends_on: null } });
     expect(await digestOf(engagementActions.transitionEngagementAction(form({ id: ID, to: "suspended" })))).toContain("r=estado-ok");
+    // Con los campos `*_was` de la ficha real: solo viaja lo que cambió, y sin cambios no se llama a la base.
+    const sent = h.db.calls.length;
+    expect(await digestOf(engagementActions.updateEngagementAction(form({ id: ID, includes_app: "on", includes_app_was: "1", starts_on: "", starts_on_was: "", ends_on: "", ends_on_was: "" })))).toContain(`/admin/gestion/${ID}/?r=ok`);
+    expect(h.db.calls.length).toBe(sent);
+    expect(await digestOf(engagementActions.updateEngagementAction(form({ id: ID, includes_app_was: "1", starts_on: "", starts_on_was: "", ends_on: "", ends_on_was: "" })))).toContain("r=ok");
+    expect(h.db.calls.at(-1)).toMatchObject({ rpc: "admin_engagement_update", args: { p_id: ID, p_patch: { includes_app: false } } });
+    expect(Object.keys((h.db.calls.at(-1)!.args as { p_patch: object }).p_patch)).toEqual(["includes_app"]);
     const before = h.db.calls.length;
     expect(await digestOf(engagementActions.createEngagementAction(form({ entity_id: "no-uuid", scopes: "oss-returns", mode: "direct" })))).toContain("r=empresa");
     expect(await digestOf(engagementActions.createEngagementAction(form({ entity_id: ID, scopes: "inventado", mode: "direct" })))).toContain("r=alcance");

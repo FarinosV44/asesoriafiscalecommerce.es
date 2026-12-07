@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { setAccountManagerAction } from "@/app/admin/(panel)/gestion/actions";
 import { AdminShell } from "@/components/admin/shell";
-import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
+import { ResultNotice } from "@/components/admin/list";
+import { PremiumSelect } from "@/components/app/ui";
 import { buttonSecondary, DefinitionList, PageHeader, Panel, Pill } from "@/components/admin/ui";
 import { listManagerChoices, managersOf } from "@/server/admin/account-managers";
 import { logAdmin } from "@/server/admin/audit";
@@ -97,14 +98,13 @@ export default async function AdminUser({ params, searchParams }: Props) {
                       <form action={setAccountManagerAction} className="mt-2 flex flex-wrap items-end gap-2">
                         <input type="hidden" name="entity_id" value={c.id} />
                         <input type="hidden" name="from_user" value={u.id} />
-                        <FilterField label="Gestor de cuenta (plan Empresa)" className="w-full sm:w-64">
-                          <select name="staff_id" defaultValue={managers.get(c.id) ?? ""} className={inputClass}>
-                            <option value="">Sin gestor</option>
-                            {choices.map((s) => (
-                              <option key={s.userId} value={s.userId}>{s.name} ({s.role === "admin" ? "administración" : "profesional"})</option>
-                            ))}
-                          </select>
-                        </FilterField>
+                        <PremiumSelect
+                          name="staff_id"
+                          label="Gestor de cuenta (plan Empresa)"
+                          defaultValue={managers.get(c.id) ?? ""}
+                          className="w-full sm:w-64"
+                          options={[{ value: "", label: "Sin gestor" }, ...choices.map((s) => ({ value: s.userId, label: `${s.name} (${s.role === "admin" ? "administración" : "profesional"})` }))]}
+                        />
                         <button type="submit" className={buttonSecondary}>Guardar gestor</button>
                       </form>
                     ) : null}

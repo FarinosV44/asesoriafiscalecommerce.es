@@ -59,6 +59,7 @@ export const AUDIT_ACTIONS = [
   "engagement.create",
   "engagement.update",
   "engagement.transition",
+  "engagement.app_toggle",
   "account_manager.set",
   "account_manager.clear",
   "plan.config_set",

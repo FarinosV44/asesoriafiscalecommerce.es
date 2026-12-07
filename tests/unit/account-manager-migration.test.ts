@@ -141,6 +141,14 @@ describe("entity_account_manager (lo que ve el cliente)", () => {
     await setManager(PRO);
   });
 
+  it("un gestor degradado a un rol que no es admin ni professional deja de verse aunque siga activo (L1)", async () => {
+    await t.db.query(`update public.staff set role = 'support' where user_id = $1`, [PRO]);
+    expect(await visible(OWNER)).toEqual([]);
+    expect(await visible(MEMBER, E1, "aal1")).toEqual([]);
+    await t.db.query(`update public.staff set role = 'professional' where user_id = $1`, [PRO]);
+    expect(await visible(OWNER)).toHaveLength(1);
+  });
+
   it("la tabla no se lee ni se escribe con la sesión del cliente", async () => {
     await expect(t.as(OWNER, "aal2", `select * from public.entity_account_managers`)).rejects.toThrow();
     await expect(t.as(OWNER, "aal2", `insert into public.entity_account_managers (entity_id, staff_user_id, assigned_by) values ($1, $2, $3)`, [E3, PRO, OWNER])).rejects.toThrow();
@@ -162,9 +170,60 @@ describe("admin_empresa_without_manager", () => {
     await expect(t.as(OWNER, "aal2", `select * from public.admin_empresa_without_manager($1, 50)`, [ADMIN])).rejects.toThrow();
   });
 
+  it("un gestor desactivado o degradado cuenta como «sin gestor» (L1): la empresa vuelve a la lista", async () => {
+    const ids = async () => (await t.asService<{ entity_id: string }>(`select entity_id from public.admin_empresa_without_manager($1, 50)`, [ADMIN])).map((r) => r.entity_id).sort();
+    expect(await ids()).toEqual([E3]);
+    await t.db.query(`update public.staff set active = false where user_id = $1`, [PRO]);
+    expect(await ids()).toEqual([E1, E3].sort());
+    await t.db.query(`update public.staff set active = true, role = 'support' where user_id = $1`, [PRO]);
+    expect(await ids()).toEqual([E1, E3].sort());
+    await t.db.query(`update public.staff set role = 'professional' where user_id = $1`, [PRO]);
+    expect(await ids()).toEqual([E3]);
+  });
+
   it("el tope de resultados se acota (1 a 200)", async () => {
     expect((await t.asService(`select * from public.admin_empresa_without_manager($1, 0)`, [ADMIN])).length).toBeLessThanOrEqual(1);
     expect((await t.asService(`select * from public.admin_empresa_without_manager($1, null)`, [ADMIN])).length).toBeLessThanOrEqual(50);
+  });
+});
+
+describe("auditoría de quién concede Control por encargo (M1)", () => {
+  const create = (includesApp: boolean) =>
+    t.asService<{ id: string }>(`select id from public.admin_engagement_create($1, 'a@x.test', $2, array['oss-returns'], array['DE'], 'direct', array[]::text[], $3, null)`, [ADMIN, E1, includesApp]).then((r) => r[0].id);
+  const update = (id: string, patch: object) => t.asService<{ r: boolean }>(`select public.admin_engagement_update($1, 'a@x.test', $2, $3::jsonb) as r`, [ADMIN, id, JSON.stringify(patch)]).then((r) => r[0].r);
+  const toggles = (id: string) => t.asService<{ admin_id: string; meta: Record<string, unknown> }>(`select admin_id, meta from public.admin_audit_log where action = 'engagement.app_toggle' and target_id = $1 order by id`, [id]);
+  let eng: string;
+
+  it("el alta deja `includes_app` en la auditoría, con quién la hizo", async () => {
+    eng = await create(true);
+    const row = (await t.asService<{ admin_id: string; meta: Record<string, unknown> }>(`select admin_id, meta from public.admin_audit_log where action = 'engagement.create' and target_id = $1`, [eng]))[0];
+    expect(row.admin_id).toBe(ADMIN);
+    expect(row.meta).toMatchObject({ includes_app: true, mode: "direct" });
+    const off = await create(false);
+    expect((await t.asService<{ meta: Record<string, unknown> }>(`select meta from public.admin_audit_log where action = 'engagement.create' and target_id = $1`, [off]))[0].meta).toMatchObject({ includes_app: false });
+  });
+
+  it("cambiar `includes_app` escribe una fila `engagement.app_toggle` distinguible, con el valor anterior, el nuevo y el estado; el resto de cambios no", async () => {
+    expect(await update(eng, { includes_app: false })).toBe(true);
+    expect(await update(eng, { includes_app: true })).toBe(true);
+    const rows = await toggles(eng);
+    expect(rows.map((r) => r.meta)).toEqual([
+      { from: true, to: false, status: "draft" },
+      { from: false, to: true, status: "draft" },
+    ]);
+    expect(rows.every((r) => r.admin_id === ADMIN)).toBe(true);
+    // Sin cambio de valor, o sin la clave: ninguna fila nueva (pero `engagement.update` sigue registrando las claves).
+    expect(await update(eng, { includes_app: true })).toBe(true);
+    expect(await update(eng, { starts_on: "2026-12-10" })).toBe(true);
+    expect(await toggles(eng)).toHaveLength(2);
+    const upd = await t.asService<{ meta: { keys: string[] } }>(`select meta from public.admin_audit_log where action = 'engagement.update' and target_id = $1 order by id`, [eng]);
+    expect(upd.map((r) => r.meta.keys)).toEqual([["includes_app"], ["includes_app"], ["includes_app"], ["starts_on"]]);
+    expect(JSON.stringify(rows)).not.toMatch(/@|payment|http/);
+  });
+
+  it("las funciones siguen siendo solo de service_role", async () => {
+    await expect(t.as(OWNER, "aal2", `select public.admin_engagement_update($1, 'a@x.test', $2, '{}'::jsonb)`, [ADMIN, eng])).rejects.toThrow();
+    await expect(t.as(OWNER, "aal2", `select * from public.admin_engagement_create($1, 'a@x.test', $2, array['oss-returns'], array[]::text[], 'direct', array[]::text[], true, null)`, [ADMIN, E1])).rejects.toThrow();
   });
 });
 
@@ -182,6 +241,18 @@ describe("feature_min_plan('grupo') y reversión", () => {
     expect(await t.one(`select count(*)::int as n from pg_proc where proname in ('admin_set_account_manager', 'entity_account_manager', 'admin_empresa_without_manager')`)).toEqual({ n: 0 });
     expect((await t.one<{ p: string | null }>(`select app_private.feature_min_plan('grupo') as p`)).p).toBeNull();
     expect((await t.one<{ p: string }>(`select app_private.feature_min_plan('api_privada') as p`)).p).toBe("empresa");
+    // M1: las dos funciones de encargos vuelven EXACTAMENTE al cuerpo de app_domain (sin la auditoría ampliada).
+    const domain = readSql(migrationFiles().find((f) => f.endsWith("20261203230000_app_domain.sql"))!);
+    for (const fn of ["admin_engagement_create", "admin_engagement_update"]) {
+      const start = domain.indexOf(`create or replace function public.${fn}(`);
+      const body = domain.slice(domain.indexOf("as $$", start) + 5, domain.indexOf("end $$;", start));
+      const live = (await t.one<{ s: string }>(`select prosrc as s from pg_proc where proname = $1`, [fn])).s;
+      const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+      expect(norm(live), fn).toBe(norm(body.replace(/\r/g, "")) + " end");
+      expect(live, fn).not.toMatch(/app_toggle|M1/);
+    }
+    const reverted = await t.asService<{ id: string }>(`select id from public.admin_engagement_create($1, 'a@x.test', $2, array['oss-returns'], array['DE'], 'direct', array[]::text[], true, null)`, [ADMIN, E3]);
+    expect((await t.asService<{ meta: Record<string, unknown> }>(`select meta from public.admin_audit_log where action = 'engagement.create' and target_id = $1`, [reverted[0].id]))[0].meta).not.toHaveProperty("includes_app");
     await t.db.exec(readSql(migrationFiles().find((f) => f.endsWith(`${MIGRATION}.sql`))!));
     expect((await t.one<{ p: string }>(`select app_private.feature_min_plan('grupo') as p`)).p).toBe("empresa");
     expect(await t.one(`select count(*)::int as n from public.entity_account_managers`)).toEqual({ n: 0 });

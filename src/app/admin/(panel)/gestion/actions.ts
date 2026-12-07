@@ -39,6 +39,8 @@ export async function updateEngagementAction(form: FormData): Promise<void> {
   const path = `/admin/gestion/${id}/`;
   const parsed = parseEditForm(form);
   if (!parsed.ok) back(path, parsed.error);
+  // Nada cambió respecto a la ficha que se pintó: no se llama a la base (ni se audita un cambio que no existe).
+  if (Object.keys(parsed.value).length === 0) back(path, "ok");
   const res = await updateEngagement(admin, id, parsed.value);
   if (!res.ok) back(path, res.reason);
   back(path, "ok");

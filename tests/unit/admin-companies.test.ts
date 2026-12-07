@@ -21,7 +21,7 @@ const { default: Gestion } = await import("@/app/admin/(panel)/gestion/page");
 const { default: Engagement } = await import("@/app/admin/(panel)/gestion/[id]/page");
 const { default: AdminUser } = await import("@/app/admin/(panel)/usuarios/[id]/page");
 const { searchCompanies } = await import("@/server/admin/companies");
-const { setAccountManager } = await import("@/server/admin/account-managers");
+const { listManagerChoices, setAccountManager } = await import("@/server/admin/account-managers");
 
 const OWNER = "22222222-2222-4222-8222-222222222222";
 const E1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -68,11 +68,18 @@ describe("gestor de cuenta del plan Empresa (D-081)", () => {
   it("la ficha del usuario ofrece el selector por empresa propia con el gestor actual marcado, solo con personal admin o profesional", async () => {
     const html = await text(await AdminUser({ params: Promise.resolve({ id: OWNER }), searchParams: Promise.resolve({ r: "gestor-ok" }) }));
     expect(html).toContain("Gestor de cuenta asignado.");
-    expect(html).toContain("Marta Gestora");
-    expect(html).not.toContain("Soporte Uno");
+    // PremiumSelect pinta la opción elegida y el valor oculto; la lista de opciones solo existe con el menú abierto.
+    expect(html).toContain("Marta Gestora (profesional)");
+    expect(html).toContain(`name="staff_id" value="${STAFF1}"`);
+    expect(html).toContain('name="staff_id" value=""'); // la empresa sin gestor (E3) empieza en «Sin gestor»
     expect(html).toContain("Sin gestor");
-    expect(html).toMatch(new RegExp(`<option value="${STAFF1}" selected`));
     expect(html).toContain("Guardar gestor");
+  });
+
+  it("las opciones del selector son solo personal activo con rol admin o profesional", async () => {
+    h.db.seed("staff", [{ user_id: "55555555-5555-4555-8555-555555555553", display_name: "Baja Antigua", role: "admin", active: false }]);
+    const admin = { db: h.createServiceClient() as never, user: { id: OWNER, email: "admin@example.test" } } as never;
+    expect((await listManagerChoices(admin)).map((c) => c.name)).toEqual(["Marta Gestora"]);
   });
 
   it("el panel de gestión avisa de las empresas Empresa sin gestor con el enlace a la ficha del propietario", async () => {
