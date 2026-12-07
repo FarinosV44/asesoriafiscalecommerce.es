@@ -5011,7 +5011,8 @@ test.describe("plan Empresa: vista de grupo y gestor de cuenta (D-081)", () => {
   });
 
   test("con dos empresas propias: la entrada del menú, una tarjeta por empresa con un solo botón y sin desbordes de 320 a 1920 px", async ({ page, context }) => {
-    await setup(context, { members: [{ role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: "Alpha Commerce Ltd" }) }, { role: "owner", entity: entityOf({ id: ENTITY_B, legal_name: "Beta Trading GmbH", created_at: "2026-12-02T10:00:00Z" }) }] });
+    const profile = { markets: ["DE", "FR"], stockMarkets: ["DE"], channels: ["shopify"], crossBorderB2C: "gt10k", products: ["toys"], ownBrand: true, importsLowValue: false, manufacturerOutsideEU: false };
+    await setup(context, { members: [{ role: "owner", entity: entityOf({ id: ENTITY_A, legal_name: "Alpha Commerce Ltd", compliance_profile: profile }) }, { role: "owner", entity: entityOf({ id: ENTITY_B, legal_name: "Beta Trading GmbH", created_at: "2026-12-02T10:00:00Z" }) }] });
     await gotoReady(page, "/app/grupo/");
     await expect(page.getByRole("heading", { level: 1, name: "Group overview" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Group overview", exact: true })).toHaveAttribute("aria-current", "page");
@@ -5019,12 +5020,18 @@ test.describe("plan Empresa: vista de grupo y gestor de cuenta (D-081)", () => {
     await expect(cards).toHaveCount(2);
     await expect(cards.nth(0)).toContainText("Alpha Commerce Ltd");
     await expect(cards.nth(1)).toContainText("Beta Trading GmbH");
+    // La empresa con perfil enseña países, umbral y el aviso de estimación; la que no lo tiene pide completarlo en vez de inventar un estado.
+    await expect(cards.nth(0).getByTestId("group-countries")).toContainText("Germany");
+    await expect(cards.nth(0).getByTestId("group-countries")).toContainText("France");
+    await expect(cards.nth(0).getByTestId("group-threshold")).toBeVisible();
+    await expect(cards.nth(1)).toContainText("Complete this company");
     for (const c of [cards.nth(0), cards.nth(1)]) await expect(c.getByRole("button", { name: /Open company/ })).toHaveCount(1);
     await expect(page.locator("body")).not.toContainText(/coming soon|próximamente/i);
     for (const width of [320, 768, 1280, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       const o = await page.evaluate(() => ({ vw: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
       expect(o.scrollWidth, `@${width}`).toBeLessThanOrEqual(o.vw);
+      if (width === 320 || width === 1280) await page.screenshot({ path: `test-results/empresa-screens/grupo-${width}.png`, fullPage: true });
     }
   });
 
