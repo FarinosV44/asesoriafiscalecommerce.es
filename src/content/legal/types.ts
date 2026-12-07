@@ -1,8 +1,8 @@
 /**
  * Documentos contractuales de la plataforma (unidad LEGAL, docs/LAUNCH-PLAN.md): condiciones de uso y contratación y
  * contrato de encargo de tratamiento (art. 28 RGPD). Misma estructura en español e inglés para que las dos versiones no
- * se separen (los tests comparan los identificadores de sección). Ninguno está revisado por el letrado:
- * `LEGAL_DOCS_REVIEW_STATUS` solo pasa a `approved` cuando exista un revisor real (docs/LEGAL-REVIEW.md).
+ * se separen (los tests comparan los identificadores de sección). Revisados por letrado el 06/12/2026 y aprobados por el
+ * propietario el 07/12/2026 (D-082, docs/LEGAL-REVIEW.md). Las notas `lawyer` quedan como historial interno: no se muestran.
  */
 export type LegalLocale = "es" | "en";
 
@@ -35,8 +35,8 @@ export type LegalDoc = {
 
 export type LegalDocKey = "terms" | "dpa";
 
-/** Estado de revisión de las dos páginas. Con `pending` cada cláusula marcada lo muestra al lector. */
-export const LEGAL_DOCS_REVIEW_STATUS: "pending" | "approved" = "pending";
+/** Estado de revisión de las dos páginas. Con `pending` cada cláusula marcada lo muestra al lector; con `approved` no sale ningún aviso. */
+export const LEGAL_DOCS_REVIEW_STATUS: "pending" | "approved" = "approved";
 
 type LegalUi = {
   home: string;

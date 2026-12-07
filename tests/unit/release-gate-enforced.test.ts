@@ -14,6 +14,8 @@ import { billingEnabled, billingRequested } from "@/server/billing/stripe";
 const ALL = Object.fromEntries(Object.keys(FEATURE_BUILT).map((k) => [k, true]));
 const noControl = { ...ALL, "control.import": false };
 const noModule = { ...ALL, "module.paises": false };
+/** Marcador de redacción entre corchetes («[X]», «[Pendiente del letrado: …]») en texto visible. */
+const PLACEHOLDER = /\[[^\]]{1,300}\]/;
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -131,11 +133,14 @@ describe("textos legales sin aprobar bloquean la apertura (unidad LEGAL)", () =>
   });
   it("«approved» no puede convivir con marcadores [pendiente] en los textos: la puerta no los lee, esta prueba sí", () => {
     if (LEGAL_DOCS_REVIEW_STATUS !== "approved") return;
+    // Cada cadena visible por separado: serializar el documento entero mete los corchetes de los propios arrays de JSON.
+    const strings = (d: ReturnType<typeof legalDocFor>) => [d.title, d.lead, ...d.sections.flatMap((s) => [s.h2, ...(s.p ?? []), ...(s.bullets ?? []), ...(s.processors ?? []).flatMap((p) => Object.values(p))])];
     for (const key of legalKeys)
-      for (const l of ["es", "en"] as const) {
-        const d = legalDocFor(key, l);
-        const text = JSON.stringify([d.lead, d.sections.map((s) => [s.p, s.bullets, s.processors])]);
-        expect(text, `${key}/${l}`).not.toMatch(/\[[^\]]{1,200}\]/);
-      }
+      for (const l of ["es", "en"] as const) for (const t of strings(legalDocFor(key, l))) expect(t, `${key}/${l}`).not.toMatch(PLACEHOLDER);
+  });
+  it("el detector de marcadores encuentra uno de verdad (la prueba anterior no es vacía)", () => {
+    expect("Plazo de [X] días").toMatch(PLACEHOLDER);
+    expect("[Pendiente del letrado: algo.]").toMatch(PLACEHOLDER);
+    expect("Plazo de 30 días").not.toMatch(PLACEHOLDER);
   });
 });

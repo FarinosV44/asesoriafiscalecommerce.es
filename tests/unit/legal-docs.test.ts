@@ -48,6 +48,16 @@ async function simulateOpenPlatform() {
   vi.resetModules();
 }
 
+/**
+ * Simula el estado anterior a D-082: plataforma cerrada y textos pendientes. Sirve para seguir probando la rama «no
+ * publicado» (noindex, fuera del sitemap y sin enlaces) ahora que el estado real es `approved`.
+ */
+async function simulatePendingClosed() {
+  vi.stubEnv("NEXT_PUBLIC_PLATFORM_OPEN", "");
+  vi.doMock("@/content/legal/types", async (orig) => ({ ...(await orig<typeof import("@/content/legal/types")>()), LEGAL_DOCS_REVIEW_STATUS: "pending" as const }));
+  vi.resetModules();
+}
+
 describe("TERMS_VERSION", () => {
   it("es una fecha AAAA-MM-DD válida", () => {
     expect(TERMS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -76,7 +86,9 @@ const contractText = () => {
 };
 const contractHash = () => createHash("sha256").update(contractText()).digest("hex");
 const PUBLISHED_TEXT_HASHES: Record<string, string> = {
-  "2026-12-05": "8096df8a3c4188a9c3d5a0ff0b0a29cd2f40df17b2d39a0ac26b9d1b1fc69669",
+  // 07/12/2026 (D-082): texto aprobado con los plazos rellenados. Se mantiene la versión 2026-12-05 y solo cambia el hash
+  // porque nadie había aceptado ninguna versión (producción con 0 usuarios y 0 aceptaciones, comprobado). Antes: 8096df8a…69669.
+  "2026-12-05": "9e618f55d09efa418f76e71f523524c44df3f364ae9d8b95104a803f6678e046",
 };
 
 describe("texto y versión van atados (F4)", () => {
@@ -107,8 +119,10 @@ describe("estructura de los documentos", () => {
     });
   }
 
-  it("la revisión sigue pendiente: nada se marca aprobado sin revisor real", () => {
-    expect(LEGAL_DOCS_REVIEW_STATUS).toBe("pending");
+  it("D-082: aprobados con revisor real (docs/LEGAL-REVIEW.md); el texto público no dice quién lo revisó", () => {
+    expect(LEGAL_DOCS_REVIEW_STATUS).toBe("approved");
+    expect(read("docs/LEGAL-REVIEW.md")).toMatch(/D-082/);
+    for (const key of legalKeys) for (const l of locales) expect(flat(key, l), `${key}/${l}`).not.toMatch(/revisad[oa]s? (por|el)|revisión jurídica|reviewed (by|on)|legal review/i); // el letrado del aviso legal sí sale como prestador (prestador), no como revisor
   });
 });
 
@@ -131,9 +145,9 @@ describe("condiciones: contenido exigido", () => {
       for (const v of [site.legalBacking, site.provider.lawyer, site.provider.barNumber, site.provider.bar]) expect(t, `${l}/${v}`).toContain(v);
       expect(section("terms", l, "prestador").lawyer).toMatch(/PRAETORIA SL/);
     }
-    // La contraparte del encargo profesional queda como cuestión abierta, no como hecho.
-    expect(sectionText("terms", "es", "prestador")).toMatch(/\[Quién es la parte contratante/);
-    expect(sectionText("terms", "en", "prestador")).toMatch(/\[Who is the contracting party/);
+    // D-082: la contraparte del encargo profesional la fija su hoja de encargo.
+    expect(sectionText("terms", "es", "prestador")).toMatch(/La parte contratante de cada encargo profesional es la que figura en su hoja de encargo/);
+    expect(sectionText("terms", "en", "prestador")).toMatch(/The contracting party for each professional engagement is the one named in its engagement letter/);
   });
 
   it("F4: ningún importe en el texto renderizado; apunta a la página de planes y al precio de Checkout", () => {
@@ -172,13 +186,17 @@ describe("condiciones: contenido exigido", () => {
     expect(en.p!.join(" ")).toMatch(/refunds in full/);
   });
 
-  it("T4: plazos [X] para aceptar, rechazar y devolver; la cuota recurrente se cancela; los plazos de presentación siguen siendo del cliente", () => {
+  it("T4 y D-082: 5 días hábiles para aceptar o rechazar (silencio = rechazo), 10 para devolver; la cuota recurrente se cancela; los plazos de presentación siguen siendo del cliente", () => {
     const es = sectionText("terms", "es", "encargo");
-    expect(es.match(/\[X\] días hábiles/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(es).toMatch(/en un máximo de 5 días hábiles desde el pago/);
+    expect(es).toMatch(/no te ha respondido, el encargo se entiende rechazado/);
+    expect(es).toMatch(/en un máximo de 10 días hábiles desde que te comunique que no lo acepta/);
     expect(es).toMatch(/cuota recurrente, esa suscripción se cancela/);
     expect(es).toMatch(/plazos de presentación de declaraciones[^.]*siguen siendo responsabilidad tuya/);
     const en = sectionText("terms", "en", "encargo");
-    expect(en.match(/\[X\] working days/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(en).toMatch(/within 5 working days of payment/);
+    expect(en).toMatch(/the engagement is treated as declined/);
+    expect(en).toMatch(/within 10 working days of telling you that it does not accept/);
     expect(en).toMatch(/recurring fee, that subscription is cancelled/);
     expect(en).toMatch(/deadlines for filing returns[^.]*remain your responsibility/);
   });
@@ -188,6 +206,19 @@ describe("condiciones: contenido exigido", () => {
     expect(section("terms", "en", "cuotas").p![0]).toMatch(/cannot be cancelled from the Stripe portal/);
     expect(sectionText("terms", "es", "cuotas")).toMatch(/surte efecto desde la fecha en que nos la pides/);
     expect(sectionText("terms", "en", "cuotas")).toMatch(/takes effect from the date you ask for it/);
+    expect(sectionText("terms", "es", "cuotas")).toMatch(/La parte ya pagada del periodo en curso no se devuelve, salvo en los casos de la sección «Reembolsos»/);
+    expect(sectionText("terms", "en", "cuotas")).toMatch(/The part of the current period already paid is not refunded, except in the cases in the "Refunds" section/);
+  });
+
+  it("D-082: preavisos de 30 días (precio, resolución por ECC, cambio de condiciones) y 30 días para exportar al terminar", () => {
+    expect(sectionText("terms", "es", "suscripcion")).toMatch(/con al menos 30 días de antelación y se aplicará desde la siguiente renovación/);
+    expect(sectionText("terms", "en", "suscripcion")).toMatch(/at least 30 days beforehand and it will apply from the next renewal/);
+    expect(sectionText("terms", "es", "duracion")).toMatch(/ECC puede resolver el contrato con 30 días de preaviso/);
+    expect(sectionText("terms", "es", "duracion")).toMatch(/tendrás 30 días para exportar tus datos antes de que los borremos, salvo lo que debamos conservar por ley/);
+    expect(sectionText("terms", "en", "duracion")).toMatch(/on 30 days' notice/);
+    expect(sectionText("terms", "en", "duracion")).toMatch(/you will have 30 days to export your data before we delete it, except for what we must keep by law/);
+    expect(sectionText("terms", "es", "cambios")).toMatch(/con al menos 30 días de antelación/);
+    expect(sectionText("terms", "en", "cambios")).toMatch(/at least 30 days beforehand/);
   });
 
   it("T5: la aceptación de una oferta muestra y registra la versión de las condiciones", () => {
@@ -204,22 +235,34 @@ describe("condiciones: contenido exigido", () => {
     expect(sectionText("terms", "en", "cuenta")).toMatch(/unless it results from a security failure on ECC's side/);
   });
 
-  it("T6: la cláusula de idioma no decide qué versión prevalece; queda para el letrado", () => {
-    for (const l of locales) {
-      const t = sectionText("terms", l, "ley") + sectionText("dpa", l, "ley");
-      expect(t).not.toMatch(/prevalece la española|Spanish one prevails/);
-      expect(section("terms", l, "ley").lawyer).toMatch(/D-066/);
-      expect(section("dpa", l, "ley").lawyer).toMatch(/D-066/);
+  it("T6 y D-082: prevalece la versión española y fuero de Valencia, igual en condiciones y encargo", () => {
+    for (const doc of ["terms", "dpa"] as const) {
+      expect(sectionText(doc, "es", "ley"), doc).toMatch(/si difieren, prevalece la española/i);
+      expect(sectionText(doc, "es", "ley"), doc).toMatch(/juzgados y tribunales de Valencia \(España\), salvo que la ley imponga otro fuero/);
+      expect(sectionText(doc, "en", "ley"), doc).toMatch(/if they differ, the Spanish one prevails/i);
+      expect(sectionText(doc, "en", "ley"), doc).toMatch(/courts of Valencia \(Spain\), unless the law requires another venue/);
     }
-    expect(sectionText("terms", "es", "ley")).toMatch(/\[Versión que prevalece[^\]]*pendiente de decidir por el letrado/);
   });
 
-  it("reembolsos y responsabilidad son marcadores de posición para el letrado", () => {
-    for (const l of locales)
-      for (const id of ["reembolsos", "responsabilidad"]) {
-        const s = section("terms", l, id);
-        expect(s.lawyer, `${l}/${id}`).toMatch(/[Pp]laceholder|Marcador/);
-      }
+  it("D-082: reembolsos de Control: efecto al final del periodo, sin reembolso de periodos iniciados salvo error, duplicado o resolución sin causa", () => {
+    const es = sectionText("terms", "es", "reembolsos");
+    expect(es).toMatch(/mensual o anual, surte efecto al final del periodo ya pagado/);
+    expect(es).toMatch(/Los periodos ya iniciados no se reembolsan/);
+    expect(es).toMatch(/cobrado por error o dos veces por lo mismo/);
+    expect(es).toMatch(/parte proporcional del periodo ya pagado y no disfrutado si ECC resuelve el contrato sin que haya un incumplimiento tuyo/);
+    expect(es).not.toMatch(/se fijará en esta cláusula/);
+    const en = sectionText("terms", "en", "reembolsos");
+    expect(en).toMatch(/monthly or yearly, takes effect at the end of the period you have already paid for/);
+    expect(en).toMatch(/Periods that have already started are not refunded/);
+    expect(en).toMatch(/charged in error or charged twice/);
+    expect(en).toMatch(/proportionate part[^.]*if ECC terminates the contract without any breach on your part/);
+  });
+
+  it("D-082: la responsabilidad tiene límite (doce meses pagados), excluye dolo y culpa grave y daños indirectos; el encargo remite a ella", () => {
+    expect(sectionText("terms", "es", "responsabilidad")).toMatch(/Salvo dolo o culpa grave[^.]*doce meses anteriores[^.]*daños indirectos ni del lucro cesante/);
+    expect(sectionText("terms", "en", "responsabilidad")).toMatch(/wilful misconduct or gross negligence[^.]*twelve months[^.]*indirect loss or loss of profit/);
+    expect(sectionText("dpa", "es", "responsabilidad")).toMatch(/cláusula de responsabilidad de las condiciones de uso/);
+    expect(sectionText("dpa", "en", "responsabilidad")).toMatch(/liability clause of the terms of use/);
   });
 
   it("cubre cuenta, suscripción, cancelación, ofertas, alcance, uso aceptable, cambios y ley aplicable", () => {
@@ -300,8 +343,17 @@ describe("encargo de tratamiento: contenido exigido", () => {
     expect(sectionText("dpa", "en", "transferencias")).toMatch(/documented instructions/);
     expect(sectionText("dpa", "es", "fin")).toMatch(/quedan bloqueados \(art\. 32 de la LOPDGDD\)/);
     expect(sectionText("dpa", "en", "fin")).toMatch(/is blocked \(Article 32 of the Spanish data protection law/);
-    expect(sectionText("dpa", "es", "fin")).toMatch(/copias de seguridad se eliminan por caducidad en \[plazo por fijar/);
-    expect(sectionText("dpa", "en", "fin")).toMatch(/Backups are removed by expiry within \[period to be set/);
+    expect(sectionText("dpa", "es", "fin")).toMatch(/ECC los suprime o devuelve en un plazo de 30 días\. Las copias de seguridad se eliminan por caducidad en un máximo de 30 días más/);
+    expect(sectionText("dpa", "en", "fin")).toMatch(/within 30 days\. Backups are removed by expiry within no more than a further 30 days/);
+    expect(sectionText("dpa", "es", "fin")).toMatch(/y durante los 30 días siguientes a la baja/);
+    expect(sectionText("dpa", "en", "fin")).toMatch(/and for 30 days after closure/);
+    // D-082: violaciones en 48 horas, auditoría con preaviso de al menos 15 días y coste del cliente salvo incumplimiento de ECC.
+    expect(sectionText("dpa", "es", "obligaciones")).toMatch(/en todo caso, en un máximo de 48 horas/);
+    expect(sectionText("dpa", "es", "obligaciones")).toMatch(/con preaviso razonable de al menos 15 días/);
+    expect(sectionText("dpa", "es", "obligaciones")).toMatch(/El cliente asume el coste de la auditoría, salvo que revele un incumplimiento/);
+    expect(sectionText("dpa", "en", "obligaciones")).toMatch(/on reasonable notice of at least 15 days/);
+    expect(sectionText("dpa", "en", "obligaciones")).toMatch(/The customer bears the cost of the audit, unless it reveals a breach/);
+    expect(sectionText("dpa", "es", "subencargados")).toMatch(/con al menos 30 días de antelación/);
     expect(sectionText("dpa", "es", "subencargados")).toMatch(/condiciones de tratamiento[^.]*equivalentes en lo esencial[^.]*art\. 28\.4/);
     expect(sectionText("dpa", "en", "subencargados")).toMatch(/essentially equivalent[^.]*Article 28\(4\)/);
   });
@@ -311,9 +363,9 @@ describe("encargo de tratamiento: contenido exigido", () => {
     expect(sectionText("dpa", "en", "responsable")).toMatch(/legal basis[\s\S]*Articles 13 and 14[\s\S]*Article 14/);
   });
 
-  it("G: el alcance sobre encargos profesionales es una cuestión abierta, no un hecho", () => {
-    expect(sectionText("dpa", "es", "ambito")).toMatch(/\[Pendiente del letrado: si este contrato cubre también/);
-    expect(sectionText("dpa", "en", "ambito")).toMatch(/\[Pending the lawyer: whether this agreement also covers/);
+  it("G y D-082: el contrato cubre solo la plataforma; los encargos profesionales se rigen por su hoja de encargo", () => {
+    expect(sectionText("dpa", "es", "ambito")).toMatch(/Este contrato se refiere solo a los datos de la plataforma\. Los datos de los encargos profesionales[^.]*se rigen por su hoja de encargo/);
+    expect(sectionText("dpa", "en", "ambito")).toMatch(/This agreement refers only to the platform's data\. The data in professional engagements[^.]*is governed by their engagement letter/);
     expect(sectionText("dpa", "es", "ambito")).not.toMatch(/y la información de los encargos/);
     expect(section("dpa", "es", "ambito").lawyer).toMatch(/Cuestión abierta/);
   });
@@ -368,8 +420,17 @@ describe("B1: borradores sin publicar (noindex, sitemap, pie y privacidad)", () 
     expect(legalDocsPublished(true, "approved")).toBe(true);
   });
 
-  it("con el entorno por defecto (plataforma cerrada, revisión pendiente) no están publicados", () => {
-    expect(legalDocsPublished()).toBe(false);
+  it("con el estado real (textos aprobados, D-082) están publicados aunque la plataforma siga cerrada", () => {
+    expect(legalDocsPublished(false)).toBe(true);
+    expect(legalDocsPublished()).toBe(true);
+  });
+
+  it("con la revisión pendiente y la plataforma cerrada, la regla por defecto no los publica", async () => {
+    await simulatePendingClosed();
+    const v = await import("@/content/legal/visibility");
+    expect(v.legalDocsPublished()).toBe(false);
+    expect(v.legalFooterLinks("es")).toEqual([]);
+    expect(v.legalSitemapEntries()).toEqual([]);
   });
 
   it("pie: sin enlaces si no están publicados; con ellos, en español e inglés; otros idiomas, nunca", () => {
@@ -389,6 +450,9 @@ describe("B1: borradores sin publicar (noindex, sitemap, pie y privacidad)", () 
 
   it("sitemap: sin las cuatro páginas si no están publicadas; con ellas y sus alternates si lo están", async () => {
     expect(legalSitemapEntries(false)).toEqual([]);
+    const real = (await import("@/app/sitemap")).default(); // estado real: aprobados (D-082)
+    for (const key of legalKeys) for (const l of locales) expect(real.some((x) => x.url === `${site.url}${legalPaths[key][l]}`), legalPaths[key][l]).toBe(true);
+    await simulatePendingClosed();
     const entries = (await import("@/app/sitemap")).default();
     for (const key of legalKeys) for (const l of locales) expect(entries.some((x) => x.url === `${site.url}${legalPaths[key][l]}`), legalPaths[key][l]).toBe(false);
     const on = legalSitemapEntries(true);
@@ -414,7 +478,18 @@ describe("B1: borradores sin publicar (noindex, sitemap, pie y privacidad)", () 
     }
   });
 
-  it("metadatos: robots noindex y descripción de 155 caracteres como máximo", async () => {
+  // En producción (SITE_ENV=production) para que `meta()` no fuerce noindex por estar en staging y la prueba mida la regla.
+  it("metadatos en producción: indexables con el estado real (D-082)", async () => {
+    vi.stubEnv("SITE_ENV", "production");
+    vi.resetModules();
+    const real = [(await import("@/app/(es)/condiciones/page")).metadata, (await import("@/app/(es)/encargo-tratamiento/page")).metadata];
+    const realEn = [await (await import("@/app/(intl)/[locale]/terms/page")).generateMetadata({ params: Promise.resolve({ locale: "en" }) }), await (await import("@/app/(intl)/[locale]/dpa/page")).generateMetadata({ params: Promise.resolve({ locale: "en" }) })];
+    for (const m of [...real, ...realEn]) expect(m.robots).toEqual({ index: true, follow: true });
+  });
+
+  it("metadatos en producción con la revisión pendiente y la plataforma cerrada: robots noindex y descripción de 155 caracteres como máximo", async () => {
+    vi.stubEnv("SITE_ENV", "production");
+    await simulatePendingClosed();
     const es = [(await import("@/app/(es)/condiciones/page")).metadata, (await import("@/app/(es)/encargo-tratamiento/page")).metadata];
     const terms = await import("@/app/(intl)/[locale]/terms/page");
     const dpa = await import("@/app/(intl)/[locale]/dpa/page");
@@ -426,6 +501,12 @@ describe("B1: borradores sin publicar (noindex, sitemap, pie y privacidad)", () 
   });
 
   it("política de privacidad española: sin enlaces a los borradores si no están publicados; con ellos si lo están", async () => {
+    const real = renderToStaticMarkup(createElement((await import("@/app/(es)/privacidad/page")).default)); // aprobados (D-082)
+    expect(real).toMatch(/href="\/condiciones\/?"/);
+    expect(real).toMatch(/href="\/encargo-tratamiento\/?"/);
+    vi.resetModules();
+
+    await simulatePendingClosed();
     const html = renderToStaticMarkup(createElement((await import("@/app/(es)/privacidad/page")).default));
     expect(html).not.toMatch(/href="\/condiciones\/?"/);
     expect(html).not.toMatch(/href="\/encargo-tratamiento\/?"/);
@@ -438,8 +519,12 @@ describe("B1: borradores sin publicar (noindex, sitemap, pie y privacidad)", () 
   });
 
   it("aviso de privacidad en inglés: igual", async () => {
-    const mod = await import("@/app/(intl)/[locale]/[slug]/page");
     const props = { params: Promise.resolve({ locale: "en", slug: "privacy-notice" }) };
+    const real = renderToStaticMarkup(await (await import("@/app/(intl)/[locale]/[slug]/page")).default(props)); // aprobados (D-082)
+    expect(real).toMatch(/href="\/en\/terms\/?"/);
+
+    await simulatePendingClosed();
+    const mod = await import("@/app/(intl)/[locale]/[slug]/page");
     const html = renderToStaticMarkup(await mod.default(props));
     expect(html).not.toMatch(/href="\/en\/terms\/?"/);
     expect(html).not.toMatch(/href="\/en\/dpa\/?"/);
@@ -480,6 +565,23 @@ describe("B2: la privacidad cubre la plataforma", () => {
 
   it("PRIVACY_POLICY_VERSION no se sube aquí: decide el propietario con el letrado (y exige la migración de aceptación)", () => {
     expect(PRIVACY_POLICY_VERSION).toBe("2026-12-03");
+  });
+});
+
+describe("D-082: la página aprobada no enseña avisos de revisión ni notas internas", () => {
+  it("sin aviso, sin marcas de cláusula y sin el texto de las notas `lawyer`; con `pending`, el aviso sí sale", async () => {
+    const { LegalDocument } = await import("@/components/layout/legal-document");
+    const { legalUi } = await import("@/content/legal/types");
+    for (const key of legalKeys)
+      for (const l of locales) {
+        const html = renderToStaticMarkup(createElement(LegalDocument, { docKey: key, locale: l }));
+        for (const t of [legalUi[l].pendingNotice, legalUi[l].chip, legalUi[l].tocPending]) expect(html, `${key}/${l}`).not.toContain(t);
+        for (const s of legalDocFor(key, l).sections) if (s.lawyer) expect(html, `${key}/${l}/${s.id}`).not.toContain(s.lawyer.slice(0, 40));
+      }
+    await simulatePendingClosed();
+    const pending = await import("@/components/layout/legal-document");
+    const html = renderToStaticMarkup(createElement(pending.LegalDocument, { docKey: "terms", locale: "es" }));
+    expect(html).toContain(legalUi.es.chip);
   });
 });
 

@@ -127,7 +127,9 @@ Ninguno revisado todavía; ninguno se usa en cobros reales hasta que lo revise e
 ## Correo de contacto comercial@asesoriafiscalecommerce.es (D-067), pendiente
 Las páginas de privacidad y el aviso legal (español e idiomas) ya muestran `comercial@asesoriafiscalecommerce.es` como contacto y canal de derechos RGPD, en lugar de `info@praetoriaabogados.es`. `PRIVACY_POLICY_VERSION` (`src/content/site.ts`, hoy 2026-12-03) **no se ha subido**: decide el propietario con el letrado si el cambio de dirección exige nueva versión y nuevo aviso a quienes aceptaron la anterior.
 
-## Condiciones de uso y contratación de la plataforma (unidad LEGAL, 05/12/2026), pendiente
+## Condiciones de uso y contratación de la plataforma (unidad LEGAL, 05/12/2026), aprobadas (D-082)
+**Aprobadas el 07/12/2026 (D-082)** tras la revisión del letrado del 06/12/2026: ver «Aprobados (D-082)» al final. Lo que sigue es el historial de las cuestiones que se plantearon; los corchetes ya no existen en el texto.
+
 Páginas `/condiciones/` y `/en/terms/` (`src/content/legal/terms.ts`), versión `TERMS_VERSION` 2026-12-05. Ninguna cláusula está revisada: `LEGAL_DOCS_REVIEW_STATUS` es `pending` y cada cláusula marcada lo muestra al lector. Pasar a `approved` solo con revisor real. Entre corchetes del texto van los plazos que el letrado o el propietario deben fijar.
 - Prestador: dato de inscripción registral pendiente (la línea no sale hasta tenerlo); definición de «ECC» como marca de PRAETORIA SL y contraparte del encargo profesional (PRAETORIA SL o el letrado; ver «Cuestiones nuevas»).
 - Destinatarios: excluir expresamente a los consumidores o añadir el desistimiento de 14 días del TRLGDCU. Hoy se parte de que todo cliente es empresa o profesional.
@@ -149,7 +151,9 @@ Páginas `/condiciones/` y `/en/terms/` (`src/content/legal/terms.ts`), versión
 - Cambios y fin del contrato: preaviso para modificar condiciones con clientes empresa; reembolso proporcional si el cliente no acepta la nueva versión y si ECC resuelve sin causa (T1).
 - Ley aplicable: tribunales competentes y versión que prevalece. El texto ya NO decide la prevalencia del español (segunda ronda, T6): queda entre corchetes para el letrado y el propietario, porque el inglés es el primer idioma de la plataforma (D-066).
 
-## Contrato de encargo de tratamiento (unidad LEGAL, 05/12/2026), pendiente
+## Contrato de encargo de tratamiento (unidad LEGAL, 05/12/2026), aprobado (D-082)
+**Aprobado el 07/12/2026 (D-082)** tras la revisión del letrado del 06/12/2026: ver «Aprobados (D-082)» al final. Lo que sigue es el historial.
+
 Páginas `/encargo-tratamiento/` y `/en/dpa/` (`src/content/legal/dpa.ts`), misma versión `TERMS_VERSION`. Pendiente entero de revisión.
 - Ámbito: si cubre solo la plataforma o también los encargos profesionales (Gestión), donde el abogado puede ser responsable por el secreto profesional. Cuestión abierta: el texto la deja entre corchetes y limita el contrato a los datos de la plataforma mientras no se decida.
 - Datos y personas: inventario según el diseño (APP-DESIGN §5): las importaciones guardan solo agregados (país, mes e importe y equivalentes), huella (hash), tamaño, periodos y recuentos; ningún identificador de pedido ni el archivo original; los compradores aparecen solo de forma transitoria. **Volver a comprobar tras IMPORTS** (los informes reales de Amazon y Shopify no se han revisado) y tras D8 (qué datos personales llevan los documentos: D8 está construido en la rama `d8`, sin OCR ni lectura del contenido; los archivos son privados por empresa, los ven las personas de la empresa y el personal de un expediente abierto, y se conservan hasta que se borran o se borra la empresa; ficha de datos pendiente de revisar con letrado).
@@ -181,9 +185,13 @@ Para el letrado:
 - Pendiente de decidir: si la parte de plataforma de la privacidad debe publicarse antes de abrir (hoy es visible; la página sigue en noindex).
 
 ## Publicación de los borradores (B1, 05/12/2026)
+**Desde D-082 (07/12/2026) `LEGAL_DOCS_REVIEW_STATUS` es `approved`**: las cuatro páginas son indexables en producción, están en el sitemap y se enlazan desde el pie y la privacidad aunque la plataforma siga cerrada, y ya no salen el aviso de revisión pendiente ni las marcas de cláusula. Las notas `lawyer` siguen en el código como historial interno y no se muestran. La rama «pendiente» se sigue probando pasando el estado de forma explícita.
+
 Las condiciones y el encargo no son públicos mientras estén pendientes: `index` sale de `legalDocsPublished()` (`src/content/legal/visibility.ts`, plataforma abierta o `LEGAL_DOCS_REVIEW_STATUS === "approved"`), igual que el sitemap, los enlaces del pie y los de la privacidad. Con la plataforma cerrada: noindex, fuera del sitemap y sin enlaces; las páginas siguen en su URL para que las lea el letrado. Al abrir la plataforma pasan a ser públicas, indexables y enlazadas, también si el texto sigue pendiente (el aviso y las marcas de cláusula pendiente siguen visibles): el propietario decide con el letrado si abrir con el texto aún pendiente o aprobarlo antes.
 
 ## Texto y versión (F4, 05/12/2026)
+**D-082 (07/12/2026):** el texto aprobado cambia el hash de la versión 2026-12-05, que **no se sube**: producción tiene 0 usuarios y 0 aceptaciones (comprobado), así que nadie aceptó el texto anterior. Hash nuevo `9e618f55…8e046` en `PUBLISHED_TEXT_HASHES`, con un comentario que lo explica. Cualquier cambio posterior del texto exige subir `TERMS_VERSION` y pedir nueva aceptación.
+
 `tests/unit/legal-docs.test.ts` ata un hash del texto contractual (condiciones y encargo, español e inglés, sin las notas para el letrado) a `TERMS_VERSION`. Si cambia el texto, el test falla: hay que subir `TERMS_VERSION` y registrar el hash nuevo en `PUBLISHED_TEXT_HASHES` (las instrucciones están en el propio test). Subir la versión obliga a pedir nueva aceptación. No se ha subido la versión en esta ronda (2026-12-05, nadie ha aceptado ninguna: borradores sin publicar); el hash registrado es el del texto de esta ronda. El importe de Control ya no está en el texto: remite a la página de planes y al precio de Stripe Checkout, y un test impide que aparezca una cifra de dinero.
 
 ## Cuestiones nuevas para el letrado (segunda ronda, 05/12/2026)
@@ -211,3 +219,27 @@ Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisi
 - /blog/vender-en-amazon-sin-ser-autonomo/
 - /blog/facturas-amazon-iva/
 - /blog/inversion-sujeto-pasivo-ventas-ue/
+
+## Aprobados (D-082, 07/12/2026): condiciones y encargo de tratamiento
+Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Revisión: 06/12/2026. Aprobación del propietario: 07/12/2026. Próxima revisión: 06/06/2027.
+**Instrucción del propietario: el nombre del revisor no se muestra en las páginas públicas** (ni en el texto, ni en los metadatos, ni en datos estructurados). Solo consta aquí y en DECISIONS.md. Un test (`legal-docs.test.ts`) comprueba que el texto de los dos documentos no menciona la revisión ni el número de colegiado.
+- `/condiciones/` y `/en/terms/` (`src/content/legal/terms.ts`).
+- `/encargo-tratamiento/` y `/en/dpa/` (`src/content/legal/dpa.ts`).
+- `LEGAL_DOCS_REVIEW_STATUS = "approved"` (`src/content/legal/types.ts`); `TERMS_VERSION` sigue en 2026-12-05 (ver «Texto y versión»).
+
+Valores rellenados (español e inglés):
+- Cambio de precio de Control: preaviso de al menos 30 días, aplicable desde la siguiente renovación.
+- Resolución por ECC sin causa: 30 días de preaviso; devolución proporcional del periodo pagado y no disfrutado.
+- Cambio de las condiciones: preaviso de al menos 30 días.
+- Fin del contrato: 30 días para exportar los datos antes del borrado, salvo lo que deba conservarse por ley.
+- Reembolsos de Control: la cancelación (mensual o anual) surte efecto al final del periodo pagado; los periodos iniciados no se reembolsan, salvo cobro por error, cobro duplicado o resolución de ECC sin causa (parte proporcional).
+- Encargos pagados mediante oferta: ECC acepta o rechaza en un máximo de 5 días hábiles desde el pago; sin respuesta en ese plazo, el encargo se entiende rechazado; si se rechaza, devolución íntegra en un máximo de 10 días hábiles desde la comunicación del rechazo.
+- Cuotas recurrentes por oferta: baja con efecto desde la solicitud, sin preaviso; la parte pagada del periodo en curso no se devuelve, salvo los casos de «Reembolsos».
+- Prestador: la parte contratante de cada encargo profesional es la que figura en su hoja de encargo.
+- Responsabilidad (condiciones): salvo dolo o culpa grave, límite en lo pagado por la plataforma en los doce meses anteriores al hecho dañoso; sin daños indirectos ni lucro cesante; el cliente responde de la exactitud de los datos que introduce; los servicios profesionales, por su hoja de encargo y el seguro del aviso legal.
+- Ley e idioma (condiciones y encargo): ley española; si las versiones difieren, prevalece la española; juzgados y tribunales de Valencia salvo fuero imperativo.
+- Encargo de tratamiento: solo cubre los datos de la plataforma (los encargos profesionales se rigen por su hoja de encargo); violaciones de seguridad notificadas en un máximo de 48 horas; auditorías con preaviso razonable de al menos 15 días y a costa del cliente salvo que revelen un incumplimiento de ECC; preaviso de 30 días para nuevos subencargados; profesionales locales identificados en la hoja de encargo; responsabilidad entre las partes sujeta a la cláusula de las condiciones; supresión o devolución en 30 días, copias de seguridad caducadas en un máximo de 30 días más; exportación durante los 30 días siguientes a la baja.
+
+**Confirmación pendiente del propietario:** los valores de preavisos, exportación, reembolsos, plazos de 5 y 10 días hábiles y auditorías los fijó el propietario. La redacción del resto (parte contratante, silencio como rechazo, cuotas por oferta sin reembolso del periodo en curso, límite de responsabilidad, prevalencia del español y fuero de Valencia, ámbito del encargo, 48 horas, coste de la auditoría, copias en 30 días más, responsabilidad del encargo) la propuso el asistente el 07/12/2026 para cerrar los corchetes; el propietario debe confirmar que coincide con lo que revisó el letrado antes de publicar.
+
+Siguen abiertos fuera del texto (no bloquean la aprobación): dato de inscripción registral, región y acuerdo de tratamiento de cada subencargado («a verificar» en el encargo y en la privacidad), plazo real de caducidad de las copias de los proveedores (debe caber en los 30 días), Ley de Datos (capítulo VI) y la póliza de PRAETORIA SL para representaciones.

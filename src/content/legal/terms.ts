@@ -27,7 +27,7 @@ function es(): LegalDoc {
         h2: "Quién presta el servicio",
         p: [
           `La plataforma la presta ${p.legalName} (${p.tradeName}), con NIF ${p.taxId} y domicilio en ${p.address}, bajo la marca ${p.brand}. En estas condiciones, «ECC» es esa marca: designa a ${p.legalName} como prestadora de la plataforma. Contacto: ${site.email}.${registryEs()}`,
-          `Los servicios jurídicos y fiscales profesionales los presta ${site.legalBacking}, bajo la responsabilidad profesional de ${p.lawyer}, abogado colegiado n.º ${p.barNumber} del ${p.bar}, como figura en el aviso legal (${site.url}/aviso-legal/), donde constan también los datos del seguro de responsabilidad civil. [Quién es la parte contratante de cada encargo profesional lo fija la hoja de encargo: pendiente del letrado.]`,
+          `Los servicios jurídicos y fiscales profesionales los presta ${site.legalBacking}, bajo la responsabilidad profesional de ${p.lawyer}, abogado colegiado n.º ${p.barNumber} del ${p.bar}, como figura en el aviso legal (${site.url}/aviso-legal/), donde constan también los datos del seguro de responsabilidad civil. La parte contratante de cada encargo profesional es la que figura en su hoja de encargo.`,
         ],
         lawyer: "Datos de inscripción registral pendientes (no constan en el aviso legal de praetoriaabogados.es). Confirmar la definición de «ECC» como marca de PRAETORIA SL y quién es la contraparte del encargo profesional: PRAETORIA SL o el letrado a título individual (la póliza vigente es la individual del letrado; la de la sociedad está en negociación). Los datos del letrado son los del aviso legal.",
       },
@@ -70,7 +70,7 @@ function es(): LegalDoc {
         p: [
           "El plan Control se contrata desde la plataforma y se paga por adelantado, cada mes o cada año según elijas, a través de Stripe. No guardamos los datos de tu tarjeta.",
           "La suscripción se renueva automáticamente al final de cada periodo por el mismo periodo y el precio vigente, hasta que la canceles.",
-          "Si cambiamos el precio, te lo comunicaremos con al menos [30] días de antelación y se aplicará desde la siguiente renovación. Si no estás de acuerdo, puedes cancelar antes de que se aplique.",
+          "Si cambiamos el precio, te lo comunicaremos con al menos 30 días de antelación y se aplicará desde la siguiente renovación. Si no estás de acuerdo, puedes cancelar antes de que se aplique.",
           "Si un cobro no se completa, podemos suspender las funciones de pago hasta que se regularice.",
         ],
         lawyer: "Preaviso de cambio de precio (se propone 30 días: confirmar), consecuencias del impago y renovación automática de contratos con empresas.",
@@ -89,7 +89,9 @@ function es(): LegalDoc {
         id: "reembolsos",
         h2: "Reembolsos",
         p: [
-          "La política de reembolsos de las suscripciones se fijará en esta cláusula antes de abrir la plataforma al público. Lo previsto para los servicios que se pagan mediante una oferta está en la sección siguiente.",
+          "La cancelación de Control, mensual o anual, surte efecto al final del periodo ya pagado. Los periodos ya iniciados no se reembolsan, ni total ni parcialmente.",
+          "Como excepción, te devolvemos lo que corresponda si se te ha cobrado por error o dos veces por lo mismo, y la parte proporcional del periodo ya pagado y no disfrutado si ECC resuelve el contrato sin que haya un incumplimiento tuyo.",
+          "Lo previsto para los servicios que se pagan mediante una oferta está en las secciones siguientes.",
         ],
         lawyer: "Marcador de posición: el letrado redacta la política de reembolsos de la suscripción (periodos iniciados, plan anual, impagos). No se ha definido ninguna.",
       },
@@ -113,8 +115,8 @@ function es(): LegalDoc {
         h2: "Pagar no inicia el encargo profesional",
         p: [
           "Cuando la oferta incluye un servicio profesional (por ejemplo, un registro de IVA, una representación fiscal o un asesoramiento jurídico), pagar no inicia por sí solo el encargo. El encargo empieza cuando ECC lo acepta, después de sus comprobaciones previas: conflicto de intereses, identificación del cliente y, cuando proceda, hoja de encargo y mandato firmados y seguro que cubra la actividad.",
-          "ECC acepta o rechaza el encargo en un máximo de [X] días hábiles desde el pago y te lo comunica por correo. [Consecuencia de que pase ese plazo sin respuesta: pendiente del letrado.]",
-          "Si ECC no acepta el encargo, devuelve íntegro lo que hayas pagado por él, en un máximo de [X] días hábiles desde que te comunique que no lo acepta. Si la oferta incluía una cuota recurrente, esa suscripción se cancela y no se te vuelve a cobrar.",
+          "ECC acepta o rechaza el encargo en un máximo de 5 días hábiles desde el pago y te lo comunica por correo. Si en ese plazo no te ha respondido, el encargo se entiende rechazado y se aplica la devolución del párrafo siguiente.",
+          "Si ECC no acepta el encargo, devuelve íntegro lo que hayas pagado por él, en un máximo de 10 días hábiles desde que te comunique que no lo acepta. Si la oferta incluía una cuota recurrente, esa suscripción se cancela y no se te vuelve a cobrar.",
           "Hasta que ECC acepte el encargo, no presta el servicio profesional ni actúa en tu nombre ante ninguna administración. Por eso, hasta esa aceptación, los plazos de presentación de declaraciones y de otras obligaciones ante las administraciones siguen siendo responsabilidad tuya: si un plazo se acerca, no esperes a nuestra respuesta.",
         ],
         lawyer: "Redacción de la reserva de aceptación del encargo y de la devolución íntegra (decisión D-045), encaje con el Estatuto General de la Abogacía, y plazos (marcados [X]) en que ECC debe aceptar o rechazar el encargo y devolver el importe, con la consecuencia de no responder en plazo.",
@@ -125,7 +127,7 @@ function es(): LegalDoc {
         p: [
           "Las cuotas recurrentes de una oferta (por ejemplo, la gestión periódica de un país) no se cancelan desde el portal de Stripe. Se dan de baja solo a través de ECC: escríbenos a " + site.email + " y ECC cierra el encargo y la cuota a la vez.",
           "Mientras dure el encargo, tu cuenta incluye el plan Control. Al cerrarse, vuelve al plan que corresponda.",
-          "La baja de una cuota recurrente surte efecto desde la fecha en que nos la pides y no se cobra ninguna cuota que empiece después de esa fecha; te confirmaremos esa fecha por escrito. [Tratamiento de la parte ya pagada del periodo en curso y preaviso, si lo hubiera: pendiente del letrado.] Los plazos de conservación y de acceso a tus datos tras el cierre se indican en el contrato de encargo de tratamiento.",
+          "La baja de una cuota recurrente surte efecto desde la fecha en que nos la pides y no se cobra ninguna cuota que empiece después de esa fecha; te confirmaremos esa fecha por escrito. No hace falta preaviso. La parte ya pagada del periodo en curso no se devuelve, salvo en los casos de la sección «Reembolsos». Los plazos de conservación y de acceso a tus datos tras el cierre se indican en el contrato de encargo de tratamiento.",
         ],
         lawyer: "Efecto de la baja desde la fecha de la solicitud (criterio del propietario para la redacción), parte ya pagada del periodo, preaviso y periodo de gracia al terminar un encargo (pregunta abierta del propietario: plazos aún sin decidir). Revisar que reservar la baja a ECC sea válido frente a clientes que contraten en línea.",
       },
@@ -191,7 +193,8 @@ function es(): LegalDoc {
         h2: "Responsabilidad",
         p: [
           "Nada de lo dispuesto en estas condiciones limita la responsabilidad que no pueda limitarse conforme a la ley.",
-          "[Cláusula de limitación de responsabilidad pendiente de redacción por el letrado: alcance, importe máximo, exclusión de daños indirectos y lucro cesante, y reparto de responsabilidad por la exactitud de los datos que introduces.]",
+          "Salvo dolo o culpa grave, la responsabilidad total de ECC por la plataforma se limita a lo que le hayas pagado por ella en los doce meses anteriores al hecho que causa el daño, y ECC no responde de daños indirectos ni del lucro cesante.",
+          "Respondes de la exactitud y de la integridad de los datos que introduces o importas: las estimaciones de la plataforma se calculan con ellos. Los servicios profesionales se rigen por su hoja de encargo y están cubiertos por el seguro de responsabilidad civil que figura en el aviso legal.",
         ],
         lawyer: "Marcador de posición. El letrado redacta la limitación de responsabilidad dentro de lo que permite el Derecho español y de lo que cubra el seguro.",
       },
@@ -200,7 +203,7 @@ function es(): LegalDoc {
         h2: "Duración y fin del contrato",
         p: [
           "El contrato dura mientras tengas la cuenta. Puedes darla de baja cuando quieras escribiéndonos a " + site.email + ", sin perjuicio de lo dicho sobre las suscripciones y las cuotas recurrentes.",
-          "ECC puede resolver el contrato con [30] días de preaviso, y de inmediato si incumples gravemente estas condiciones. Si ECC lo resuelve sin que haya un incumplimiento tuyo, te devuelve la parte proporcional del periodo ya pagado y no disfrutado. Al terminar, te daremos [un plazo para exportar tus datos] antes de borrarlos, salvo lo que debamos conservar por ley.",
+          "ECC puede resolver el contrato con 30 días de preaviso, y de inmediato si incumples gravemente estas condiciones. Si ECC lo resuelve sin que haya un incumplimiento tuyo, te devuelve la parte proporcional del periodo ya pagado y no disfrutado. Al terminar, tendrás 30 días para exportar tus datos antes de que los borremos, salvo lo que debamos conservar por ley.",
         ],
         lawyer: "Preaviso, plazo de exportación y de conservación tras la baja: depende del periodo de gracia y de los plazos de conservación, preguntas abiertas del propietario.",
       },
@@ -208,7 +211,7 @@ function es(): LegalDoc {
         id: "cambios",
         h2: "Cambios de estas condiciones",
         p: [
-          `Cada versión lleva su fecha. La vigente es la ${TERMS_VERSION}. Si las modificamos, te avisaremos por correo o en la plataforma con al menos [30] días de antelación y, si el cambio es relevante, te pediremos que aceptes la nueva versión para seguir usando la plataforma. Si no la aceptas, puedes dar de baja la cuenta y la suscripción y te devolvemos la parte proporcional del periodo ya pagado y no disfrutado.`,
+          `Cada versión lleva su fecha. La vigente es la ${TERMS_VERSION}. Si las modificamos, te avisaremos por correo o en la plataforma con al menos 30 días de antelación y, si el cambio es relevante, te pediremos que aceptes la nueva versión para seguir usando la plataforma. Si no la aceptas, puedes dar de baja la cuenta y la suscripción y te devolvemos la parte proporcional del periodo ya pagado y no disfrutado.`,
           "A cada oferta personalizada se le aplica la versión de estas condiciones vigente cuando ECC la envía.",
         ],
         lawyer: "Preaviso para modificar condiciones con clientes empresa y reembolso proporcional si no se acepta la nueva versión (también si ECC resuelve sin causa).",
@@ -223,7 +226,8 @@ function es(): LegalDoc {
         h2: "Ley aplicable, idiomas y jurisdicción",
         p: [
           "Estas condiciones se rigen por la ley española.",
-          "Hay versión en español y en inglés. [Versión que prevalece si difieren y tribunales competentes: pendiente de decidir por el letrado.]",
+          "Hay versión en español y en inglés. Si difieren, prevalece la española.",
+          "Para cualquier controversia, las partes se someten a los juzgados y tribunales de Valencia (España), salvo que la ley imponga otro fuero.",
         ],
         lawyer: "Jurisdicción y fuero aplicables (cliente empresa de otro país) y qué versión prevalece: el texto no lo decide, porque el inglés es el primer idioma de la plataforma (D-066) y la decisión es del letrado y del propietario.",
       },
@@ -242,7 +246,7 @@ function en(): LegalDoc {
         h2: "Who provides the service",
         p: [
           `The platform is provided by ${p.legalName} (${p.tradeName}), tax ID ${p.taxId}, ${p.address}, under the brand ${p.brand}. In these terms, "ECC" means that brand: it refers to ${p.legalName} as the provider of the platform. Contact: ${site.email}.${registryEn()}`,
-          `Professional legal and tax services are provided by ${site.legalBacking}, under the professional responsibility of ${p.lawyer}, a lawyer registered with the ${p.bar} (member no. ${p.barNumber}), as stated in the legal notice (${site.url}/aviso-legal/, in Spanish), which also gives the professional indemnity insurance details. [Who is the contracting party for each professional engagement is set by the engagement letter: pending the lawyer.]`,
+          `Professional legal and tax services are provided by ${site.legalBacking}, under the professional responsibility of ${p.lawyer}, a lawyer registered with the ${p.bar} (member no. ${p.barNumber}), as stated in the legal notice (${site.url}/aviso-legal/, in Spanish), which also gives the professional indemnity insurance details. The contracting party for each professional engagement is the one named in its engagement letter.`,
         ],
         lawyer: "Commercial registry details are pending (they are not in the legal notice of praetoriaabogados.es either). Confirm the definition of \"ECC\" as the brand of PRAETORIA SL and who the counterparty to the professional engagement is: PRAETORIA SL or the lawyer individually (the current policy is the lawyer's individual one; the company's is being negotiated). The lawyer's details are those of the legal notice.",
       },
@@ -285,7 +289,7 @@ function en(): LegalDoc {
         p: [
           "You buy the Control plan on the platform and pay in advance, monthly or yearly as you choose, through Stripe. We do not store your card details.",
           "The subscription renews automatically at the end of each period for the same period and at the price then in force, until you cancel.",
-          "If we change the price, we will tell you at least [30] days beforehand and it will apply from the next renewal. If you disagree, you can cancel before it applies.",
+          "If we change the price, we will tell you at least 30 days beforehand and it will apply from the next renewal. If you disagree, you can cancel before it applies.",
           "If a payment does not go through, we may suspend the paid features until it is settled.",
         ],
         lawyer: "Notice period for price changes (30 days proposed: confirm), consequences of non-payment, and automatic renewal in business contracts.",
@@ -304,7 +308,9 @@ function en(): LegalDoc {
         id: "reembolsos",
         h2: "Refunds",
         p: [
-          "The refund policy for subscriptions will be set out in this clause before the platform opens to the public. What applies to services paid through an offer is in the following sections.",
+          "Cancelling Control, monthly or yearly, takes effect at the end of the period you have already paid for. Periods that have already started are not refunded, in whole or in part.",
+          "As exceptions, we refund what is due if you were charged in error or charged twice for the same thing, and the proportionate part of the period you have already paid for and not used if ECC terminates the contract without any breach on your part.",
+          "What applies to services paid through an offer is in the following sections.",
         ],
         lawyer: "Placeholder: the lawyer drafts the subscription refund policy (periods already started, the annual plan, non-payment). None has been defined.",
       },
@@ -328,8 +334,8 @@ function en(): LegalDoc {
         h2: "Paying does not start the professional engagement",
         p: [
           "When an offer includes a professional service (for example a VAT registration, tax representation or legal advice), paying does not by itself start the engagement. The engagement starts when ECC accepts it, after its prior checks: conflict of interest, identification of the client and, where relevant, a signed engagement letter and mandate and insurance that covers the activity.",
-          "ECC accepts or declines the engagement within [X] working days of payment and tells you by email. [Consequence of that period passing without an answer: pending the lawyer.]",
-          "If ECC does not accept the engagement, it refunds in full what you paid for it, within [X] working days of telling you that it does not accept. If the offer included a recurring fee, that subscription is cancelled and you are not charged again.",
+          "ECC accepts or declines the engagement within 5 working days of payment and tells you by email. If you have had no answer within that period, the engagement is treated as declined and the refund in the next paragraph applies.",
+          "If ECC does not accept the engagement, it refunds in full what you paid for it, within 10 working days of telling you that it does not accept. If the offer included a recurring fee, that subscription is cancelled and you are not charged again.",
           "Until ECC accepts the engagement, it does not provide the professional service or act on your behalf before any authority. For that reason, until it accepts, the deadlines for filing returns and for other obligations before the authorities remain your responsibility: if a deadline is near, do not wait for our answer.",
         ],
         lawyer: "Wording of the reservation of acceptance and of the full refund (decision D-045), fit with the General Statute of the Spanish Legal Profession, and the periods (marked [X]) within which ECC must accept or decline the engagement and refund the amount, with the consequence of not answering in time.",
@@ -340,7 +346,7 @@ function en(): LegalDoc {
         p: [
           `Recurring fees from an offer (for example periodic management of a country) cannot be cancelled from the Stripe portal. They are cancelled only through ECC: write to ${site.email} and ECC closes the engagement and the fee at the same time.`,
           "While the engagement lasts, your account includes the Control plan. When it closes, the account returns to the plan that applies.",
-          "Cancelling a recurring fee takes effect from the date you ask for it and no fee that starts after that date is charged; we will confirm that date in writing. [Treatment of the part of the current period already paid, and notice, if any: pending the lawyer.] Retention periods and access to your data after closure are set out in the data processing agreement.",
+          "Cancelling a recurring fee takes effect from the date you ask for it and no fee that starts after that date is charged; we will confirm that date in writing. No notice is needed. The part of the current period already paid is not refunded, except in the cases in the \"Refunds\" section. Retention periods and access to your data after closure are set out in the data processing agreement.",
         ],
         lawyer: "Effect of cancellation from the date of the request (drafting assumption), the part of the period already paid, notice, and grace period when an engagement ends (open question for the owner: periods not yet decided). Check that reserving cancellation to ECC is valid against customers who buy online.",
       },
@@ -406,7 +412,8 @@ function en(): LegalDoc {
         h2: "Liability",
         p: [
           "Nothing in these terms limits any liability that cannot be limited by law.",
-          "[Limitation of liability clause pending drafting by the lawyer: scope, maximum amount, exclusion of indirect loss and loss of profit, and allocation of responsibility for the accuracy of the data you enter.]",
+          "Except in cases of wilful misconduct or gross negligence, ECC's total liability for the platform is limited to what you have paid it for the platform in the twelve months before the event that causes the loss, and ECC is not liable for indirect loss or loss of profit.",
+          "You are responsible for the accuracy and completeness of the data you enter or import: the platform's estimates are calculated from it. Professional services are governed by their engagement letter and covered by the professional indemnity insurance stated in the legal notice.",
         ],
         lawyer: "Placeholder. The lawyer drafts the limitation of liability within what Spanish law allows and what the insurance covers.",
       },
@@ -415,7 +422,7 @@ function en(): LegalDoc {
         h2: "Term and ending the contract",
         p: [
           `The contract lasts as long as you have the account. You can close it whenever you like by writing to ${site.email}, without prejudice to what is said about subscriptions and recurring fees.`,
-          "ECC may terminate the contract on [30] days' notice, and immediately if you seriously breach these terms. If ECC terminates it without any breach on your part, it refunds the proportionate part of the period you have already paid for and not used. When it ends, we will give you [a period to export your data] before deleting it, except for what we must keep by law.",
+          "ECC may terminate the contract on 30 days' notice, and immediately if you seriously breach these terms. If ECC terminates it without any breach on your part, it refunds the proportionate part of the period you have already paid for and not used. When it ends, you will have 30 days to export your data before we delete it, except for what we must keep by law.",
         ],
         lawyer: "Notice, export period and retention after closure: depends on the grace period and retention periods, open questions for the owner.",
       },
@@ -423,7 +430,7 @@ function en(): LegalDoc {
         id: "cambios",
         h2: "Changes to these terms",
         p: [
-          `Each version carries its date. The current one is ${TERMS_VERSION}. If we change the terms, we will tell you by email or on the platform at least [30] days beforehand and, if the change is significant, we will ask you to accept the new version to keep using the platform. If you do not accept it, you can close the account and the subscription and we refund the proportionate part of the period you have already paid for and not used.`,
+          `Each version carries its date. The current one is ${TERMS_VERSION}. If we change the terms, we will tell you by email or on the platform at least 30 days beforehand and, if the change is significant, we will ask you to accept the new version to keep using the platform. If you do not accept it, you can close the account and the subscription and we refund the proportionate part of the period you have already paid for and not used.`,
           "Each personalised offer is subject to the version of these terms in force when ECC sends it.",
         ],
         lawyer: "Notice for amending terms with business customers and the proportionate refund if the new version is not accepted (also if ECC terminates without cause).",
@@ -438,7 +445,8 @@ function en(): LegalDoc {
         h2: "Governing law, languages and jurisdiction",
         p: [
           "These terms are governed by Spanish law.",
-          "There is a Spanish and an English version. [Which version prevails if they differ, and the competent courts: to be decided by the lawyer.]",
+          "There is a Spanish and an English version. If they differ, the Spanish one prevails.",
+          "Any dispute is submitted to the courts of Valencia (Spain), unless the law requires another venue.",
         ],
         lawyer: "Jurisdiction and venue (business customer in another country) and which version prevails: the text does not decide it, because English is the platform's first language (D-066) and the decision is for the lawyer and the owner.",
       },
