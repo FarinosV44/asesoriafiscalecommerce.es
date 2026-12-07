@@ -15,6 +15,7 @@ const env: BackupEnv = { ADMIN_BACKUP_PASSWORD: PASSWORD, ADMIN_BACKUP_HMAC_KEY:
 const U1 = "11111111-1111-4111-8111-111111111111";
 const U2 = "22222222-2222-4222-8222-222222222222";
 const NOW = 1_800_000_000;
+const S1 = "s-1";
 
 describe("configuración de la contraseña de emergencia", () => {
   it("sin variable, o con menos de 16 caracteres, la opción no existe", () => {
@@ -48,55 +49,69 @@ describe("checkBackupPassword", () => {
 
 describe("cookie firmada", () => {
   it("emite y verifica para el mismo usuario", () => {
-    const c = signBackupCookie(U1, env, NOW)!;
-    expect(c).toMatch(/^v1\.[0-9a-f-]{36}\.\d+\.[A-Za-z0-9_-]+$/);
-    expect(verifyBackupCookie(c, U1, env, NOW + 10)).toBe(true);
-    expect(verifyBackupCookie(c, U1.toUpperCase(), env, NOW + 10)).toBe(true); // el id se compara sin distinguir mayúsculas
+    const c = signBackupCookie(U1, S1, env, NOW)!;
+    expect(c).toMatch(/^v2\.[0-9a-f-]{36}\.s-1\.\d+\.[A-Za-z0-9_-]+$/);
+    expect(verifyBackupCookie(c, U1, S1, env, NOW + 10)).toBe(true);
+    expect(verifyBackupCookie(c, U1.toUpperCase(), S1, env, NOW + 10)).toBe(true); // el id se compara sin distinguir mayúsculas
   });
   it("nunca contiene la contraseña", () => {
-    expect(signBackupCookie(U1, env, NOW)).not.toContain(PASSWORD);
+    expect(signBackupCookie(U1, S1, env, NOW)).not.toContain(PASSWORD);
   });
   it("otro user_id: no vale (ni cambiando el del texto: la firma lo liga)", () => {
-    const c = signBackupCookie(U1, env, NOW)!;
-    expect(verifyBackupCookie(c, U2, env, NOW + 10)).toBe(false);
-    expect(verifyBackupCookie(c.replace(U1, U2), U2, env, NOW + 10)).toBe(false);
+    const c = signBackupCookie(U1, S1, env, NOW)!;
+    expect(verifyBackupCookie(c, U2, S1, env, NOW + 10)).toBe(false);
+    expect(verifyBackupCookie(c.replace(U1, U2), U2, S1, env, NOW + 10)).toBe(false);
   });
   it("caduca (4 h por defecto) y no se acepta una caducidad exagerada", () => {
-    const c = signBackupCookie(U1, env, NOW)!;
-    expect(verifyBackupCookie(c, U1, env, NOW + 4 * 3600 - 1)).toBe(true);
-    expect(verifyBackupCookie(c, U1, env, NOW + 4 * 3600 + 1)).toBe(false);
+    const c = signBackupCookie(U1, S1, env, NOW)!;
+    expect(verifyBackupCookie(c, U1, S1, env, NOW + 4 * 3600 - 1)).toBe(true);
+    expect(verifyBackupCookie(c, U1, S1, env, NOW + 4 * 3600 + 1)).toBe(false);
     // Emitida con TTL enorme: se recorta a ≤ 12 h.
-    const long = signBackupCookie(U1, env, NOW, 10 * 365 * 86400)!;
-    expect(Number(long.split(".")[2]) - NOW).toBe(BACKUP_COOKIE_MAX_S);
+    const long = signBackupCookie(U1, S1, env, NOW, 10 * 365 * 86400)!;
+    expect(Number(long.split(".")[3]) - NOW).toBe(BACKUP_COOKIE_MAX_S);
     // Una cookie firmada válida pero con caducidad > 12 h por delante del reloj tampoco se acepta.
-    expect(verifyBackupCookie(long, U1, env, NOW - 3600)).toBe(false);
+    expect(verifyBackupCookie(long, U1, S1, env, NOW - 3600)).toBe(false);
   });
   it("manipulación: firma alterada, caducidad alterada, formatos raros", () => {
-    const c = signBackupCookie(U1, env, NOW)!;
-    const [v, uid, exp, sig] = c.split(".");
-    expect(verifyBackupCookie([v, uid, String(Number(exp) + 3600), sig].join("."), U1, env, NOW)).toBe(false);
-    expect(verifyBackupCookie([v, uid, exp, sig.slice(0, -2) + "AA"].join("."), U1, env, NOW)).toBe(false);
-    for (const bad of ["", "v1", "v2." + [uid, exp, sig].join("."), `${c}.extra`, "v1..1.x", "undefined", `v1.${uid}.-5.${sig}`, `v1.${uid}.1e9.${sig}`]) expect(verifyBackupCookie(bad, U1, env, NOW), bad).toBe(false);
-    expect(verifyBackupCookie(undefined, U1, env, NOW)).toBe(false);
-    expect(verifyBackupCookie(null, U1, env, NOW)).toBe(false);
+    const c = signBackupCookie(U1, S1, env, NOW)!;
+    expect(c).toMatch(/^v2\.[0-9a-f-]{36}\.s-1\.\d+\.[A-Za-z0-9_-]+$/);
+    const [v, uid, sid, exp, sig] = c.split(".");
+    expect(verifyBackupCookie([v, uid, sid, String(Number(exp) + 3600), sig].join("."), U1, S1, env, NOW)).toBe(false);
+    expect(verifyBackupCookie([v, uid, sid, exp, sig.slice(0, -2) + "AA"].join("."), U1, S1, env, NOW)).toBe(false);
+    for (const bad of ["", "v2", "v1." + [uid, exp, sig].join("."), "v3." + [uid, sid, exp, sig].join("."), `${c}.extra`, "v2...1.x", "undefined", `v2.${uid}.${sid}.-5.${sig}`, `v2.${uid}.${sid}.1e9.${sig}`]) expect(verifyBackupCookie(bad, U1, S1, env, NOW), bad).toBe(false);
+    expect(verifyBackupCookie(undefined, U1, S1, env, NOW)).toBe(false);
+    expect(verifyBackupCookie(null, U1, S1, env, NOW)).toBe(false);
+  });
+  it("ligada a la sesión de Supabase: otra sesión de la misma persona, sin id de sesión o con uno cambiado a mano no valen", () => {
+    const c = signBackupCookie(U1, S1, env, NOW)!;
+    expect(verifyBackupCookie(c, U1, S1, env, NOW + 10)).toBe(true);
+    expect(verifyBackupCookie(c, U1, "s-2", env, NOW + 10)).toBe(false); // otro inicio de sesión de la misma persona
+    expect(verifyBackupCookie(c, U1, null, env, NOW + 10)).toBe(false);
+    expect(verifyBackupCookie(c, U1, undefined, env, NOW + 10)).toBe(false);
+    expect(verifyBackupCookie(c, U1, "", env, NOW + 10)).toBe(false);
+    expect(verifyBackupCookie(c.replace(".s-1.", ".s-2."), U1, "s-2", env, NOW + 10)).toBe(false); // la firma lo liga
+    expect(signBackupCookie(U1, null, env, NOW)).toBeNull();
+    expect(signBackupCookie(U1, "", env, NOW)).toBeNull();
+    expect(signBackupCookie(U1, "con.punto", env, NOW)).toBeNull();
+    expect(signBackupCookie(U1, "x".repeat(65), env, NOW)).toBeNull();
   });
   it("cambiar la contraseña o la clave invalida las cookies emitidas", () => {
-    const c = signBackupCookie(U1, env, NOW)!;
-    expect(verifyBackupCookie(c, U1, { ...env, ADMIN_BACKUP_PASSWORD: PASSWORD + "2" }, NOW)).toBe(false);
-    expect(verifyBackupCookie(c, U1, { ...env, ADMIN_BACKUP_HMAC_KEY: "z".repeat(40) }, NOW)).toBe(false);
+    const c = signBackupCookie(U1, S1, env, NOW)!;
+    expect(verifyBackupCookie(c, U1, S1, { ...env, ADMIN_BACKUP_PASSWORD: PASSWORD + "2" }, NOW)).toBe(false);
+    expect(verifyBackupCookie(c, U1, S1, { ...env, ADMIN_BACKUP_HMAC_KEY: "z".repeat(40) }, NOW)).toBe(false);
   });
   it("una cookie firmada con la clave derivada de la clave de servicio no vale con la clave propia, y al revés", () => {
     const derived: BackupEnv = { ADMIN_BACKUP_PASSWORD: PASSWORD, SUPABASE_SERVICE_ROLE_KEY: "s".repeat(40) };
-    const c = signBackupCookie(U1, derived, NOW)!;
-    expect(verifyBackupCookie(c, U1, derived, NOW)).toBe(true);
-    expect(verifyBackupCookie(c, U1, env, NOW)).toBe(false);
-    expect(verifyBackupCookie(signBackupCookie(U1, env, NOW), U1, derived, NOW)).toBe(false);
+    const c = signBackupCookie(U1, S1, derived, NOW)!;
+    expect(verifyBackupCookie(c, U1, S1, derived, NOW)).toBe(true);
+    expect(verifyBackupCookie(c, U1, S1, env, NOW)).toBe(false);
+    expect(verifyBackupCookie(signBackupCookie(U1, S1, env, NOW), U1, S1, derived, NOW)).toBe(false);
   });
   it("sin la opción configurada no se emite ni se acepta nada", () => {
-    expect(signBackupCookie(U1, {}, NOW)).toBeNull();
-    expect(signBackupCookie("no-uuid", env, NOW)).toBeNull();
-    const c = signBackupCookie(U1, env, NOW)!;
-    expect(verifyBackupCookie(c, U1, {}, NOW)).toBe(false);
+    expect(signBackupCookie(U1, S1, {}, NOW)).toBeNull();
+    expect(signBackupCookie("no-uuid", S1, env, NOW)).toBeNull();
+    const c = signBackupCookie(U1, S1, env, NOW)!;
+    expect(verifyBackupCookie(c, U1, S1, {}, NOW)).toBe(false);
   });
 });
 
@@ -166,8 +181,8 @@ describe("submitBackupPassword", () => {
     expect(name).toBe(BACKUP_COOKIE);
     expect(opts).toMatchObject({ httpOnly: true, secure: true, sameSite: "strict", path: "/admin", maxAge: BACKUP_COOKIE_TTL_S });
     expect(opts.maxAge).toBeLessThanOrEqual(12 * 3600);
-    expect(verifyBackupCookie(value, USER, env, Math.floor(Date.now() / 1000))).toBe(true);
-    expect(verifyBackupCookie(value, U2, env, Math.floor(Date.now() / 1000))).toBe(false);
+    expect(verifyBackupCookie(value, USER, "s1", env, Math.floor(Date.now() / 1000))).toBe(true);
+    expect(verifyBackupCookie(value, U2, "s1", env, Math.floor(Date.now() / 1000))).toBe(false);
     expect(value).not.toContain(PASSWORD);
   });
 
@@ -234,6 +249,26 @@ describe("submitBackupPassword", () => {
     vi.stubEnv("ADMIN_EMAILS", "otro@example.test");
     expect(await submit(PASSWORD)).toEqual({ error: "generic" });
     expect(h.serviceTouched()).toBe(false);
+  });
+
+  it("la contraseña se valida ANTES de reservar un intento: vacía, ausente, de otro tipo o enorme no gastan ninguno", async () => {
+    const { submitBackupPassword } = await import("@/app/(plataforma)/(acceso)/acceso/mfa/backup-actions");
+    const empty = new FormData();
+    expect(await submitBackupPassword({}, empty)).toEqual({ error: "generic" });
+    expect(await submitBackupPassword({}, form(""))).toEqual({ error: "generic" });
+    expect(await submitBackupPassword({}, form("x".repeat(513)))).toEqual({ error: "generic" });
+    const file = new FormData();
+    file.set("password", new Blob(["a"]), "a.txt");
+    expect(await submitBackupPassword({}, file)).toEqual({ error: "generic" });
+    expect(h.db.calls).toEqual([]);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("la cookie queda ligada al session_id verificado de la sesión (no vale en otra sesión de la misma persona)", async () => {
+    await expect(submit(PASSWORD)).rejects.toThrow("NEXT_REDIRECT:/admin/");
+    const value = set.mock.calls[0][1];
+    expect(value.split(".")[2]).toBe("s1");
+    expect(verifyBackupCookie(value, USER, "otra-sesion", env, Math.floor(Date.now() / 1000))).toBe(false);
   });
 
   it("origen distinto o ausente: rechazado antes de tocar nada", async () => {

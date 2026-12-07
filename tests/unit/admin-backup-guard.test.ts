@@ -1,7 +1,7 @@
 /**
  * Contraseña de emergencia (D-085) en la guarda de /admin y en la pantalla /acceso/mfa/, con la sesión de Supabase simulada del arnés:
  *  - un administrador al que solo le falta el segundo factor entra en /admin con la cookie firmada de su sesión (con o sin TOTP
- *    vinculado: D-071 no se toca), y sin ella sigue yendo al desafío;
+ *    vinculado: con la cookie válida se relaja la exclusividad de D-071), y sin ella sigue yendo al desafío;
  *  - la cookie NO abre nada a quien no es un administrador activo con correo confirmado y en la lista, ni sirve a otra persona, ni
  *    caducada, ni tras cambiar la contraseña, ni manipulada: en esos casos todo sigue como sin cookie (404 o desafío);
  *  - la pantalla ofrece la opción solo a un administrador pendiente y, para cualquier otra persona, es byte a byte la de siempre.
@@ -28,7 +28,7 @@ const PASSWORD = "contraseña-de-emergencia-larga";
 const KEY = "k".repeat(40);
 const benv: BackupEnv = { ADMIN_BACKUP_PASSWORD: PASSWORD, ADMIN_BACKUP_HMAC_KEY: KEY };
 const nowS = () => Math.floor(Date.now() / 1000);
-const sign = (user = USER, ttl?: number, at = nowS(), e: BackupEnv = benv) => signBackupCookie(user, e, at, ttl)!;
+const sign = (user = USER, ttl?: number, at = nowS(), e: BackupEnv = benv, sid = "s1") => signBackupCookie(user, sid, e, at, ttl)!;
 
 const admin = (over: Partial<Scenario> = {}): Scenario => ({ name: "admin", staff: { role: "admin", active: true, totp_factor_id: BOUND_FACTOR }, ...over });
 const PENDING = admin({ name: "admin aal1", aal: "aal1", totpAgeS: null });
@@ -90,11 +90,12 @@ describe("requireAdmin con la cookie de la contraseña de emergencia", () => {
   it("cookie caducada, manipulada, con caducidad excesiva o de una contraseña anterior: no vale", async () => {
     const t = nowS();
     const valid = sign();
-    const [v, uid, exp, sig] = valid.split(".");
+    const [v, uid, sid, exp, sig] = valid.split(".");
     const bad = [
       sign(USER, 4 * 3600, t - 5 * 3600), // caducó hace una hora
-      [v, uid, String(Number(exp) + 60), sig].join("."), // caducidad alterada
-      [v, uid, exp, sig.slice(0, -2) + "AA"].join("."), // firma alterada
+      sign(USER, undefined, nowS(), benv, "otra-sesion"), // otro inicio de sesión de la misma persona
+      [v, uid, sid, String(Number(exp) + 60), sig].join("."), // caducidad alterada
+      [v, uid, sid, exp, sig.slice(0, -2) + "AA"].join("."), // firma alterada
       sign(USER, 10 * 365 * 86400, t + 3 * 3600), // emitida para dentro de 3 h + 12 h: pasa del tope de 12 h por delante del reloj
       sign(USER, undefined, t, { ...benv, ADMIN_BACKUP_PASSWORD: "una-contraseña-anterior-distinta" }), // se cambió la contraseña
       sign(USER, undefined, t, { ...benv, ADMIN_BACKUP_HMAC_KEY: "z".repeat(40) }),

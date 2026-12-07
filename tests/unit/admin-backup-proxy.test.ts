@@ -40,7 +40,7 @@ const confirmed = { email: "admin@example.test", email_confirmed_at: "2026-01-01
 const factor = { id: "f1", factor_type: "totp", status: "verified" };
 const req = (path: string, cookie?: string) => new NextRequest(`https://ecc.test${path}`, { headers: { authorization: basic, ...(cookie !== undefined ? { cookie: `${BACKUP_COOKIE}=${cookie}` } : {}) } });
 const rewriteOf = (res: Response) => res.headers.get("x-middleware-rewrite");
-const sign = (user = USER, ttl?: number, at = nowS(), e: BackupEnv = benv) => signBackupCookie(user, e, at, ttl)!;
+const sign = (user = USER, ttl?: number, at = nowS(), e: BackupEnv = benv, sid = "s1") => signBackupCookie(user, sid, e, at, ttl)!;
 
 /** Administrador al que solo le falta el segundo factor (aal1). */
 const asPendingAdmin = (over: { factors?: typeof factor[]; totp_factor_id?: string | null; id?: string } = {}) => {
@@ -97,12 +97,13 @@ describe("proxy: /admin con la cookie de la contraseña de emergencia", () => {
   it("cookie de otra persona, caducada, manipulada, de otra contraseña o con la opción desactivada: como sin cookie", async () => {
     asPendingAdmin();
     const valid = sign();
-    const [v, uid, exp, sig] = valid.split(".");
+    const [v, uid, sid, exp, sig] = valid.split(".");
     const bad = [
       sign(OTHER),
       sign(USER, 4 * 3600, nowS() - 5 * 3600),
-      [v, uid, String(Number(exp) + 60), sig].join("."),
-      [v, uid, exp, sig.slice(0, -2) + "AA"].join("."),
+      sign(USER, undefined, nowS(), benv, "otra-sesion"), // otro inicio de sesión de la misma persona
+      [v, uid, sid, String(Number(exp) + 60), sig].join("."),
+      [v, uid, sid, exp, sig.slice(0, -2) + "AA"].join("."),
       sign(USER, undefined, nowS(), { ...benv, ADMIN_BACKUP_PASSWORD: "una-contraseña-anterior-distinta" }),
       "basura",
     ];

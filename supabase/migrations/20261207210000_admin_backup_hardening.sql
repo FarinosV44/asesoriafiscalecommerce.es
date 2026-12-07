@@ -61,8 +61,15 @@ begin
     insert into public.admin_audit_log (admin_id, admin_email, action, path, meta)
     values (p_user, pg_catalog.left(v_email, 320), 'admin.backup.fail', '/acceso/mfa/', '{}'::pg_catalog.jsonb);
   else
-    insert into public.admin_audit_log (admin_id, admin_email, action, path, meta)
-    values (p_user, pg_catalog.left(v_email, 320), 'admin.backup.locked', '/acceso/mfa/', '{}'::pg_catalog.jsonb);
+    -- Un bloqueo se repite en cada intento mientras dura (15 min): se anota una sola vez por ventana para que quien conozca la contraseña de la
+    -- cuenta no pueda llenar el registro de solo anexado a base de intentos bloqueados. Quien acaba de bloquearse ya dejó su fila 'fail' por intento.
+    if not exists (
+      select 1 from public.admin_audit_log l
+       where l.admin_id = p_user and l.action = 'admin.backup.locked' and l.at > pg_catalog.now() - interval '15 minutes'
+    ) then
+      insert into public.admin_audit_log (admin_id, admin_email, action, path, meta)
+      values (p_user, pg_catalog.left(v_email, 320), 'admin.backup.locked', '/acceso/mfa/', '{}'::pg_catalog.jsonb);
+    end if;
   end if;
 end $$;
 

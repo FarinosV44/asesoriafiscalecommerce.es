@@ -34,8 +34,8 @@ export async function loadAdminFacts(
     aal: state.aal,
     totpFresh: totpFresh(state.amr, nowSec, ADMIN_STRONG_AUTH_MAX_AGE_S),
     verifiedTotpFactorIds: (state.user.factors ?? []).filter((f) => f.factor_type === "totp" && f.status === "verified").map((f) => f.id),
-    // Ligada al user_id de ESTA sesión: la cookie de otra persona, caducada o de otra contraseña no cuenta.
-    backupCookieValid: verifyBackupCookie(backupCookie, state.user.id, env, nowSec),
+    // Ligada al user_id y al session_id (claims verificadas) de ESTA sesión: la de otra persona o sesión, caducada o de otra contraseña no cuenta.
+    backupCookieValid: verifyBackupCookie(backupCookie, state.user.id, state.sessionId, env, nowSec),
     allowEmails,
     requireMfa,
   };

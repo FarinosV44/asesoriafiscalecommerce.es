@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/(plataforma)/actions";
 import { AUTH_LINK, AuthShell } from "@/components/auth/AuthShell";
-import { BackupPasswordForm } from "@/components/auth/BackupPasswordForm";
 import { MfaChallengeForm } from "@/components/auth/MfaChallengeForm";
+import { PasswordActionForm } from "@/components/auth/PasswordActionForm";
 import { SignedInAs } from "@/components/auth/SignedInAs";
 import { buttonClasses } from "@/components/ui/button";
 import { authCopy } from "@/content/platform/auth-copy";
@@ -14,8 +14,10 @@ import { safeNext } from "@/lib/safe-next";
 import { isAdminAreaPath } from "@/lib/security/private-paths";
 import { sessionMfaState } from "@/lib/supabase/mfa-session";
 import { createSessionClient } from "@/lib/supabase/server";
+import { submitBackupPassword } from "./backup-actions";
 import { ADMIN_STRONG_AUTH_MAX_AGE_S, pendingStrongAuth } from "@/server/admin/access";
 import { backupPasswordConfigured } from "@/server/admin/backup";
+import { backupCopy } from "@/server/admin/backup-copy";
 import { loadAdminFacts } from "@/server/admin/facts";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -61,6 +63,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   }
   const showBackup = backupAvailable && (!hasTotp || sp.backup === "1");
   const copy = authCopy(lang);
+  // Los textos de la opción salen de un módulo solo de servidor y solo se leen cuando se ofrece a esta persona (nunca van al navegador de otra).
+  const bk = backupAvailable ? backupCopy(lang) : null;
   const here = `/acceso/mfa/?next=${encodeURIComponent(next)}`;
   // Quien no tiene el código a mano (o queda bloqueado) puede cerrar la sesión.
   const signOutForm = (
@@ -73,23 +77,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   return (
     <AuthShell
       lang={lang}
-      title={showBackup ? copy.backup.title : copy.mfa.title}
-      lead={showBackup ? copy.backup.lead : copy.mfa.lead}
+      title={bk && showBackup ? bk.title : copy.mfa.title}
+      lead={bk && showBackup ? bk.lead : copy.mfa.lead}
       footer={
         // Sin la opción de emergencia, el pie es exactamente el de siempre.
-        !backupAvailable ? (
+        !bk ? (
           signOutForm
         ) : (
           <div className="flex flex-col items-center gap-3">
             {showBackup ? (
               <a className={AUTH_LINK} href={hasTotp ? here : mfaEnrolUrl(next)}>
-                {hasTotp ? copy.backup.back : copy.backup.enrol}
+                {hasTotp ? bk.back : bk.enrol}
               </a>
             ) : (
               <p>
-                {copy.backup.prompt}{" "}
+                {bk.prompt}{" "}
                 <a className={AUTH_LINK} href={`${here}&backup=1`}>
-                  {copy.backup.link}
+                  {bk.link}
                 </a>
               </p>
             )}
@@ -99,7 +103,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
       }
     >
       <SignedInAs lang={lang} email={state.user.email} />
-      {showBackup ? <BackupPasswordForm lang={lang} /> : <MfaChallengeForm lang={lang} next={next} enrolHref={mfaEnrolUrl(next)} />}
+      {bk && showBackup ? <PasswordActionForm action={submitBackupPassword} labels={{ label: bk.label, help: bk.help, submit: bk.submit, checking: bk.checking, errors: { generic: bk.failed, locked: bk.locked }, fallback: bk.failed }} /> : <MfaChallengeForm lang={lang} next={next} enrolHref={mfaEnrolUrl(next)} />}
     </AuthShell>
   );
 }

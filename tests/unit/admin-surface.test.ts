@@ -92,8 +92,8 @@ const SERVICE_CLIENT_ALLOWED = [
   // servicio: origen propio, opción configurada (ADMIN_BACKUP_PASSWORD ≥ 16 y clave HMAC), sesión verificada y la MISMA decisión pura que la
   // guarda y el proxy (pendingStrongAuth: administrador activo, correo confirmado, en ADMIN_EMAILS, al que solo le falta el segundo
   // factor). El cliente de servicio solo llama a admin_backup_reserve y admin_backup_record (funciones que solo ejecuta service_role,
-  // que reciben el id de la SESIÓN, nunca uno del formulario, y que vuelven a comprobar en SQL que es personal admin activo); la
-  // contraseña se compara en tiempo constante y no se registra ni se devuelve. Pruebas: tests/unit/admin-backup.test.ts.
+  // que reciben el id de la SESIÓN, nunca uno del formulario; admin_backup_record comprueba además en SQL que es personal admin
+  // activo, admin_backup_reserve solo cuenta intentos y no concede nada); la contraseña se compara en tiempo constante y no se registra ni se devuelve. Pruebas: tests/unit/admin-backup.test.ts.
   "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts",
 ];
 /**
@@ -117,6 +117,8 @@ const SERVER_ADMIN_EXCEPTIONS: { file: string; module: string }[] = [
   // la misma decisión pura (pendingStrongAuth, en access) con los mismos hechos que la guarda y el proxy (facts). Sin service_role.
   { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/backup" },
   { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/facts" },
+  // Los textos de la opción viven en un módulo solo de servidor (no en auth-copy, que va al navegador de todos); solo los lee la pantalla del desafío.
+  { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/backup-copy" },
   // La acción de la contraseña de emergencia (revisada en SERVICE_CLIENT_ALLOWED) decide con las mismas piezas puras y compara la contraseña.
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/access" },
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/backup" },

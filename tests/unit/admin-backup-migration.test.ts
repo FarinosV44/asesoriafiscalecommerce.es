@@ -128,6 +128,21 @@ describe("admin_backup_record", () => {
     expect(row.meta).toEqual({});
   });
 
+  it("locked se anota una sola vez por ventana de 15 minutos y persona: repetirlo no llena el registro", async () => {
+    const count = async (u: string) => audit("admin.backup.locked", u);
+    const before = await count(ADMIN);
+    for (let i = 0; i < 5; i++) await record(ADMIN, "locked");
+    expect(await count(ADMIN)).toBe(before === 0 ? 1 : before);
+    // otra persona tiene su propia ventana; fail sigue anotándose en cada intento
+    const other = await count(ADMIN2);
+    await record(ADMIN2, "locked");
+    expect(await count(ADMIN2)).toBe(other);
+    const fails = await audit("admin.backup.fail", ADMIN2);
+    await record(ADMIN2, "fail");
+    await record(ADMIN2, "fail");
+    expect(await audit("admin.backup.fail", ADMIN2)).toBe(fails + 2);
+  });
+
   it("ok deja su fila y borra los intentos de esa persona en la misma transacción", async () => {
     for (let i = 0; i < 3; i++) await reserve(ADMIN);
     expect(await attempts(ADMIN)).toBe(3);

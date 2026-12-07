@@ -12,11 +12,11 @@
  *  5. (con MFA exigido) segundo factor reciente: sesión aal2 con un TOTP superado hace ≤ 12 h.
  * Alternativa a 4 y 5 (D-085): una cookie válida de la contraseña de emergencia (src/server/admin/backup.ts) PARA ESE usuario.
  * Solo la cuenta quien ya cumple 1, 2 y 3 (nunca sustituye el inicio de sesión ni el rol) y sustituye el paso del TOTP, no la
- * identidad. No choca con la exclusividad de D-071: esa regla protege contra un factor TOTP que alguien añada a la cuenta con la
- * contraseña; la contraseña de emergencia no es un factor de la cuenta (vive solo en el servidor, ADMIN_BACKUP_PASSWORD), así que
- * no se puede añadir ni sustituir desde la cuenta. Por eso vale también para un administrador sin factor vinculado (todavía sin
- * revincular, o con un factor de más) y no hace falta tocar `staff.totp_factor_id`. Un no administrador nunca la alcanza: la
- * cookie se comprueba después de rol, baja y lista, y va ligada a SU user_id.
+ * identidad. RELAJA la exclusividad de D-071 mientras la cookie es válida: con ella no se exige ni el factor vinculado (`staff.totp_factor_id`)
+ * ni que sea el único TOTP verificado. Se acepta porque esa regla protege contra un factor TOTP que alguien añada a la cuenta con la contraseña, y
+ * la contraseña de emergencia no es un factor de la cuenta (vive solo en el servidor, ADMIN_BACKUP_PASSWORD): no se puede añadir ni sustituir
+ * desde ella. Por eso vale también para un administrador sin factor vinculado (todavía sin revincular) o con un factor de más. Un no
+ * administrador nunca la alcanza: la cookie se comprueba después de rol, baja y lista, y va ligada a SU user_id y a su sesión de Supabase.
  * El personal con otro rol (professional, support) no entra en /admin: trabaja solo sobre sus expedientes asignados,
  * por RLS, desde el área privada.
  */

@@ -122,8 +122,6 @@ export interface AuthCopy {
   };
   accept: { title: string; lead: string; signedInAs: string; submit: string; rejected: string; decline: (email: string) => [string, string, string]; signOut: string; mailSubject: string };
   mfa: { title: string; lead: string; code: string; codeHint: string; verify: string; checking: string; loadingFactor: string; loadFailed: string; enrolTitle: string; enrolLead: string; scan: string; manualKey: string; enrolCode: string; enrolSubmit: string; enrolSkip: string; enrolDone: string; enrolFailed: string; qrAlt: string; start: string; starting: string; cancel: string; friendlyName: string };
-  /** Contraseña de emergencia del segundo factor de los administradores (D-085): solo la ve quien es administrador y le falta ese paso. */
-  backup: { title: string; lead: string; prompt: string; link: string; back: string; label: string; help: string; submit: string; checking: string; failed: string; locked: string; enrol: string };
   errors: { invalidCredentials: string; alreadyRegistered: string; passwordPolicy: string; rate: string; generic: string; mfaInvalid: string; mfaRate: string; mfaAal: string };
   signOutLabel: string;
   notFound: { title: string; text: string; link: string };
@@ -325,20 +323,6 @@ const en: AuthCopy = {
     starting: "Preparing…",
     cancel: "Cancel",
     friendlyName: "Authenticator app",
-  },
-  backup: {
-    title: "Emergency password",
-    lead: "It replaces the code from your authenticator app, only to enter the administration area.",
-    prompt: "Cannot use the code?",
-    link: "Use the emergency password",
-    back: "Back to the verification code",
-    label: "Emergency password",
-    help: "Only for administrators who cannot use the code. Every attempt is recorded.",
-    submit: "Continue with the emergency password",
-    checking: "Checking…",
-    failed: "We could not verify it. Check the password and try again.",
-    locked: "Too many attempts. Wait 15 minutes and try again.",
-    enrol: "Set up two-step verification",
   },
   errors: {
     invalidCredentials: "The email address or the password is not correct.",
@@ -550,20 +534,6 @@ const es: AuthCopy = {
     starting: "Preparando…",
     cancel: "Cancelar",
     friendlyName: "Aplicación de autenticación",
-  },
-  backup: {
-    title: "Contraseña de emergencia",
-    lead: "Sustituye al código de tu aplicación de autenticación solo para entrar en la administración.",
-    prompt: "¿No puedes usar el código?",
-    link: "Usar la contraseña de emergencia",
-    back: "Volver al código de verificación",
-    label: "Contraseña de emergencia",
-    help: "Solo para administradores que no pueden usar el código. Cada intento queda registrado.",
-    submit: "Continuar con la contraseña de emergencia",
-    checking: "Comprobando…",
-    failed: "No se ha podido verificar. Comprueba la contraseña e inténtalo de nuevo.",
-    locked: "Demasiados intentos. Espera 15 minutos y vuelve a probar.",
-    enrol: "Activar la verificación en dos pasos",
   },
   errors: {
     invalidCredentials: "El correo o la contraseña no son correctos.",

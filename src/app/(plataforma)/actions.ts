@@ -6,6 +6,7 @@ import { site } from "@/content/site";
 import { LANG_COOKIE, isPlatformLang } from "@/lib/platform-lang";
 import { safeNext } from "@/lib/safe-next";
 import { createSessionClient } from "@/lib/supabase/server";
+import { SECOND_STEP_COOKIE, SECOND_STEP_COOKIE_PATH } from "@/lib/auth/second-step-cookie";
 
 const ONE_YEAR_S = 60 * 60 * 24 * 365;
 
@@ -27,5 +28,7 @@ export async function setLanguage(formData: FormData): Promise<void> {
 export async function signOut(): Promise<void> {
   const supabase = await createSessionClient();
   await supabase?.auth.signOut();
+  // Si había una cookie de paso del segundo factor (D-085), se borra también (ruta /admin, la misma con la que se fijó). Ya va ligada a la sesión que se cierra.
+  (await cookies()).delete({ name: SECOND_STEP_COOKIE, path: SECOND_STEP_COOKIE_PATH });
   redirect("/acceso/");
 }
