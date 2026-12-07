@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { decideAdminAccess } from "@/server/admin/access";
+import { BACKUP_COOKIE } from "@/server/admin/backup";
 import { loadAdminFacts } from "@/server/admin/facts";
 import { supabaseConfig } from "./config";
 import { supabaseCookieOptions } from "./cookie-options";
@@ -81,7 +82,9 @@ export async function privateAreaProxy(request: NextRequest, opts: { redirectAno
     return redirect;
   }
   if (!redirectAnonymous) {
-    const decision = decideAdminAccess(await loadAdminFacts(supabase, state));
+    // La cookie de la contraseña de emergencia (D-085) viaja solo a /admin; se decide con la MISMA función y los mismos hechos que la guarda.
+    const backupCookie = request.cookies.get(BACKUP_COOKIE)?.value ?? null;
+    const decision = decideAdminAccess(await loadAdminFacts(supabase, state, process.env, undefined, backupCookie));
     if (!decision.ok) {
       // Las cookies refrescadas por getUser se conservan (un refresh token rotado que no llegara al navegador cerraría la sesión).
       // Solo un administrador verificado al que le falta el segundo factor (mfa-required) sabe que /admin existe: se le lleva al

@@ -6,6 +6,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (n: string) => (state.cookies.has(n) ? { name: n, value: state.cookies.get(n)! } : undefined),
     set: (name: string, value: string, opts: Record<string, unknown>) => void state.set.push({ name, value, opts }),
+    delete: () => {},
   }),
   headers: async () => ({ get: (n: string) => state.headers.get(n.toLowerCase()) ?? null }),
 }));

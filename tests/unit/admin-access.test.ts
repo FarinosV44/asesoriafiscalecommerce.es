@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_STRONG_AUTH_MAX_AGE_S, decideAdminAccess, factorBoundExclusively, mfaRequired, parseAdminEmails, type AdminAccessFacts } from "@/server/admin/access";
+import { ADMIN_STRONG_AUTH_MAX_AGE_S, decideAdminAccess, factorBoundExclusively, mfaRequired, parseAdminEmails, pendingStrongAuth, type AdminAccessFacts } from "@/server/admin/access";
 
 const ok: AdminAccessFacts = {
   user: { id: "u", email: "admin@example.test", emailConfirmed: true },
@@ -7,6 +7,7 @@ const ok: AdminAccessFacts = {
   aal: "aal2",
   totpFresh: true,
   verifiedTotpFactorIds: ["f1"],
+  backupCookieValid: false,
   allowEmails: null,
   requireMfa: true,
 };
@@ -65,6 +66,51 @@ describe("decideAdminAccess (guarda de /admin)", () => {
 
   it("el segundo factor vale 12 horas", () => {
     expect(ADMIN_STRONG_AUTH_MAX_AGE_S).toBe(43_200);
+  });
+});
+
+describe("contraseña de emergencia (D-085): la cookie válida sustituye SOLO el paso del TOTP", () => {
+  const cookie = { backupCookieValid: true };
+  const aal1 = { aal: "aal1", totpFresh: false };
+
+  it("un administrador verificado con aal1 entra con la cookie, y sin ella pide el segundo factor", () => {
+    expect(decide(aal1)).toEqual({ ok: false, reason: "mfa-required" });
+    expect(decide({ ...aal1, ...cookie })).toEqual({ ok: true });
+  });
+
+  it("D-071: vale también sin factor vinculado, con un factor de más o con uno distinto (la contraseña de emergencia no es un factor de la cuenta)", () => {
+    for (const over of [{ verifiedTotpFactorIds: [] }, { verifiedTotpFactorIds: ["f2"] }, { verifiedTotpFactorIds: ["f1", "f2"] }, { staff: { ...ok.staff!, totpFactorId: null } }, { verifiedTotpFactorIds: [], staff: { ...ok.staff!, totpFactorId: null } }]) {
+      expect(decide({ ...aal1, ...over }), JSON.stringify(over)).toEqual({ ok: false, reason: "mfa-bootstrap" });
+      expect(decide({ ...aal1, ...over, ...cookie }), JSON.stringify(over)).toEqual({ ok: true });
+    }
+  });
+
+  it("nunca sustituye al inicio de sesión, al rol, al alta ni a la lista de correos: lo demás se decide antes", () => {
+    expect(decide({ ...cookie, user: null })).toEqual({ ok: false, reason: "anonymous" });
+    expect(decide({ ...cookie, user: { ...ok.user!, emailConfirmed: false } })).toEqual({ ok: false, reason: "unconfirmed" });
+    expect(decide({ ...cookie, staff: null })).toEqual({ ok: false, reason: "not-staff" });
+    for (const role of ["professional", "support", "", "ADMIN"]) expect(decide({ ...cookie, ...aal1, staff: { ...ok.staff!, role } }), role).toEqual({ ok: false, reason: "not-admin-role" });
+    expect(decide({ ...cookie, ...aal1, staff: { ...ok.staff!, active: false } })).toEqual({ ok: false, reason: "inactive" });
+    expect(decide({ ...cookie, ...aal1, allowEmails: ["otro@example.test"] })).toEqual({ ok: false, reason: "not-allowlisted" });
+    expect(decide({ ...cookie, ...aal1, allowEmails: [] })).toEqual({ ok: false, reason: "not-allowlisted" });
+    expect(decide({ ...cookie, ...aal1, allowEmails: ["admin@example.test"] })).toEqual({ ok: true });
+  });
+
+  it("pendingStrongAuth: solo un administrador al que únicamente le falta el segundo factor (vinculado o no); ignora la cookie", () => {
+    expect(pendingStrongAuth({ ...ok, ...aal1 })).toBe(true);
+    expect(pendingStrongAuth({ ...ok, ...aal1, ...cookie })).toBe(true);
+    expect(pendingStrongAuth({ ...ok, ...aal1, verifiedTotpFactorIds: [], staff: { ...ok.staff!, totpFactorId: null } })).toBe(true);
+    expect(pendingStrongAuth({ ...ok, totpFresh: false })).toBe(true);
+    // Ya entra: nada que ofrecer.
+    expect(pendingStrongAuth(ok)).toBe(false);
+    expect(pendingStrongAuth({ ...ok, requireMfa: false, aal: "aal1" })).toBe(false);
+    // Cualquier otra persona: nunca.
+    expect(pendingStrongAuth({ ...ok, ...aal1, user: null })).toBe(false);
+    expect(pendingStrongAuth({ ...ok, ...aal1, user: { ...ok.user!, emailConfirmed: false } })).toBe(false);
+    expect(pendingStrongAuth({ ...ok, ...aal1, staff: null })).toBe(false);
+    expect(pendingStrongAuth({ ...ok, ...aal1, staff: { ...ok.staff!, role: "support" } })).toBe(false);
+    expect(pendingStrongAuth({ ...ok, ...aal1, staff: { ...ok.staff!, active: false } })).toBe(false);
+    expect(pendingStrongAuth({ ...ok, ...aal1, allowEmails: ["otro@example.test"] })).toBe(false);
   });
 });
 
