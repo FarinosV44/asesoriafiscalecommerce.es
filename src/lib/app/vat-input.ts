@@ -1,3 +1,4 @@
+import { OSS_SALE_SOURCES, type OssSaleSource } from "@/rules/registrations";
 import type { SalesAggregate } from "@/rules/vat-estimate";
 
 /**
@@ -46,7 +47,7 @@ export interface OssSalesAggregation {
  * que esa tabla contiene (las B2B y las del proveedor presunto no llegan a ella). No trae país de salida: la estimación deduce que sale
  * del de establecimiento. Las filas que no se pueden leer se cuentan y se descartan; nunca se corrigen.
  */
-export function aggregatesFromOssSales(data: unknown): OssSalesAggregation {
+export function aggregatesFromOssSales(data: unknown, opts: { amazonSellerCollected?: boolean } = {}): OssSalesAggregation {
   const aggregates: SalesAggregate[] = [];
   let annualRows = 0;
   let unreadableRows = 0;
@@ -67,7 +68,7 @@ export function aggregatesFromOssSales(data: unknown): OssSalesAggregation {
       cents >= 0 &&
       typeof country === "string" &&
       /^[A-Z]{2}$/.test(country) &&
-      (source === "manual" || source === "csv_generic") &&
+      (OSS_SALE_SOURCES as readonly unknown[]).includes(source) &&
       (month === null || (Number.isInteger(month) && month >= 1 && month <= 12));
     if (!readable) {
       unreadableRows++;
@@ -78,7 +79,10 @@ export function aggregatesFromOssSales(data: unknown): OssSalesAggregation {
       continue;
     }
     const period = `${year}-${String(month).padStart(2, "0")}`;
-    aggregates.push({ period, arrivalCountry: country as string, source: source as "manual" | "csv_generic", customer: "b2c", supply: "goods", netCents: cents });
+    // Amazon: al importar se dejaron fuera las ventas con IVA cobrado por el mercado; si TODAS las importaciones vigentes dejaron claro que cobra
+    // el vendedor, se dice aquí para que la estimación no avise de «proveedor presunto sin determinar» en todas las filas de Amazon.
+    const collected = opts.amazonSellerCollected === true && source === "amazon_vtr" ? ({ collectedBy: "seller" } as const) : {};
+    aggregates.push({ period, arrivalCountry: country as string, source: source as OssSaleSource, customer: "b2c", supply: "goods", netCents: cents, ...collected });
     const key = `${period}|${country as string}`;
     const set = sources.get(key) ?? new Set<string>();
     set.add(source as string);

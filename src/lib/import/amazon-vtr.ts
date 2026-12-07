@@ -6,8 +6,11 @@
  * (developer-docs.amazon.com/sp-api/docs/tax-reports-attributes, minúsculas con guiones bajos; Seller Central los muestra
  * en mayúsculas, y aquí se comparan sin distinguir mayúsculas). NO se han contrastado con un informe real: la página no
  * define los valores de `transaction_type`, `tax_reporting_scheme` ni `tax_collection_responsibility`, ni el formato de las
- * fechas. Los valores de este lector (SALE, REFUND, RETURN, FC_TRANSFER, MARKETPLACE, SELLER, fechas dd-mm-aaaa o ISO) son
+ * fechas. Los valores de este lector (SALE, REFUND, FC_TRANSFER, MARKETPLACE, SELLER, fechas dd-mm-aaaa o ISO) son
  * los habituales en guías de vendedores y hay que confirmarlos con el informe anonimizado que aporte el propietario.
+ * RETURN NO se lee (se cuenta como `transaction_type_other`): hasta ver un informe real no se sabe si es una devolución del cliente
+ * (que ya trae su REFUND, y restar las dos veces dejaría las ventas por debajo de lo real) o un movimiento de logística. Es el lado
+ * prudente para el umbral: no se resta lo que no se entiende.
  *
  * LISTA BLANCA: solo se leen las columnas de `AMAZON_HEADER_MAP`. No se leen `buyer_name`, `arrival_address`, `arrival_city`,
  * `arrival_post_code`, `invoice_url`, `vat_inv_number`, `supplier_name`, `item_description`, `transaction_event_id`,
@@ -48,7 +51,7 @@ function makeMapper(cols: Columns): RowMapper {
   const hasBuyerVat = cols.has("buyerVat");
   return (cells) => {
     const type = cols.get(cells, "type").toUpperCase();
-    const isRefund = type === "REFUND" || type === "RETURN";
+    const isRefund = type === "REFUND";
     const isTransfer = type === "FC_TRANSFER";
     if (type !== "SALE" && !isRefund && !isTransfer) return { skip: "transaction_type_other" };
 
@@ -79,7 +82,7 @@ function makeMapper(cols: Columns): RowMapper {
       tax = t;
     }
 
-    // Con signo: una venta suma o resta según el importe del archivo; un reembolso o devolución siempre resta,
+    // Con signo: una venta suma o resta según el importe del archivo; un reembolso siempre resta,
     // venga el importe con el signo que venga (el tipo manda sobre el signo, y el IVA sigue a la base).
     const finalNet = isRefund ? -Math.abs(net) : net;
     const finalVat = tax === undefined ? undefined : isRefund ? -Math.abs(tax) : tax;

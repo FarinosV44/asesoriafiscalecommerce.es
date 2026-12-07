@@ -477,7 +477,7 @@ describe("sales_import_commit (solo servidor, atómica)", () => {
     await expect(commit("d".repeat(64), ["2026-03"], rows([[2026, 4, "FR", 1]]))).rejects.toThrow(/sales_import_row_outside_periods/);
     await expect(commit("d".repeat(64), ["2026-13"], rows([]))).rejects.toThrow(/sales_import_invalid_periods/);
     await expect(commit("d".repeat(64), ["2026-03", "2026-03"], rows([]))).rejects.toThrow(/sales_import_invalid_periods/);
-    await expect(commit("d".repeat(64), ["2026-03"], rows([]), U, "amazon_vtr")).rejects.toThrow(/sales_import_source_not_supported/);
+    await expect(commit("d".repeat(64), ["2026-03"], rows([]), U, "manual")).rejects.toThrow(/sales_import_source_not_supported/);
     await expect(commit("d".repeat(64), ["2026-03"], rows([]), W)).rejects.toThrow(/permission denied/);
     expect(await n()).toBe(before);
   });

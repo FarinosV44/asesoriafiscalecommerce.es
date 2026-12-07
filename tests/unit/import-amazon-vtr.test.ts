@@ -116,13 +116,28 @@ describe("readAmazonVtr: agregados", () => {
     const r = await ok(
       amazonCsv([
         amazonRow({ TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "-5.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "-1.00" }),
-        amazonRow({ TRANSACTION_TYPE: "RETURN", TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "3.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "0.60", SALE_ARRIVAL_COUNTRY: "FR" }),
+        amazonRow({ TRANSACTION_TYPE: "REFUND", TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "3.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "0.60", SALE_ARRIVAL_COUNTRY: "FR" }),
       ]),
     );
     expect(r.aggregates.map((a) => [a.arrivalCountry, a.netCents, a.vatCents]).sort()).toEqual([
       ["DE", -500, -100],
       ["FR", -300, -60],
     ]);
+  });
+
+  it("RETURN no se lee (M2 de la revisión de seguridad): una venta, su reembolso y una devolución solo restan el reembolso", async () => {
+    const r = await ok(
+      amazonCsv([
+        amazonRow({ TRANSACTION_TYPE: "SALE", TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "100.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "21.00" }),
+        amazonRow({ TRANSACTION_TYPE: "REFUND", TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "30.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "6.30" }),
+        amazonRow({ TRANSACTION_TYPE: "RETURN", TOTAL_ACTIVITY_VALUE_AMT_VAT_EXCL: "30.00", TOTAL_ACTIVITY_VALUE_VAT_AMT: "6.30" }),
+      ]),
+    );
+    expect(r.rowsRead).toBe(3);
+    expect(r.rowsUsed).toBe(2);
+    expect(r.skipped).toEqual({ transaction_type_other: 1 });
+    expect(r.aggregates).toHaveLength(1);
+    expect(r.aggregates[0].netCents).toBe(7000);
   });
 
   it("lee importes con coma decimal y separadores de millar; descarta los mal formados o ambiguos", async () => {

@@ -137,7 +137,7 @@ export const statusEn: StatusCatalog = {
       case "annual_and_monthly_mixed":
         return "There is an annual total and monthly sales for the same country, year and source: only the annual total has been counted.";
       case "manual_and_csv_same_period":
-        return "There are sales entered by hand and by CSV for the same country and year: check that they are not duplicated.";
+        return "There are sales for the same country and year from more than one source (entered by hand, CSV, Amazon or Shopify): check that they are not counted twice.";
       case "future_rows_ignored":
         return "Sales for months after the current one have not been counted.";
       case "invalid_rows_ignored":
@@ -220,7 +220,7 @@ export const statusEs: StatusCatalog = {
       case "annual_and_monthly_mixed":
         return "Hay un total anual y ventas mensuales del mismo país, año y origen: se ha contado solo el total anual.";
       case "manual_and_csv_same_period":
-        return "Hay ventas introducidas a mano y por CSV del mismo país y año: comprueba que no estén duplicadas.";
+        return "Hay ventas del mismo país y año de más de un origen (a mano, CSV, Amazon o Shopify): comprueba que no estén duplicadas.";
       case "future_rows_ignored":
         return "Hay ventas de meses posteriores al actual que no se han contado.";
       case "invalid_rows_ignored":

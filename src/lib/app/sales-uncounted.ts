@@ -29,6 +29,8 @@ export const SKIP_GROUP: Record<SkipReason, UncountedGroup | null> = {
   line_item_row: null,
   b2b_excluded: null,
   own_country: null,
+  not_distance_sale: null,
+  deemed_supplier: null,
 };
 
 export const UNCOUNTED_GROUPS: readonly UncountedGroup[] = [

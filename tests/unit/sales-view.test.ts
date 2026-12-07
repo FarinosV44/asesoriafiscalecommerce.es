@@ -9,7 +9,7 @@ const row = (over: Record<string, unknown> = {}) => ({ id: "11111111-1111-4111-8
 
 describe("saleEntries / sortEntries", () => {
   it("descarta lo malformado y no inventa valores", () => {
-    const out = saleEntries([row(), row({ id: 5 }), row({ source: "amazon_vtr" }), row({ year: "x" }), row({ month: 1.5 }), row({ net_amount_cents: "abc" }), row({ destination_country: null }), null, "x", row({ net_amount_cents: 2 ** 60 })]);
+    const out = saleEntries([row(), row({ id: 5 }), row({ source: "other_source" }), row({ year: "x" }), row({ month: 1.5 }), row({ net_amount_cents: "abc" }), row({ destination_country: null }), null, "x", row({ net_amount_cents: 2 ** 60 })]);
     expect(out).toHaveLength(1);
     expect(saleEntries("no es una lista")).toEqual([]);
   });

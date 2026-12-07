@@ -64,7 +64,8 @@ describe("toCommitPayload: del lector a sales_import_commit", () => {
   it("falla cerrado ante lo que no puede guardarse: otra moneda, otra fuente, periodo o país mal formados, importes enormes", () => {
     expect(toCommitPayload(success([agg({ currency: "USD" })]))).toEqual({ ok: false, code: "bad_input" });
     expect(toCommitPayload(success([agg({ currency: undefined })]))).toEqual({ ok: false, code: "bad_input" });
-    expect(toCommitPayload({ ...success([agg()]), source: "amazon_vtr" })).toEqual({ ok: false, code: "bad_input" });
+    // Amazon y Shopify se admiten desde IMPORT-UI (se reducen al mismo modelo; ver import-marketplace-commit.test.ts).
+    expect(toCommitPayload({ ...success([agg()]), source: "amazon_vtr" })).toMatchObject({ ok: true, payload: { source: "amazon_vtr" } });
     expect(toCommitPayload(success([agg({ period: "2019-01" })]))).toEqual({ ok: false, code: "bad_input" });
     expect(toCommitPayload(success([agg({ period: "2026-13" })]))).toEqual({ ok: false, code: "bad_input" });
     expect(toCommitPayload(success([agg({ arrivalCountry: "Germany" })]))).toEqual({ ok: false, code: "bad_input" });

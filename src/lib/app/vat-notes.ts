@@ -1,4 +1,5 @@
 import { vatCopy } from "@/content/platform/vat-copy";
+import type { ImportNotesTotals } from "@/lib/app/import-notes";
 import { formatEuros } from "@/lib/app/format";
 import type { PlatformLang } from "@/lib/platform-lang";
 import { countryLabel } from "@/rules/countries";
@@ -12,13 +13,13 @@ import type { VatCoreResult } from "@/server/vat/core";
  * quedarse fuera del informe. No incluye el aviso de perfil incompleto, que lleva un enlace en la pantalla (`profileNote`).
  */
 export type VatDataNote = {
-  key: "annual" | "unreadable" | "overlap" | "stock" | "stock-other-eu";
+  key: "annual" | "unreadable" | "overlap" | "stock" | "stock-other-eu" | "departure-other-eu";
   text: string;
   tone: "info" | "warn";
 };
 
 export function vatDataNotes(
-  data: Pick<VatCoreResult, "aggregation" | "stockCountries" | "stockOtherEu">,
+  data: Pick<VatCoreResult, "aggregation" | "stockCountries" | "stockOtherEu"> & { importNotes?: ImportNotesTotals },
   lang: PlatformLang,
 ): VatDataNote[] {
   const copy = vatCopy(lang);
@@ -48,6 +49,14 @@ export function vatDataNotes(
     notes.push({
       key: "stock-other-eu",
       text: `${c.stockOtherEu} ${copy.notes.stock_in_other_state_threshold_nuance}`,
+      tone: "warn",
+    });
+  // Importaciones con filas que salen de otro Estado de la UE (IMPORT-UI): el umbral puede no aplicar (art. 73 LIVA). Mismo matiz que el del stock.
+  const departure = data.importNotes?.departureOtherEu ?? 0;
+  if (departure > 0)
+    notes.push({
+      key: "departure-other-eu",
+      text: `${c.departureImported(departure)} ${copy.notes.stock_in_other_state_threshold_nuance}`,
       tone: "warn",
     });
   return notes;
