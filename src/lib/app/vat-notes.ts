@@ -13,7 +13,7 @@ import type { VatCoreResult } from "@/server/vat/core";
  * quedarse fuera del informe. No incluye el aviso de perfil incompleto, que lleva un enlace en la pantalla (`profileNote`).
  */
 export type VatDataNote = {
-  key: "annual" | "unreadable" | "overlap" | "stock" | "stock-other-eu";
+  key: "annual" | "unreadable" | "overlap" | "stock" | "stock-other-eu" | "departure-other-eu";
   text: string;
   tone: "info" | "warn";
 };

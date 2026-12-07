@@ -574,7 +574,7 @@ test.describe("ventas (IMPORT-UI): ruta y plan", () => {
   test("la vista previa también rechaza otro origen y una fuente desconocida, y no escribe", async ({ page, context }) => {
     await setup(context);
     await gotoReady(page, "/app/ventas/");
-    const post = (query: string, headers: Record<string, string> = {}) => context.request.post(`${ORIGIN}/api/app/upload/ventas/?entity=${ENTITY_ID}${query}`, { headers, multipart: { file: tsv(AMAZON_OK), notice: "accepted" } });
+    const post = (query: string, headers: Record<string, string> = {}) => context.request.post(`${ORIGIN}/api/app/upload/ventas/?entity=${ENTITY_ID}${query}`, { headers: { origin: ORIGIN, ...headers }, multipart: { file: tsv(AMAZON_OK), notice: "accepted" } });
     expect((await post("&source=amazon_vtr&mode=preview", { origin: "https://evil.example" })).status()).toBe(403);
     expect((await post("&source=ebay&mode=preview")).status()).toBe(422);
     expect((await post("&source=amazon_vtr&mode=borrar")).status()).toBe(422);

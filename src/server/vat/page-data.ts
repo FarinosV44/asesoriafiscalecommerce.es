@@ -19,7 +19,7 @@ import { computeVat, type VatCoreResult } from "./core";
 export interface VatView extends VatCoreResult {
   today: string;
   /** Avisos de las importaciones vigentes (salida desde otro Estado de la UE…). */
-  importNotes: ImportNotesTotals;
+  importNotes?: ImportNotesTotals;
 }
 
 /** Todas las ventas con país y mes de la empresa (la base limita a 5.000 filas por empresa; `fetchAll` falla cerrado si pasara de 6.000). */

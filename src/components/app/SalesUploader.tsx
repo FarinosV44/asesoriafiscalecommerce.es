@@ -348,7 +348,7 @@ export function SalesUploader({
                   {c.preview.nothingToSave}
                 </p>
               ) : (
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div className="grid items-start gap-4 lg:grid-cols-2">
                   <table className="w-full text-left" data-testid="sales-preview-countries">
                     <caption className="text-ink-900 pb-1 text-left font-semibold">{c.preview.byCountry}</caption>
                     <thead className="sr-only">
