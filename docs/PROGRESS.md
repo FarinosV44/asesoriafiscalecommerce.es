@@ -1,6 +1,12 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Plataforma, inglés con la estructura del español, unidad 2D: quiénes somos, contacto y presupuesto (07/12/2026, D-083, rama del agente en-content, sin push)
+- Hecho: `/en/about/`, `/en/contact/` y `/en/quote/` (formulario internacional de tres pasos), con hreflang recíproco con `/quienes-somos/`, `/contacto/` y `/presupuesto/` (declarado también en las páginas españolas), sitemap, selector de idioma y registro del menú inglés (`about`, `contact`, `quote`): «About us» en la cabecera, «About us» y «Contact» en el pie y «Request a quote» de la cabecera apunta ya a `/en/quote/`. Fuente única en `src/content/intl/en-static.ts`.
+- Formulario lateral de las páginas inglesas de países, marketplaces y soluciones: `IntlQuote` acepta `context="europe"` (pregunta de canales sobre Europa, «Amazon (EU marketplaces)», «VAT registration» y «Selling on Amazon in Europe»); las páginas sobre España conservan el texto original.
+- Las etiquetas de las soluciones inglesas coinciden con los enlaces de la portada inglesa (prueba nueva).
+- Fuera de alcance, pendiente: blog, novedades normativas, llms.txt y Markdown/MCP de las páginas inglesas.
+
 ## Plataforma, inglés con la estructura del español, unidad 2C: soluciones (07/12/2026, D-083, rama del agente en-content, sin push)
 - Hecho: `/en/solutions/` y seis páginas inglesas (`suspended-amazon-account`, `amazon-held-funds`, `lucid-registration-germany`, `tax-inspection-online-shop`, `bring-online-shop-into-compliance`, `regularise-back-vat`), una por cada solución española. Contenido en `src/content/intl/en-pages/solutions.ts`; mismo modelo que países y marketplaces. «Solutions» aparece solo en el menú inglés.
 

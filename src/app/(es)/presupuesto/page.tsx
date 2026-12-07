@@ -4,12 +4,14 @@ import { Icon } from "@/components/ui/icon";
 import { site } from "@/content/site";
 import { diagnosisFromPrefill, parseQuotePrefill } from "@/lib/prefill";
 import { quoteSelectionFromPrefill, servicesToAddFromPrefill } from "@/lib/prefill-state";
+import { alternatesForEsPath } from "@/content/intl";
 import { meta } from "@/lib/seo";
 
 export const metadata = meta({
   title: "Pedir presupuesto de asesoría ecommerce | ECC",
   description: "Pide presupuesto para IVA internacional, OSS, EPR, GPSR o servicios jurídicos de tu tienda online. Tres pasos, sin registro y respuesta en horario laboral.",
   path: "/presupuesto/",
+  languages: alternatesForEsPath("/presupuesto/"),
 });
 
 export default async function QuotePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

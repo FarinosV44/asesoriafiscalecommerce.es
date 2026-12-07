@@ -2,12 +2,14 @@ import { ExpressContact } from "@/components/forms/express-contact";
 import { Breadcrumbs, Eyebrow } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { site } from "@/content/site";
+import { alternatesForEsPath } from "@/content/intl";
 import { meta } from "@/lib/seo";
 
 export const metadata = meta({
   title: "Contacto | European Commerce Compliance",
   description: "Habla con un especialista en fiscalidad y derecho del ecommerce: teléfono +34 960 382 362, correo comercial@asesoriafiscalecommerce.es o formulario exprés.",
   path: "/contacto/",
+  languages: alternatesForEsPath("/contacto/"),
 });
 
 export default function Contact() {

@@ -1,5 +1,6 @@
 import { hubPath, intlPages, intlPath, privacySlug } from "@/content/intl";
 import { enHubPath, enKinds, enPages, enPagesOf, enPathOf, esHubPath, esPathOfEn } from "@/content/intl/en-content";
+import { enStatic } from "@/content/intl/en-static";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intlLocales } from "@/content/intl/types";
 import { legalKeys, legalPaths } from "@/content/legal/paths";
@@ -42,6 +43,12 @@ export function buildLangMap(): Record<string, Record<string, string>> {
     const eq = { ...hubs, en: enPathOf(p), es: esPathOfEn(p) };
     map[enPathOf(p)] = eq;
     map[esPathOfEn(p)] = eq;
+  }
+  // Quiénes somos, contacto y presupuesto (D-083): español e inglés; el resto de idiomas va a su portada.
+  for (const p of enStatic) {
+    const eq = { ...hubs, en: p.en, es: p.es };
+    map[p.en] = eq;
+    map[p.es] = eq;
   }
   // Condiciones y encargo de tratamiento: solo español e inglés; el resto de idiomas va a su portada.
   for (const key of legalKeys) {

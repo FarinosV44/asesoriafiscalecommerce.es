@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { pageByPath } from "@/content/registry";
 import { hubAlternates, hubPath, intlAlternates, intlPages, intlPagesOf, intlPath, isIntlIndexable } from "@/content/intl";
 import { enAlternates, enAlternatesForEsPath, enHubAlternates, enHubPath, enKinds, enPages, enPathOf, esHubPath, esPathOfEn, isEnHubIndexable, isEnIndexable } from "@/content/intl/en-content";
+import { enStatic, enStaticAlternates } from "@/content/intl/en-static";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intentPriority, intlLocales } from "@/content/intl/types";
 import { legalSitemapEntries } from "@/content/legal/visibility";
@@ -38,6 +39,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     const alt = enAlternatesForEsPath(esPathOfEn(p));
     if (alt) esAlternatesByPath.set(esPathOfEn(p), alt);
   }
+  for (const p of enStatic) esAlternatesByPath.set(p.es, enStaticAlternates(p));
   const catalog = agentCatalog();
   const es = catalog
     .filter((p) => !enToolPaths.has(p.path))
@@ -61,9 +63,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...enKinds.filter(isEnHubIndexable).map((k) => ({ url: `${site.url}${enHubPath(k)}`, lastModified: now, alternates: { languages: enHubAlternates(k) } })),
     ...enPages.filter(isEnIndexable).map((p) => ({ url: `${site.url}${enPathOf(p)}`, lastModified: new Date(p.review.updatedAt), alternates: { languages: enAlternates(p) } })),
   ];
+  const enStaticEntries = enStatic.map((p) => ({ url: `${site.url}${p.en}`, lastModified: now, alternates: { languages: enStaticAlternates(p) } }));
   const hubs = intlLocales
     .filter((l) => intlPagesOf(l).filter((p) => intentPriority[p.key] === "P0").every(isIntlIndexable))
     .map((l) => ({ url: `${site.url}${hubPath(l)}`, lastModified: now, alternates: { languages: hubAlternates() } }));
   // Condiciones y encargo de tratamiento: borradores del letrado. Solo con la plataforma abierta o el texto aprobado (B1).
-  return [...es, ...hubs, ...intl, ...enContent, ...enTools, ...legalSitemapEntries()];
+  return [...es, ...hubs, ...intl, ...enContent, ...enStaticEntries, ...enTools, ...legalSitemapEntries()];
 }

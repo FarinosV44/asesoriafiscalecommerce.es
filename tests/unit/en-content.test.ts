@@ -137,6 +137,29 @@ describe("páginas inglesas de países, marketplaces y soluciones", () => {
     for (const l of homeEn.incidents.list()) expect(l.href, l.label).toMatch(/^\/en\/solutions\//);
   });
 
+  it("quiénes somos, contacto y presupuesto: hreflang recíproco, sitemap, selector de idioma, menú y rutas", async () => {
+    const { enStatic, enStaticAlternates } = await import("@/content/intl/en-static");
+    const { existsSync } = await import("node:fs");
+    const entries = sitemap();
+    const map = buildLangMap();
+    for (const p of enStatic) {
+      const alt = enStaticAlternates(p);
+      expect(alt["es-ES"]).toBe(`${site.url}${p.es}`);
+      expect(alt.en).toBe(`${site.url}${p.en}`);
+      expect(alt["x-default"]).toBe(alt.en);
+      expect(alternatesForEsPath(p.es)).toEqual(alt);
+      expect(entries.find((x) => x.url === `${site.url}${p.en}`)?.alternates?.languages, p.en).toEqual(alt);
+      expect(entries.find((x) => x.url === `${site.url}${p.es}`)?.alternates?.languages, p.es).toEqual(alt);
+      expect(map[p.en].es).toBe(p.es);
+      expect(map[p.es].en).toBe(p.en);
+      const dir = p.en.split("/")[2];
+      expect(existsSync(`src/app/(intl)/[locale]/${dir}/page.tsx`), p.en).toBe(true);
+    }
+    expect(enRegistry.about?.href).toBe("/en/about/");
+    expect(enRegistry.contact?.href).toBe("/en/contact/");
+    expect(enRegistry.quote).toBe("/en/quote/");
+  });
+
   it("los menús ingleses listan exactamente las páginas inglesas y solo enlazan a /en/", () => {
     expect(enRegistry.countries.map((i) => i.href)).toEqual(enPagesOf("pais").map(enPathOf));
     expect(enRegistry.marketplaces.map((i) => i.href)).toEqual(enPagesOf("marketplace").map(enPathOf));
