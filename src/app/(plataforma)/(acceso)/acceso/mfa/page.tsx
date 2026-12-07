@@ -53,15 +53,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   // Una lectura de la fila de staff propia, y solo si hay opción que ofrecer: sin ADMIN_BACKUP_PASSWORD no cambia nada.
   const offerBackup = async () => toAdmin && backupPasswordConfigured(process.env) && pendingStrongAuth(await loadAdminFacts(supabase, state));
   let backupAvailable = false;
+  let forceBackup = false;
   if (!hasTotp) {
     backupAvailable = await offerBackup();
     if (!backupAvailable) redirect(mfaEnrolUrl(next));
   } else {
     const fresh = state.aal === "aal2" && (!toAdmin || totpFresh(state.amr, Math.floor(Date.now() / 1000), ADMIN_STRONG_AUTH_MAX_AGE_S));
-    if (fresh) redirect(next);
+    // Un admin con TOTP verificado pero sin vincular (o con uno de más) sigue pendiente aunque su sesión sea aal2: volver a
+    // /admin crearía un bucle (el proxy lo devuelve aquí). Se le ofrece la contraseña de emergencia o se le lleva a /app/.
+    const stuck = fresh && toAdmin && pendingStrongAuth(await loadAdminFacts(supabase, state));
+    if (fresh && !stuck) redirect(next);
     backupAvailable = await offerBackup();
+    if (stuck && !backupAvailable) redirect("/app/");
+    forceBackup = stuck;
   }
-  const showBackup = backupAvailable && (!hasTotp || sp.backup === "1");
+  const showBackup = backupAvailable && (!hasTotp || forceBackup || sp.backup === "1");
   const copy = authCopy(lang);
   // Los textos de la opción salen de un módulo solo de servidor y solo se leen cuando se ofrece a esta persona (nunca van al navegador de otra).
   const bk = backupAvailable ? backupCopy(lang) : null;

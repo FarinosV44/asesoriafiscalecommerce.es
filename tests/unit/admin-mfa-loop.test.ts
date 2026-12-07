@@ -63,6 +63,24 @@ describe("administrador aal2 con el segundo factor caducado: sin bucle", () => {
     expect(hop2.kind === "throw" && redirectTarget(hop2.digest)).toBe("/app/");
   });
 
+  it("admin aal2 con TOTP verificado pero sin vincular (producción 07/12/2026): sin bucle; sin contraseña de emergencia, a /app/", async () => {
+    vi.stubEnv("ADMIN_BACKUP_PASSWORD", "");
+    h = harness({ name: "sin vincular", staff: { ...staff, totp_factor_id: null }, aal: "aal2", totpAgeS: 30 });
+    const { hop1, hop2 } = await hops("/admin/");
+    expect(hop1.kind === "throw" && redirectTarget(hop1.digest)).toBe("/acceso/mfa/?next=/admin/");
+    expect(hop2.kind === "throw" && redirectTarget(hop2.digest)).toBe("/app/");
+    vi.unstubAllEnvs();
+  });
+
+  it("admin aal2 con TOTP sin vincular y contraseña de emergencia configurada: se pinta la pantalla (no vuelve a /admin/)", async () => {
+    vi.stubEnv("ADMIN_BACKUP_PASSWORD", "contraseña-de-emergencia-de-prueba-larga");
+    vi.stubEnv("ADMIN_BACKUP_HMAC_KEY", "k".repeat(40));
+    h = harness({ name: "sin vincular", staff: { ...staff, totp_factor_id: null }, aal: "aal2", totpAgeS: 30 });
+    const { hop2 } = await hops("/admin/");
+    expect(hop2.kind, JSON.stringify(hop2)).toBe("ok");
+    vi.unstubAllEnvs();
+  });
+
   it("una sesión aal1 con factor ve el desafío hacia /admin/", async () => {
     h = harness({ name: "aal1", staff, aal: "aal1", totpAgeS: null });
     const { hop2 } = await hops("/admin/");
