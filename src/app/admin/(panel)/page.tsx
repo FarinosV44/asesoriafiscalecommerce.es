@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { buttonSecondary, PageHeader, Panel, Pill, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
 import { configChecks, contentReview, funnelLabel, leadStats, seoState } from "@/lib/admin/overview";
+import { probeLeadsDb } from "@/lib/leads/db-probe";
 import { listLeads } from "@/lib/leads/store";
 import { logAdmin } from "@/server/admin/audit";
 import { getOverview, type Overview } from "@/server/admin/data";
@@ -22,7 +23,7 @@ export default async function AdminOverview() {
   const s = leadStats(leads);
   const c = contentReview();
   const seo = seoState();
-  const checks = configChecks();
+  const checks = configChecks(await probeLeadsDb({ fresh: true }));
   const failing = checks.filter((k) => !k.ok);
 
   return (

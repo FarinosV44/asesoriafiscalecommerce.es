@@ -23,6 +23,7 @@ export const AUDIT_ACTIONS = [
   "leads.list",
   "lead.view",
   "lead.status",
+  "lead.erase",
   "leads.retry_emails",
   "users.list",
   "users.export",

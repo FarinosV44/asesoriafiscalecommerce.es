@@ -67,6 +67,7 @@ const NEEDS_MFA = new Set([
 const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
   ["setLeadStatus", () => leadActions.setLeadStatus(form({ reference: "ECC-20261128-AAAAAA", status: "contactado" }))],
   ["retryEmails", () => leadActions.retryEmails()],
+  ["eraseWebLead", () => leadActions.eraseWebLead(form({ reference: "ECC-20261128-AAAAAA", confirm: "borrar" }))],
   ["replyCaseAction", () => caseActions.replyCaseAction(form({ case_id: ID, body: "hola", status: "" }))],
   ["setCaseStatusAction", () => caseActions.setCaseStatusAction(form({ case_id: ID, status: "quoted" }))],
   ["assignCaseAction", () => caseActions.assignCaseAction(form({ case_id: ID, assignee: MSG }))],
@@ -325,6 +326,8 @@ describe("el administrador sí llega a la base (el arnés no rechaza todo)", () 
   });
 
   it("si no se puede escribir la auditoría, el cambio de una solicitud web NO se hace", async () => {
+    // La solicitud se guarda en ESTA base: una copia de disco que la tabla confirmó y ya no tiene se da por borrada (D-087, M1).
+    await saveLead({ reference: "ECC-20261128-AAAAAA", receivedAt: "2026-11-28T10:00:00Z", status: "contactado", notification: { team: "enviado", client: "no" }, funnel: "quick", locale: "es", name: "Ana", email: "ana@example.org", markets: [], channels: [], services: [], urgent: false, sourcePage: "/", privacy: true, marketing: false } as never);
     h.db.failing.add("admin_audit_log");
     const { getLead } = await import("@/lib/leads/store");
     await expect(leadActions.setLeadStatus(form({ reference: "ECC-20261128-AAAAAA", status: "ganado" }))).rejects.toThrow(/auditor/);

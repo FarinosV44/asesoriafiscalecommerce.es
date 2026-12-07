@@ -49,6 +49,7 @@ class Query implements PromiseLike<Result> {
   private op: "select" | "insert" | "update" | "upsert" | "delete" = "select";
   private payload: Row | Row[] | null = null;
   private conflict: string | null = null;
+  private ignoreDup = false;
   private filters: ((r: Row) => boolean)[] = [];
   private orders: { col: string; asc: boolean; nullsFirst: boolean }[] = [];
   private max = Infinity;
@@ -78,10 +79,12 @@ class Query implements PromiseLike<Result> {
     this.payload = p;
     return this;
   }
-  upsert(p: Row | Row[], o?: { onConflict?: string }) {
+  /** `ignoreDuplicates`: como PostgREST (ON CONFLICT DO NOTHING), la fila existente NO se toca y no se devuelve. */
+  upsert(p: Row | Row[], o?: { onConflict?: string; ignoreDuplicates?: boolean }) {
     this.op = "upsert";
     this.payload = p;
     this.conflict = o?.onConflict ?? null;
+    this.ignoreDup = Boolean(o?.ignoreDuplicates);
     return this;
   }
   delete() {
@@ -190,6 +193,7 @@ class Query implements PromiseLike<Result> {
         if (this.op === "upsert" && this.conflict) {
           const keys = this.conflict.split(",");
           const hit = table.find((t) => keys.every((k) => t[k] === r[k]));
+          if (hit && this.ignoreDup) continue;
           if (hit) {
             Object.assign(hit, r);
             out.push(hit);
