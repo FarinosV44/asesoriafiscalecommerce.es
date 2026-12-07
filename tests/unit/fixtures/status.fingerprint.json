@@ -1,5 +1,5 @@
 {
-  "version": "2026.12-s1",
+  "version": "2026.12-s2",
   "sections": {
     "constants": "cc801f00738b224e",
     "classify": "790df8c30aaa0215",
@@ -10,7 +10,7 @@
     "personalCalendar": "cee5e7f365e618fb",
     "statuses": "f8e4e728165e1fe8",
     "threshold": "413e172505338d4e",
-    "texts:en": "172a6c55aeff1e1e",
-    "texts:es": "b42c221c0181a3f6"
+    "texts:en": "03636b8e8cd8d3e6",
+    "texts:es": "a87072a39c013d54"
   }
 }

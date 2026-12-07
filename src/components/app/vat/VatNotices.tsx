@@ -3,6 +3,7 @@ import { vatDataNotes, vatExcludedItems } from "@/lib/app/vat-notes";
 import type { PlatformLang } from "@/lib/platform-lang";
 import type { VatEstimate } from "@/rules/vat-estimate";
 import type { VatCoreResult } from "@/server/vat/core";
+import type { ImportNotesTotals } from "@/lib/app/import-notes";
 import { buttonClasses } from "@/components/ui/button";
 import { Alert } from "../ui/alert";
 import { AppLink } from "../ui/app-link";
@@ -20,7 +21,7 @@ export function VatDataNotes({
   data: Pick<
     VatCoreResult,
     "aggregation" | "profileComplete" | "stockCountries" | "stockOtherEu"
-  >;
+  > & { importNotes?: ImportNotesTotals };
   lang: PlatformLang;
   canManage: boolean;
 }) {

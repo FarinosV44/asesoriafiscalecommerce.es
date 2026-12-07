@@ -310,7 +310,8 @@ export async function runSalesImport(
       periods: done.periods,
       partialPeriods: done.partialPeriods,
       fileBytes,
-      fileSha256: hash.digest("hex"),
+      // La huella identifica «este archivo con estas opciones»: el mismo archivo con «los precios incluyen IVA» da otros importes y no es un duplicado.
+      fileSha256: (opts.pricesIncludeVat === true ? hash.update("|pricesIncludeVat=1") : hash).digest("hex"),
       rowsRead,
       rowsUsed,
       skipped,

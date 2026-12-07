@@ -6,6 +6,8 @@ import { todayInMadrid } from "@/rules/today";
 import { loadEntityDetail, type EntityContext } from "@/server/app/entity";
 import { entitySnapshot, registrationSnapshots } from "@/server/app/status-core";
 import { fetchAll, REGISTRATION_COLUMNS } from "@/server/app/status-data";
+import type { ImportNotesTotals } from "@/lib/app/import-notes";
+import { loadImportNotes } from "@/server/sales/data";
 import { computeVat, type VatCoreResult } from "./core";
 
 /**
@@ -16,6 +18,8 @@ import { computeVat, type VatCoreResult } from "./core";
  */
 export interface VatView extends VatCoreResult {
   today: string;
+  /** Avisos de las importaciones vigentes (salida desde otro Estado de la UE…). */
+  importNotes?: ImportNotesTotals;
 }
 
 /** Todas las ventas con país y mes de la empresa (la base limita a 5.000 filas por empresa; `fetchAll` falla cerrado si pasara de 6.000). */
@@ -26,14 +30,15 @@ function salesRows(supabase: SupabaseClient, entityId: string) {
 export async function loadVatView(opts: { ctx: Pick<EntityContext, "supabase" | "entity">; oss: OssChoice; now?: Date }): Promise<VatView> {
   const { supabase, entity } = opts.ctx;
   const today = todayInMadrid(opts.now ?? new Date());
-  const [detail, registrations, sales] = await Promise.all([
+  const [detail, registrations, sales, importNotes] = await Promise.all([
     loadEntityDetail(supabase, entity.id),
     fetchAll((a, b) => supabase.from("country_registrations").select(REGISTRATION_COLUMNS).eq("entity_id", entity.id).eq("kind", "oss_union").order("country").order("id").range(a, b)),
     salesRows(supabase, entity.id),
+    loadImportNotes(opts.ctx),
   ]);
   // La empresa activa se acaba de leer de `entity_members`: si `entities` no devuelve la fila, algo está mal (no es «sin perfil»).
   if (!detail) throw new Error("entities_unavailable");
   const plan = planForEntity(entitySnapshot(entity, detail));
-  const core = computeVat({ today, establishmentCountry: entity.country, ossSales: sales, registrations: registrationSnapshots(registrations), stockMarkets: plan ? plan.stockMarkets : null, oss: opts.oss });
-  return { ...core, today };
+  const core = computeVat({ today, establishmentCountry: entity.country, ossSales: sales, registrations: registrationSnapshots(registrations), stockMarkets: plan ? plan.stockMarkets : null, oss: opts.oss, amazonSellerCollected: !importNotes.amazonCollectionUnknown });
+  return { ...core, today, importNotes };
 }

@@ -22,6 +22,7 @@ import { localiseDeadline } from "./i18n";
 import { answersFieldsFor, answersFromInput, answersInputFor } from "./inputs";
 import { todayInMadrid } from "./today";
 import { markets as catalogMarkets, type EstablishmentCode } from "@/content/catalog";
+import { OSS_SALE_SOURCES } from "./registrations";
 import type {
   DeadlineMarkState,
   DocumentCategory,
@@ -45,7 +46,7 @@ import {
 export type { CountryLight, Lang, RequirementNote, StatusReasonCode, ThresholdState, ThresholdWarning } from "./status-text";
 export type { EprStream, RegistrationKind } from "./registrations";
 
-export const STATUS_VERSION = "2026.12-s1";
+export const STATUS_VERSION = "2026.12-s2";
 export const STATUS_REVIEW_STATUS: "pending" | "approved" = "pending";
 
 /* ---------- Constantes de criterio (todas entran en la huella) ---------- */
@@ -627,7 +628,7 @@ export function ossThreshold(input: ThresholdInput): ThresholdStatus {
       Number.isSafeInteger(raw.net_amount_cents) &&
       raw.net_amount_cents >= 0 &&
       isIsoCountry(entered) &&
-      (raw.source === "manual" || raw.source === "csv_generic");
+      (OSS_SALE_SOURCES as readonly string[]).includes(raw.source);
     if (!valid) {
       warnings.add("invalid_rows_ignored");
       continue;

@@ -198,7 +198,11 @@ describe("catálogos", () => {
     expect(list(regs, "representative")).toEqual([...REPRESENTATIVES]);
     expect(list(table("deadline_marks"), "state")).toEqual([...DEADLINE_MARK_STATES]);
     expect(list(table("documents"), "category")).toEqual([...DOCUMENT_CATEGORIES]);
-    expect(list(table("oss_sales"), "source")).toEqual([...OSS_SALE_SOURCES]);
+    // El origen de `oss_sales` lo amplió IMPORT-UI (Amazon y Shopify): la última palabra la tiene su migración, y la de dominio sigue con el original.
+    expect(list(table("oss_sales"), "source")).toEqual(["manual", "csv_generic"]);
+    const sources = fs.readFileSync(path.join(migDir, "20261207195000_sales_import_sources.sql"), "utf8");
+    const check = /constraint oss_sales_source_check\s+check \(source in \(([^)]*)\)\)/.exec(sources);
+    expect([...(check?.[1] ?? "").matchAll(/'([a-z_]+)'/g)].map((x) => x[1])).toEqual([...OSS_SALE_SOURCES]);
     expect(table("deadline_marks")).toContain(`'${DEADLINE_KEY_PATTERN.source}'`);
   });
 });

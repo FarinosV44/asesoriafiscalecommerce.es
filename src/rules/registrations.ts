@@ -45,7 +45,7 @@ export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 export const DEADLINE_MARK_STATES = ["filed", "not_applicable"] as const;
 export type DeadlineMarkState = (typeof DEADLINE_MARK_STATES)[number];
 
-export const OSS_SALE_SOURCES = ["manual", "csv_generic"] as const;
+export const OSS_SALE_SOURCES = ["manual", "csv_generic", "amazon_vtr", "shopify_orders"] as const;
 export type OssSaleSource = (typeof OSS_SALE_SOURCES)[number];
 
 export const kindLabel: Record<Lang, Record<RegistrationKind, string>> = {

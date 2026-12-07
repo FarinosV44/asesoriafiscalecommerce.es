@@ -5,6 +5,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
 import { loadEntityDetail, type EntityContext } from "@/server/app/entity";
 import { entitySnapshot, registrationSnapshots } from "@/server/app/status-core";
 import { fetchAll, REGISTRATION_COLUMNS } from "@/server/app/status-data";
+import { importNotesOf, type ImportNotesTotals } from "@/lib/app/import-notes";
 import { uncountedOf, type Uncounted } from "@/lib/app/sales-uncounted";
 import { importEntries, saleEntries, sortEntries, toThresholdRows, type ImportEntry, type SaleEntry } from "./view";
 
@@ -20,6 +21,8 @@ export interface SalesView {
   imports: ImportEntry[];
   /** Filas de las importaciones vigentes que no entraron en el contador (otra moneda, importe ilegible…); null si no hay ninguna. */
   uncounted: Uncounted | null;
+  /** Avisos de las importaciones vigentes que no descartan filas (salida desde otro Estado de la UE…). */
+  notes: ImportNotesTotals;
 }
 
 export async function loadSalesView(ctx: Pick<EntityContext, "supabase" | "entity">, lang: PlatformLang, now: Date = new Date()): Promise<SalesView> {
@@ -38,7 +41,7 @@ export async function loadSalesView(ctx: Pick<EntityContext, "supabase" | "entit
   const entries = sortEntries(saleEntries(sales), lang);
   const threshold = ossThreshold({ entity: entitySnapshot(ctx.entity, detail), registrations: registrationSnapshots(registrations), sales: toThresholdRows(entries), today, lang });
   const importList = importEntries(imports);
-  return { today, threshold, entries, imports: importList, uncounted: uncountedOf(importList) };
+  return { today, threshold, entries, imports: importList, uncounted: uncountedOf(importList), notes: importNotesOf(importList) };
 }
 
 /**
@@ -48,4 +51,10 @@ export async function loadSalesView(ctx: Pick<EntityContext, "supabase" | "entit
 export async function loadUncountedSales(ctx: Pick<EntityContext, "supabase" | "entity">): Promise<Uncounted | null> {
   const rows = await fetchAll((a, b) => ctx.supabase.from("sales_imports").select("id,source,periods,rows_read,rows_used,status,skipped,created_at").eq("entity_id", ctx.entity.id).eq("status", "completed").order("created_at", { ascending: false }).order("id").range(a, b));
   return uncountedOf(importEntries(rows));
+}
+
+/** Avisos de las importaciones vigentes (lectura de las importaciones, con el cliente de sesión). Una lectura que falla se propaga. Para `/app/iva/`. */
+export async function loadImportNotes(ctx: Pick<EntityContext, "supabase" | "entity">): Promise<ImportNotesTotals> {
+  const rows = await fetchAll((a, b) => ctx.supabase.from("sales_imports").select("id,source,periods,rows_read,rows_used,status,skipped,created_at").eq("entity_id", ctx.entity.id).eq("status", "completed").order("created_at", { ascending: false }).order("id").range(a, b));
+  return importNotesOf(importEntries(rows));
 }

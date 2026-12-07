@@ -46,7 +46,7 @@ describe("filas de oss_sales → agregados del módulo", () => {
       sale(2026, 1, "FR", -5),
       sale(2026, 1, "FR", 1.5),
       sale(1999, 1, "FR", 100),
-      { year: 2026, month: 1, destination_country: "FR", net_amount_cents: 100, source: "amazon_vtr" },
+      { year: 2026, month: 1, destination_country: "FR", net_amount_cents: 100, source: "other_source" },
       null,
       "x",
       sale(2026, 1, "DE", 700),

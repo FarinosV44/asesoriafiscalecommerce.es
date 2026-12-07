@@ -1,5 +1,5 @@
 import { compareCountries, isIsoCountry, normaliseCountry } from "@/rules/countries";
-import { DOCUMENT_CATEGORIES, EPR_STREAMS, MANAGED_BY, REGISTRATION_KINDS, REGISTRATION_STATUSES, REPRESENTATIVES, type EprStream, type ManagedBy, type RegistrationKind, type RegistrationStatus, type Representative } from "@/rules/registrations";
+import { DOCUMENT_CATEGORIES, EPR_STREAMS, MANAGED_BY, OSS_SALE_SOURCES, REGISTRATION_KINDS, REGISTRATION_STATUSES, REPRESENTATIVES, type EprStream, type ManagedBy, type RegistrationKind, type RegistrationStatus, type Representative } from "@/rules/registrations";
 import {
   DEADLINE_KEY_PATTERN,
   answersForEntity,
@@ -79,7 +79,7 @@ export function customDeadlines(data: unknown): CustomDeadline[] {
 export function ossSaleRows(data: unknown): OssSaleRow[] {
   const out: OssSaleRow[] = [];
   for (const r of rowsOf(data)) {
-    if (typeof r.destination_country !== "string" || (r.source !== "manual" && r.source !== "csv_generic")) continue;
+    if (typeof r.destination_country !== "string" || !isOneOf(OSS_SALE_SOURCES, r.source)) continue;
     const month = r.month == null ? null : Number(r.month);
     // PostgREST devuelve los bigint como número JSON; una cifra no válida la descarta `ossThreshold` con su aviso, no se redondea.
     out.push({ year: Number(r.year), month, destination_country: r.destination_country, net_amount_cents: Number(r.net_amount_cents), source: r.source });
