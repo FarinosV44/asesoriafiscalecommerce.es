@@ -22,17 +22,43 @@ const providerNote: Record<ContentPage["provider"], string> = {
   mixto: "La parte española la presta Praetoria Abogados; los trámites en otros países, con profesionales locales que te identificamos en el presupuesto.",
 };
 
-export function ContentPageView({ page, path }: { page: ContentPage; path: string }) {
-  const crumbs = [
-    { name: "Inicio", path: "/" },
-    { name: kindLabel[page.kind], path: `${kindBase[page.kind]}/` },
-    { name: page.navLabel, path },
-  ];
-  const related = page.related.map((r) => ({ path: r, page: pageByPath(r) })).filter((r) => r.page);
-  const tools = page.tools.map(getTool).filter(Boolean);
+/**
+ * Datos ya resueltos de una página inglesa (D-083): migas, relacionadas y herramientas apuntan a rutas /en/… y solo a páginas que
+ * existen. Sin esta vista, la página es la española de siempre.
+ */
+export type EnView = {
+  crumbs: { name: string; path: string }[];
+  related: { path: string; label: string; kind: string }[];
+  tools: { href: string; name: string }[];
+  /** Importes del bloque de honorarios (mismos datos que prices.ts) con la etiqueta ya en inglés. */
+  prices: PriceItem[] | null;
+  /** Necesidad del formulario internacional que precarga la página. */
+  need: string;
+};
+
+const providerNoteEn: Record<ContentPage["provider"], string> = {
+  directo: "Provided directly by the Praetoria Abogados team.",
+  colaborador: "We coordinate it from Spain with local professionals in the country when its rules require it. We tell you who is involved before we start.",
+  mixto: "The Spanish part is provided by Praetoria Abogados; procedures in other countries are handled with local professionals whom we name in the quote.",
+};
+
+export function ContentPageView({ page, path, en }: { page: ContentPage; path: string; en?: EnView }) {
+  const isEn = Boolean(en);
+  const u = ui[isEn ? "en" : "es"];
+  const crumbs = en
+    ? en.crumbs
+    : [
+        { name: "Inicio", path: "/" },
+        { name: kindLabel[page.kind], path: `${kindBase[page.kind]}/` },
+        { name: page.navLabel, path },
+      ];
+  const related = en ? [] : page.related.map((r) => ({ path: r, page: pageByPath(r) })).filter((r) => r.page);
+  const tools = en ? [] : page.tools.map(getTool).filter(Boolean);
   // Enlazado interno (D-057): en artículos, otros de la misma categoría; en el resto, las guías que remiten a esta página.
   const taken = new Set([path, ...page.related]);
-  const guides = pages
+  const guides = en
+    ? []
+    : pages
     .filter((p) => p.kind === "articulo" && !taken.has(pathOf(p)))
     .filter((p) => (page.article ? p.article?.category === page.article.category : p.related.includes(path)))
     .sort((a, b) => (b.article?.publishedAt ?? "").localeCompare(a.article?.publishedAt ?? ""))
@@ -60,6 +86,7 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
             : {
             "@context": "https://schema.org",
             "@type": "Service",
+            ...(isEn ? { inLanguage: "en" } : {}),
             name: page.h1,
             description: page.metaDescription,
             provider: { "@id": `${site.url}/#org` },
@@ -71,7 +98,7 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
       <section className="relative overflow-x-clip">
         <div className="container-page grid gap-10 pt-8 pb-14 lg:grid-cols-12 lg:gap-12 lg:pt-12 lg:pb-20">
           <div className="lg:sticky lg:top-28 lg:col-span-7 lg:self-start">
-            <Breadcrumbs items={crumbs} />
+            <Breadcrumbs items={crumbs} {...(isEn ? { label: "Breadcrumb" } : {})} />
             <div className="mt-8">
               <Eyebrow>{page.eyebrow}</Eyebrow>
             </div>
@@ -92,11 +119,11 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
             </ul>
             <a href={site.phoneHref} className="text-ink-900 mt-8 inline-flex items-center gap-2 font-semibold">
               <Icon name="phone" className="text-coral-600 size-4.5" />
-              ¿Prefieres hablar? {site.phone}
+              {isEn ? "Prefer to talk?" : "¿Prefieres hablar?"} {site.phone}
             </a>
           </div>
           <div className="lg:col-span-5">
-            {page.offer?.need ? <IntlQuote locale="es" need={page.offer.need} /> : <QuickQuote preset={page.quote} />}
+            {en ? <IntlQuote locale="en" need={en.need} /> : page.offer?.need ? <IntlQuote locale="es" need={page.offer.need} /> : <QuickQuote preset={page.quote} />}
           </div>
         </div>
       </section>
@@ -172,10 +199,25 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
           </article>
           <aside className="grid content-start gap-6 lg:col-span-4">
             <div className="bg-cream-100 rounded-[var(--radius-card)] p-6">
-              <p className="font-display font-semibold">{page.article ? "Si necesitas ayuda con esto" : "Quién presta el servicio"}</p>
-              <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{page.providerText ?? providerNote[page.provider]}</p>
-              {page.offer ? <p className="text-ink-900 mt-3 text-[0.95rem] font-semibold">{ui.es.served}</p> : null}
+              <p className="font-display font-semibold">{isEn ? u.providerTitle : page.article ? "Si necesitas ayuda con esto" : "Quién presta el servicio"}</p>
+              <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{page.providerText ?? (isEn ? providerNoteEn : providerNote)[page.provider]}</p>
+              {page.offer || isEn ? <p className="text-ink-900 mt-3 text-[0.95rem] font-semibold">{u.served}</p> : null}
             </div>
+            {en && en.tools.length ? (
+              <div className="bg-ink-900 text-cream-50 rounded-[var(--radius-card)] p-6">
+                <p className="font-display font-semibold">Check it for free</p>
+                <ul className="mt-3 grid gap-2">
+                  {en.tools.map((t) => (
+                    <li key={t.href}>
+                      <Link href={t.href} className="text-cream-50 flex items-start gap-2.5 leading-snug font-medium underline-offset-4 hover:underline">
+                        <Icon name="checklist" className="text-coral-500 mt-0.5 size-4.5 shrink-0" />
+                        {t.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {tools.length ? (
               <div className="bg-ink-900 text-cream-50 rounded-[var(--radius-card)] p-6">
                 <p className="font-display font-semibold">Compruébalo gratis</p>
@@ -191,23 +233,44 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
                 </ul>
               </div>
             ) : null}
-            <SourceList sources={page.sources} updatedAt={page.review.updatedAt} />
+            <SourceList sources={page.sources} updatedAt={page.review.updatedAt} {...(isEn ? { title: u.sourcesTitle, updatedLabel: "Updated on", locale: "en-GB" } : {})} />
           </aside>
         </div>
       </section>
 
       {page.offer ? <OfferBlock offer={page.offer} slug={page.slug} /> : null}
-      {!page.offer && page.kind !== "articulo" && pricesByEsSlug[page.slug] ? <PriceBox items={pricesByEsSlug[page.slug]!} /> : null}
+      {en ? (
+        en.prices ? <PriceBox items={en.prices} locale="en" /> : null
+      ) : !page.offer && page.kind !== "articulo" && pricesByEsSlug[page.slug] ? (
+        <PriceBox items={pricesByEsSlug[page.slug]!} />
+      ) : null}
 
       <section className="container-page grid gap-10 py-16 lg:grid-cols-12 lg:py-20">
         <div className="lg:col-span-4">
-          <Eyebrow>Preguntas frecuentes</Eyebrow>
-          <h2 className="text-display-md font-bold">Lo que suelen preguntarnos</h2>
+          <Eyebrow>{isEn ? "FAQ" : "Preguntas frecuentes"}</Eyebrow>
+          <h2 className="text-display-md font-bold">{isEn ? u.faqTitle : "Lo que suelen preguntarnos"}</h2>
         </div>
         <div className="lg:col-span-8">
           <FaqList faqs={page.faqs} />
         </div>
       </section>
+
+      {en && en.related.length ? (
+        <section className="container-page pb-4">
+          <p className="font-display text-xl font-semibold">You may also be interested in</p>
+          <ul className={`mt-5 grid gap-4 sm:grid-cols-2 ${en.related.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+            {en.related.map((r) => (
+              <li key={r.path}>
+                <Link href={r.path} className="group border-sand-300 bg-cream-50 hover:border-ink-900 flex h-full flex-col justify-between rounded-[var(--radius-card)] border p-6 transition-colors">
+                  <span className="text-ink-500 text-xs font-semibold tracking-[0.12em] uppercase">{r.kind}</span>
+                  <span className="font-display mt-2 text-lg font-semibold">{r.label}</span>
+                  <Icon name="arrowRight" className="text-coral-600 mt-4 size-5 transition-transform group-hover:translate-x-1" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {related.length ? (
         <section className="container-page pb-4">
@@ -239,7 +302,11 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
         </section>
       ) : null}
 
-      <CtaBand title="Cuéntanos tu caso y te enviamos un presupuesto cerrado" text="Sin compromiso y sin registro. Contestamos en horario laboral; si es urgente, llámanos." />
+      {en ? (
+        <CtaBand title="Tell us your case and we will send you a fixed quote" text="No obligation and no sign-up. We reply during office hours; if it is urgent, call us." href="#quote" cta={u.quoteCta} orCall={u.orCall} />
+      ) : (
+        <CtaBand title="Cuéntanos tu caso y te enviamos un presupuesto cerrado" text="Sin compromiso y sin registro. Contestamos en horario laboral; si es urgente, llámanos." />
+      )}
     </>
   );
 }
@@ -247,7 +314,28 @@ export function ContentPageView({ page, path }: { page: ContentPage; path: strin
 const t = ui.es;
 
 /** Honorarios orientativos de los servicios sin bloque de oferta (D-040). */
-export function PriceBox({ items }: { items: PriceItem[] }) {
+export function PriceBox({ items, locale = "es" }: { items: PriceItem[]; locale?: "es" | "en" }) {
+  if (locale === "en") {
+    return (
+      <section className="bg-cream-50 border-sand-300 border-y" aria-labelledby="fees">
+        <div className="container-page grid gap-8 py-14 lg:grid-cols-12 lg:py-16">
+          <div className="lg:col-span-4">
+            <Eyebrow>Fees</Eyebrow>
+            <h2 id="fees" className="text-display-md font-bold">What it costs</h2>
+            <p className="text-ink-700 mt-4 leading-relaxed">Indicative amounts, excluding VAT. Official fees, contributions to collective schemes and third-party costs are charged separately. Before we start we send you a fixed quote in writing.</p>
+          </div>
+          <ul className="divide-sand-300 border-sand-300 divide-y self-start border-y lg:col-span-8" data-testid="price-box">
+            {items.map((it) => (
+              <li key={it.label} className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
+                <span className="text-ink-900">{it.label}</span>
+                <span className="text-coral-600 font-display shrink-0 font-semibold sm:text-right">{it.note ?? formatFee(it.fee, "en")}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="bg-cream-50 border-sand-300 border-y" aria-labelledby="honorarios">
       <div className="container-page grid gap-8 py-14 lg:grid-cols-12 lg:py-16">

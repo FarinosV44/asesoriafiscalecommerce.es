@@ -7,6 +7,7 @@
  */
 import type { HeaderCopy } from "@/components/layout/site-header";
 import type { NavItem, NavMenu } from "@/components/layout/nav-model";
+import { enPagesOf, enPathOf, type EnKind } from "./en-content";
 import { intlByKey, intlPath } from "./index";
 import { toolEnPath, toolsEn, TOOLS_EN_HUB } from "./tools-en";
 import type { IntentKey } from "./types";
@@ -24,10 +25,13 @@ export type EnRegistry = {
   regulatory: NavItem | null;
 };
 
+/** Páginas inglesas de países, marketplaces y soluciones (src/content/intl/en-content.ts): aparecen en menú y pie al existir. */
+const enItems = (kind: EnKind): NavItem[] => enPagesOf(kind).map((p) => ({ label: p.navLabel, href: enPathOf(p) }));
+
 export const enRegistry: EnRegistry = {
-  countries: [],
-  marketplaces: [],
-  solutions: [],
+  countries: enItems("pais"),
+  marketplaces: enItems("marketplace"),
+  solutions: enItems("solucion"),
   blog: null,
   about: null,
   contact: null,

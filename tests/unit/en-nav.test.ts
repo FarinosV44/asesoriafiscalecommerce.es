@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildEnFooter, buildEnNav, enHeaderCopy, enQuoteHref, enRegistry, type EnRegistry } from "@/content/intl/en-nav";
 import { intlPages, intlPath } from "@/content/intl";
+import { enPages, enPathOf } from "@/content/intl/en-content";
 import { toolEnPath, toolsEn, TOOLS_EN_HUB } from "@/content/intl/tools-en";
 
 /** Rutas inglesas que existen hoy: páginas de intención, herramientas, planes, privacidad, portada. */
@@ -13,6 +14,8 @@ const existing = new Set<string>([
   TOOLS_EN_HUB,
   ...intlPages.filter((p) => p.locale === "en").map(intlPath),
   ...toolsEn.map(toolEnPath),
+  // Países, marketplaces y soluciones ingleses (D-083, unidad 2).
+  ...enPages.map(enPathOf),
 ]);
 
 const hrefs = (r: EnRegistry) => {
@@ -34,9 +37,10 @@ describe("navegación inglesa (D-083)", () => {
 
   it("omite las secciones sin páginas inglesas y conserva Servicios, Herramientas y Planes", () => {
     const nav = buildEnNav(enRegistry);
-    expect(nav.menus.map((m) => m.label)).toEqual(["Services", "Tools"]);
+    // Los países ya tienen páginas inglesas (D-083, unidad 2); marketplaces y soluciones aparecerán al registrarse sus rutas.
+    expect(nav.menus.map((m) => m.label)).toEqual(["Services", "Countries", "Tools"]);
     expect(nav.links.map((l) => l.label)).toEqual(["Plans"]);
-    expect(buildEnFooter(enRegistry).columns.map((c) => c.title)).toEqual(["Services", "Tools and resources"]);
+    expect(buildEnFooter(enRegistry).columns.map((c) => c.title)).toEqual(["Services", "Countries", "Tools and resources"]);
   });
 
   it("agrupa las siete páginas de intención y la evaluación integral hace de tarjeta destacada", () => {

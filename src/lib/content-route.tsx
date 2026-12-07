@@ -58,7 +58,7 @@ export function hubRoute(kind: Exclude<PageKind, "articulo">) {
   const c = hubCopy[kind];
   const path = `${kindBase[kind]}/`;
   return {
-    metadata: meta({ title: c.title, description: c.description, path }),
+    metadata: meta({ title: c.title, description: c.description, path, languages: alternatesForEsPath(path) }),
     Page: function Hub() {
       const list = pagesOf(kind);
       return (

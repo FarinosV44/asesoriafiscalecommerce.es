@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { pageByPath } from "@/content/registry";
 import { hubAlternates, hubPath, intlAlternates, intlPages, intlPagesOf, intlPath, isIntlIndexable } from "@/content/intl";
+import { enAlternates, enAlternatesForEsPath, enHubAlternates, enHubPath, enKinds, enPages, enPathOf, esHubPath, esPathOfEn, isEnHubIndexable, isEnIndexable } from "@/content/intl/en-content";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intentPriority, intlLocales } from "@/content/intl/types";
 import { legalSitemapEntries } from "@/content/legal/visibility";
@@ -28,6 +29,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const plansAlt = { "es-ES": `${site.url}/planes/`, en: `${site.url}/en/plans/`, "x-default": `${site.url}/planes/` };
   esAlternatesByPath.set("/planes/", plansAlt);
   esAlternatesByPath.set("/en/plans/", plansAlt);
+  // Países, marketplaces y soluciones con versión inglesa (D-083): la española declara la inglesa solo si esta es indexable.
+  for (const k of enKinds) {
+    const alt = enAlternatesForEsPath(esHubPath(k));
+    if (alt) esAlternatesByPath.set(esHubPath(k), alt);
+  }
+  for (const p of enPages) {
+    const alt = enAlternatesForEsPath(esPathOfEn(p));
+    if (alt) esAlternatesByPath.set(esPathOfEn(p), alt);
+  }
   const catalog = agentCatalog();
   const es = catalog
     .filter((p) => !enToolPaths.has(p.path))
@@ -47,9 +57,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     lastModified: new Date(p.review.updatedAt),
     alternates: { languages: intlAlternates(p.key) },
   }));
+  const enContent = [
+    ...enKinds.filter(isEnHubIndexable).map((k) => ({ url: `${site.url}${enHubPath(k)}`, lastModified: now, alternates: { languages: enHubAlternates(k) } })),
+    ...enPages.filter(isEnIndexable).map((p) => ({ url: `${site.url}${enPathOf(p)}`, lastModified: new Date(p.review.updatedAt), alternates: { languages: enAlternates(p) } })),
+  ];
   const hubs = intlLocales
     .filter((l) => intlPagesOf(l).filter((p) => intentPriority[p.key] === "P0").every(isIntlIndexable))
     .map((l) => ({ url: `${site.url}${hubPath(l)}`, lastModified: now, alternates: { languages: hubAlternates() } }));
   // Condiciones y encargo de tratamiento: borradores del letrado. Solo con la plataforma abierta o el texto aprobado (B1).
-  return [...es, ...hubs, ...intl, ...enTools, ...legalSitemapEntries()];
+  return [...es, ...hubs, ...intl, ...enContent, ...enTools, ...legalSitemapEntries()];
 }
