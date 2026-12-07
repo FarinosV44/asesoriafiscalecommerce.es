@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { teamSignInCopy } from "@/content/platform/team-signin-copy";
 import { type AdminAccessFacts } from "@/server/admin/access";
 import { TEAM_SIGNIN_MIN_FAIL_MS, teamSignInCore, type TeamSignInDeps } from "@/server/auth/team-signin";
+import { scopePolicy } from "@/lib/leads/rate-limit";
 import { allowTeamSignIn } from "@/server/auth/limiters";
 
 const FACTOR = "11111111-1111-4111-8111-111111111111";
@@ -35,7 +36,7 @@ interface World {
   aal1?: AdminAccessFacts | (() => never);
   /** Hechos tras el código (aal2 fresco). Por defecto, los de aal1 con aal2. */
   aal2?: AdminAccessFacts;
-  allow?: (scope: "ip" | "email", key: string) => boolean;
+  allow?: (scope: "ip" | "noip" | "email", key: string) => boolean;
   ip?: string | null;
   signOutThrows?: boolean;
 }
@@ -121,6 +122,23 @@ describe("teamSignInCore: acceso del equipo en un paso", () => {
     expectGenericDenial(r, s);
     expect(s.challengeAndVerify).toHaveBeenCalledTimes(1);
     expect(s.logs[0]?.data.step).toBe("code");
+  });
+
+  it("contraseña buena y código malo, o decisión final negativa: el registro lleva el id de usuario (rastreable), sin correo ni código", async () => {
+    const wrongCode = setup({ code: "bad" });
+    await teamSignInCore(wrongCode.deps, GOOD);
+    expect(wrongCode.logs).toEqual([{ event: "team_signin_denied", data: { step: "code", user: "u1" } }]);
+    const final = setup({ aal2: adminFacts({ aal: "aal1", totpFresh: false }) });
+    await teamSignInCore(final.deps, GOOD);
+    expect(final.logs).toEqual([{ event: "team_signin_denied", data: { step: "final-mfa-required", user: "u1" } }]);
+  });
+
+  it("los fallos anteriores a identificar a la persona del equipo no llevan id de usuario", async () => {
+    for (const w of [{ password: "bad" as const }, { aal1: adminFacts({ staff: null }) }]) {
+      const s = setup(w);
+      await teamSignInCore(s.deps, GOOD);
+      expect(s.logs[0]?.data).not.toHaveProperty("user");
+    }
   });
 
   it("la respuesta es idéntica en contraseña mala, código malo y no administrador", async () => {
@@ -223,7 +241,7 @@ describe("teamSignInCore: acceso del equipo en un paso", () => {
       expect(keys.join()).not.toContain(CODE);
     });
 
-    it("sin IP identificable solo manda el límite por correo", async () => {
+    it("sin IP identificable no se salta el cubo por IP: rige un cubo compartido `noip`, además del de correo", async () => {
       const seen: string[] = [];
       const s = setup({
         ip: null,
@@ -233,7 +251,33 @@ describe("teamSignInCore: acceso del equipo en un paso", () => {
         },
       });
       await teamSignInCore(s.deps, GOOD);
-      expect(seen).toEqual(["email"]);
+      expect(seen).toEqual(["noip", "email"]);
+    });
+
+    it("sin IP identificable y con el cubo `noip` agotado: error genérico sin llamar a Supabase", async () => {
+      const s = setup({ ip: null, allow: (scope) => scope !== "noip" });
+      expectGenericDenial(await teamSignInCore(s.deps, GOOD), s);
+      expect(s.signInWithPassword).not.toHaveBeenCalled();
+      expect(s.logs[0]?.data.step).toBe("rate-ip");
+    });
+
+    it("el cubo `noip` real es uno solo y estrecho (20 cada 15 min), con la clave fija", () => {
+      const T = 9_000_000;
+      for (let i = 0; i < 20; i++) expect(allowTeamSignIn("noip", `da-igual-${i}`, T + i)).toBe(true);
+      expect(allowTeamSignIn("noip", "otra-clave", T + 30)).toBe(false);
+      expect(allowTeamSignIn("noip", "x", T + 15 * 60_000 + 31)).toBe(true);
+    });
+
+    it("política del mapa lleno: el correo del equipo expulsa la más antigua; por IP y sin IP fallan cerrado", () => {
+      expect(scopePolicy("auth-team-email")).toMatchObject({ whenFull: "evict", explicit: true });
+      expect(scopePolicy("auth-team-ip")).toMatchObject({ whenFull: "deny", explicit: true });
+      expect(scopePolicy("auth-team-noip")).toMatchObject({ whenFull: "deny", explicit: true });
+    });
+
+    it("una avalancha de correos inventados no deja fuera a un correo nuevo (expulsa, no deniega)", () => {
+      const T = 12_000_000;
+      for (let i = 0; i < 50_000; i++) allowTeamSignIn("email", `fake${i}@example.test`, T);
+      expect(allowTeamSignIn("email", "admin-real@example.test", T + 1)).toBe(true);
     });
 
     it("cuenta cada envío con el limitador real: el 7.º en 15 minutos por correo se rechaza", () => {
@@ -259,6 +303,9 @@ describe("teamSignInCore: acceso del equipo en un paso", () => {
       ["código de 5 dígitos", { ...GOOD, code: "12345" }],
       ["código con letras", { ...GOOD, code: "12345a" }],
       ["tipos erróneos", { email: 1, password: 2, code: 3 }],
+      ["correo con carácter no ASCII (İ)", { ...GOOD, email: "owneİ@example.test" }],
+      ["correo con ñ", { ...GOOD, email: "dueño@example.test" }],
+      ["correo con espacio interior", { ...GOOD, email: "own er@example.test" }],
       ["matriz", [EMAIL, PASSWORD, CODE]],
     ])("%s: error genérico sin llamar a Supabase", async (_n, body) => {
       const s = setup();
@@ -321,6 +368,8 @@ describe("superficie de /acceso/equipo/", () => {
   it("la acción redirige solo a /admin/ (destino fijo, sin `next` del cliente) y no usa el cliente de servicio", () => {
     const src = read(ACTIONS);
     expect(src).toMatch(/redirect\("\/admin\/"\)/);
+    // El origen se comprueba lo primero (antes de leer sesión o límites).
+    expect(src).toMatch(/export async function teamSignIn\([^)]*\)[^\n]*\{\s*await assertSameOrigin\(\);/);
     expect(src).not.toMatch(/searchParams|safeNext/);
     expect(src).not.toMatch(/createServiceClient/);
   });

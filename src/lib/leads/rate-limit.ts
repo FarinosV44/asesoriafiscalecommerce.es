@@ -52,6 +52,9 @@ const EVICT_SCOPES = new Set([
   "auth-email",
   "auth-email_strict",
   "auth-email_day",
+  // Acceso del equipo (D-084): la clave `auth-team-email:<correo>` la elige el anónimo; con «deny», 50.000 correos inventados dejarían
+  // fuera al administrador real. Se expulsa la más antigua (el cubo por IP y el compartido sin IP siguen fallando cerrado).
+  "auth-team-email",
   // Contadores de fallos que se anotan con `allow` y se consultan con `exhausted`: con «deny» y el mapa lleno, el fallo de una IP
   // nueva no se anotaba y nunca llegaba a bloquearse (F2).
   "basic-auth",

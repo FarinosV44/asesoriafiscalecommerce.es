@@ -28,8 +28,9 @@ export async function runTeamSignIn(input: unknown): Promise<boolean> {
       ip: limitIp(h),
       now: () => Date.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      // Solo el paso; sin correo, contraseña ni código.
-      log: (event, data) => console.warn(`[team-signin] ${event} ${data.step}`),
+      // El paso y, si la cuenta ya es del equipo, su id de usuario (sin correo, contraseña ni código): permite rastrear «contraseña
+      // buena y código malo».
+      log: (event, data) => console.warn(`[team-signin] ${event} ${data.step}${data.user ? ` user=${data.user.slice(0, 64)}` : ""}`),
     },
     input,
   );

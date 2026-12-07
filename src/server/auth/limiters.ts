@@ -57,11 +57,17 @@ export function allowAccess(scope: LimitScope, key: string, env: NodeJS.ProcessE
  * Pantalla de acceso del equipo (/acceso/equipo/: correo, contraseña y código TOTP en un solo formulario). CADA envío cuenta, acierte
  * o no, y antes de llamar a Supabase: por IP (IPv6 por /48), 10 cada 15 min, y por correo normalizado (limitEmailKey), 6 cada 15 min
  * desde cualquier IP (el tope que frena la adivinación de la contraseña repartida entre IP; a cambio, quien conozca el correo puede
- * bloquear 15 min esa pantalla al titular, que mantiene /acceso/ y /acceso/mfa/). El prefijo `auth-` los clasifica como de alto valor:
- * con el mapa lleno, las claves nuevas se deniegan (falla cerrado).
+ * bloquear 15 min esa pantalla al titular, que mantiene /acceso/ y /acceso/mfa/). Mapa lleno: `auth-team-email` EXPULSA la más antigua
+ * (como `auth-email*`, R1/F1: una avalancha de correos inventados no puede dejar fuera al administrador real; llenarlo exige 50.000
+ * claves distintas con ≤ 10 envíos por IP y 15 min y el cubo `noip` compartido), mientras que `auth-team-ip` y `auth-team-noip` fallan
+ * cerrado. Sin IP identificable rige `noip`: un solo cubo compartido de 20 cada 15 min (acota, no sustituye al de IP).
  */
-export function allowTeamSignIn(scope: "ip" | "email", key: string, now = Date.now()): boolean {
-  return scope === "ip" ? allow(`auth-team-ip:${key}`, 10, WINDOW_15_MIN, now) : allow(`auth-team-email:${key}`, 6, WINDOW_15_MIN, now);
+export function allowTeamSignIn(scope: "ip" | "noip" | "email", key: string, now = Date.now()): boolean {
+  if (scope === "ip") return allow(`auth-team-ip:${key}`, 10, WINDOW_15_MIN, now);
+  // Sin IP identificable: UN cubo compartido y estrecho (20 cada 15 min en total, la clave es fija), para que quien no se deja
+  // identificar no pueda llenar el mapa de correos ni saltarse el límite por IP.
+  if (scope === "noip") return allow("auth-team-noip:shared", 20, WINDOW_15_MIN, now);
+  return allow(`auth-team-email:${key}`, 6, WINDOW_15_MIN, now);
 }
 
 /** Cambios de seguridad de una cuenta (nueva contraseña, 2FA): 5 por minuto y titular. */

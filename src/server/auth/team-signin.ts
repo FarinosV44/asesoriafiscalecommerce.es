@@ -29,6 +29,11 @@ import { decideAdminAccess, type AdminAccessFacts } from "@/server/admin/access"
 export const TEAM_SIGNIN_MIN_FAIL_MS = 1200;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/**
+ * Solo ASCII imprimible en el correo de esta pantalla: `toLowerCase` de JavaScript y el de GoTrue (Go) discrepan con algunos caracteres
+ * («İ» da dos en JS y «i» en Go), lo que multiplicaría las claves del límite por correo para una misma cuenta.
+ */
+const ASCII_PRINTABLE = /^[\x21-\x7e]+$/;
 const EMAIL_MAX = 320;
 /** Tope de la contraseña que se envía a Supabase (GoTrue admite 72 bytes; esto solo acota un cuerpo absurdo). */
 const PASSWORD_MAX = 256;
@@ -48,12 +53,12 @@ export interface TeamSignInDeps {
   /** Hechos de acceso de la sesión ACTUAL (facts.ts con el mismo cliente que ha iniciado sesión). Puede lanzar: se deniega. */
   loadFacts(): Promise<AdminAccessFacts>;
   /** Límite: true si se permite. */
-  allow(scope: "ip" | "email", key: string): boolean;
-  /** IP de limitIp (null si no es identificable: solo manda el límite por correo). */
+  allow(scope: "ip" | "noip" | "email", key: string): boolean;
+  /** IP de limitIp (null si no es identificable: rige entonces un cubo compartido y estrecho, `noip`, además del límite por correo). */
   ip: string | null;
   now(): number;
   sleep(ms: number): Promise<void>;
-  /** Solo el paso o el motivo: nunca correo, contraseña, código ni identificadores. */
+  /** El paso y, solo en los fallos de código y finales (la cuenta ya es del equipo), `user` con su id de usuario: nunca correo, contraseña, código ni id de factor. */
   log?(event: string, data: Record<string, string>): void;
 }
 
@@ -65,7 +70,7 @@ function parseInput(raw: unknown): { email: string; password: string; code: stri
   const { email, password, code } = raw;
   if (typeof email !== "string" || typeof password !== "string" || typeof code !== "string") return null;
   const e = email.trim();
-  if (!e || e.length > EMAIL_MAX || !EMAIL.test(e)) return null;
+  if (!e || e.length > EMAIL_MAX || !EMAIL.test(e) || !ASCII_PRINTABLE.test(e)) return null;
   if (!password || password.length > PASSWORD_MAX) return null;
   const c = normalizeTotp(code);
   if (!/^\d{6}$/.test(c)) return null;
@@ -75,9 +80,9 @@ function parseInput(raw: unknown): { email: string; password: string; code: stri
 export async function teamSignInCore(deps: TeamSignInDeps, raw: unknown): Promise<TeamSignInResult> {
   const started = deps.now();
 
-  const deny = async (step: string): Promise<TeamSignInResult> => {
+  const deny = async (step: string, userId?: string): Promise<TeamSignInResult> => {
     try {
-      deps.log?.("team_signin_denied", { step });
+      deps.log?.("team_signin_denied", userId ? { step, user: userId } : { step });
     } catch {
       // el registro no puede romper la respuesta
     }
@@ -93,7 +98,8 @@ export async function teamSignInCore(deps: TeamSignInDeps, raw: unknown): Promis
   };
 
   try {
-    if (deps.ip && !deps.allow("ip", ipLimitKey(deps.ip))) return await deny("rate-ip");
+    // Sin IP identificable NO se salta el cubo por IP: un cubo compartido y estrecho (`noip`) acota a quien no se deja identificar.
+    if (!(deps.ip ? deps.allow("ip", ipLimitKey(deps.ip)) : deps.allow("noip", "shared"))) return await deny("rate-ip");
     const input = parseInput(raw);
     if (!input) return await deny("input");
     if (!deps.allow("email", limitEmailKey(input.email))) return await deny("rate-email");
@@ -111,13 +117,13 @@ export async function teamSignInCore(deps: TeamSignInDeps, raw: unknown): Promis
       const factorId = first.staff?.totpFactorId;
       if (!factorId) return await deny("unbound-factor");
       const { error: mfaError } = await deps.auth.mfa.challengeAndVerify({ factorId, code: input.code });
-      if (mfaError) return await deny("code");
+      if (mfaError) return await deny("code", first.user?.id);
     }
 
     const final = await deps.loadFacts();
-    if (!first.user || final.user?.id !== first.user.id) return await deny("user-changed");
+    if (!first.user || final.user?.id !== first.user.id) return await deny("user-changed", first.user?.id);
     const decision = decideAdminAccess(final);
-    if (!decision.ok) return await deny(`final-${decision.reason}`);
+    if (!decision.ok) return await deny(`final-${decision.reason}`, first.user.id);
     return { ok: true };
   } catch {
     return await deny("error");
