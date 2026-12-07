@@ -10,9 +10,10 @@ import { fakeStripe, PRICE_MONTH, PRICE_YEAR, subscriptionObj } from "./helpers/
 const U = "11111111-1111-4111-8111-111111111111";
 const h = vi.hoisted(() => ({ session: vi.fn(), deps: null as null | { stripe: unknown; db: unknown }, built: true }));
 // FEATURE_BUILT como un Proxy que lee `h.built` en cada acceso: una prueba puede cerrar la puerta de lanzamiento sin recargar módulos.
+// Con `h.built = false` simula una función de Control sin construir (control.import), aunque en el código real ya estén todas.
 vi.mock("@/content/feature-build", async (orig) => {
   const real = (await orig()) as { FEATURE_BUILT: Record<string, boolean> };
-  return { ...real, FEATURE_BUILT: new Proxy(real.FEATURE_BUILT, { get: (t, k) => (h.built ? true : t[k as string]) }) };
+  return { ...real, FEATURE_BUILT: new Proxy(real.FEATURE_BUILT, { get: (t, k) => (h.built ? true : k === "control.import" ? false : t[k as string]) }) };
 });
 vi.mock("@/server/session", () => ({ requireSessionUser: h.session }));
 vi.mock("@/server/billing/deps", () => ({ billingDeps: () => h.deps }));
