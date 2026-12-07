@@ -131,6 +131,12 @@ describe("páginas inglesas de países, marketplaces y soluciones", () => {
     }
   });
 
+  it("la portada inglesa enlaza todos sus países y soluciones (las etiquetas coinciden con las del registro)", async () => {
+    const { homeEn } = await import("@/content/intl/home-en");
+    for (const l of homeEn.markets.list()) expect(l.href, l.label).toMatch(/^\/en\/countries\//);
+    for (const l of homeEn.incidents.list()) expect(l.href, l.label).toMatch(/^\/en\/solutions\//);
+  });
+
   it("los menús ingleses listan exactamente las páginas inglesas y solo enlazan a /en/", () => {
     expect(enRegistry.countries.map((i) => i.href)).toEqual(enPagesOf("pais").map(enPathOf));
     expect(enRegistry.marketplaces.map((i) => i.href)).toEqual(enPagesOf("marketplace").map(enPathOf));
@@ -174,6 +180,11 @@ describe("páginas inglesas de países, marketplaces y soluciones", () => {
     expect(html).toContain("Official sources");
     expect(html).toContain('id="quote"');
     expect(html).toContain("What it costs");
+    // El formulario lateral no habla de Amazon.es ni de España en páginas de otros países (D-083).
+    expect(html).toContain("How do you sell, or plan to sell, in Europe?");
+    expect(html).toContain("Amazon (EU marketplaces)");
+    expect(html).not.toContain("Amazon.es");
+    expect(html).not.toContain("in Spain?");
     for (const bad of ["Preguntas frecuentes", "Fuentes oficiales", "Pedir presupuesto", "Inicio", "Quién presta", "Cuánto cuesta"]) expect(html, bad).not.toContain(bad);
     expect(html).not.toMatch(/href="\/(servicios|paises|marketplaces|soluciones|herramientas|blog|presupuesto)\//);
     const esPage = getPage("pais", "alemania")!;

@@ -59,6 +59,11 @@ export type Ui = {
     roles: { code: string; label: string }[];
     channels: string;
     channelOptions: { code: string; label: string }[];
+    /**
+     * Variante para páginas que no son sobre España (países y canales ingleses, D-083): la pregunta de canales y las opciones
+     * de «Amazon» y de IVA hablan de Europa, no de Amazon.es ni del IVA español. Solo el inglés la define.
+     */
+    europe?: { channels: string; channelOptions: { code: string; label: string }[]; needs: { code: string; label: string }[] };
     need: string;
     needs: { code: string; label: string }[];
     product: string;
@@ -244,6 +249,11 @@ export const ui: Record<FormLocale, Ui> = {
       roles: opts(roleCodes, roles.en),
       channels: "How do you sell, or plan to sell, in Spain?",
       channelOptions: opts(channelCodes, channelLabels.en),
+      europe: {
+        channels: "How do you sell, or plan to sell, in Europe?",
+        channelOptions: opts(channelCodes, ["Amazon (EU marketplaces)", "Own online shop", "Other marketplaces", "Retail or B2B distributors"]),
+        needs: opts(needCodes, ["EPR authorised representative", "Packaging registration", "VAT registration", "Fiscal representative", "GPSR / product safety", "E-commerce lawyer", "Selling on Amazon in Europe", "Not sure yet"]),
+      },
       need: "What do you need?",
       needs: opts(needCodes, needLabels.en),
       product: "What products do you sell?",
