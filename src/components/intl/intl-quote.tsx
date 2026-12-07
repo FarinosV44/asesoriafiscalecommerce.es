@@ -22,8 +22,9 @@ const empty: Sel = { country: "", role: [], channels: [], needs: [], product: ""
  * Presupuesto internacional en 3 pasos (#40). Sin documentos ni datos de terceros; el servicio y el idioma llegan precargados.
  * Envía al mismo /api/leads con funnel "intl" y el idioma, para medir por idioma, servicio y origen sin datos personales en analítica.
  */
-export function IntlQuote({ locale, need, id = "quote" }: { locale: FormLocale; need?: string; id?: string }) {
-  const t = ui[locale].form;
+export function IntlQuote({ locale, need, id = "quote", context = "spain" }: { locale: FormLocale; need?: string; id?: string; /** «europe»: páginas de países y canales, sin Amazon.es ni IVA español en las opciones (solo inglés). */ context?: "spain" | "europe" }) {
+  const base = ui[locale].form;
+  const t = context === "europe" && base.europe ? { ...base, ...base.europe } : base;
   const [step, setStep] = useState(0);
   const [sel, setSel] = useState<Sel>(empty);
   const [contact, setContact] = useState({ name: "", company: "", email: "", phone: "", message: "" });

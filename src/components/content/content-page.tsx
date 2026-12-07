@@ -123,7 +123,7 @@ export function ContentPageView({ page, path, en }: { page: ContentPage; path: s
             </a>
           </div>
           <div className="lg:col-span-5">
-            {en ? <IntlQuote locale="en" need={en.need} /> : page.offer?.need ? <IntlQuote locale="es" need={page.offer.need} /> : <QuickQuote preset={page.quote} />}
+            {en ? <IntlQuote locale="en" need={en.need} context="europe" /> : page.offer?.need ? <IntlQuote locale="es" need={page.offer.need} /> : <QuickQuote preset={page.quote} />}
           </div>
         </div>
       </section>
