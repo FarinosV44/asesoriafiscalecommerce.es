@@ -12,7 +12,7 @@ const PHASE_TONE: Record<PhaseStatus, PillTone> = { pending: "neutral", done: "o
 const ITEM_TONE: Record<ItemStatus, PillTone> = { pending: "neutral", received: "ok", not_applicable: "neutral" };
 
 /**
- * Seguimiento del alta de un encargo, SOLO LECTURA (D-093): las siete fases con su estado, fecha, nota del equipo y, donde una fuente oficial lo
+ * Seguimiento del alta de un encargo, SOLO LECTURA (D-095): las siete fases con su estado, fecha, nota del equipo y, donde una fuente oficial lo
  * dice, el plazo legal; y la lista de documentos del tipo de empresa con el estado de cada uno. Componente de servidor: la lista de documentos
  * (checklist-content) no viaja al navegador. La fase actual lleva `aria-current="step"`. Tarjetas a la misma altura (`h-full` en una rejilla),
  * texto que se parte (`wrap-anywhere`) y ninguna anchura fija, de 320 a 1920 px.

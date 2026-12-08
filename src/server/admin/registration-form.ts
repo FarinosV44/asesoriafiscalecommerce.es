@@ -3,7 +3,7 @@ import { isIsoDay, isPhaseId, isPhaseStatus, parseNote, type PhaseId, type Phase
 import { isUuid } from "./query";
 
 /**
- * Entrada de las acciones del seguimiento del alta (D-093), validada ANTES de llamar a la base: uuid, fase y estado de la lista cerrada, fecha real,
+ * Entrada de las acciones del seguimiento del alta (D-095), validada ANTES de llamar a la base: uuid, fase y estado de la lista cerrada, fecha real,
  * nota acotada y de una línea, documento de la lista y tipo de empresa. Pura (sin Next ni Supabase) y con resultado cerrado. La base de datos vuelve a
  * exigir lo mismo (admin_registration_*).
  */
@@ -71,9 +71,11 @@ export function registrationReason(message: string): string {
   if (/registration_phase_order/.test(message)) return "reg-orden";
   if (/registration_phase_reopen/.test(message)) return "reg-reabrir";
   if (/registration_phase_na/.test(message)) return "reg-no-aplica";
+  if (/registration_phase_date_order/.test(message)) return "reg-fecha-orden";
   if (/registration_phase_date/.test(message)) return "reg-fecha";
   if (/registration_note_invalid|registration_phases_note_check/.test(message)) return "reg-nota";
   if (/registration_engagement_missing/.test(message)) return "reg-no-existe";
+  if (/registration_engagement_draft/.test(message)) return "reg-borrador";
   if (/engagement_closed/.test(message)) return "reg-cerrado";
   if (/registration_phase_invalid/.test(message)) return "reg-fase";
   if (/registration_item_invalid/.test(message)) return "reg-documento";
@@ -83,14 +85,16 @@ export function registrationReason(message: string): string {
 
 export const REGISTRATION_MESSAGES = {
   "reg-fase-ok": { tone: "ok", text: "Fase actualizada. Se ha avisado al cliente por correo si el envío está configurado." },
-  "reg-fase-ok-sin-aviso": { tone: "ok", text: "Fase actualizada. No se ha enviado correo: el cliente ya la tenía así o no hay correo disponible." },
-  "reg-sin-cambio": { tone: "ok", text: "Sin cambios: la fase ya estaba así." },
+  "reg-fase-ok-sin-aviso": { tone: "ok", text: "Fase actualizada. No se ha enviado correo: solo se avisa cuando cambia el estado de la fase (no por cambiar la fecha o la nota) y si hay correo disponible." },
+  "reg-sin-cambio": { tone: "ok", text: "Sin cambios: ya estaba así." },
   "reg-documento-ok": { tone: "ok", text: "Documento actualizado." },
   "reg-tipo-ok": { tone: "ok", text: "Tipo de empresa guardado." },
   "reg-id": { tone: "error", text: "El identificador del encargo no es válido." },
   "reg-fase": { tone: "error", text: "Fase o estado no válidos." },
   "reg-fecha": { tone: "error", text: "La fecha de la fase debe ser AAAA-MM-DD, real y no futura." },
   "reg-nota": { tone: "error", text: "La nota debe ser una sola línea de hasta 300 caracteres, sin caracteres de control." },
+  "reg-fecha-orden": { tone: "error", text: "La fecha no puede ser anterior a la de una fase anterior hecha ni posterior a la de una fase posterior hecha." },
+  "reg-borrador": { tone: "error", text: "El encargo está en borrador: el seguimiento empieza cuando se envía al cliente." },
   "reg-orden": { tone: "error", text: "Antes hay que completar (o marcar «no aplica») las fases anteriores." },
   "reg-reabrir": { tone: "error", text: "No se puede reabrir esa fase mientras una posterior esté hecha o marcada «no aplica»: reabre antes las posteriores." },
   "reg-no-aplica": { tone: "error", text: "Esa fase no admite «no aplica»." },

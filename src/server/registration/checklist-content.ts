@@ -2,7 +2,7 @@ import "server-only";
 import type { DocumentCategory } from "@/lib/documents/rules";
 
 /**
- * Lista de documentos para el alta de una empresa de comercio electrónico, por tipo de empresa (D-093), en español de España e inglés natural
+ * Lista de documentos para el alta de una empresa de comercio electrónico, por tipo de empresa (D-095), en español de España e inglés natural
  * (D-066). SOLO servidor: el contenido es nuestro trabajo jurídico (qué pedimos y por qué) y no viaja en ningún JavaScript del navegador; lo leen
  * el área privada (`/app/servicios/encargos/[id]/`) y el panel (`/admin/gestion/[id]/`) desde componentes de servidor.
  *
@@ -75,6 +75,11 @@ export const SOURCES = {
   },
   aeatRoi: {
     label: { es: "AEAT, sede: Registro de operadores intracomunitarios (ROI) y modelo 036; a verificar la prueba de actividad que se pide", en: "AEAT: register of intra-EU operators (ROI) and form 036; the activity proof requested is to be verified" },
+    url: null,
+    check: "to_verify",
+  },
+  livaRepresentative: {
+    label: { es: "Ley del IVA, art. 164.Uno.7.º (representante fiscal de quien no está establecido en la UE) y art. 47 LGT; a verificar con la AEAT los Estados con asistencia mutua", en: "Spanish VAT Act, art. 164.Uno.7 (tax representative for businesses not established in the EU) and art. 47 of the General Tax Act; the mutual-assistance States are to be verified with the AEAT" },
     url: null,
     check: "to_verify",
   },
@@ -191,8 +196,8 @@ const REP_NIE: ChecklistItem = {
   requirement: "case",
   title: { es: "NIE o NIF tipo M del representante, si va a firmar él", en: "Representative's NIE or M-type tax ID, if they will sign" },
   why: {
-    es: "Si el representante firma él mismo ante la AEAT y no tiene número de identificación español, hay que pedírselo antes o a la vez. Si firma otra persona con poder, no hace falta.",
-    en: "If the representative signs in person before the AEAT and has no Spanish identification number, one has to be requested first or at the same time. If someone else signs under a power of attorney, it is not needed.",
+    es: "Si el representante firma él mismo ante la AEAT y no tiene número de identificación español, hay que pedírselo antes o a la vez. Si firma otra persona con poder, puede no hacer falta; lo confirmamos.",
+    en: "If the representative signs in person before the AEAT and has no Spanish identification number, one has to be requested first or at the same time. If someone else signs under a power of attorney, it may not be needed; we confirm it.",
   },
   issuer: { es: "La AEAT o la Policía Nacional, según el tipo de número.", en: "The AEAT or the National Police, depending on the type of number." },
   source: SOURCES.aeatPersons,
@@ -209,6 +214,19 @@ const POWER_OF_ATTORNEY: ChecklistItem = {
   },
   issuer: { es: "Un notario, o se otorga y registra ante la AEAT, según la vía que se acuerde.", en: "A notary, or granted and registered with the AEAT, depending on the route agreed." },
   source: SOURCES.aeatRepresentation,
+  upload: "power_of_attorney",
+};
+
+const FISCAL_REPRESENTATIVE: ChecklistItem = {
+  id: "fiscal_rep_appointment",
+  requirement: "case",
+  title: { es: "Nombramiento y aceptación del representante fiscal en España (IVA)", en: "Appointment and acceptance of the tax representative in Spain (VAT)" },
+  why: {
+    es: "Una empresa que no está establecida en la UE suele tener que nombrar a un representante fiscal para el IVA (art. 164.Uno.7.º de la Ley del IVA), salvo que esté en un Estado con asistencia mutua análoga a la de la UE. Según el caso, hay que firmar el nombramiento y la aceptación del representante. Lo confirmamos en tu expediente. ECC no firma ni acepta ningún nombramiento mientras no hayamos revisado el encargo y aceptado el servicio.",
+    en: "A company that is not established in the EU usually has to appoint a tax representative for VAT (art. 164.Uno.7 of the Spanish VAT Act), unless it is in a State with mutual assistance similar to the EU's. Depending on the case, the appointment and the representative's acceptance have to be signed. We confirm it in your file. ECC does not sign or accept any appointment until we have reviewed the engagement and accepted the service.",
+  },
+  issuer: { es: "La empresa y el representante fiscal, entre sí (el nombramiento se documenta por escrito).", en: "The company and the tax representative, between themselves (the appointment is documented in writing)." },
+  source: SOURCES.livaRepresentative,
   upload: "power_of_attorney",
 };
 
@@ -238,9 +256,22 @@ const SPANISH_NIF: ChecklistItem = {
   upload: "vat_certificate",
 };
 
+const LEGALISATION_EU: ChecklistItem = {
+  id: "eu_legalisation",
+  requirement: "case",
+  title: { es: "Apostilla o legalización de los documentos de la sociedad, según el caso", en: "Apostille or legalisation of the company documents, depending on the case" },
+  why: {
+    es: "El Reglamento (UE) 2016/1191 simplifica la circulación de ciertos documentos públicos entre Estados de la UE, pero, según nuestra lectura, no alcanza a los documentos del registro mercantil. Por eso puede hacer falta una apostilla o una legalización aunque la sociedad sea de la UE; depende del documento y del país. Lo confirmamos en tu expediente.",
+    en: "Regulation (EU) 2016/1191 simplifies the circulation of certain public documents between EU Member States but, as we read it, it does not cover company-register documents. So an apostille or legalisation may still be needed even if the company is from the EU; it depends on the document and the country. We confirm it in your file.",
+  },
+  issuer: { es: "La autoridad que designe el país de la sociedad para apostillar o legalizar.", en: "The authority the company's country designates to issue apostilles or legalisations." },
+  source: SOURCES.eu2016,
+  upload: "other",
+};
+
 const APOSTILLE_EU_NOTE: Bilingual = {
-  es: "Los documentos públicos de otro Estado de la UE suelen circular sin apostilla; si hace falta alguna formalidad, te lo diremos.",
-  en: "Public documents from another EU Member State usually circulate without an apostille; if any formality is needed, we will tell you.",
+  es: "En la UE, la apostilla o la legalización puede hacer falta o no según el documento y el país (el Reglamento 2016/1191 no cubre, según nuestra lectura, los documentos del registro mercantil): lo confirmamos en tu expediente.",
+  en: "In the EU, an apostille or legalisation may or may not be needed depending on the document and the country (as we read it, Regulation 2016/1191 does not cover company-register documents): we confirm it in your file.",
 };
 
 export interface TypeChecklist {
@@ -253,13 +284,13 @@ export interface TypeChecklist {
 const CHECKLISTS: Record<CompanyType, TypeChecklist> = {
   non_eu: {
     type: "non_eu",
-    items: [INCORPORATION, GOOD_STANDING, TAX_RESIDENCE, APOSTILLE, TRANSLATION, REP_PASSPORT, REP_NIE, POWER_OF_ATTORNEY, ACTIVITY_PROOF],
+    items: [INCORPORATION, GOOD_STANDING, TAX_RESIDENCE, APOSTILLE, TRANSLATION, REP_PASSPORT, REP_NIE, POWER_OF_ATTORNEY, FISCAL_REPRESENTATIVE, ACTIVITY_PROOF],
     note: null,
   },
-  // Igual que la de fuera de la UE menos la apostilla; la traducción de los documentos societarios sigue haciendo falta cuando se exige.
+  // Como la de fuera de la UE, pero la apostilla pasa a «según el caso» (a verificar) y no hay representante fiscal obligatorio por el IVA.
   eu: {
     type: "eu",
-    items: [INCORPORATION, GOOD_STANDING, TAX_RESIDENCE, TRANSLATION, REP_PASSPORT, REP_NIE, POWER_OF_ATTORNEY, ACTIVITY_PROOF],
+    items: [INCORPORATION, GOOD_STANDING, TAX_RESIDENCE, LEGALISATION_EU, TRANSLATION, REP_PASSPORT, REP_NIE, POWER_OF_ATTORNEY, ACTIVITY_PROOF],
     note: APOSTILLE_EU_NOTE,
   },
   // Solo el alta en el ROI (036) y la prueba de la actividad intracomunitaria.

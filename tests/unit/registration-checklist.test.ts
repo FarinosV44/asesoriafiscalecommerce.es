@@ -1,5 +1,5 @@
 /**
- * Lista de documentos del alta por tipo de empresa (D-093): contenido SOLO de servidor, en español e inglés, pendiente de revisión jurídica.
+ * Lista de documentos del alta por tipo de empresa (D-095): contenido SOLO de servidor, en español e inglés, pendiente de revisión jurídica.
  *  - Paridad ES/EN (mismos campos con texto en los dos idiomas) y toda partida con motivo, emisor, obligatoriedad y fuente.
  *  - «Obligatorio» solo con una fuente oficial LEÍDA; lo no verificado es «según el caso».
  *  - Contenido por tipo (fuera de la UE, UE, UE con NIF español) tal y como lo pidió el propietario; sin apostilla en la UE.
@@ -90,13 +90,19 @@ describe("«obligatorio» solo con fuente oficial leída", () => {
 describe("contenido por tipo de empresa", () => {
   const ids = (t: (typeof COMPANY_TYPES)[number]) => checklistFor(t).items.map((i) => i.id);
 
-  it("fuera de la UE: constitución, vigencia, residencia fiscal, apostilla, traducción jurada, pasaporte, NIE, poder y actividad", () => {
-    expect(ids("non_eu")).toEqual(["incorporation", "good_standing", "tax_residence", "apostille", "sworn_translation", "rep_passport", "rep_nie", "power_of_attorney", "activity_proof"]);
+  it("fuera de la UE: constitución, vigencia, residencia fiscal, apostilla, traducción jurada, pasaporte, NIE, poder, representante fiscal y actividad", () => {
+    expect(ids("non_eu")).toEqual(["incorporation", "good_standing", "tax_residence", "apostille", "sworn_translation", "rep_passport", "rep_nie", "power_of_attorney", "fiscal_rep_appointment", "activity_proof"]);
   });
 
-  it("UE: lo mismo menos la apostilla; la traducción de los documentos societarios sigue", () => {
-    expect(ids("eu")).toEqual(ids("non_eu").filter((i) => i !== "apostille"));
+  it("UE: como fuera de la UE, pero la apostilla es «según el caso» (a verificar) y sin nombramiento de representante fiscal; la traducción sigue", () => {
+    expect(ids("eu")).toEqual(["incorporation", "good_standing", "tax_residence", "eu_legalisation", "sworn_translation", "rep_passport", "rep_nie", "power_of_attorney", "activity_proof"]);
     expect(ids("eu")).toContain("sworn_translation");
+    const leg = checklistFor("eu").items.find((i) => i.id === "eu_legalisation");
+    expect(leg?.requirement).toBe("case");
+    expect(leg?.source).toBe(SOURCES.eu2016);
+    expect(leg?.source.check).toBe("to_verify");
+    expect(leg?.why.es).toMatch(/no alcanza a los documentos del registro mercantil/);
+    expect(leg?.why.en).toMatch(/does not cover company-register documents/);
     expect(checklistFor("eu").note?.es).toMatch(/apostilla/i);
     expect(checklistFor("eu").note?.en).toMatch(/apostille/i);
     expect(checklistFor("non_eu").note).toBeNull();
@@ -105,15 +111,35 @@ describe("contenido por tipo de empresa", () => {
   it("UE con NIF español: solo el alta en el ROI (036) y la prueba de actividad intracomunitaria; sin documentos societarios ni apostilla", () => {
     const list = checklistFor("eu_with_nif").items;
     expect(list.map((i) => i.id)).toContain("intra_eu_activity");
-    for (const forbidden of ["incorporation", "apostille", "good_standing", "tax_residence", "sworn_translation"]) expect(list.map((i) => i.id)).not.toContain(forbidden);
+    for (const forbidden of ["incorporation", "apostille", "eu_legalisation", "good_standing", "tax_residence", "sworn_translation"]) expect(list.map((i) => i.id)).not.toContain(forbidden);
     expect(list.length).toBeLessThan(checklistFor("eu").items.length);
+  });
+
+  it("fuera de la UE hay un nombramiento y aceptación del representante fiscal, «según el caso», con fuente sin verificar, y sin prometer que ECC firme", () => {
+    const rep = checklistFor("non_eu").items.find((i) => i.id === "fiscal_rep_appointment")!;
+    expect(rep.requirement).toBe("case");
+    expect(rep.source).toBe(SOURCES.livaRepresentative);
+    expect(rep.source.check).toBe("to_verify");
+    expect(rep.why.es).toMatch(/164\.Uno\.7/);
+    expect(rep.why.en).toMatch(/164\.Uno\.7/);
+    expect(rep.why.es).toMatch(/asistencia mutua/);
+    expect(rep.why.es).toMatch(/ECC no firma ni acepta ningún nombramiento mientras no hayamos revisado el encargo/);
+    expect(rep.why.en).toMatch(/ECC does not sign or accept any appointment until we have reviewed the engagement/);
+    for (const t of ["eu", "eu_with_nif"] as const) expect(checklistFor(t).items.map((i) => i.id)).not.toContain("fiscal_rep_appointment");
+  });
+
+  it("el NIE del representante no se da por innecesario cuando firma otra persona: «puede no hacer falta; lo confirmamos»", () => {
+    const nie = checklistFor("non_eu").items.find((i) => i.id === "rep_nie")!;
+    expect(nie.why.es).toMatch(/puede no hacer falta; lo confirmamos/);
+    expect(nie.why.en).toMatch(/may not be needed; we confirm it/);
   });
 
   it("cada tipo tiene etiqueta en los dos idiomas", () => {
     for (const t of COMPANY_TYPES) for (const lang of ["es", "en"] as const) expect(COMPANY_TYPE_LABEL[t][lang].length).toBeGreaterThan(10);
   });
 
-  it("la apostilla y la legalización son obligatorias solo fuera de la UE, con la fuente de la AEAT leída", () => {
+  it("la apostilla y la legalización son obligatorias solo fuera de la UE, con la fuente de la AEAT leída; en la UE no se da por obligatoria", () => {
+    for (const t of ["eu", "eu_with_nif"] as const) for (const i of checklistFor(t).items) if (/apostille|legalisation/.test(i.id)) expect(i.requirement, i.id).toBe("case");
     const a = checklistFor("non_eu").items.find((i) => i.id === "apostille");
     expect(a?.requirement).toBe("mandatory");
     expect(a?.source).toBe(SOURCES.aeatForeign);

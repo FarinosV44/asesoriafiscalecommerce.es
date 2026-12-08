@@ -134,6 +134,7 @@ cuenta-amazon-suspendida, fondos-retenidos-amazon, registro-lucid-alemania, insp
 | evaluador-amazon-fba | Evaluador Amazon FBA: IVA, EPR y GPSR según tu programa | I | No |
 | calculadora-costes-expansion | Calculadora de expansión ecommerce: trámites por país al año | I | No |
 | calendario-fiscal-ecommerce | Calendario de OSS, IOSS, 349 e Intrastat para vender en la UE | I, E | Resuelto en el árbol de trabajo (c2) |
+| hoja-ruta-vender-europa | Hoja de ruta para vender online en Europa desde España (D-090) | I, E | Bajo: sin «autónomo» ni «franquicia de IVA» en title, H1, slug ni meta. «alta en el ROI» (320/mes en DinoRANK, 08/12/2026) vive dentro del paso del ROI, no en el título; «registro LUCID» se queda en la solución de Alemania. El paso de franquicia transfronteriza explica que no está disponible: no se apunta a «franquicia iva» |
 | calculadora-iva-paises-ue | Calculadora de IVA de los 27 países de la UE | I | **Medio** |
 | evaluador-dac7 | ¿Informa Amazon, Etsy o eBay de mis ventas? Evaluador DAC7 | D, I, particulares | Bajo |
 | evaluador-representante-fiscal | ¿Necesito representante fiscal para el IVA? Evaluador gratis | E | No |
@@ -185,7 +186,7 @@ AFD ya se compromete a no trabajar: Amazon, marketplaces, OSS/IOSS, registro de 
 | calendario fiscal autónomos | 90 + 70 | AFD | /herramientas/calendario-fiscal-ecommerce/ | Resuelto en árbol de trabajo (title, H1, meta, lógica c2); ver 7.3 por el slug |
 | modelo 369 / OSS / IOSS | 1.300+ | ECC | /servicios/oss-ioss/ | Mantener |
 | modelo 349 | — | Compartida: ECC para entregas de bienes; AFD para servicios a empresas UE | /servicios/intrastat-roi-vies/ | Mantener; H1 ya habla de «vendedores online» |
-| alta en el ROI / NIF-IVA | 210 | Compartida con el mismo criterio que el 349 | /servicios/intrastat-roi-vies/ | Mantener |
+| alta en el ROI / NIF-IVA | 210 | Compartida con AFD, igual que el 349; **ECC solo con el ángulo de empresa que vende bienes en la UE** (D-091, pendiente de confirmación del propietario) | /servicios/intrastat-roi-vies/ (comercial) y /blog/alta-en-el-roi/ (guía) | Guía nueva el 08/12/2026; ver sección 11 |
 | número iva intracomunitario | 880 (+~900) | ECC (D-044) | plan editorial | Mantener, con ángulo «para vender a empresas de otros países»; AFD no la reclama |
 | inversión del sujeto pasivo | 2.900 (SEO.md) | Compartida: ECC bienes intracomunitarios y Amazon; AFD servicios, obras y factura a cliente extranjero | plan editorial | **Especializar intención** (sección 8) |
 | vender en amazon sin ser autónomo | ~600 | ECC (D-044), con frontera | plan editorial + FAQ de /blog/como-vender-en-amazon/ | **Especializar intención** (sección 7.2) |
@@ -283,3 +284,22 @@ Pendiente del propietario:
 ## 10. Seguimiento
 
 Cuando se dé de alta el proyecto en DinoRANK con Search Console, vigilar con `canibalizaciones` y tracking: asesoría fiscal online, calculadora iva, calendario fiscal autónomos, vender en amazon sin ser autónomo, inversión del sujeto pasivo, verifactu, modelo 349. Si una URL de ECC aparece en el top 30 de una palabra de AFD, se ajusta el title de ECC, no el de AFD. Pedir a AFD que haga lo mismo con modelo 369, OSS, IOSS, intrastat y número iva intracomunitario. Repetir la lectura de la web de AFD cuando su dominio resuelva.
+
+## 11. Ajustes del 08/12/2026 (D-091)
+
+Datos del propietario: Search Console, últimos 28 días (148 consultas), y DinoRANK (ES, 08/12/2026). Impresiones y posición media; los volúmenes mensuales son de DinoRANK. Un objetivo por consulta, para que dos páginas nuestras no compitan.
+
+| Consulta | Datos | URL objetivo | Cambio |
+|---|---|---|---|
+| alta en el roi, alta roi, dar de alta en el roi, darse de alta en el roi, alta roi aeat, comprobar alta roi, alta en el roi con efectos retroactivos | 320 / 320 / 170 / 170 / 210 / 70 / 20 al mes; SERP de la Agencia Tributaria, infoautónomos y gestorías | /blog/alta-en-el-roi/ (nueva) | Palabra compartida con AFD; ECC solo con el ángulo «empresa que vende bienes en la UE» (misma regla que el 349), pendiente de confirmación del propietario. El autónomo que solo presta servicios a empresas de la UE queda fuera del ángulo. /servicios/intrastat-roi-vies/ sigue siendo la página comercial y enlaza a la guía |
+| vender en amazon alemania desde españa | 9 impresiones, posición 39 (24 en DinoRANK días antes) | /blog/requisitos-vender-amazon-alemania/ | Title «IVA y LUCID» (el representante queda en el H1 y en el cuerpo), intro que responde la consulta, tabla por stock, representante autorizado, FAQ con la frase exacta |
+| como vender en amazon desde españa | 880 al mes, posición 55-80 | /blog/como-vender-en-amazon/ | Title, H1, intro y FAQ con venta a la UE; sin ampliar alta, cuota ni tarifa plana (7.8) |
+| vender en amazon, requisitos para vender en amazon | 32 impr. pos. 69; 8 impr. pos. 76 | sin cambio | Genéricas: las comparten el pilar y /blog/vender-en-amazon-sin-ser-autonomo/. No se retoca para no abrir canibalización |
+| partita iva spagnola, partita iva spagna, partita iva in spagna | 15 impr. pos. 13,5; 52 para «in spagna» | /it/partita-iva-spagnola/ | Title «per aziende italiane», H1 con «come aprirla in Spagna», pasos de NIF con N, 036 y ROI, tres FAQ |
+| fiscal representation spain, fiscal representative | 24 impr. pos. 57; 20 impr. pos. 58 | /en/fiscal-representative-spain/ | Title con «Fiscal representation in Spain», intro y FAQ. La herramienta /en/tools/fiscal-representative-checker/ cede la palabra (pasa a «do i need a fiscal representative in spain») y /servicios/representacion-fiscal/ enlaza a la página inglesa |
+| representante autorizado | 21 impr. pos. 61 | /servicios/representante-autorizado-epr/ | Title con «EPR de envases», intro y FAQ que definen el término. Es ambiguo (GPSR, Hacienda), por eso el title lo acota |
+| iva amazon fba | 17 impr. pos. 80 | /marketplaces/amazon-fba/ | Title y H1 con «IVA en Amazon FBA», FAQ «¿Qué IVA se paga con Amazon FBA?». No /marketplaces/amazon-fbm/ (el stock se queda en España, otra intención) ni el evaluador (herramienta) |
+| gemachtigd vertegenwoordiger epr | 8 impr. pos. 34 | /nl/epr-vertegenwoordiger-spanje/ | Title, H1, intro y FAQ con «gemachtigde vertegenwoordiger» (la forma gramatical; Google trata las dos igual) |
+| how to sell on amazon spain | 8 impr. pos. 19 | /en/selling-on-amazon-spain/ | Title, H1, intro y FAQ «How do I sell on Amazon Spain from abroad?» |
+
+Seguimiento: añadir estas consultas al tracking de DinoRANK y revisar a las cuatro semanas (07/01/2027) con `canibalizaciones`. Si /marketplaces/amazon-paneuropeo/ o el blog de stock aparecen para «iva amazon fba», se ajusta el de menor intención, no el objetivo.

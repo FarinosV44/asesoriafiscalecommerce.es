@@ -15,6 +15,7 @@ const ADMIN = "55555555-5555-4555-8555-555555555555"; // administrador: tampoco 
 let t: TestDb;
 let caseId: string;
 let entityA: string; // empresa de A (dominio del área privada, D1)
+let engagementA: string; // su encargo, ya enviado (el seguimiento del alta no se ve en un borrador)
 
 /** Consulta que, ejecutada por B, devolvería datos de A si la RLS fallara. */
 const OWNED: Record<string, () => [string, unknown[]]> = {
@@ -48,6 +49,10 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   products: () => [`select id from public.products where entity_id = $1`, [entityA]],
   // Calendario (*_calendar.sql): el enlace .ics de A (el cliente lee sus filas, nunca token_hash).
   calendar_feed_tokens: () => [`select user_id from public.calendar_feed_tokens where entity_id = $1`, [entityA]],
+  // Seguimiento del alta (*_registration_tracker.sql): cuelga del encargo de A; el cliente solo lee (columnas sin updated_by), el personal escribe por funciones.
+  registration_trackers: () => [`select engagement_id from public.registration_trackers where engagement_id = $1`, [engagementA]],
+  registration_phases: () => [`select phase from public.registration_phases where engagement_id = $1`, [engagementA]],
+  registration_checklist: () => [`select item from public.registration_checklist where engagement_id = $1`, [engagementA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
 const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events", "entity_account_managers", "web_leads"];
@@ -77,7 +82,12 @@ beforeAll(async () => {
   );
   entityA = (await t.one<{ id: string }>(`insert into public.entities (billing_owner_id, legal_name, country_of_establishment) values ($1, 'Acme GmbH', 'DE') returning id`, [A])).id;
   await t.db.query(`insert into public.entity_members (entity_id, user_id, role) values ($1, $2, 'owner')`, [entityA, A]);
-  await t.db.query(`insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-0001', '{oss-returns}', 'direct')`, [entityA]);
+  engagementA = (await t.one<{ id: string }>(`insert into public.engagements (entity_id, reference, scopes, mode) values ($1, 'ECC-E-2026-0001', '{oss-returns}', 'direct') returning id`, [entityA])).id;
+  // Seguimiento del alta: el encargo se envía y el personal (service_role, administrador) escribe SOLO por las funciones admin_registration_*.
+  await t.asService(`select public.admin_engagement_transition($1, 'a@x.test', $2, 'sent', null)`, [ADMIN, engagementA]);
+  await t.asService(`select public.admin_registration_type_set($1, 'a@x.test', $2, 'non_eu')`, [ADMIN, engagementA]);
+  await t.asService(`select * from public.admin_registration_phase_set($1, 'a@x.test', $2, 'documents_received', 'done', (now() at time zone 'Europe/Madrid')::date, 'Recibidos')`, [ADMIN, engagementA]);
+  await t.asService(`select public.admin_registration_item_set($1, 'a@x.test', $2, 'incorporation', 'received')`, [ADMIN, engagementA]);
   // Gestor de cuenta (D-081): tabla solo de servidor; el cliente la alcanza solo por entity_account_manager (account-manager-migration.test.ts).
   await t.db.query(`insert into public.entity_account_managers (entity_id, staff_user_id, assigned_by) values ($1, $2, $3)`, [entityA, S1, ADMIN]);
   await t.db.query(`insert into public.country_registrations (entity_id, country, kind) values ($1, 'DE', 'vat')`, [entityA]);

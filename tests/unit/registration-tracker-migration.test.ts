@@ -1,5 +1,5 @@
 /**
- * supabase/migrations/20261208150000_registration_tracker.sql (D-093) sobre PGlite: seguimiento del alta de un encargo y lista de documentos.
+ * supabase/migrations/20261208160000_registration_tracker.sql (D-095) sobre PGlite: seguimiento del alta de un encargo y lista de documentos.
  *  - RLS: el cliente (owner y admin de la empresa) LEE solo lo de sus encargos no borradores; un miembro, un visor, otra empresa y anon no leen
  *    nada; nadie del lado cliente escribe (ni con service_role directo a las tablas: solo las funciones).
  *  - Las tres funciones: solo service_role y administrador activo; auditan solo ids y estados (nunca la nota); rechazan un encargo cerrado.
@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { PHASES } from "@/lib/registration/phases";
 import { createTestDb, migrationFiles, migrationsDir, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
-const MIGRATION = "20261208150000_registration_tracker";
+const MIGRATION = "20261208160000_registration_tracker";
 const ADMIN = "f5000000-0000-4000-8000-000000000001";
 const SUPPORT = "f5000000-0000-4000-8000-000000000002";
 const OWNER = "f5000000-0000-4000-8000-000000000003";
@@ -36,10 +36,16 @@ const create = (entity: string) =>
 const toSent = (id: string) => t.asService(`select public.admin_engagement_transition($1, 'a@x.test', $2, 'sent', null)`, [ADMIN, id]);
 
 const setPhase = (phase: string, status: string, on: string | null = null, note: string | null = null, eng = () => ENG, admin = ADMIN) =>
-  t.asService<{ o_changed: boolean; o_revision: number }>(`select * from public.admin_registration_phase_set($1, 'a@x.test', $2, $3, $4, $5::date, $6)`, [admin, eng(), phase, status, on, note]).then((r) => r[0]);
+  t.asService<{ o_changed: boolean; o_revision: number; o_status_changed: boolean }>(`select * from public.admin_registration_phase_set($1, 'a@x.test', $2, $3, $4, $5::date, $6)`, [admin, eng(), phase, status, on, note]).then((r) => r[0]);
 const setItem = (item: string, status: string, eng = ENG, admin = ADMIN) => t.asService<{ r: boolean }>(`select public.admin_registration_item_set($1, 'a@x.test', $2, $3, $4) as r`, [admin, eng, item, status]).then((r) => r[0].r);
 const setType = (type: string | null, eng = ENG) => t.asService<{ r: boolean }>(`select public.admin_registration_type_set($1, 'a@x.test', $2, $3) as r`, [ADMIN, eng, type]).then((r) => r[0].r);
 const audit = (action: string) => t.one<{ n: number }>(`select count(*)::int as n from public.admin_audit_log where action = $1`, [action]).then((r) => r.n);
+const COLS = {
+  registration_trackers: "engagement_id, company_type, created_at, updated_at",
+  registration_phases: "engagement_id, phase, status, occurred_on, note, revision, updated_at",
+  registration_checklist: "engagement_id, item, status, updated_at",
+} as const;
+const daysAgo = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() - n * 86_400_000));
 const madridToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
 beforeAll(async () => {
@@ -58,7 +64,7 @@ beforeAll(async () => {
 
 describe("estructura", () => {
   it("va después de la última migración anterior, tiene reversión y RLS en las tres tablas", async () => {
-    expect(MIGRATION > "20261208120000").toBe(true);
+    expect(MIGRATION > "20261208153000").toBe(true);
     expect(migrationFiles().map((f) => path.basename(f))).toContain(`${MIGRATION}.sql`);
     expect(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`))).toMatch(/drop table if exists public\.registration_trackers/);
     for (const tb of ["registration_trackers", "registration_phases", "registration_checklist"]) {
@@ -70,7 +76,12 @@ describe("estructura", () => {
         `select has_table_privilege('authenticated', $1, 'select') as s, has_table_privilege('authenticated', $1, 'insert') as i, has_table_privilege('authenticated', $1, 'update') as u, has_table_privilege('authenticated', $1, 'delete') as d`,
         [`public.${tb}`],
       );
-      expect(g, tb).toEqual({ s: true, i: false, u: false, d: false });
+      // Sin privilegio de tabla: el cliente lee solo columnas concretas (nunca updated_by, quién del equipo hizo el cambio).
+      expect(g, tb).toEqual({ s: false, i: false, u: false, d: false });
+      const cols = COLS[tb as keyof typeof COLS].split(", ");
+      for (const c of cols) expect((await t.one<{ r: boolean }>(`select has_column_privilege('authenticated', $1, $2, 'select') as r`, [`public.${tb}`, c])).r, `${tb}.${c}`).toBe(true);
+      const all = (await t.db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_schema = 'public' and table_name = $1`, [tb])).rows.map((r) => r.column_name);
+      expect(all.filter((c) => !cols.includes(c)), tb).toEqual(tb === "registration_trackers" ? [] : ["updated_by"]);
       expect((await t.one<{ a: boolean }>(`select has_table_privilege('anon', $1, 'select') as a`, [`public.${tb}`])).a, tb).toBe(false);
       const svc = await t.one<{ s: boolean; i: boolean }>(`select has_table_privilege('service_role', $1, 'select') as s, has_table_privilege('service_role', $1, 'insert') as i`, [`public.${tb}`]);
       expect(svc, tb).toEqual({ s: true, i: false });
@@ -126,15 +137,15 @@ describe("fases: orden, fechas y cambio real", () => {
     await expect(setPhase("ready_for_stock", "done", madridToday())).rejects.toThrow(/registration_phase_order/);
     expect(await audit("registration.phase")).toBe(0);
     const r = await setPhase("documents_received", "done", madridToday(), "Recibidos todos");
-    expect(r).toEqual({ o_changed: true, o_revision: 1 });
+    expect(r).toEqual({ o_changed: true, o_revision: 1, o_status_changed: true });
   });
 
   it("repetir el mismo estado, fecha y nota NO cambia nada ni audita (sirve de base al correo solo con cambios)", async () => {
     const before = await audit("registration.phase");
-    expect(await setPhase("documents_received", "done", madridToday(), "Recibidos todos")).toEqual({ o_changed: false, o_revision: 1 });
+    expect(await setPhase("documents_received", "done", madridToday(), "Recibidos todos")).toEqual({ o_changed: false, o_revision: 1, o_status_changed: false });
     expect(await audit("registration.phase")).toBe(before);
     // Otra nota es un cambio real y sube la revisión.
-    expect(await setPhase("documents_received", "done", madridToday(), "Recibidos todos y revisados")).toEqual({ o_changed: true, o_revision: 2 });
+    expect(await setPhase("documents_received", "done", madridToday(), "Recibidos todos y revisados")).toEqual({ o_changed: true, o_revision: 2, o_status_changed: false }); // solo la nota: no avisa
     expect(await audit("registration.phase")).toBe(before + 1);
   });
 
@@ -214,6 +225,45 @@ describe("encargo cerrado", () => {
   });
 });
 
+describe("encargo en borrador", () => {
+  it("no admite seguimiento: ni tipo, ni fase, ni documento (clave propia, nada escrito)", async () => {
+    await expect(setType("eu", DRAFT)).rejects.toThrow(/registration_engagement_draft/);
+    await expect(setPhase("documents_received", "done", madridToday(), null, () => DRAFT)).rejects.toThrow(/registration_engagement_draft/);
+    await expect(setItem("incorporation", "received", DRAFT)).rejects.toThrow(/registration_engagement_draft/);
+    expect(await t.one(`select count(*)::int as n from public.registration_trackers where engagement_id = $1`, [DRAFT])).toEqual({ n: 0 });
+  });
+});
+
+describe("cronología de las fechas y aviso solo con cambio de estado", () => {
+  let NEW: string;
+  beforeAll(async () => {
+    NEW = await create(E1);
+    await toSent(NEW);
+  });
+  const set = (phase: string, status: string, on: string | null = null, note: string | null = null) => setPhase(phase, status, on, note, () => NEW);
+
+  it("una fase hecha no lleva fecha anterior a la de una anterior hecha ni posterior a la de una posterior hecha", async () => {
+    expect(await set("documents_received", "done", daysAgo(3))).toMatchObject({ o_changed: true, o_status_changed: true });
+    await expect(set("nif_provisional", "done", daysAgo(4))).rejects.toThrow(/registration_phase_date_order/);
+    expect(await set("nif_provisional", "done", daysAgo(3))).toMatchObject({ o_changed: true }); // el mismo día vale
+    expect(await set("nif_definitive", "done", daysAgo(1))).toMatchObject({ o_changed: true });
+    // Mover una anterior por detrás de una posterior también se rechaza.
+    await expect(set("documents_received", "done", daysAgo(2))).rejects.toThrow(/registration_phase_date_order/); // dejaría documentos (hace 2 días) después de NIF provisional (hace 3)
+  });
+
+  it("cambiar solo la fecha o la nota cambia la fila pero NO el estado; reabrir y «pendiente» sin fila", async () => {
+    const r = await set("nif_definitive", "done", daysAgo(1), "Nota nueva");
+    expect(r).toMatchObject({ o_changed: true, o_status_changed: false });
+    expect(await set("nif_definitive", "done", daysAgo(0), "Nota nueva")).toMatchObject({ o_changed: true, o_status_changed: false });
+    expect(await set("nif_definitive", "pending")).toMatchObject({ o_changed: true, o_status_changed: true });
+    // «Pendiente» sobre una fase sin fila: no hace nada (ni fila, ni auditoría, ni revisión).
+    const before = await audit("registration.phase");
+    expect(await set("vat_registration", "pending")).toEqual({ o_changed: false, o_revision: 0, o_status_changed: false });
+    expect(await t.one(`select count(*)::int as n from public.registration_phases where engagement_id = $1 and phase = 'vat_registration'`, [NEW])).toEqual({ n: 0 });
+    expect(await audit("registration.phase")).toBe(before);
+  });
+});
+
 describe("RLS de lectura", () => {
   it("owner y admin de la empresa leen el seguimiento de su encargo (no borrador)", async () => {
     for (const who of [OWNER, ENT_ADMIN]) {
@@ -225,14 +275,14 @@ describe("RLS de lectura", () => {
 
   it("un miembro, otra empresa y anon no leen nada; sin segundo factor tampoco", async () => {
     for (const who of [MEMBER, OTHER_OWNER]) {
-      expect(await t.as(who, "aal2", `select * from public.registration_phases`), who).toEqual([]);
-      expect(await t.as(who, "aal2", `select * from public.registration_trackers where engagement_id = $1`, [ENG]), who).toEqual([]);
-      expect(await t.as(who, "aal2", `select * from public.registration_checklist`), who).toEqual([]);
+      expect(await t.as(who, "aal2", `select ${COLS.registration_phases} from public.registration_phases`), who).toEqual([]);
+      expect(await t.as(who, "aal2", `select ${COLS.registration_trackers} from public.registration_trackers where engagement_id = $1`, [ENG]), who).toEqual([]);
+      expect(await t.as(who, "aal2", `select ${COLS.registration_checklist} from public.registration_checklist`), who).toEqual([]);
     }
     // Con un segundo factor verificado, una sesión aal1 no lee (política restrictiva mfa_required); sin factor (el caso por defecto) sí.
     await t.db.query(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified')`, [OWNER]);
-    expect(await t.as(OWNER, "aal1", `select * from public.registration_phases`)).toEqual([]);
-    expect((await t.as(OWNER, "aal2", `select * from public.registration_phases where engagement_id = $1`, [ENG])).length).toBeGreaterThan(0);
+    expect(await t.as(OWNER, "aal1", `select ${COLS.registration_phases} from public.registration_phases`)).toEqual([]);
+    expect((await t.as(OWNER, "aal2", `select ${COLS.registration_phases} from public.registration_phases where engagement_id = $1`, [ENG])).length).toBeGreaterThan(0);
     await t.db.query(`delete from auth.mfa_factors where user_id = $1`, [OWNER]);
     await expect(t.as(null, "aal1", `select * from public.registration_phases`)).rejects.toThrow(/permission denied/);
   });
@@ -244,11 +294,23 @@ describe("RLS de lectura", () => {
     expect((await t.as(OWNER, "aal2", `select engagement_id from public.registration_phases where engagement_id = $1`, [OTHER])).length).toBe(0);
   });
 
-  it("un encargo en borrador no se ve aunque tenga seguimiento", async () => {
-    await setType("eu", DRAFT);
-    await setItem("incorporation", "received", DRAFT);
-    expect(await t.as(OWNER, "aal2", `select * from public.registration_trackers where engagement_id = $1`, [DRAFT])).toEqual([]);
-    expect(await t.as(OWNER, "aal2", `select * from public.registration_checklist where engagement_id = $1`, [DRAFT])).toEqual([]);
+  it("un encargo en borrador no se ve aunque (por un fallo) tuviera seguimiento: la política lo oculta", async () => {
+    // Las funciones ya no escriben en un borrador; se siembra como propietario para probar que la lectura tampoco lo enseñaría.
+    await t.db.query(`insert into public.registration_trackers (engagement_id, company_type) values ($1, 'eu')`, [DRAFT]);
+    await t.db.query(`insert into public.registration_checklist (engagement_id, item, status) values ($1, 'incorporation', 'received')`, [DRAFT]);
+    expect(await t.as(OWNER, "aal2", `select ${COLS.registration_trackers} from public.registration_trackers where engagement_id = $1`, [DRAFT])).toEqual([]);
+    expect(await t.as(OWNER, "aal2", `select ${COLS.registration_checklist} from public.registration_checklist where engagement_id = $1`, [DRAFT])).toEqual([]);
+    await t.db.query(`delete from public.registration_trackers where engagement_id = $1`, [DRAFT]);
+  });
+
+  it("el cliente lee las columnas permitidas, pero no updated_by (permission denied)", async () => {
+    expect((await t.as(OWNER, "aal2", `select ${COLS.registration_phases} from public.registration_phases where engagement_id = $1`, [ENG])).length).toBe(7);
+    for (const tb of ["registration_phases", "registration_checklist"]) {
+      await expect(t.as(OWNER, "aal2", `select updated_by from public.${tb}`), tb).rejects.toThrow(/permission denied/);
+      await expect(t.as(OWNER, "aal2", `select * from public.${tb}`), tb).rejects.toThrow(/permission denied/);
+    }
+    // El servicio sí lo lee (auditoría interna).
+    expect((await t.asService(`select updated_by from public.registration_phases where engagement_id = $1`, [ENG])).length).toBe(7);
   });
 
   it("el cliente no escribe: ni insertar, ni actualizar, ni borrar", async () => {

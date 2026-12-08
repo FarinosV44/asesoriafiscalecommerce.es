@@ -25,7 +25,7 @@ const hasEnglishTools = (entries: { url: string }[]) => entries.some((e) => e.ur
 
 function expectIndexed(entries: Awaited<ReturnType<typeof loadSitemap>>) {
   const en = entries.filter((e) => e.url.includes("/en/tools/"));
-  expect(en).toHaveLength(9);
+  expect(en).toHaveLength(10);
   for (const e of en) {
     const langs = e.alternates?.languages as Record<string, string>;
     expect(langs.en, e.url).toBeDefined();

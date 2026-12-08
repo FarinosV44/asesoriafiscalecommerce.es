@@ -1,5 +1,5 @@
 -- =====================================================================
--- European Commerce Compliance · seguimiento del alta de cada encargo y lista de documentos (D-093; docs/APP-DESIGN.md §1.2)
+-- European Commerce Compliance · seguimiento del alta de cada encargo y lista de documentos (D-095; docs/APP-DESIGN.md §1.2)
 --
 -- Qué añade (todo cuelga de `engagements`, el encargo de gestión; NO duplica `cases`, `documents` ni las notificaciones existentes):
 --  1. public.registration_trackers (una fila por encargo): el tipo de empresa que decide la lista de documentos
@@ -15,11 +15,11 @@
 -- Seguridad: RLS activada; el cliente SOLO lee (owner y admin de la empresa, y nunca de un encargo en borrador: misma regla que
 -- `engagements_select`); no tiene INSERT, UPDATE ni DELETE. El personal escribe únicamente con tres funciones SECURITY DEFINER con
 -- search_path vacío, solo para service_role, que exigen administrador activo, auditan en la misma transacción (solo ids y estados, nunca la
--- nota) y rechazan un encargo cerrado. El orden de las fases lo impone la base de datos (espejo de src/lib/registration/phases.ts):
+-- nota) y rechazan un encargo cerrado o en borrador. El orden de las fases lo impone la base de datos (espejo de src/lib/registration/phases.ts):
 -- una fase solo se completa si todas las anteriores están completas o no aplican, y solo se reabre si ninguna posterior lo está.
 -- Mismas defensas que el resto: política RESTRICTIVA mfa_required y las tres terms_required_* (tests/unit/terms-migration.test.ts).
 --
--- NO aplicada en ningún proyecto. Va después de 20261208120000. Reversión: supabase/rollback/20261208150000_registration_tracker.down.sql
+-- NO aplicada en ningún proyecto. Va después de 20261208120000. Reversión: supabase/rollback/20261208160000_registration_tracker.down.sql
 -- =====================================================================
 
 create or replace function app_private.registration_phase_ids() returns text[]
@@ -93,7 +93,10 @@ begin
 end $$;
 
 revoke all on public.registration_trackers, public.registration_phases, public.registration_checklist from public, anon, authenticated, service_role;
-grant select on public.registration_trackers, public.registration_phases, public.registration_checklist to authenticated;
+-- Privilegios por COLUMNA: el cliente no lee updated_by (quién del equipo hizo el cambio). La aplicación pide siempre columnas explícitas.
+grant select (engagement_id, company_type, created_at, updated_at) on public.registration_trackers to authenticated;
+grant select (engagement_id, phase, status, occurred_on, note, revision, updated_at) on public.registration_phases to authenticated;
+grant select (engagement_id, item, status, updated_at) on public.registration_checklist to authenticated;
 grant select on public.registration_trackers, public.registration_phases, public.registration_checklist to service_role;
 
 -- email_log.kind: se añade `registration_phase` sin reescribir la lista (otras unidades amplían el mismo check).
@@ -133,6 +136,9 @@ begin
   if v_status is null then
     raise exception 'registration_engagement_missing' using errcode = 'P0001';
   end if;
+  if v_status = 'draft' then
+    raise exception 'registration_engagement_draft' using errcode = 'P0001';
+  end if;
   if v_status in ('ended', 'declined', 'cancelled') then
     raise exception 'engagement_closed' using errcode = 'P0001';
   end if;
@@ -149,10 +155,11 @@ begin
 end $$;
 
 -- Una fase del alta. `done` exige fecha (no futura, hora de Madrid); `not_applicable` solo en las fases que pueden no aplicar. Orden: ver cabecera.
--- Devuelve si hubo cambio real y la revisión de la fase: el correo al cliente solo sale si o_changed.
+-- Devuelve si hubo cambio real, la revisión de la fase y si CAMBIÓ EL ESTADO (no solo la fecha o la nota): el correo al cliente solo sale
+-- si o_status_changed. Poner «pendiente» una fase sin fila no hace nada.
 create or replace function public.admin_registration_phase_set(
   p_admin uuid, p_admin_email text, p_engagement uuid, p_phase text, p_status text, p_on date, p_note text
-) returns table (o_changed boolean, o_revision integer)
+) returns table (o_changed boolean, o_revision integer, o_status_changed boolean)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_ids text[] := app_private.registration_phase_ids();
@@ -184,6 +191,9 @@ begin
   if v_eng_status is null then
     raise exception 'registration_engagement_missing' using errcode = 'P0001';
   end if;
+  if v_eng_status = 'draft' then
+    raise exception 'registration_engagement_draft' using errcode = 'P0001';
+  end if;
   if v_eng_status in ('ended', 'declined', 'cancelled') then
     raise exception 'engagement_closed' using errcode = 'P0001';
   end if;
@@ -207,9 +217,20 @@ begin
       raise exception 'registration_phase_reopen' using errcode = 'P0001';
     end if;
   end if;
+  -- Cronología: una fase hecha no puede tener una fecha anterior a la de una fase anterior hecha ni posterior a la de una posterior hecha.
+  if p_status = 'done' and exists (
+       select 1 from public.registration_phases r
+        where r.engagement_id = p_engagement and r.status = 'done' and r.phase <> p_phase
+          and ((array_position(v_ids, r.phase) < v_idx and r.occurred_on > v_on) or (array_position(v_ids, r.phase) > v_idx and r.occurred_on < v_on))) then
+    raise exception 'registration_phase_date_order' using errcode = 'P0001';
+  end if;
   select * into v_old from public.registration_phases r where r.engagement_id = p_engagement and r.phase = p_phase;
   if found and v_old.status = p_status and v_old.occurred_on is not distinct from v_on and v_old.note is not distinct from v_note then
-    return query select false, v_old.revision;
+    return query select false, v_old.revision, false;
+    return;
+  end if;
+  if not found and p_status = 'pending' and v_note is null then
+    return query select false, 0, false;
     return;
   end if;
   v_rev := coalesce(v_old.revision, 0) + 1;
@@ -222,7 +243,7 @@ begin
   insert into public.admin_audit_log (admin_id, admin_email, action, path, target_id, meta)
   values (p_admin, left(p_admin_email, 320), 'registration.phase', '/admin/gestion/' || p_engagement::text || '/', p_engagement::text,
           jsonb_build_object('phase', p_phase, 'from', coalesce(v_old.status, 'pending'), 'to', p_status));
-  return query select true, v_rev;
+  return query select true, v_rev, coalesce(v_old.status, 'pending') <> p_status;
 end $$;
 
 -- Estado de un documento de la lista. El id de documento lo valida la aplicación contra su contenido; aquí solo su forma.
@@ -240,6 +261,9 @@ begin
   select e.status into v_eng_status from public.engagements e where e.id = p_engagement for share;
   if v_eng_status is null then
     raise exception 'registration_engagement_missing' using errcode = 'P0001';
+  end if;
+  if v_eng_status = 'draft' then
+    raise exception 'registration_engagement_draft' using errcode = 'P0001';
   end if;
   if v_eng_status in ('ended', 'declined', 'cancelled') then
     raise exception 'engagement_closed' using errcode = 'P0001';

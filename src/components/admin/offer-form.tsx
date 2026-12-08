@@ -6,6 +6,7 @@ import { catalogFormItem, type OfferCatalogEntry, type OfferLang } from "@/lib/o
 import { introLine, minusCents, perPeriod, SUPLIDOS_NOTE, VAT_NOTE } from "@/lib/offers/copy";
 import { emptyOfferItem, OFFER_LIMIT_FIELDS, type OfferFormState, type OfferFormValues } from "@/lib/offers/form-values";
 import { formatCents, parseEuros } from "@/lib/offers/money";
+import { hasUnfilledPlaceholder } from "@/lib/offers/placeholders";
 import { previewOffer } from "@/lib/offers/preview";
 import { OFFER_FORM_ERRORS } from "@/server/offers/labels";
 import { PremiumSelect } from "@/components/app/ui";
@@ -226,6 +227,11 @@ export function OfferForm({
             {catalogNote ?? ""}
           </p>
         </div>
+        {hasUnfilledPlaceholder(...v.items.map((it) => it.description)) ? (
+          <p className="border-sand-300 mb-4 border bg-white p-3 text-sm">
+            {"Hay partidas con un hueco entre llaves, como «{{precio}}»: pon el importe y borra el hueco de la descripción, o quita la partida. La oferta no se guarda con huecos sin completar."}
+          </p>
+        ) : null}
         <ul className="grid gap-3" aria-label="Partidas de la oferta">
           {v.items.map((it, i) => {
             const bad = badField(i);

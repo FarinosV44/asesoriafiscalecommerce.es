@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { isAdminAreaPath, isInternalPath, isInvitationSessionPath, isNoindexPath, isPrivateAreaPath, isStagingExemptPath } from "./private-paths";
+import { isAdminAreaPath, isInternalPath, isInvitationSessionPath, isNoindexPath, isOfferSessionPath, isPrivateAreaPath, isStagingExemptPath } from "./private-paths";
 
 /**
  * Decisión del proxy (src/proxy.ts) como función pura, para probarla sin Next ni Supabase (ECC-U3, D-062). Solo servidor
@@ -37,7 +37,7 @@ export type ProxyDecision =
   | { action: "too-many-attempts" }
   | { action: "internal-disabled" }
   | { action: "admin-not-found" }
-  | { action: "private"; area: "app" | "admin" | "invitation" }
+  | { action: "private"; area: "app" | "admin" | "invitation" | "offer" }
   | { action: "markdown"; target: string }
   | { action: "next" };
 
@@ -115,6 +115,8 @@ export function decideProxy(input: ProxyInput, env: ProxyEnv): ProxyDecision {
 
   // Invitación a una empresa: la página lee la sesión si la hay (un anónimo es normal), así que solo se refrescan las cookies; nunca redirige.
   if (isInvitationSessionPath(pathname)) return { action: "private", area: "invitation" };
+  // Oferta personalizada (docs/OFFERS.md, O3): igual que la invitación. La página enseña la oferta a un anónimo y pide la sesión al aceptar.
+  if (isOfferSessionPath(pathname)) return { action: "private", area: "offer" };
 
   // Agentes de IA: la misma URL en Markdown si lo piden con Accept: text/markdown (como en Mobility).
   if (method === "GET" && negotiatesMarkdown(pathname, method) && /\btext\/markdown\b/.test(accept ?? "")) {

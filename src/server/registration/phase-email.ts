@@ -8,7 +8,7 @@ import type { RenderedEmail } from "@/server/email/templates";
 import { formatDay } from "@/server/services/views";
 
 /**
- * Correo `registration_phase` (D-093): avisa al cliente de que el equipo ha cambiado una fase del alta de su encargo. Español de España e inglés
+ * Correo `registration_phase` (D-095): avisa al cliente de que el equipo ha cambiado una fase del alta de su encargo. Español de España e inglés
  * natural (D-066); el idioma lo elige quien actualiza (la persona destinataria no tiene idioma guardado). Sale SOLO si la base de datos dice que
  * hubo un cambio real (`admin_registration_phase_set` devuelve `o_changed`); repetir el mismo estado no envía nada.
  *

@@ -1,5 +1,5 @@
 /**
- * Fases del alta (D-093), parte pura: el orden de las siete fases, qué transiciones admite cada una, la fase actual (aria-current), la nota y la
+ * Fases del alta (D-095), parte pura: el orden de las siete fases, qué transiciones admite cada una, la fase actual (aria-current), la nota y la
  * fecha. La base de datos impone lo mismo (tests/unit/registration-tracker-migration.test.ts); aquí se prueba la copia en TypeScript que usa el panel.
  */
 import { describe, expect, it } from "vitest";

@@ -15,7 +15,8 @@ export default async function AccessLayout({ children }: { children: React.React
       <a href="#contenido" className="bg-ink-900 text-cream-50 sr-only z-[60] rounded-md px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
         {c.skipToContent}
       </a>
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-5 sm:px-6">
+      {/* print:hidden: al imprimir una oferta (o guardarla en PDF) solo sale el contenido. */}
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-5 sm:px-6 print:hidden">
         {/* Enlace normal, no <Link>: sale de la raíz de la plataforma a la de la web pública (carga completa). */}
         <a href={lang === "en" ? "/en/" : "/"} aria-label={c.backToSite} className="rounded-md">
           <Logo className="h-6 min-[360px]:h-7 min-[400px]:h-9 sm:h-10" />

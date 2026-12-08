@@ -1,5 +1,5 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261208150000_registration_tracker.sql (seguimiento del alta y lista de documentos, D-093)
+-- Reversión de supabase/migrations/20261208160000_registration_tracker.sql (seguimiento del alta y lista de documentos, D-095)
 --
 -- Quita las tres funciones, las tres tablas (SE PIERDEN las fases y los estados de la lista: copia de seguridad antes si importan) y la
 -- función de orden de fases, y devuelve el check de email_log.kind a como estaba (sin `registration_phase`; se borran antes las filas de

@@ -2,7 +2,7 @@ import type { PhaseId, PhaseStatus } from "@/lib/registration/phases";
 import type { PlatformLang } from "@/lib/platform-lang";
 
 /**
- * Textos del seguimiento del alta de un encargo (D-093): fases, estados y avisos legales, en inglés (primer idioma, D-066) y español de
+ * Textos del seguimiento del alta de un encargo (D-095): fases, estados y avisos legales, en inglés (primer idioma, D-066) y español de
  * España. Solo datos, sin imports de servidor. Los textos de la LISTA de documentos están aparte (`src/server/registration/checklist-content.ts`,
  * solo servidor). El panel (en español) y el correo al cliente usan estos mismos nombres de fase.
  *

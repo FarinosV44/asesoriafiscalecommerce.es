@@ -73,7 +73,7 @@ export async function setAccountManagerAction(form: FormData): Promise<void> {
 }
 
 /**
- * Seguimiento del alta de un encargo (D-093): tipo de empresa, fases y documentos de la lista. Mismas guardas que el resto (origen propio,
+ * Seguimiento del alta de un encargo (D-095): tipo de empresa, fases y documentos de la lista. Mismas guardas que el resto (origen propio,
  * requireAdmin(), validación pura de la entrada, escritura por funciones SQL auditadas). Una fase solo avisa al cliente por correo si la base
  * dice que hubo un cambio real (repetir el mismo estado no envía nada); el envío nunca rompe la acción (sendRegistrationPhaseEmail no lanza).
  */
@@ -110,17 +110,24 @@ export async function setRegistrationPhaseAction(form: FormData): Promise<void> 
   const res = await setPhase(admin, { engagementId: id, phase: v.phase, status: v.status, on: v.on, note: v.note });
   if (!res.ok) backRegistration(id, res.reason);
   if (!res.value.changed) backRegistration(id, "reg-sin-cambio");
-  // Solo con un cambio real: aviso al cliente (propietario de la cuenta). Un fallo del correo no deshace el cambio.
+  // Solo si CAMBIÓ EL ESTADO de la fase (no por cambiar la fecha o la nota): aviso al cliente (propietario de la cuenta). Un fallo del correo,
+  // o de leer el encargo para enviarlo, no deshace el cambio ya guardado.
   let sent = false;
-  const e = await getEngagement(admin, id);
-  if (e?.entities) {
-    const owner = await getUserDetail(admin, e.entities.billing_owner_id).catch(() => null);
-    const outcome = await sendRegistrationPhaseEmail(
-      liveDeliverDeps(),
-      { engagementId: id, reference: e.reference, phase: v.phase, status: v.status, on: v.on },
-      { userId: e.entities.billing_owner_id, to: owner?.email ?? null, revision: res.value.revision, lang: v.lang },
-    );
-    sent = outcome === "sent";
+  if (res.value.statusChanged) {
+    try {
+      const e = await getEngagement(admin, id);
+      if (e?.entities) {
+        const owner = await getUserDetail(admin, e.entities.billing_owner_id).catch(() => null);
+        const outcome = await sendRegistrationPhaseEmail(
+          liveDeliverDeps(),
+          { engagementId: id, reference: e.reference, phase: v.phase, status: v.status, on: v.on },
+          { userId: e.entities.billing_owner_id, to: owner?.email ?? null, revision: res.value.revision, lang: v.lang },
+        );
+        sent = outcome === "sent";
+      }
+    } catch {
+      sent = false;
+    }
   }
   backRegistration(id, sent ? "reg-fase-ok" : "reg-fase-ok-sin-aviso");
 }

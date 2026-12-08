@@ -1,5 +1,5 @@
 /**
- * Acciones del seguimiento del alta (D-093) con una sesión de administrador simulada y la base de datos y el correo de mentira. Cada caso sale de
+ * Acciones del seguimiento del alta (D-095) con una sesión de administrador simulada y la base de datos y el correo de mentira. Cada caso sale de
  * un requisito: la entrada se valida ANTES de llegar a la base; cada escritura pasa la identidad del administrador a la función SQL; el correo al
  * cliente sale SOLO si la base dice que hubo un cambio real, nunca al repetir el mismo estado, y no se repite en un reintento (clave con la
  * revisión); el correo no lleva la nota del equipo; los avisos viajan como clave cerrada. (El rechazo de quien no es administrador lo prueba
@@ -60,7 +60,7 @@ const digestOf = async (p: Promise<unknown>) => {
 };
 const phaseForm = (o: Record<string, string> = {}) => form({ id: ENG, phase: "documents_received", to: "done", on: TODAY, note: "", lang: "es", ...o });
 
-function seed(changed: boolean, revision = 1) {
+function seed(changed: boolean, revision = 1, statusChanged = changed) {
   h.db.seed("engagements", [
     {
       id: ENG, reference: "ECC-E-2026-0001", status: "accepted", entity_id: "33333333-3333-4333-8333-333333333333", scopes: ["roi-registration"], countries: ["ES"], mode: "direct", collaborator_names: [],
@@ -68,7 +68,7 @@ function seed(changed: boolean, revision = 1) {
       created_at: "2026-12-01T00:00:00Z", entities: { legal_name: "Nordlicht GmbH", billing_owner_id: OWNER },
     },
   ]);
-  h.db.on("admin_registration_phase_set", () => [{ o_changed: changed, o_revision: revision }]);
+  h.db.on("admin_registration_phase_set", () => [{ o_changed: changed, o_revision: revision, o_status_changed: statusChanged }]);
   h.db.on("admin_registration_item_set", () => true);
   h.db.on("admin_registration_type_set", () => true);
   h.db.on("admin_user_detail", () => ({
@@ -112,12 +112,56 @@ describe("setRegistrationPhaseAction", () => {
     expect(h.db.calls.map((c) => c.rpc)).toEqual(["admin_registration_phase_set"]);
   });
 
+  it("solo cambia la fecha o la nota (el estado sigue igual): se guarda, pero NO se avisa al cliente", async () => {
+    seed(true, 4, false);
+    const d = await digestOf(actions.setRegistrationPhaseAction(phaseForm({ note: "Fecha corregida" })));
+    expect(d).toContain("r=reg-fase-ok-sin-aviso#seguimiento");
+    expect(mail.sent).toHaveLength(0);
+    expect(mail.claims).toHaveLength(0);
+    expect(h.db.calls.map((c) => c.rpc)).toEqual(["admin_registration_phase_set"]);
+  });
+
+  it("si leer el encargo para el correo falla, el cambio ya guardado no se deshace ni la acción lanza", async () => {
+    seed(true, 2);
+    h.db.failing.add("engagements");
+    const d = await digestOf(actions.setRegistrationPhaseAction(phaseForm()));
+    expect(d).toContain("r=reg-fase-ok-sin-aviso#seguimiento");
+    expect(mail.sent).toHaveLength(0);
+    expect(h.db.calls.some((c) => c.rpc === "admin_registration_phase_set")).toBe(true);
+  });
+
+  it("un encargo en borrador: la base lo rechaza, vuelve la clave propia y no se envía nada ni se busca al cliente", async () => {
+    seed(true, 1);
+    h.db.on("admin_registration_phase_set", () => {
+      throw new Error("registration_engagement_draft");
+    });
+    const d = await digestOf(actions.setRegistrationPhaseAction(phaseForm()));
+    expect(d).toContain("r=reg-borrador#seguimiento");
+    expect(mail.sent).toHaveLength(0);
+    expect(h.db.calls.map((c) => c.rpc)).toEqual(["admin_registration_phase_set"]);
+    for (const [key, rpc] of [["registration_engagement_draft", "admin_registration_type_set"], ["registration_engagement_draft", "admin_registration_item_set"]] as const) {
+      h.db.on(rpc, () => {
+        throw new Error(key);
+      });
+    }
+    expect(await digestOf(actions.setRegistrationTypeAction(form({ id: ENG, company_type: "eu" })))).toContain("r=reg-borrador#seguimiento");
+    expect(await digestOf(actions.setRegistrationItemAction(form({ id: ENG, item: "incorporation", to: "received" })))).toContain("r=reg-borrador#seguimiento");
+  });
+
+  it("una fecha fuera de orden cronológico vuelve como su propia clave", async () => {
+    seed(true, 1);
+    h.db.on("admin_registration_phase_set", () => {
+      throw new Error("registration_phase_date_order");
+    });
+    expect(await digestOf(actions.setRegistrationPhaseAction(phaseForm({ phase: "nif_provisional" })))).toContain("r=reg-fecha-orden#seguimiento");
+  });
+
   it("un reintento del mismo cambio (misma revisión) no manda un segundo correo; otro cambio posterior sí manda el suyo", async () => {
     seed(true, 2);
     await digestOf(actions.setRegistrationPhaseAction(phaseForm()));
     await digestOf(actions.setRegistrationPhaseAction(phaseForm()));
     expect(mail.sent).toHaveLength(1);
-    h.db.on("admin_registration_phase_set", () => [{ o_changed: true, o_revision: 3 }]);
+    h.db.on("admin_registration_phase_set", () => [{ o_changed: true, o_revision: 3, o_status_changed: true }]);
     await digestOf(actions.setRegistrationPhaseAction(phaseForm({ note: "Nota nueva" })));
     expect(mail.sent).toHaveLength(2);
   });
@@ -257,7 +301,7 @@ describe("entrada y claves de la pantalla", () => {
     const cases: [string, string][] = [
       ["registration_phase_order", "reg-orden"], ["registration_phase_reopen", "reg-reabrir"], ["registration_phase_na", "reg-no-aplica"], ["registration_phase_date", "reg-fecha"],
       ["registration_note_invalid", "reg-nota"], ["registration_phases_note_check", "reg-nota"], ["registration_engagement_missing", "reg-no-existe"], ["engagement_closed", "reg-cerrado"],
-      ["registration_phase_invalid", "reg-fase"], ["registration_item_invalid", "reg-documento"], ["registration_type_invalid", "reg-tipo"], ["algo raro de postgres", "reg-error"],
+      ["registration_phase_date_order", "reg-fecha-orden"], ["registration_engagement_draft", "reg-borrador"], ["registration_phase_invalid", "reg-fase"], ["registration_item_invalid", "reg-documento"], ["registration_type_invalid", "reg-tipo"], ["algo raro de postgres", "reg-error"],
     ];
     for (const [msg, key] of cases) {
       expect(registrationReason(msg), msg).toBe(key);

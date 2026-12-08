@@ -59,4 +59,9 @@ describe("panel de superadmin", () => {
     expect(c.rows.length).toBeGreaterThan(20);
     expect(c.approved + c.pending).toBe(c.rows.length);
   });
+  it("la versión y el estado de revisión de la hoja de ruta de lanzamiento figuran entre las reglas del panel (D-090)", async () => {
+    const { ROADMAP_RULES_VERSION, ROADMAP_REVIEW_STATUS } = await import("@/rules/roadmap");
+    const row = contentReview().extra.find((e) => e.label.includes("Hoja de ruta"));
+    expect(row).toMatchObject({ version: ROADMAP_RULES_VERSION, status: ROADMAP_REVIEW_STATUS });
+  });
 });

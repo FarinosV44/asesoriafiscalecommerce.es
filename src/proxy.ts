@@ -4,7 +4,7 @@ import { limitIp } from "@/lib/client-ip";
 import { allow, exhausted } from "@/lib/leads/rate-limit";
 import { groupIpKey } from "@/server/auth/ip-group";
 import { buildCsp, createNonce, isAnalyticsExcludedPath, isNoindexPath, isStrictCspPath } from "@/lib/security/csp";
-import { isInternalPath, isInvitationPath } from "@/lib/security/private-paths";
+import { isInternalPath, isInvitationPath, isOfferPath } from "@/lib/security/private-paths";
 import { BASIC_AUTH_MAX_FAILURES, BASIC_AUTH_WINDOW_MS, decideProxy, negotiatesMarkdown, proxyEnv } from "@/lib/security/proxy-decision";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { ADMIN_FIXED_404, privateAreaProxy } from "@/lib/supabase/proxy";
@@ -77,7 +77,7 @@ export async function proxy(req: NextRequest) {
       break;
     }
     case "private":
-      res = await privateAreaProxy(req, { redirectAnonymous: decision.area === "app", refreshOnly: decision.area === "invitation" });
+      res = await privateAreaProxy(req, { redirectAnonymous: decision.area === "app", refreshOnly: decision.area === "invitation" || decision.area === "offer" });
       break;
     case "markdown": {
       const url = req.nextUrl.clone();
@@ -100,6 +100,8 @@ export async function proxy(req: NextRequest) {
   }
   // Invitaciones a una empresa: el token va en el camino; nada de la URL sale en el Referer (docs/TEAM.md, I5).
   if (isInvitationPath(path)) res.headers.set("Referrer-Policy", "no-referrer");
+  // Ofertas personalizadas: lo mismo (el token va en el camino de /oferta/<token>/; docs/OFFERS.md, O3).
+  if (isOfferPath(path)) res.headers.set("Referrer-Policy", "no-referrer");
   // La misma URL da HTML o Markdown según Accept: ninguna caché debe servir una variante por la otra.
   if (negotiatesMarkdown(path, req.method)) res.headers.append("Vary", "Accept");
   return res;

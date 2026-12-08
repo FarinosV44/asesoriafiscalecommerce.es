@@ -1,6 +1,6 @@
 /**
- * Fases del alta de un encargo (D-093): lista, orden y reglas de transición. Módulo PURO (sin Next, Supabase ni E/S): lo usan el panel, el
- * área privada y las pruebas. La base de datos (supabase/migrations/20261208150000_registration_tracker.sql) impone las mismas reglas; una
+ * Fases del alta de un encargo (D-095): lista, orden y reglas de transición. Módulo PURO (sin Next, Supabase ni E/S): lo usan el panel, el
+ * área privada y las pruebas. La base de datos (supabase/migrations/20261208160000_registration_tracker.sql) impone las mismas reglas; una
  * prueba ata las dos listas (tests/unit/registration-phases.test.ts, registration-tracker-migration.test.ts).
  *
  * Orden de las fases (el del correo y el de la pantalla):
@@ -26,6 +26,12 @@ export const NA_PHASES: readonly PhaseId[] = ["nif_provisional", "nif_definitive
 
 export const NOTE_MAX = 300;
 
+/** Alcances de un encargo (ids de servicesCopy().scopes) que llevan un alta fiscal y, por tanto, un seguimiento del alta. */
+export const REGISTRATION_SCOPES: readonly string[] = ["vat-registration", "fiscal-representation", "oss-registration", "ioss-registration", "roi-registration"];
+
+/** ¿El encargo incluye algún alta? Solo entonces el cliente ve el enlace al seguimiento (el personal puede abrirlo en cualquier encargo). */
+export const isRegistrationEngagement = (scopes: readonly string[]): boolean => scopes.some((s) => REGISTRATION_SCOPES.includes(s));
+
 export const isPhaseId = (v: unknown): v is PhaseId => typeof v === "string" && (PHASES as readonly string[]).includes(v);
 export const isPhaseStatus = (v: unknown): v is PhaseStatus => typeof v === "string" && (PHASE_STATUSES as readonly string[]).includes(v);
 
@@ -40,7 +46,7 @@ export type PhaseMap = Partial<Record<PhaseId, PhaseState>>;
 
 const settled = (s: PhaseStatus | undefined) => s === "done" || s === "not_applicable";
 
-export type TransitionError = "invalid" | "na" | "date" | "order" | "reopen" | "note";
+export type TransitionError = "invalid" | "na" | "date" | "date_order" | "order" | "reopen" | "note";
 
 /** Controles de dirección de texto y de formato que no se admiten en una nota (mismo conjunto que el CHECK de la base de datos). */
 // eslint-disable-next-line no-control-regex
@@ -79,6 +85,14 @@ export function checkTransition(current: PhaseMap, phase: PhaseId, to: PhaseStat
   const idx = PHASES.indexOf(phase);
   if (to === "done" || to === "not_applicable") {
     for (const earlier of PHASES.slice(0, idx)) if (!settled(current[earlier]?.status)) return "order";
+    // Cronología: una fase hecha no lleva fecha anterior a la de una anterior hecha ni posterior a la de una posterior hecha.
+    if (to === "done" && on !== null) {
+      for (const other of PHASES) {
+        const o = current[other];
+        if (other === phase || o?.status !== "done" || !o.on) continue;
+        if (PHASES.indexOf(other) < idx ? o.on > on : o.on < on) return "date_order";
+      }
+    }
   } else {
     for (const later of PHASES.slice(idx + 1)) if (settled(current[later]?.status)) return "reopen";
   }

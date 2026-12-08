@@ -102,7 +102,7 @@ export default async function AdminEngagement({ params, searchParams }: Props) {
         </Panel>
       </div>
 
-      <RegistrationPanel engagementId={e.id} tracker={tracker} closed={closed} />
+      {tracker ? <RegistrationPanel engagementId={e.id} tracker={tracker} closed={closed} draft={e.status === "draft"} /> : null}
 
       {closed ? null : (
         <Panel className="mt-5" title="Datos y plan" description="La casilla del plan Control se aplica en cuanto el encargo está activo (y, si hay fechas, dentro de ellas).">

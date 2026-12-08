@@ -4,10 +4,11 @@ import { isIsoDay, isPhaseId, isPhaseStatus, type PhaseMap } from "@/lib/registr
 import { ALL_ITEM_IDS, isCompanyType, isItemStatus, type CompanyType, type ItemStatus } from "./checklist-content";
 
 /**
- * Lectura del seguimiento del alta de un encargo (D-093) con un cliente de Supabase: el de la SESIÓN de la persona en el área privada (la RLS
+ * Lectura del seguimiento del alta de un encargo (D-095) con un cliente de Supabase: el de la SESIÓN de la persona en el área privada (la RLS
  * deja leer solo a owner y admin de la empresa, y nunca un encargo en borrador) o el de servicio en el panel. Filtra además por empresa e id.
  * Un error de lectura se propaga: no se pinta «sin seguimiento» cuando en realidad la lectura falló. Todo lo que llega de la base se vuelve a
- * validar (estado, fase y fecha de la lista cerrada); lo desconocido se descarta.
+ * validar (estado, fase y fecha de la lista cerrada); lo desconocido se descarta. Si las tablas aún no existen (migración sin aplicar) devuelve
+ * null, como un encargo que no se ve, y la pantalla no se rompe. Pide columnas explícitas: el cliente no tiene privilegio sobre `updated_by`.
  */
 export interface TrackerView {
   engagement: { id: string; reference: string; status: string };
@@ -16,6 +17,12 @@ export interface TrackerView {
   started: boolean;
   phases: PhaseMap;
   items: Partial<Record<string, ItemStatus>>;
+}
+
+/** La tabla aún no existe (migración sin aplicar): PostgREST la llama PGRST205 y Postgres 42P01. No es un fallo de lectura: es «sin seguimiento». */
+export function isMissingTable(e: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!e) return false;
+  return e.code === "42P01" || e.code === "PGRST205" || /relation .* does not exist|could not find the table/i.test(e.message ?? "");
 }
 
 const fail = (op: string): never => {
@@ -53,6 +60,7 @@ export async function loadTracker(supabase: SupabaseClient, entityId: string, en
     supabase.from("registration_phases").select("phase,status,occurred_on,note").eq("engagement_id", engagementId).limit(20),
     supabase.from("registration_checklist").select("item,status").eq("engagement_id", engagementId).limit(100),
   ]);
+  if (isMissingTable(t.error) || isMissingTable(p.error) || isMissingTable(c.error)) return null;
   if (t.error || p.error || c.error) return fail("tracker");
   return parseTracker({ id: e.data.id, reference: e.data.reference, status: e.data.status }, t.data, p.data, c.data);
 }
