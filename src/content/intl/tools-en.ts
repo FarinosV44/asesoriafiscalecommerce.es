@@ -29,6 +29,8 @@ export const toolEnSchema = z.object({
   withPlan: z.boolean().default(false),
   /** Qué mide y qué no, antes de usarla. */
   scope: z.string(),
+  /** Enlace editorial a una página relacionada, que se muestra bajo la introducción. */
+  link: z.object({ text: z.string(), label: z.string(), href: z.string() }).optional(),
   faqs: z.array(z.object({ q: z.string(), a: z.string() })).min(3),
   sources: z.array(source).min(2),
   review: z.object({
@@ -117,12 +119,13 @@ const raw: z.input<typeof toolEnSchema>[] = [
     esSlug: "evaluador-representante-fiscal",
     slug: "fiscal-representative-checker",
     name: "Fiscal representative checker",
-    keyword: "fiscal representative spain",
+    keyword: "do i need a fiscal representative in spain",
     metaTitle: "Do you need a fiscal representative in Spain? Free checker",
     metaDescription: "Check whether your company needs a fiscal representative to register for VAT in Spain or another EU country, depending on where it is established.",
     h1: "Do you need a fiscal representative to register for VAT?",
     intro:
       "It depends on where your company is established and in which countries you register. Tick both and you get the general rule and the exceptions to check.",
+    link: { text: "For what the role involves and how it works, see", label: "fiscal representation in Spain", href: "/en/fiscal-representative-spain/" },
     minutes: 1,
     need: "fiscal-rep",
     scope: spanishScope,

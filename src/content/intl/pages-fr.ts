@@ -34,7 +34,7 @@ export const pagesFr: IntlPageInput[] = [
         body: [
           "Le décret royal 1055/2022 considère comme producteur celui qui met en premier les produits emballés sur le marché espagnol, y compris le vendeur établi dans un autre pays qui vend à distance à des consommateurs espagnols. Ce producteur peut remplir ses obligations par l'intermédiaire d'un représentant autorisé établi en Espagne.",
           "Le règlement (UE) 2025/40, applicable depuis le 12 août 2026, impose au producteur qui met des emballages à disposition pour la première fois dans un État membre où il n'est pas établi de désigner, par mandat écrit, un représentant autorisé pour la REP (article 45). La note interprétative du ministère espagnol de juillet 2026 confirme qu'un fabricant établi à l'étranger qui vend directement aux utilisateurs finaux en Espagne doit en désigner un. Si vous vendez à un importateur ou distributeur espagnol, c'est en général lui le producteur.",
-          "En pratique, le représentant doit disposer d'un NIF espagnol et agit au moyen d'un certificat électronique de représentant ou du registre électronique des procurations. Une succursale ne suffit pas ; une filiale espagnole évite la désignation. Une proposition de la Commission européenne visant à suspendre une partie de cette obligation est en discussion et n'est pas en vigueur.",
+          "En pratique, le représentant doit disposer d'un NIF espagnol et agit au moyen d'un certificat électronique de représentant ou du registre électronique des procurations. Une succursale ne suffit pas ; une filiale espagnole évite la désignation. Début décembre 2026, le Conseil et le Parlement européen sont parvenus à un accord provisoire pour suspendre l'obligation de désigner un représentant autorisé pour les producteurs qui mettent moins d'une tonne d'emballages par an sur le marché d'un État membre. Il reste à l'adopter formellement et à le publier : ce n'est pas du droit applicable aujourd'hui.",
         ],
       },
       {
@@ -94,12 +94,17 @@ export const pagesFr: IntlPageInput[] = [
       { label: "Règlement (UE) 2025/40 relatif aux emballages (EUR-Lex)", url: SRC.ppwr.replace("/EN/", "/FR/") },
       { label: "Registre des producteurs, section emballages (MITECO, en espagnol)", url: SRC.miteco },
       { label: "Décret royal 110/2015 sur les équipements électriques (BOE)", url: SRC.raee },
+      { label: "Ministère fédéral allemand de l'Environnement (BMUKN), suspension de la règle du représentant autorisé (04/12/2026, en allemand)", url: "https://www.bundesumweltministerium.de/ME12010" },
+      {
+        label: "Packaging Europe, accord provisoire sur le représentant autorisé du PPWR (02/12/2026, en anglais)",
+        url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
+      },
     ],
     esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
-    review: pendingIntl("Relecture linguistique FR. Vérifier article du RD 1055/2022 et calendrier PPWR. Confirmer capacité de représentation."),
+    review: { ...pendingIntl("Relecture linguistique FR. Vérifier article du RD 1055/2022 et calendrier PPWR. Confirmer capacité de représentation."), updatedAt: "2026-12-08" },
   },
   {
     key: "packaging",

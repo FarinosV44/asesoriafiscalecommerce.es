@@ -34,7 +34,7 @@ export const pagesEn: IntlPageInput[] = [
         body: [
           "Royal Decree 1055/2022 defines the producer as whoever first places packaged products on the Spanish market, including sellers established in another country who sell at a distance to Spanish end users. Those producers can meet their obligations through an authorised representative established in Spain.",
           "Regulation (EU) 2025/40, applicable since 12 August 2026, requires producers that make packaging available for the first time in a Member State where they are not established to appoint an authorised representative for EPR there by written mandate (Article 45). The Spanish Ministry's interpretive note of July 2026 confirms that a manufacturer established abroad that sells directly to end users in Spain must appoint one. If you sell to a Spanish importer or distributor, that company is usually the producer instead.",
-          "In practice the representative needs a Spanish tax ID and acts through a representative digital certificate or the electronic register of powers of attorney. A branch is not enough; a Spanish subsidiary avoids the need. A European Commission proposal to suspend part of this obligation is still being discussed and is not law today.",
+          "In practice the representative needs a Spanish tax ID and acts through a representative digital certificate or the electronic register of powers of attorney. A branch is not enough; a Spanish subsidiary avoids the need. In early December 2026 the Council and the European Parliament reached a provisional agreement to suspend the authorised representative obligation for producers that place less than one tonne of packaging per year on the market of a Member State. It still needs formal adoption and publication and is not applicable law today.",
         ],
       },
       {
@@ -99,12 +99,17 @@ export const pagesEn: IntlPageInput[] = [
       { label: "Regulation (EU) 2025/40 on packaging and packaging waste (EUR-Lex)", url: SRC.ppwr },
       { label: "Producer Register, packaging section (MITECO, in Spanish)", url: SRC.miteco },
       { label: "Royal Decree 110/2015 on electrical and electronic equipment (BOE)", url: SRC.raee },
+      { label: "German Federal Environment Ministry (BMUKN), suspension of the authorised representative rule (04/12/2026, in German)", url: "https://www.bundesumweltministerium.de/ME12010" },
+      {
+        label: "Packaging Europe, provisional agreement on the PPWR authorised representative rules (02/12/2026)",
+        url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
+      },
     ],
     esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
-    review: pendingIntl("Confirm RD 1055/2022 article on representatives of foreign producers and PPWR phase-in dates. Confirm capacity to act as authorised representative."),
+    review: { ...pendingIntl("Confirm RD 1055/2022 article on representatives of foreign producers and PPWR phase-in dates. Confirm capacity to act as authorised representative."), updatedAt: "2026-12-08" },
   },
   {
     key: "packaging",
@@ -310,14 +315,14 @@ export const pagesEn: IntlPageInput[] = [
     locale: "en",
     slug: "fiscal-representative-spain",
     navLabel: "Fiscal representative",
-    keyword: "fiscal representative Spain",
-    metaTitle: "Fiscal representative in Spain for non-EU and foreign companies",
+    keyword: "fiscal representative Spain / fiscal representation Spain",
+    metaTitle: "Fiscal representation in Spain: when you need one",
     metaDescription:
-      "When Spanish law requires a fiscal representative for VAT, when it is optional, and how we review your case before taking on the representation.",
+      "Fiscal representation in Spain: when a fiscal representative is mandatory for VAT, when it is optional, and how we review your case before taking the role.",
     eyebrow: "Spain · Fiscal representation",
     h1: "Fiscal representative in Spain: when you need one and how it works",
     intro:
-      "Many companies established outside the EU must appoint a fiscal representative to register for VAT in Spain. EU companies usually do not, though some appoint a representative to receive notices. Because the representative deals with the Tax Agency on your behalf, we review your operations before accepting the role.",
+      "A fiscal representative in Spain is a person or firm with a Spanish tax address that deals with the Tax Agency on your behalf. Many companies established outside the EU must appoint one to register for VAT in Spain. EU companies usually do not, though some appoint a representative to receive notices. Because the representative answers to the Tax Agency, we review your operations before accepting the role.",
     highlights: [
       "Analysis of whether representation is mandatory for you",
       "Representation before the Spanish Tax Agency",
@@ -380,6 +385,10 @@ export const pagesEn: IntlPageInput[] = [
     provider,
     faqs: [
       {
+        q: "What is fiscal representation in Spain?",
+        a: "It is the appointment, by written mandate, of a person or firm with a Spanish tax address to act before the Tax Agency for a company not established in Spain: receiving notices, filing the returns the mandate covers and answering requests. The company remains the taxpayer.",
+      },
+      {
         q: "We are a Portuguese company. Do we need a fiscal representative in Spain?",
         a: "Generally not. EU companies can register directly. You may still appoint a representative to manage notifications.",
       },
@@ -401,7 +410,7 @@ export const pagesEn: IntlPageInput[] = [
     related: ["vat", "epr-rep", "amazon"],
     esTools: ["evaluador-representante-fiscal", "evaluador-fiscalidad-internacional"],
     quote: { service: "rep", need: "fiscal-rep" },
-    review: pendingIntl("Confirm art. 164.Uno.7.º LIVA wording, UK position after Brexit and guarantee policy. Confirm capacity to act as fiscal representative."),
+    review: { ...pendingIntl("Confirm art. 164.Uno.7.º LIVA wording, UK position after Brexit and guarantee policy. Confirm capacity to act as fiscal representative."), updatedAt: "2026-12-08" },
   },
   {
     key: "gpsr",
@@ -600,14 +609,14 @@ export const pagesEn: IntlPageInput[] = [
     locale: "en",
     slug: "selling-on-amazon-spain",
     navLabel: "Selling on Amazon Spain",
-    keyword: "selling on Amazon Spain / Amazon Spain VAT",
-    metaTitle: "Selling on Amazon Spain: VAT, EPR and compliance for sellers",
+    keyword: "how to sell on Amazon Spain / selling on Amazon Spain / Amazon Spain VAT",
+    metaTitle: "How to sell on Amazon Spain from abroad: VAT, EPR and GPSR",
     metaDescription:
-      "Selling on Amazon.es and Seller Central Spain from abroad: VAT with FBA and Pan-European stock, packaging EPR, GPSR listings and DAC7 reporting.",
+      "How to sell on Amazon Spain from abroad: Seller Central, VAT with FBA and Pan-European stock, packaging EPR, GPSR listings and DAC7 reporting.",
     eyebrow: "Spain · Amazon.es",
-    h1: "Selling on Amazon Spain: the tax and compliance side",
+    h1: "How to sell on Amazon Spain: the tax and compliance side",
     intro:
-      "Opening an Amazon.es account is the easy part. What you owe in Spain depends on where your stock sits, who ships the orders and what you sell. We look at your fulfilment model and tell you which registrations you need before your first Spanish sale.",
+      "To sell on Amazon Spain you open an Amazon.es account in Seller Central, and that is the easy part. What you owe in Spain depends on where your stock sits, who ships the orders and what you sell. We look at your fulfilment model and tell you which registrations you need before your first Spanish sale.",
     highlights: [
       "VAT position with FBA, EFN or Pan-European",
       "Packaging EPR for Spanish shipments",
@@ -663,6 +672,10 @@ export const pagesEn: IntlPageInput[] = [
     provider,
     faqs: [
       {
+        q: "How do I sell on Amazon Spain from abroad?",
+        a: "Register a seller account on Amazon.es through Seller Central; a Spanish company is not required. Before the first sale, check four things: where your stock is held (that decides the VAT position), your packaging registration for Spain, the product-safety information (GPSR) on each listing, and the VAT and DAC7 reports Amazon sends to the tax authorities.",
+      },
+      {
         q: "Does Amazon collect VAT for us in Spain?",
         a: "Only in specific cases, such as some sales by non-EU sellers or low-value imports. Otherwise you declare the VAT yourself.",
       },
@@ -684,6 +697,6 @@ export const pagesEn: IntlPageInput[] = [
     related: ["vat", "packaging", "gpsr"],
     esTools: ["evaluador-amazon-fba", "evaluador-obligaciones-ecommerce"],
     quote: { service: "marketplace", need: "amazon" },
-    review: pendingIntl("Confirm Pan-EU storage countries and Amazon-collected VAT cases."),
+    review: { ...pendingIntl("Confirm Pan-EU storage countries and Amazon-collected VAT cases."), updatedAt: "2026-12-08" },
   },
 ];

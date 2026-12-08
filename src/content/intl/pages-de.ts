@@ -34,7 +34,7 @@ export const pagesDe: IntlPageInput[] = [
         body: [
           "Das Königliche Dekret 1055/2022 sieht als Hersteller an, wer verpackte Produkte erstmals auf dem spanischen Markt bereitstellt, auch wenn er in einem anderen Staat ansässig ist und im Fernabsatz an spanische Endkunden verkauft. Solche Hersteller können ihre Pflichten über einen in Spanien ansässigen Bevollmächtigten erfüllen.",
           "Die Verordnung (EU) 2025/40 gilt seit dem 12. August 2026. Wer in einem Mitgliedstaat, in dem er nicht niedergelassen ist, erstmals Verpackungen bereitstellt, muss dort per schriftlicher Vollmacht einen Bevollmächtigten für die Herstellerverantwortung benennen (Artikel 45). Die Auslegungshinweise des spanischen Ministeriums vom Juli 2026 bestätigen: Ein im Ausland ansässiger Hersteller, der direkt an Endnutzer in Spanien verkauft, braucht einen. Verkaufen Sie an einen spanischen Importeur oder Händler, ist in der Regel dieser der Hersteller.",
-          "In der Praxis braucht der Bevollmächtigte eine spanische Steuernummer und handelt über ein elektronisches Vertreterzertifikat oder das elektronische Vollmachtsregister. Eine Zweigniederlassung reicht nicht; eine spanische Tochtergesellschaft macht die Benennung überflüssig. Ein Vorschlag der EU-Kommission, einen Teil dieser Pflicht auszusetzen, wird noch beraten und ist kein geltendes Recht.",
+          "In der Praxis braucht der Bevollmächtigte eine spanische Steuernummer und handelt über ein elektronisches Vertreterzertifikat oder das elektronische Vollmachtsregister. Eine Zweigniederlassung reicht nicht; eine spanische Tochtergesellschaft macht die Benennung überflüssig. Anfang Dezember 2026 haben sich der Rat und das Europäische Parlament vorläufig darauf geeinigt, die Pflicht zur Benennung eines Bevollmächtigten für Hersteller auszusetzen, die weniger als eine Tonne Verpackungen pro Jahr in einem Mitgliedstaat in Verkehr bringen. Die förmliche Annahme und die Veröffentlichung stehen noch aus; geltendes Recht ist das noch nicht.",
         ],
       },
       {
@@ -94,12 +94,17 @@ export const pagesDe: IntlPageInput[] = [
       { label: "Verordnung (EU) 2025/40 über Verpackungen (EUR-Lex)", url: SRC.ppwr.replace("/EN/", "/DE/") },
       { label: "Herstellerregister, Bereich Verpackungen (MITECO, Spanisch)", url: SRC.miteco },
       { label: "Königliches Dekret 110/2015 über Elektro- und Elektronikgeräte (BOE)", url: SRC.raee },
+      { label: "Bundesumweltministerium (BMUKN), Aussetzung der Bevollmächtigtenregelung (04.12.2026)", url: "https://www.bundesumweltministerium.de/ME12010" },
+      {
+        label: "Packaging Europe, vorläufige Einigung zur Bevollmächtigtenregelung der PPWR (02.12.2026, Englisch)",
+        url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
+      },
     ],
     esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
-    review: pendingIntl("Sprachliche Prüfung DE. Artikel RD 1055/2022 und PPWR-Fristen prüfen. Vertretungskapazität bestätigen."),
+    review: { ...pendingIntl("Sprachliche Prüfung DE. Artikel RD 1055/2022 und PPWR-Fristen prüfen. Vertretungskapazität bestätigen."), updatedAt: "2026-12-08" },
   },
   {
     key: "packaging",

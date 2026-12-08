@@ -57,5 +57,5 @@ export const S = {
   govukEori: { label: "GOV.UK, número EORI", url: "https://www.gov.uk/eori" },
   conai: { label: "CONAI, Consorzio Nazionale Imballaggi (Italia)", url: "https://www.conai.org/" },
   stiftungEar: { label: "Stiftung EAR, registro de aparatos eléctricos (Alemania)", url: "https://www.stiftung-ear.de/" },
-  aeatIntrastat: { label: "Agencia Tributaria, declaración Intrastat", url: "https://sede.agenciatributaria.gob.es/Sede/aduanas/gestiones-aduaneras/intrastat.html" },
+  aeatIntrastat: { label: "Agencia Tributaria, declaración Intrastat", url: "https://sede.agenciatributaria.gob.es/Sede/aduanas/intrastat-obligaciones-estadisticas/obligacion-presentar-declaracion-plazos-presentacion.html" },
 } as const;
