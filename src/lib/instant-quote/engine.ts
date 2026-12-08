@@ -68,7 +68,10 @@ export interface InstantQuote {
   sections: [QuoteSectionOut, QuoteSectionOut, QuoteSectionOut];
   firstYear: QuoteTotal;
   secondYear: QuoteTotal;
+  /** Suplidos: gastos de terceros que pagamos por ti y facturamos al coste. */
   thirdParty: ThirdPartyRow[];
+  /** Costes que la empresa contrata y paga directamente al tercero (SCRAP, sistema dual): no son suplidos. */
+  direct: ThirdPartyRow[];
   /** Alguna partida necesita la aceptación previa del encargo. */
   hasPrior: boolean;
   empty: boolean;
@@ -157,12 +160,15 @@ export function buildInstantQuote(raw: QuoteInput, lang: QuoteLang): InstantQuot
     custom: setupAcc.custom + recurringAcc.custom,
   };
 
-  const thirdParty: ThirdPartyRow[] = THIRD_PARTY_DEFS.filter((t) => t.when(input)).map((t) => ({
+  const costs = THIRD_PARTY_DEFS.filter((t) => t.when(input));
+  const toRow = (t: (typeof costs)[number]): ThirdPartyRow => ({
     id: t.id,
     label: t.label[lang],
     ...(t.note ? { note: t.note[lang] } : {}),
     amount: t.fee ? formatFee(t.fee, lang) : null,
-  }));
+  });
+  const thirdParty = costs.filter((t) => t.kind === "disbursement").map(toRow);
+  const direct = costs.filter((t) => t.kind === "direct").map(toRow);
 
   const recurringTotal = totalOf(recurringAcc, lang);
   return {
@@ -176,6 +182,7 @@ export function buildInstantQuote(raw: QuoteInput, lang: QuoteLang): InstantQuot
     firstYear: totalOf(firstAcc, lang),
     secondYear: recurringTotal,
     thirdParty,
+    direct,
     hasPrior: [...setup, ...recurring].some((r) => r.prior),
     empty: lines.length === 0,
   };

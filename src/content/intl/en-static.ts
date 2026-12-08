@@ -6,11 +6,11 @@ import { site } from "@/content/site";
 
 export type EnStaticKey = "about" | "contact" | "quote" | "quote-instant";
 
-export const enStatic: { key: EnStaticKey; es: string; en: string; label: string }[] = [
+export const enStatic: { key: EnStaticKey; es: string; en: string; label: string; /** Texto pendiente de revisión: solo se anuncia con el contenido sin revisar abierto (HOLD_UNREVIEWED, D-039). */ unreviewed?: true }[] = [
   { key: "about", es: "/quienes-somos/", en: "/en/about/", label: "About us" },
   { key: "contact", es: "/contacto/", en: "/en/contact/", label: "Contact" },
   { key: "quote", es: "/presupuesto/", en: "/en/quote/", label: "Request a quote" },
-  { key: "quote-instant", es: "/presupuesto/instantaneo/", en: "/en/quote/instant/", label: "Instant quote" },
+  { key: "quote-instant", es: "/presupuesto/instantaneo/", en: "/en/quote/instant/", label: "Instant quote", unreviewed: true },
 ];
 
 export const enStaticByKey = (key: EnStaticKey) => enStatic.find((p) => p.key === key)!;

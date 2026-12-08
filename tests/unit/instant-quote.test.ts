@@ -11,6 +11,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstantQuote as InstantQuoteComponent } from "@/components/instant-quote/instant-quote";
 import { feesByEsSlug, feesByIntent, formatFee } from "@/content/fees";
+import { roadmapEs } from "@/content/roadmap-es";
+import { roadmapEn } from "@/content/intl/roadmap-en";
+import { ROADMAP_FLAGS } from "@/rules/roadmap";
 import {
   DEFAULT_NEEDS,
   INSTANT_QUOTE_COPY,
@@ -21,6 +24,7 @@ import {
   QUOTE_NEEDS,
   THIRD_PARTY_DEFS,
   type QuoteChannel,
+  type QuoteCompany,
   type QuoteInput,
   type QuoteLang,
   type QuoteNeed,
@@ -212,7 +216,7 @@ describe("lo que no tiene precio publicado sale «a medida»", () => {
 describe("costes de terceros: suplidos aparte, sin cifras inventadas", () => {
   it("la FNMT lleva su tarifa pública (24 € + IVA) y el resto «según presupuesto del tercero»", () => {
     const q = buildInstantQuote({ company: "non-eu", channel: "amazon", needs: ["vat-registration", "fiscal-rep", "epr-packaging", "lucid"] }, "es");
-    const byId = Object.fromEntries(q.thirdParty.map((t) => [t.id, t]));
+    const byId = Object.fromEntries([...q.thirdParty, ...q.direct].map((t) => [t.id, t]));
     expect(FNMT_REPRESENTATIVE_CERTIFICATE_CENTS).toBe(2400);
     expect(byId["fnmt-certificate"].amount).toBe(formatFee({ from: 24, unit: "once" }, "es"));
     expect(byId["fnmt-certificate"].amount).toContain("24");
@@ -221,6 +225,9 @@ describe("costes de terceros: suplidos aparte, sin cifras inventadas", () => {
       expect(byId[id], id).toBeDefined();
       expect(byId[id].amount, id).toBeNull();
     }
+    // Solo FNMT, traducciones, notaría y apostilla son suplidos; SCRAP y sistema dual los contrata y paga la empresa directamente (M4).
+    expect(q.thirdParty.map((t) => t.id)).toEqual(["fnmt-certificate", "translations", "notary", "apostille"]);
+    expect(q.direct.map((t) => t.id)).toEqual(["scrap", "dual-system"]);
     // Ningún suplido suma a los honorarios.
     const withoutThird = buildInstantQuote({ company: "non-eu", channel: "amazon", needs: ["vat-registration", "fiscal-rep", "epr-packaging", "lucid"] }, "es");
     expect(withoutThird.firstYear.text).not.toContain("24 €");
@@ -231,6 +238,18 @@ describe("costes de terceros: suplidos aparte, sin cifras inventadas", () => {
     expect(eu.thirdParty.map((t) => t.id)).toEqual(["translations", "notary"]);
     const nif = buildInstantQuote({ company: "eu-nif", channel: "amazon", needs: ["roi-vies"] }, "es");
     expect(nif.thirdParty).toEqual([]);
+    expect(nif.direct).toEqual([]);
+  });
+
+  it("la página separa los suplidos de lo que la empresa contrata y paga directamente", () => {
+    const html = (lang: QuoteLang) => renderToStaticMarkup(createElement(InstantQuoteComponent, { lang }));
+    // La selección por defecto no tiene envases: no sale el bloque de pago directo.
+    expect(html("es")).not.toContain("Costes que contratas y pagas directamente");
+    const q = buildInstantQuote({ company: "non-eu", channel: "amazon", needs: ["epr-packaging", "lucid"] }, "es");
+    expect(q.thirdParty).toEqual([]);
+    expect(q.direct.map((t) => t.id)).toEqual(["scrap", "dual-system"]);
+    expect(INSTANT_QUOTE_COPY.es.quote.thirdParty.directTitle).toBe("Costes que contratas y pagas directamente");
+    expect(INSTANT_QUOTE_COPY.en.quote.thirdParty.directTitle).toBe("Costs you contract and pay directly");
   });
 
   it("los únicos costes de terceros con cifra son los que tienen tarifa pública", () => {
@@ -263,14 +282,81 @@ describe("estructura del presupuesto", () => {
     expect(rowOf(nonEu, "oss-alta")!.requirement).toBe("optional");
     const eu = buildInstantQuote({ company: "eu", channel: "own-shop", needs: ["vat-registration", "roi-vies", "fiscal-rep"] }, "es");
     expect(rowOf(eu, "rep-annual")!.requirement).toBe("optional");
-    expect(rowOf(eu, "roi-alta")!.requirement).toBe("optional");
+    expect(rowOf(eu, "roi-alta")!.requirement).toBe("conditional"); // también con tienda propia (L2)
     expect(rowOf(eu, "vat-nif-alta")!.requirement).toBe("conditional");
+  });
+
+  it("la representación fiscal solo es obligatoria con Amazon o con el alta de IVA elegida; si no, según el caso (M2)", () => {
+    const rep = (company: QuoteCompany, channel: QuoteChannel, needs: QuoteNeed[]) => rowOf(buildInstantQuote({ company, channel, needs }, "es"), "rep-annual")!.requirement;
+    expect(rep("non-eu", "amazon", ["fiscal-rep"])).toBe("mandatory");
+    expect(rep("non-eu", "own-shop", ["fiscal-rep", "vat-registration"])).toBe("mandatory");
+    expect(rep("non-eu", "own-shop", ["fiscal-rep"])).toBe("conditional");
+    expect(rep("eu", "amazon", ["fiscal-rep"])).toBe("optional");
+    for (const lang of LANGS) {
+      const why = rowOf(buildInstantQuote({ company: "non-eu", channel: "own-shop", needs: ["fiscal-rep"] }, lang), "rep-annual")!.why;
+      expect(why.startsWith(lang === "es" ? "Si tienes obligaciones de IVA en España" : "If you have VAT obligations in Spain")).toBe(true);
+      expect(why).toContain(lang === "es" ? "solo Noruega" : "only Norway");
+    }
+  });
+
+  it("el ROI con tienda propia es según el caso y la comprobación censal es un paso nuestro, no un requisito (L2)", () => {
+    expect(rowOf(buildInstantQuote({ company: "non-eu", channel: "own-shop", needs: ["roi-vies"] }, "es"), "roi-alta")!.requirement).toBe("conditional");
+    const census = rowOf(buildInstantQuote({ company: "eu-nif", channel: "amazon", needs: ["roi-vies"] }, "es"), "roi-census-check")!;
+    expect(census.requirement).toBe("optional");
+    expect(census.why).toContain("paso nuestro");
+  });
+
+  it("el representante autorizado de envases en Alemania es una partida a medida, según el caso, con el texto de la hoja de ruta (M3)", () => {
+    const flags = ROADMAP_FLAGS.ppwrRepSuspension;
+    // Si el acuerdo provisional se publica, hay que revisar este texto y el de la hoja de ruta.
+    expect(flags.inForce).toBe(false);
+    const q = buildInstantQuote({ company: "eu", channel: "amazon", needs: ["lucid"] }, "es");
+    const rep = rowOf(q, "lucid-de-rep")!;
+    expect(rep.price).toBeNull();
+    expect(rep.amount).toBeNull();
+    expect(rep.requirement).toBe("conditional");
+    expect(rep.prior).toBe(true);
+    for (const [lang, roadmap] of [["es", roadmapEs], ["en", roadmapEn]] as const) {
+      for (const [company, euEstablished] of [["non-eu", false], ["eu", true]] as const) {
+        const step = roadmap.steps["pack-de-rep"]({ euEstablished, flags: ROADMAP_FLAGS } as never);
+        const mine = rowOf(buildInstantQuote({ company, channel: "amazon", needs: ["lucid"] }, lang), "lucid-de-rep")!;
+        // El texto de la hoja de ruta, tal cual, más la nota de la hoja de ruta cuando existe.
+        expect(mine.why.startsWith(step.why), `${lang} ${company}`).toBe(true);
+        if (step.note) expect(mine.why.endsWith(step.note), `${lang} ${company} nota`).toBe(true);
+      }
+    }
+  });
+
+  it("los textos no dan plazos de tramitación ni duraciones en semanas", () => {
+    const all = JSON.stringify(INSTANT_QUOTE_COPY) + ALL_INPUTS.filter((_, i) => i % 5 === 0).flatMap((i) => LANGS.map((l) => JSON.stringify(buildInstantQuote(i, l)))).join(" ");
+    expect(all).not.toMatch(/semanas?|weeks?/i);
+  });
+
+  it("si no se acepta el encargo, se devuelve íntegro lo pagado (D-045), no «no se cobra» (M1)", () => {
+    expect(INSTANT_QUOTE_COPY.es.quote.priorNote).toContain("Si no la aceptamos, te devolvemos íntegro lo que hayas pagado por ella");
+    expect(INSTANT_QUOTE_COPY.en.quote.priorNote).toContain("If we do not accept it, we refund in full anything you paid for it");
+    expect(INSTANT_QUOTE_COPY.es.quote.priorNote).not.toContain("no se cobra");
+    expect(INSTANT_QUOTE_COPY.en.quote.priorNote).not.toContain("not charged");
+  });
+
+  it("los títulos de las páginas caben en 60 caracteres (nit)", () => {
+    for (const lang of LANGS) expect(INSTANT_QUOTE_COPY[lang].meta.title.length).toBeLessThanOrEqual(60);
+  });
+
+  it("el total del pie de la tabla repite cuántas partidas a medida no cuenta, y el alta vacía lo dice (L4)", () => {
+    const html = renderToStaticMarkup(createElement(InstantQuoteComponent, { lang: "es" }));
+    expect(html).toContain("Sin contar 2 partidas a medida");
+    // Por defecto hay alta, así que la tarjeta no usa el texto de «sin alta»; el texto existe para cuando la selección no tiene trámites de alta.
+    expect(html).not.toContain("Sin partidas de alta");
+    expect(buildInstantQuote({ company: "eu-nif", channel: "amazon", needs: ["vat-management"] }, "es").sections[0].rows).toEqual([]);
+    expect(INSTANT_QUOTE_COPY.es.quote.summary.noSetup).toBe("Sin partidas de alta");
+    expect(INSTANT_QUOTE_COPY.en.quote.summary.noSetup).toBe("No set-up items");
   });
 
   it("marca lo que necesita la aceptación previa del encargo (representación fiscal y EPR), y nada más", () => {
     const q = buildInstantQuote({ company: "non-eu", channel: "amazon", needs: [...QUOTE_NEEDS] }, "es");
     const prior = rows(q).filter((r) => r.prior).map((r) => r.id).sort();
-    expect(prior).toEqual(["epr-rep-annual", "epr-rep-registration", "epr-returns", "rep-annual", "vat-nif-alta"].sort());
+    expect(prior).toEqual(["epr-rep-annual", "epr-rep-registration", "epr-returns", "lucid-de-rep", "rep-annual", "vat-nif-alta"].sort());
     expect(q.hasPrior).toBe(true);
     expect(buildInstantQuote({ company: "eu-nif", channel: "amazon", needs: ["roi-vies", "vat-management"] }, "es").hasPrior).toBe(false);
     // Coincide con el catálogo de servicios: la representación fiscal y el EPR de envases con representante exigen aceptación previa.
@@ -528,7 +614,17 @@ describe("coherencia con las plantillas del superadmin (D-092) y sin avisos inte
       const t = THIRD_PARTY_DEFS.find((x) => x.id === id)!;
       expect(byEs.get(t.label.es), id).toBe(t.label.en);
     }
-    for (const id of ["vat-nif-m", "vat-fnmt-help", "vat-mgmt-nil", "vat-nif-alta-eu", "roi-census-check", "oss-eu"]) expect(LINE_DEFS.find((l) => l.id === id)!.price, id).toBeNull();
+    for (const id of ["vat-nif-m", "vat-fnmt-help", "vat-mgmt-nil", "vat-nif-alta-eu", "roi-census-check", "oss-eu", "lucid-de-rep"]) expect(LINE_DEFS.find((l) => l.id === id)!.price, id).toBeNull();
+  });
+
+  it("la gestión del IVA sale del mismo honorario que el «por país» de las tarifas y que «gestión recurrente» de la representación fiscal", () => {
+    const fromVat = pricesByEsSlug["iva-internacional"]![2].fee;
+    const fromRep = feesByEsSlug["representacion-fiscal"]![3];
+    expect(fromVat).toEqual(fromRep);
+    expect(feeOf(LINE_DEFS.find((l) => l.id === "vat-mgmt")!.price!)).toEqual(fromRep);
+    expect(catalog.find((c) => c.id === "x-vat-recurring")!.cents).toBe(fromRep!.from * 100);
+    // La alternativa por declaración sale de la misma tabla (representacion-fiscal[2]).
+    expect(LINE_DEFS.find((l) => l.id === "vat-mgmt")!.alt!.price).toEqual({ source: "fees-es", key: "representacion-fiscal", index: 2 });
   });
 
   it("la cifra de la FNMT es la misma que usa la plantilla", () => {
@@ -577,10 +673,16 @@ describe("registros: mapa del sitio, catálogo de agentes, selector de idioma y 
     expect(alternatesForEsPath(p.es)).toEqual(alt);
   });
 
-  it("el mapa del sitio incluye las dos rutas, cada una con el hreflang de la otra", async () => {
-    const { default: sitemap } = await import("@/app/sitemap");
-    const { site } = await import("@/content/site");
-    const entries = sitemap();
+  const load = async (hold: boolean) => {
+    vi.resetModules();
+    vi.stubEnv("HOLD_UNREVIEWED", String(hold));
+    const [{ default: sitemap }, { agentCatalog }, { llmsTxt, pageMarkdown }, { site }] = await Promise.all([import("@/app/sitemap"), import("@/lib/agent/catalog"), import("@/lib/agent/markdown"), import("@/content/site")]);
+    return { entries: sitemap(), catalog: agentCatalog(), llmsTxt, pageMarkdown, site };
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("con el contenido sin revisar abierto, el mapa del sitio incluye las dos rutas, cada una con el hreflang de la otra", async () => {
+    const { entries, site } = await load(false);
     const es = entries.find((e) => e.url === `${site.url}/presupuesto/instantaneo/`);
     const en = entries.find((e) => e.url === `${site.url}/en/quote/instant/`);
     expect(es).toBeDefined();
@@ -589,18 +691,33 @@ describe("registros: mapa del sitio, catálogo de agentes, selector de idioma y 
     expect(es!.alternates?.languages).toEqual(langs);
     expect(en!.alternates?.languages).toEqual(langs);
     expect(entries.filter((e) => e.url === es!.url)).toHaveLength(1);
+    expect(entries.filter((e) => e.url === en!.url)).toHaveLength(1);
   });
 
-  it("el catálogo de agentes (llms.txt, Markdown y MCP) incluye las dos rutas, y llms.txt las anuncia", async () => {
-    const { agentCatalog } = await import("@/lib/agent/catalog");
-    const { llmsTxt, pageMarkdown } = await import("@/lib/agent/markdown");
-    const paths = agentCatalog().map((p) => p.path);
+  it("con HOLD_UNREVIEWED=true no se anuncian (mapa del sitio, catálogo, llms.txt) y las páginas no se indexan (L6)", async () => {
+    const { entries, catalog, llmsTxt } = await load(true);
+    expect(entries.some((e) => e.url.includes("/instantaneo/") || e.url.includes("/quote/instant/"))).toBe(false);
+    for (const e of entries) expect(JSON.stringify(e.alternates ?? {}), e.url).not.toContain("instant");
+    expect(catalog.map((p) => p.path)).not.toContain("/presupuesto/instantaneo/");
+    expect(catalog.map((p) => p.path)).not.toContain("/en/quote/instant/");
+    expect(llmsTxt()).not.toContain("instantaneo");
+    const { readFileSync } = await import("node:fs");
+    for (const f of ["app/(es)/presupuesto/instantaneo/page.tsx", "app/(intl)/[locale]/quote/instant/page.tsx"]) expect(readFileSync(path.join(SRC, f), "utf8"), f).toMatch(/index: indexUnreviewed/);
+  });
+
+  it("con el contenido sin revisar abierto, el catálogo de agentes (llms.txt, Markdown y MCP) incluye las dos rutas", async () => {
+    const { catalog, llmsTxt, pageMarkdown } = await load(false);
+    const paths = catalog.map((p) => p.path);
     expect(paths).toContain("/presupuesto/instantaneo/");
     expect(paths).toContain("/en/quote/instant/");
     const llms = llmsTxt();
     expect(llms).toContain("/api/md/presupuesto/instantaneo/");
     expect(llms).toContain("/api/md/en/quote/instant/");
-    expect(pageMarkdown("/en/quote/instant/")).toContain("# Instant quote");
+    const md = pageMarkdown("/en/quote/instant/")!;
+    expect(md).toContain("# Instant quote");
+    // El pie de la gemela inglesa lleva al formulario inglés (nit).
+    expect(md).toContain("/en/quote/");
+    expect(md).not.toContain("/presupuesto/");
   });
 
   it("el selector de idioma enlaza la ruta española con la inglesa", async () => {

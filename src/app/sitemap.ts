@@ -6,7 +6,7 @@ import { enStatic, enStaticAlternates } from "@/content/intl/en-static";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intentPriority, intlLocales } from "@/content/intl/types";
 import { legalSitemapEntries } from "@/content/legal/visibility";
-import { site } from "@/content/site";
+import { indexUnreviewed, site } from "@/content/site";
 import { agentCatalog } from "@/lib/agent/catalog";
 import { esHubToolsAlternates, esToolAlternates, hubToolsAlternates, toolAlternates } from "@/lib/tools-en-seo";
 
@@ -40,6 +40,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     if (alt) esAlternatesByPath.set(esPathOfEn(p), alt);
   }
   for (const p of enStatic) {
+    if (p.unreviewed && !indexUnreviewed) continue; // cerrada: no se anuncia ni su hreflang
     esAlternatesByPath.set(p.es, enStaticAlternates(p));
     esAlternatesByPath.set(p.en, enStaticAlternates(p)); // las inglesas que también están en el catálogo (llms.txt) salen una sola vez, aquí
   }
@@ -67,7 +68,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...enPages.filter(isEnIndexable).map((p) => ({ url: `${site.url}${enPathOf(p)}`, lastModified: new Date(p.review.updatedAt), alternates: { languages: enAlternates(p) } })),
   ];
   const inCatalog = new Set(catalog.map((p) => p.path));
-  const enStaticEntries = enStatic.filter((p) => !inCatalog.has(p.en)).map((p) => ({ url: `${site.url}${p.en}`, lastModified: now, alternates: { languages: enStaticAlternates(p) } }));
+  const enStaticEntries = enStatic.filter((p) => !inCatalog.has(p.en) && (!p.unreviewed || indexUnreviewed)).map((p) => ({ url: `${site.url}${p.en}`, lastModified: now, alternates: { languages: enStaticAlternates(p) } }));
   const hubs = intlLocales
     .filter((l) => intlPagesOf(l).filter((p) => intentPriority[p.key] === "P0").every(isIntlIndexable))
     .map((l) => ({ url: `${site.url}${hubPath(l)}`, lastModified: now, alternates: { languages: hubAlternates() } }));

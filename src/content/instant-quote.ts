@@ -1,5 +1,6 @@
 import type { Fee } from "./fees";
 import type { PriceRef } from "./service-catalog";
+import { ROADMAP_FLAGS } from "@/rules/roadmap";
 import { FNMT_REPRESENTATIVE_CERTIFICATE_CENTS } from "./third-party-costs";
 
 /**
@@ -129,8 +130,9 @@ export const LINE_DEFS: readonly LineDef[] = [
     when: (i) => i.company === "eu-nif",
     label: { es: "Comprobación de la situación censal de la empresa", en: "Check of the company's tax registration status" },
     note: { es: "Se hace antes de presentar el alta.", en: "Done before the registration is filed." },
-    requirement: (i) => (i.channel === "amazon" ? "conditional" : "optional"),
-    why: (i) => roiWhy(i),
+    // Es un paso nuestro, no un requisito legal.
+    requirement: () => "optional",
+    why: () => ({ es: "Es un paso nuestro antes de presentar el alta: comprobamos que tu situación censal permite pedirla.", en: "It is a step on our side before filing the registration: we check that your tax registration status allows it." }),
   },
   {
     id: "roi-alta",
@@ -138,7 +140,7 @@ export const LINE_DEFS: readonly LineDef[] = [
     phase: "setup",
     price: { source: "prices", key: "intrastat-roi-vies", index: 0 },
     label: { es: "Alta en el ROI y en el VIES (operador intracomunitario)", en: "ROI and VIES registration (intra-EU operator)" },
-    requirement: (i) => (i.channel === "amazon" ? "conditional" : "optional"),
+    requirement: () => "conditional",
     why: (i) => roiWhy(i),
   },
 
@@ -151,12 +153,13 @@ export const LINE_DEFS: readonly LineDef[] = [
     qty: { n: 1, text: { es: "1 año", en: "1 year" } },
     prior: true,
     label: { es: "Representación fiscal en España (representación anual)", en: "Fiscal representation in Spain (annual representation)" },
-    requirement: (i) => (i.company === "non-eu" ? "mandatory" : "optional"),
+    // Obligatoria solo si hay obligaciones de IVA en España: stock en Amazon o alta de IVA elegida (docs/LEGAL-MATRIX.md, 1b).
+    requirement: (i) => (i.company !== "non-eu" ? "optional" : i.channel === "amazon" || has(i, "vat-registration") ? "mandatory" : "conditional"),
     why: (i) =>
       i.company === "non-eu"
         ? {
-            es: "Una empresa de fuera de la UE debe nombrar representante a efectos del IVA en España (art. 164.Uno.7.º LIVA). Hay excepciones, como un establecimiento en Canarias, Ceuta o Melilla o en un Estado con asistencia mutua.",
-            en: "A company established outside the EU must appoint a representative for Spanish VAT (art. 164.Uno.7.º of the Spanish VAT Act). There are exceptions, such as an establishment in the Canary Islands, Ceuta or Melilla, or in a State with mutual assistance.",
+            es: "Si tienes obligaciones de IVA en España, una empresa de fuera de la UE debe nombrar representante (art. 164.Uno.7.º LIVA), salvo que esté establecida en Canarias, Ceuta o Melilla o en un Estado con asistencia mutua análoga: hoy, según la Agencia Tributaria, solo Noruega.",
+            en: "If you have VAT obligations in Spain, a company established outside the EU must appoint a representative (art. 164.Uno.7.º of the Spanish VAT Act), unless it is established in the Canary Islands, Ceuta or Melilla, or in a State with analogous mutual assistance: today, according to the Tax Agency, only Norway.",
           }
         : { es: "Una empresa de la UE puede actuar por sí misma o nombrar un representante de forma voluntaria.", en: "An EU company can act on its own or appoint a representative voluntarily." },
   },
@@ -279,12 +282,40 @@ export const LINE_DEFS: readonly LineDef[] = [
     requirement: () => "conditional",
     why: () => lucidWhy,
   },
+  {
+    id: "lucid-de-rep",
+    need: "lucid",
+    phase: "recurring",
+    price: null,
+    prior: true,
+    label: { es: "Alemania: representante autorizado de envases", en: "Germany: authorised representative for packaging" },
+    note: { es: "El registro en LUCID no se puede delegar: lo presenta la propia empresa.", en: "The LUCID registration cannot be delegated: the company files it itself." },
+    requirement: () => "conditional",
+    why: (i) => deRepWhy(i),
+  },
 ];
+
+/**
+ * Representante autorizado de envases en Alemania, con el texto de la hoja de ruta (`pack-de-rep`, src/content/roadmap-es.ts). El acuerdo
+ * provisional del 01/12/2026 no es derecho vigente (`ROADMAP_FLAGS.ppwrRepSuspension.inForce`): una prueba falla si cambia, para revisar el texto.
+ */
+function deRepWhy(i: QuoteInput): QuoteText {
+  const t = ROADMAP_FLAGS.ppwrRepSuspension.thresholdTonnes;
+  return i.company === "non-eu"
+    ? {
+        es: "Desde el 12/08/2026 (Reglamento (UE) 2025/40) un productor de fuera de la UE que vende directamente a usuarios finales en Alemania debe nombrar un representante autorizado allí. El registro en LUCID no se puede delegar; el resto de obligaciones, sí.",
+        en: "Since 12 August 2026 (Regulation (EU) 2025/40) a producer outside the EU that sells directly to end users in Germany must appoint an authorised representative there. The LUCID registration cannot be delegated; the other obligations can.",
+      }
+    : {
+        es: `Desde el 12/08/2026 el Reglamento (UE) 2025/40 exige representante autorizado a quien vende directamente a usuarios finales de otro Estado sin estar establecido en él. El 01/12/2026 el Consejo y el Parlamento acordaron provisionalmente suspender esa obligación hasta 2032 para productores establecidos en la UE que colocan menos de ${t} t de envases al año en ese Estado. Falta la publicación en el Diario Oficial de la UE: hasta entonces, la obligación sigue siendo aplicable. Aunque se suspenda, sigues obligado a registrarte en LUCID y a participar en un sistema dual.`,
+        en: `Since 12 August 2026 Regulation (EU) 2025/40 requires an authorised representative from anyone who sells directly to end users in another State without being established there. On 1 December 2026 the Council and the Parliament provisionally agreed to suspend that obligation until 2032 for producers established in the EU that place less than ${t} t of packaging a year in that State. It still has to be published in the Official Journal of the EU: until then the obligation remains applicable. Even if it is suspended, you still have to register in LUCID and join a dual system.`,
+      };
+}
 
 function roiWhy(i: QuoteInput): QuoteText {
   return i.channel === "amazon"
     ? { es: "Hace falta si trasladas stock entre países de la UE o vendes a empresas de la UE sin IVA, como ocurre con Pan-EU.", en: "You need it if you move stock between EU countries or sell to EU businesses without VAT, as happens with Pan-EU." }
-    : { es: "Solo si compras o vendes a empresas de otros países de la UE.", en: "Only if you buy from or sell to businesses in other EU countries." };
+    : { es: "Hace falta si compras o vendes a empresas de otros países de la UE.", en: "You need it if you buy from or sell to businesses in other EU countries." };
 }
 
 const ossWhy: QuoteText = {
@@ -292,8 +323,8 @@ const ossWhy: QuoteText = {
   en: "It is optional: without it, VAT on sales to consumers in other EU countries is declared country by country.",
 };
 const eprWhy: QuoteText = {
-  es: "Si vendes productos envasados en España desde otro país, la norma de envases exige designar un representante autorizado (RD 1055/2022). Lo confirmamos al estudiar el caso.",
-  en: "If you sell packaged products in Spain from another country, the Spanish packaging rules require an authorised representative (Royal Decree 1055/2022). We confirm it when we review your case.",
+  es: "Si vendes productos envasados en España desde otro país, el Real Decreto 1055/2022 prevé que designes un representante autorizado en España. Lo confirmamos al estudiar el caso.",
+  en: "If you sell packaged products in Spain from another country, Royal Decree 1055/2022 provides for appointing an authorised representative in Spain. We confirm it when we review your case.",
 };
 const lucidWhy: QuoteText = {
   es: "Obligatorio si vendes productos envasados a consumidores en Alemania.",
@@ -303,6 +334,8 @@ const lucidWhy: QuoteText = {
 /** Costes de terceros: suplidos que se facturan al coste. Solo el certificado de la FNMT tiene tarifa pública; el resto, «según presupuesto del tercero». */
 export interface ThirdPartyDef {
   id: string;
+  /** `disbursement`: suplido que pagamos por ti y facturamos al coste. `direct`: lo contratas y lo pagas tú directamente al tercero. */
+  kind: "disbursement" | "direct";
   label: QuoteText;
   /** Tarifa pública, si la hay: honorario «único» sin «desde» (se enseña como «24 € + IVA»). */
   fee?: Fee;
@@ -315,16 +348,22 @@ const needsDocs = (i: QuoteInput) => i.company !== "eu-nif" && (has(i, "vat-regi
 export const THIRD_PARTY_DEFS: readonly ThirdPartyDef[] = [
   {
     id: "fnmt-certificate",
+    kind: "disbursement",
     label: { es: "Certificado de representante de la FNMT (administrador único o solidario)", en: "FNMT representative certificate (sole or joint and several director)" },
     fee: { from: FNMT_REPRESENTATIVE_CERTIFICATE_CENTS / 100, unit: "once" },
     when: (i) => i.company === "non-eu" && has(i, "vat-registration"),
     note: { es: "Tarifa de la FNMT. Con otro tipo de representante, la tarifa puede ser distinta.", en: "FNMT's published rate. With another type of representative, the rate may differ." },
   },
-  { id: "translations", label: { es: "Traducciones juradas de la documentación societaria", en: "Sworn translations of the corporate documents" }, when: needsDocs },
-  { id: "notary", label: { es: "Notaría (poderes y documentos)", en: "Notary fees (powers of attorney and documents)" }, when: needsDocs },
-  { id: "apostille", label: { es: "Apostilla de La Haya", en: "Hague apostille" }, when: (i) => i.company === "non-eu" && needsDocs(i), note: { es: "Según el país donde se firmen los documentos.", en: "Depends on the country where the documents are signed." } },
-  { id: "scrap", label: { es: "Sistema colectivo de envases (SCRAP): adhesión y contribución, según material y toneladas", en: "Packaging collective scheme (SCRAP): joining fee and contribution, by material and tonnage" }, when: (i) => has(i, "epr-packaging") },
-  { id: "dual-system", label: { es: "Sistema dual alemán: contribución, según el sistema elegido", en: "German dual system: contribution, depending on the system you choose" }, when: (i) => has(i, "lucid"), note: { es: "El registro en LUCID es gratuito.", en: "Registering with LUCID is free." } },
+  { id: "translations", kind: "disbursement", label: { es: "Traducciones juradas de la documentación societaria", en: "Sworn translations of the corporate documents" }, when: needsDocs },
+  { id: "notary", kind: "disbursement", label: { es: "Notaría (poderes y documentos)", en: "Notary fees (powers of attorney and documents)" }, when: needsDocs },
+  { id: "apostille", kind: "disbursement", label: { es: "Apostilla de La Haya", en: "Hague apostille" }, when: (i) => i.company === "non-eu" && needsDocs(i), note: { es: "Según el país donde se firmen los documentos.", en: "Depends on the country where the documents are signed." } },
+  {
+    id: "scrap",
+    kind: "direct",
+    label: { es: "Sistema colectivo de envases (SCRAP): adhesión y contribución, según material y toneladas", en: "Packaging collective scheme (SCRAP): joining fee and contribution, by material and tonnage" },
+    when: (i) => has(i, "epr-packaging"),
+  },
+  { id: "dual-system", kind: "direct", label: { es: "Sistema dual alemán: contribución, según el sistema elegido", en: "German dual system: contribution, depending on the system you choose" }, when: (i) => has(i, "lucid"), note: { es: "El registro en LUCID es gratuito.", en: "Registering with LUCID is free." } },
 ];
 
 /** Textos de la página y del componente. Español de España e inglés natural; las dos versiones tienen las mismas claves (una prueba lo comprueba). */
@@ -351,9 +390,9 @@ export interface InstantQuoteCopy {
     custom: string;
     customHint: string;
     total: string;
-    summary: { setup: string; firstYear: string; secondYear: string; fromNote: string; none: string };
+    summary: { setup: string; noSetup: string; firstYear: string; secondYear: string; fromNote: string; none: string };
     customCount: (n: number) => string;
-    thirdParty: { title: string; intro: string; none: string; quote: string; amountHeading: string };
+    thirdParty: { title: string; intro: string; none: string; quote: string; amountHeading: string; directTitle: string; directIntro: string };
     vatNote: string;
     disclaimer: string;
     legend: { title: string; mandatory: string; conditional: string; optional: string };
@@ -367,14 +406,14 @@ export const INSTANT_QUOTE_COPY: Record<QuoteLang, InstantQuoteCopy> = {
   es: {
     nav: { home: "Inicio", section: "Presupuesto", page: "Presupuesto al instante", homePath: "/", sectionPath: "/presupuesto/", breadcrumbLabel: "Migas de pan" },
     meta: {
-      title: "Presupuesto al instante: IVA y representación fiscal en España",
+      title: "Presupuesto al instante: IVA y representación fiscal",
       description: "Presupuesto desglosado de alta de IVA, representación fiscal, declaraciones, OSS y EPR: alta, primer año y renovación, con honorarios publicados.",
     },
     hero: {
       eyebrow: "Presupuesto al instante",
       h1: "Cuánto cuesta vender legalmente en España: presupuesto desglosado",
       intro:
-        "Elige el tipo de empresa, el canal y lo que necesitas. Te enseñamos al momento una tabla con el alta, el primer año y la renovación, qué es obligatorio y qué opcional, y los costes de terceros por separado. Todos los importes son nuestros honorarios publicados; lo que no tiene precio publicado sale «a medida».",
+        "Elige el tipo de empresa, el canal y lo que necesitas. Te enseñamos al momento una tabla con el alta, el primer año y la renovación, qué es obligatorio y qué opcional, y los costes de terceros por separado. Los importes son nuestros honorarios tal como los publicamos, y los costes de terceros se enseñan aparte; lo que no tiene precio publicado sale «a medida».",
     },
     form: {
       company: {
@@ -411,12 +450,13 @@ export const INSTANT_QUOTE_COPY: Record<QuoteLang, InstantQuoteCopy> = {
       requirement: { mandatory: "Obligatorio", conditional: "Obligatorio según tu caso", optional: "Opcional" },
       prior: "Sujeto a aceptación previa del encargo",
       priorNote:
-        "Sujeto a aceptación previa del encargo: antes de aceptar la representación estudiamos tu caso, te identificamos, firmamos un mandato por escrito y comprobamos que tenemos el seguro que cubre esa actividad. Si no podemos aceptarla, no se cobra.",
+        "Sujeto a aceptación previa del encargo: antes de aceptar la representación estudiamos tu caso, te identificamos, firmamos un mandato por escrito y comprobamos que tenemos el seguro que cubre esa actividad. Si no la aceptamos, te devolvemos íntegro lo que hayas pagado por ella.",
       custom: "A medida",
       customHint: "Sin precio publicado: pídenos presupuesto.",
       total: "Total",
       summary: {
         setup: "Alta (pago único)",
+        noSetup: "Sin partidas de alta",
         firstYear: "Total primer año",
         secondYear: "Segundo año (renovación)",
         fromNote: "«Desde» es el importe mínimo: el final depende del caso.",
@@ -429,6 +469,8 @@ export const INSTANT_QUOTE_COPY: Record<QuoteLang, InstantQuoteCopy> = {
         none: "Con esta selección no hay costes de terceros previstos.",
         quote: "Según presupuesto del tercero",
         amountHeading: "Importe",
+        directTitle: "Costes que contratas y pagas directamente",
+        directIntro: "No pasan por nosotros: los contratas y los pagas tú al tercero. No suman a los honorarios ni se facturan como suplidos.",
       },
       vatNote: "Los importes no incluyen IVA. El IVA que corresponde lo calcula Stripe Tax al pagar, según tu país y tu NIF-IVA. Tampoco incluyen tasas ni impuestos oficiales.",
       disclaimer:
@@ -455,14 +497,14 @@ export const INSTANT_QUOTE_COPY: Record<QuoteLang, InstantQuoteCopy> = {
   en: {
     nav: { home: "Home", section: "Quote", page: "Instant quote", homePath: "/en/", sectionPath: "/en/quote/", breadcrumbLabel: "Breadcrumb" },
     meta: {
-      title: "Instant quote: Spanish VAT registration and fiscal representation",
+      title: "Instant quote: Spanish VAT and fiscal representation",
       description: "Itemised quote for Spanish VAT registration, fiscal representation, filings, OSS and EPR: set-up, first year and renewal, from published fees.",
     },
     hero: {
       eyebrow: "Instant quote",
       h1: "What it costs to sell legally in Spain: an itemised quote",
       intro:
-        "Pick your company type, your sales channel and what you need. You get a table straight away with the set-up, the first year and the renewal, what is mandatory and what is optional, and third-party costs listed apart. Every figure is one of our published fees; anything without a published price shows as tailored.",
+        "Pick your company type, your sales channel and what you need. You get a table straight away with the set-up, the first year and the renewal, what is mandatory and what is optional, and third-party costs listed apart. The amounts are our fees as published, with third-party costs listed apart; anything without a published price shows as tailored.",
     },
     form: {
       company: {
@@ -499,12 +541,13 @@ export const INSTANT_QUOTE_COPY: Record<QuoteLang, InstantQuoteCopy> = {
       requirement: { mandatory: "Mandatory", conditional: "Mandatory in some cases", optional: "Optional" },
       prior: "Subject to prior acceptance of the engagement",
       priorNote:
-        "Subject to prior acceptance of the engagement: before we accept a representation we review your case, identify you, sign a written mandate and check that our insurance covers the activity. If we cannot accept it, you are not charged.",
+        "Subject to prior acceptance of the engagement: before we accept a representation we review your case, identify you, sign a written mandate and check that our insurance covers the activity. If we do not accept it, we refund in full anything you paid for it.",
       custom: "Tailored",
       customHint: "No published price: ask us for a quote.",
       total: "Total",
       summary: {
         setup: "Set-up (one-off)",
+        noSetup: "No set-up items",
         firstYear: "First-year total",
         secondYear: "Second year (renewal)",
         fromNote: "“From” is the minimum: the final amount depends on your case.",
@@ -517,6 +560,8 @@ export const INSTANT_QUOTE_COPY: Record<QuoteLang, InstantQuoteCopy> = {
         none: "No third-party costs are expected with this selection.",
         quote: "According to the third party's quote",
         amountHeading: "Amount",
+        directTitle: "Costs you contract and pay directly",
+        directIntro: "They do not go through us: you contract and pay the third party yourself. They are not added to our fees or invoiced as disbursements.",
       },
       vatNote: "Amounts exclude VAT. The VAT that applies is calculated by Stripe Tax at payment, based on your country and VAT number. They also exclude official fees and taxes.",
       disclaimer:
