@@ -7,13 +7,13 @@ export const marketplaces = [
   mk({
     slug: "amazon-fba",
     navLabel: "Amazon FBA",
-    metaTitle: "Gestoría y asesoría fiscal para vendedores de Amazon FBA",
+    metaTitle: "IVA en Amazon FBA: asesoría fiscal y gestoría para vendedores",
     metaDescription:
-      "Asesoría fiscal y jurídica para vendedores de Amazon FBA: IVA, informes de transacciones, stock en otros países, EPR, GPSR e incidencias de cuenta.",
+      "IVA en Amazon FBA para vendedores: registros en cada país con stock, OSS, informes de transacciones, EPR y GPSR, con asesoría fiscal y jurídica.",
     eyebrow: "Marketplace · Amazon FBA",
-    h1: "Asesoría fiscal y legal para vendedores de Amazon FBA",
+    h1: "IVA en Amazon FBA: asesoría fiscal y legal para vendedores",
     intro:
-      "Con FBA, Amazon guarda tu stock y envía los pedidos. Fiscalmente, cada almacén es un lugar donde estás vendiendo. Revisamos tus informes de Amazon y te decimos qué tienes que declarar, dónde y cuándo.",
+      "El IVA en Amazon FBA depende de dónde guarda Amazon tu stock: fiscalmente, cada almacén es un lugar donde estás vendiendo. Revisamos tus informes de Amazon y te decimos qué tienes que declarar, dónde y cuándo.",
     highlights: [
       "Lectura del informe de transacciones de IVA (VTR)",
       "Registros de IVA en los países con almacén",
@@ -46,6 +46,10 @@ export const marketplaces = [
     ],
     provider: "mixto",
     faqs: [
+      {
+        q: "¿Qué IVA se paga con Amazon FBA?",
+        a: "Depende de dónde esté el stock. Con stock en España, las ventas a clientes españoles llevan IVA español. Con stock en otro país necesitas número de IVA allí y declaras las ventas locales en ese país; el traslado desde España se declara como operación intracomunitaria en el modelo 349. Las ventas a consumidores de otros países desde stock español van con IVA español hasta 10.000 € al año y, por encima, por la OSS.",
+      },
       {
         q: "¿Amazon me cobra y paga el IVA?",
         a: "Solo en casos concretos, como las ventas de vendedores no establecidos o las importaciones de bajo valor. En el resto, el IVA lo declaras tú.",

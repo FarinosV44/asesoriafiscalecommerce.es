@@ -56,6 +56,10 @@ export const marketplacesInput: EnInput[] = [
     ],
     faqs: [
       {
+        q: "What VAT do I pay with Amazon FBA?",
+        a: "It depends on where the stock is held. With stock in Spain, sales to Spanish customers carry Spanish VAT. With stock in another country you need a VAT number there and declare the local sales in that country; the transfer from Spain is declared as an intra-EU operation on form 349. Sales to consumers in other countries from Spanish stock carry Spanish VAT up to 10,000 euros a year and, above that, go through the OSS.",
+      },
+      {
         q: "Does Amazon charge and pay the VAT for me?",
         a: "Only in specific cases, such as sales by non-established sellers or low-value imports. In every other case, you declare the VAT.",
       },

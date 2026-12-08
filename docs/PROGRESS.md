@@ -1,6 +1,12 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## SEO con Search Console y DinoRANK (08/12/2026, D-088, rama del agente, sin push)
+- Hecho: guía nueva /blog/alta-en-el-roi/ (ROI para empresas que venden bienes en la UE; 036, tres meses, VIES, 349); /blog/requisitos-vender-amazon-alemania/ con representante autorizado, sistema dual del embalaje de envío y acuerdo provisional del 01/12/2026; /blog/como-vender-en-amazon/ con title, H1, intro y FAQ para «cómo vender en Amazon desde España»; /it/partita-iva-spagnola/ con title «per aziende italiane», pasos y tres FAQ; ajustes de title, H1, intro y FAQ en /en/fiscal-representative-spain/, /servicios/representante-autorizado-epr/, /marketplaces/amazon-fba/ (y gemela inglesa), /nl/epr-vertegenwoordiger-spanje/ y /en/selling-on-amazon-spain/. Ver D-088 y docs/SEO-SEGMENTATION.md sección 11.
+- Fuente corregida: la URL de la Agencia Tributaria del ROI en `articles-seo.ts` daba 404; ahora apunta a la guía del modelo 036. Otras dos fuentes con 404 sin tocar (ver informe): `S.aeatIntrastat` y la de Intrastat de /servicios/intrastat-roi-vies/.
+- Pruebas: typecheck y vitest de contenido, descripciones, intl, en-content y sitemap en verde. No ejecutados: build, Playwright, suite completa.
+- Pendiente: revisión jurídica (docs/LEGAL-REVIEW.md); unificar el párrafo del acuerdo provisional en las versiones inglesa, francesa, alemana e italiana de la página EPR; medir con DinoRANK a las 4 semanas.
+
 ## Plataforma, endurecimiento de las solicitudes web en Supabase (07/12/2026, D-087, revisión de seguridad, rama `fix/leads-hardening`, sin push)
 - Hecho (M1): una solicitud borrada de la tabla ya no resucita. La copia de disco que Supabase confirma (al guardar o al subirla) lleva `dbSyncedAt`: no se vuelve a subir, no se muestra ni se actualiza si su fila falta (con la lista de la tabla al tope de 1000 no se oculta lo más antiguo). Nueva acción de panel `eraseWebLead` (administrador con segundo factor, mismo origen, casilla de confirmación, fila de auditoría `lead.erase` antes del borrado, sin datos personales) que borra tabla y disco; documentada en `docs/OPERATIONS.md`.
 - Hecho (M3): `/api/health/` y el panel (resumen y ajustes) sondean la tabla (`src/lib/leads/db-probe.ts`: consulta de cabeceras, límite 1, plazo de 3 s; en la ruta pública memorizada 60 s y con una sola consulta en vuelo). `leadsDb` es false y `LEADS_DIR` vuelve a contar mientras la sonda falle.

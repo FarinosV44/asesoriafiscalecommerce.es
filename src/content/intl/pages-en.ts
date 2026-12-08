@@ -310,14 +310,14 @@ export const pagesEn: IntlPageInput[] = [
     locale: "en",
     slug: "fiscal-representative-spain",
     navLabel: "Fiscal representative",
-    keyword: "fiscal representative Spain",
-    metaTitle: "Fiscal representative in Spain for non-EU and foreign companies",
+    keyword: "fiscal representative Spain / fiscal representation Spain",
+    metaTitle: "Fiscal representation in Spain: when you need a VAT representative",
     metaDescription:
-      "When Spanish law requires a fiscal representative for VAT, when it is optional, and how we review your case before taking on the representation.",
+      "Fiscal representation in Spain: when a fiscal representative is mandatory for VAT, when it is optional, and how we review your case before taking the role.",
     eyebrow: "Spain · Fiscal representation",
     h1: "Fiscal representative in Spain: when you need one and how it works",
     intro:
-      "Many companies established outside the EU must appoint a fiscal representative to register for VAT in Spain. EU companies usually do not, though some appoint a representative to receive notices. Because the representative deals with the Tax Agency on your behalf, we review your operations before accepting the role.",
+      "A fiscal representative in Spain is a person or firm with a Spanish tax address that deals with the Tax Agency on your behalf. Many companies established outside the EU must appoint one to register for VAT in Spain. EU companies usually do not, though some appoint a representative to receive notices. Because the representative answers to the Tax Agency, we review your operations before accepting the role.",
     highlights: [
       "Analysis of whether representation is mandatory for you",
       "Representation before the Spanish Tax Agency",
@@ -379,6 +379,10 @@ export const pagesEn: IntlPageInput[] = [
     notThis: "A fiscal representative is not an IOSS intermediary, a customs representative or the importer of record; we do not take on those roles at this stage. Ordinary representation does not mean the representative assumes all your tax liability: you remain the taxpayer, and the mandate sets out what each side does.",
     provider,
     faqs: [
+      {
+        q: "What is fiscal representation in Spain?",
+        a: "It is the appointment, by written mandate, of a person or firm with a Spanish tax address to act before the Tax Agency for a company not established in Spain: receiving notices, filing the returns the mandate covers and answering requests. The company remains the taxpayer.",
+      },
       {
         q: "We are a Portuguese company. Do we need a fiscal representative in Spain?",
         a: "Generally not. EU companies can register directly. You may still appoint a representative to manage notifications.",
@@ -600,14 +604,14 @@ export const pagesEn: IntlPageInput[] = [
     locale: "en",
     slug: "selling-on-amazon-spain",
     navLabel: "Selling on Amazon Spain",
-    keyword: "selling on Amazon Spain / Amazon Spain VAT",
-    metaTitle: "Selling on Amazon Spain: VAT, EPR and compliance for sellers",
+    keyword: "how to sell on Amazon Spain / selling on Amazon Spain / Amazon Spain VAT",
+    metaTitle: "How to sell on Amazon Spain from abroad: VAT, EPR and GPSR",
     metaDescription:
-      "Selling on Amazon.es and Seller Central Spain from abroad: VAT with FBA and Pan-European stock, packaging EPR, GPSR listings and DAC7 reporting.",
+      "How to sell on Amazon Spain from abroad: Seller Central, VAT with FBA and Pan-European stock, packaging EPR, GPSR listings and DAC7 reporting.",
     eyebrow: "Spain · Amazon.es",
-    h1: "Selling on Amazon Spain: the tax and compliance side",
+    h1: "How to sell on Amazon Spain: the tax and compliance side",
     intro:
-      "Opening an Amazon.es account is the easy part. What you owe in Spain depends on where your stock sits, who ships the orders and what you sell. We look at your fulfilment model and tell you which registrations you need before your first Spanish sale.",
+      "To sell on Amazon Spain you open an Amazon.es account in Seller Central, and that is the easy part. What you owe in Spain depends on where your stock sits, who ships the orders and what you sell. We look at your fulfilment model and tell you which registrations you need before your first Spanish sale.",
     highlights: [
       "VAT position with FBA, EFN or Pan-European",
       "Packaging EPR for Spanish shipments",
@@ -662,6 +666,10 @@ export const pagesEn: IntlPageInput[] = [
       "We are not affiliated with Amazon and do not manage seller accounts or advertising. We handle the legal and tax obligations behind selling on Amazon.es.",
     provider,
     faqs: [
+      {
+        q: "How do I sell on Amazon Spain from abroad?",
+        a: "Register a seller account on Amazon.es through Seller Central; a Spanish company is not required. Before the first sale, check four things: where your stock is held (that decides the VAT position), your packaging registration for Spain, the product-safety information (GPSR) on each listing, and the VAT and DAC7 reports Amazon sends to the tax authorities.",
+      },
       {
         q: "Does Amazon collect VAT for us in Spain?",
         a: "Only in specific cases, such as some sales by non-EU sellers or low-value imports. Otherwise you declare the VAT yourself.",

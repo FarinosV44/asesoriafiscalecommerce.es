@@ -227,17 +227,17 @@ export const pagesIt: IntlPageInput[] = [
     locale: "it",
     slug: "partita-iva-spagnola",
     navLabel: "Partita IVA spagnola",
-    keyword: "partita IVA spagnola / IVA Spagna",
-    metaTitle: "Partita IVA spagnola: quando serve e come aprirla in Spagna",
+    keyword: "partita IVA spagnola / partita IVA Spagna / partita IVA in Spagna",
+    metaTitle: "Partita IVA spagnola per aziende italiane: come aprirla in Spagna",
     metaDescription:
-      "Quando un'azienda italiana deve aprire la partita IVA spagnola (NIF-IVA) e quando basta l'OSS. Registrazione, dichiarazioni e notifiche dell'Agencia Tributaria.",
+      "Come aprire la partita IVA in Spagna per un'azienda italiana: quando serve il numero IVA spagnolo e quando basta l'OSS, NIF, modello 036, ROI e VIES.",
     eyebrow: "Spagna · IVA",
-    h1: "Partita IVA spagnola: quando serve davvero e come ottenerla",
+    h1: "Partita IVA spagnola: quando serve e come aprirla in Spagna",
     intro:
-      "Non sempre serve. Le vendite a distanza dall'Italia a privati spagnoli passano di solito per lo sportello OSS che già usa con l'Agenzia delle Entrate. Ma con merce in un magazzino spagnolo, vendite locali o importazioni, deve identificarsi ai fini IVA in Spagna. Le diciamo in quale caso si trova e ce ne occupiamo noi.",
+      "Non sempre serve. Se un'azienda italiana vende a privati spagnoli spedendo dall'Italia, di solito basta lo sportello OSS, che si usa con l'Agenzia delle Entrate. La partita IVA in Spagna, cioè il numero IVA spagnolo (NIF-IVA), serve quando c'è merce in un magazzino spagnolo, si fanno vendite locali o si importa a proprio nome. Le diciamo in quale caso si trova e, se serve, ci occupiamo noi della registrazione.",
     highlights: [
       "Analisi dell'obbligo di registrazione in Spagna",
-      "NIF spagnolo e registrazione IVA (modello 036)",
+      "NIF spagnolo (per le società estere inizia con N) e modello 036",
       "Iscrizione al ROI per un numero valido nel VIES",
       "Dichiarazioni periodiche e riepilogo annuale",
     ],
@@ -250,7 +250,7 @@ export const pagesIt: IntlPageInput[] = [
       {
         h2: "OSS o partita IVA spagnola?",
         body: [
-          "L'OSS copre le vendite a distanza intracomunitarie a consumatori finali. Non copre le vendite da un magazzino situato in Spagna, né le importazioni, né i trasferimenti della propria merce verso la Spagna. In questi casi serve un numero IVA spagnolo, anche se in Italia è già registrato all'OSS.",
+          "L'OSS copre le vendite a distanza intracomunitarie a consumatori finali. Fino a 10.000 euro l'anno di vendite a distanza verso tutta l'UE si applica l'IVA italiana; oltre questa soglia l'IVA spagnola si dichiara tramite l'OSS. Lo sportello non copre le vendite da un magazzino situato in Spagna, né le importazioni, né i trasferimenti della propria merce verso la Spagna. In questi casi serve un numero IVA spagnolo, anche se in Italia è già registrato all'OSS.",
         ],
         bullets: [
           "Spedizioni dall'Italia a privati spagnoli: di norma OSS",
@@ -259,9 +259,21 @@ export const pagesIt: IntlPageInput[] = [
         ],
       },
       {
-        h2: "Come si ottiene",
+        h2: "Come aprire la partita IVA in Spagna",
         body: [
-          "La società chiede il NIF con il modello 036 presso l'Agencia Tributaria. Se il legale rappresentante non ha un codice fiscale spagnolo, deve chiederlo a parte. Le imprese italiane non hanno bisogno di un rappresentante fiscale per l'IVA, ma molte nominano un interlocutore in Spagna per ricevere le notifiche elettroniche.",
+          "In Spagna si fa tutto con il modello 036 dell'Agencia Tributaria: serve sia per il codice fiscale sia per l'iscrizione censuale all'IVA e al registro degli operatori intracomunitari (ROI), che dà il numero IVA. I passaggi sono questi:",
+        ],
+        bullets: [
+          "NIF: la società italiana, in quanto entità straniera, riceve un NIF che inizia con la lettera N. Si chiede con il modello 036 allegando atto costitutivo o visura camerale, apostillati o legalizzati e tradotti in spagnolo.",
+          "Se il legale rappresentante non ha un codice fiscale spagnolo, deve chiederlo prima con il modello 030.",
+          "ROI e numero IVA: nel modello 036 si spunta la casella 582 e nella 584 si indica la data prevista della prima operazione. Il numero IVA spagnolo è il NIF preceduto da ES e da quel momento compare nel VIES.",
+          "Rappresentante fiscale: un'impresa stabilita in Italia, come in qualsiasi altro Stato dell'UE, non ha bisogno di agire tramite un rappresentante per l'IVA spagnola. Molte ne nominano comunque uno in Spagna per ricevere le notifiche elettroniche.",
+        ],
+      },
+      {
+        h2: "Tempi: quando chiederla e cosa succede se l'Agencia non risponde",
+        body: [
+          "L'iscrizione al ROI si chiede prima di iniziare le operazioni. L'Agencia Tributaria ha tre mesi per decidere: se entro quel termine non risponde, l'assegnazione del numero può considerarsi negata. Per questo conviene presentare la domanda con la descrizione precisa delle operazioni previste e con documenti che le provino.",
         ],
       },
       {
@@ -307,12 +319,24 @@ export const pagesIt: IntlPageInput[] = [
     provider,
     faqs: [
       {
+        q: "Come aprire la partita IVA in Spagna per un'azienda italiana?",
+        a: "Si chiede il NIF spagnolo (per una società estera inizia con N) con il modello 036 e, con lo stesso modello, l'iscrizione al ROI per ottenere il numero IVA, che è il NIF preceduto da ES. Si allegano atto costitutivo o visura camerale con apostille e traduzione in spagnolo. Prima verifichiamo se il numero spagnolo serve davvero: con spedizioni dall'Italia a privati spagnoli di solito basta l'OSS.",
+      },
+      {
+        q: "Che differenza c'è tra NIF, partita IVA spagnola e NIF-IVA?",
+        a: "Il NIF è il codice fiscale spagnolo. Quella che in Italia si chiama partita IVA spagnola è il numero IVA intracomunitario, o NIF-IVA: il NIF preceduto da ES, valido solo se la società è iscritta al ROI. Se il numero non compare nel VIES, di solito manca l'iscrizione.",
+      },
+      {
+        q: "Serve la partita IVA spagnola per vendere in Spagna con l'OSS?",
+        a: "Di norma no. Per le vendite a distanza da un magazzino italiano a privati spagnoli si usa l'OSS, con dichiarazione in Italia. Il numero IVA spagnolo serve invece con stock in Spagna, vendite locali o importazioni a proprio nome. Per cessioni a imprese di altri Stati UE dall'Italia si usa il numero IVA italiano.",
+      },
+      {
         q: "Uso Amazon Pan-europeo. Mi serve la partita IVA spagnola?",
         a: "Se Amazon può immagazzinare la sua merce in Spagna, sì: ogni vendita da quel magazzino è un'operazione interna spagnola.",
       },
       {
         q: "Quanto tempo ci vuole?",
-        a: "Dipende dalla documentazione e dai tempi dell'Agencia Tributaria. Non promettiamo numeri immediati; le indichiamo una stima realistica dopo aver visto i documenti.",
+        a: "Dipende dalla documentazione e dai tempi dell'Agencia Tributaria, che per l'iscrizione al ROI ha tre mesi: se non risponde entro quel termine, l'assegnazione del numero può considerarsi negata. Non promettiamo numeri immediati; le indichiamo una stima realistica dopo aver visto i documenti.",
       },
       {
         q: "Come si verifica una partita IVA spagnola?",
@@ -323,11 +347,23 @@ export const pagesIt: IntlPageInput[] = [
       { label: "Legge 37/1992 sull'IVA (BOE, in spagnolo)", url: SRC.liva },
       { label: "Agencia Tributaria, non residenti", url: SRC.aeatNonResident },
       { label: "Sportello unico OSS (Commissione europea)", url: SRC.oss.replace("index_en", "index_it") },
+      {
+        label: "Agencia Tributaria, guida al modello 036: registro degli operatori intracomunitari (in spagnolo)",
+        url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/capitulo-06-impuesto-sobre-valor-anadido/registros/registro-operadores-intracomunitarios.html",
+      },
+      {
+        label: "Agencia Tributaria, identificazione delle imprese non stabilite ai fini IVA (in spagnolo)",
+        url: "https://sede.agenciatributaria.gob.es/Sede/no-residentes/iva-empresarios-profesionales-no-establecidos/identificacion-empresarios-no-establecidos.html",
+      },
     ],
     related: ["fiscal-rep", "amazon", "packaging"],
     esTools: ["evaluador-fiscalidad-internacional", "calculadora-iva-paises-ue"],
     quote: { service: "vat", need: "vat" },
-    review: pendingIntl("Revisione fiscale e linguistica italiana."),
+    review: {
+      ...pendingIntl("Revisione fiscale e linguistica italiana. Aggiornato 08/12/2026: NIF con lettera N, modello 030, caselle 582/584, tre mesi per il ROI e rappresentante non obbligatorio per imprese UE letti sul sito dell'Agencia Tributaria. Non verificato: la frase sulle cessioni intracomunitarie con il numero IVA italiano."),
+      updatedAt: "2026-12-08",
+      sourcesCheckedAt: "2026-12-08",
+    },
   },
   {
     key: "fiscal-rep",
