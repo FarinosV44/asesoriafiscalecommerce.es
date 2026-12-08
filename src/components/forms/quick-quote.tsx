@@ -11,6 +11,7 @@ import { readDiagnosis, type Diagnosis, type QuoteSelection } from "./diagnosis"
 import { Check, Chips, Field, Honeypot, inputClass } from "./fields";
 import { captureEntry, submitLead } from "./lead-source";
 import { track } from "@/lib/analytics";
+import { readInstantQuoteNote } from "@/lib/instant-quote/note";
 import { applyPrefill, type QuoteSelectionPrefill } from "@/lib/prefill-state";
 import { needsDomesticReferral } from "@/lib/sister";
 import { SisterReferral } from "@/components/content/sister-referral";
@@ -112,6 +113,9 @@ export function QuickQuote({ preset, prefill, variant = "card", fromTool = false
       }
     }
     setSel(base);
+    // Enlace del presupuesto al instante (D-096): el resumen de la selección va como mensaje inicial, editable; no pisa lo que ya se escribió.
+    const note = readInstantQuoteNote();
+    if (note) setContact((c) => (c.message ? c : { ...c, message: note }));
     setReady(true);
   }, [preset, prefill, fromTool]);
 

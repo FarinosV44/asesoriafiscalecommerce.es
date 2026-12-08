@@ -11,6 +11,7 @@ import { privacyHref, type FormLocale } from "@/content/intl/types";
 import { site } from "@/content/site";
 import { track } from "@/lib/analytics";
 import { parseQuotePrefillLight } from "@/lib/prefill-light";
+import { readInstantQuoteNote } from "@/lib/instant-quote/note";
 import { applyPrefill, intlSelectionFromPrefill } from "@/lib/prefill-state";
 import { localErrors } from "./local-errors";
 import { cn } from "@/lib/cn";
@@ -41,6 +42,9 @@ export function IntlQuote({ locale, need, id = "quote", context = "spain" }: { l
     // La página (estática) aporta su necesidad; un enlace prellenado (MCP, herramientas) trae las suyas (que sustituyen), el país y el embudo EPR.
     // Se lee de la URL en el navegador y no en el servidor: leer searchParams volvería dinámicas las páginas internacionales.
     const pre = intlSelectionFromPrefill(parseQuotePrefillLight(new URLSearchParams(window.location.search)));
+    // Enlace del presupuesto al instante (D-096): el resumen de la selección va como mensaje inicial, editable; no pisa lo que ya se escribió.
+    const note = readInstantQuoteNote();
+    if (note) setContact((c) => (c.message ? c : { ...c, message: note }));
     setSel((s) => {
       // Si el enlace trae necesidades, son las suyas (la de la página solo es la de reserva); si no, la de la página.
       const needs = pre.needs ?? Array.from(new Set([...(need ? [need] : []), ...s.needs]));

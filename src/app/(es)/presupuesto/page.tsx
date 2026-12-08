@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { QuickQuote } from "@/components/forms/quick-quote";
 import { Breadcrumbs, Eyebrow } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
@@ -41,6 +42,13 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
             </li>
           ))}
         </ul>
+        <p className="text-ink-700 mt-8">
+          ¿Quieres ver las cifras antes de escribirnos?{" "}
+          <Link href="/presupuesto/instantaneo/" className="text-coral-700 font-semibold underline underline-offset-2">
+            Calcula tu presupuesto al instante
+          </Link>
+          .
+        </p>
         <div className="border-sand-300 mt-10 rounded-[var(--radius-card)] border p-6">
           <p className="font-display font-semibold">¿Prefieres hablar?</p>
           <a href={site.phoneHref} className="text-ink-900 mt-2 block text-2xl font-semibold">{site.phone}</a>

@@ -303,3 +303,12 @@ Datos del propietario: Search Console, últimos 28 días (148 consultas), y Dino
 | how to sell on amazon spain | 8 impr. pos. 19 | /en/selling-on-amazon-spain/ | Title, H1, intro y FAQ «How do I sell on Amazon Spain from abroad?» |
 
 Seguimiento: añadir estas consultas al tracking de DinoRANK y revisar a las cuatro semanas (07/01/2027) con `canibalizaciones`. Si /marketplaces/amazon-paneuropeo/ o el blog de stock aparecen para «iva amazon fba», se ajusta el de menor intención, no el objetivo.
+
+## 12. Presupuesto al instante (08/12/2026, D-096)
+
+| Consulta objetivo | URL | Notas |
+|---|---|---|
+| presupuesto representación fiscal España, cuánto cuesta el alta de IVA en España para una empresa extranjera | /presupuesto/instantaneo/ | Cuelga de /presupuesto/ (intención de cotizar). Title «Presupuesto al instante: IVA y representación fiscal en España»; H1 «Cuánto cuesta vender legalmente en España: presupuesto desglosado». Sin «autónomo», «cuota» ni «tarifa plana» (territorio de AFD) |
+| spanish vat registration cost, fiscal representation spain price, spanish vat registration quote | /en/quote/instant/ | Gemela inglesa con x-default inglés. No compite con /en/vat-registration-spain/ ni /en/fiscal-representative-spain/ (explican el trámite; esta enseña el precio y las partidas) |
+
+La página es estática y canónica sin parámetros: los enlaces con `?empresa=`, `?canal=` y `?necesidades=` (o `company`, `channel`, `needs`) no se indexan por separado. No sustituye a /tarifas/ (tabla por servicio): ahí se enseña cada honorario; aquí se arma el presupuesto de un caso.
