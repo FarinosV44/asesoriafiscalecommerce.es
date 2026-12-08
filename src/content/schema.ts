@@ -29,6 +29,11 @@ export const sectionSchema = z.object({
   table: z.object({ caption: z.string(), head: z.array(z.string()).min(2), rows: z.array(z.array(z.string())).min(1) }).optional(),
   /** Llamada a la acción contextual tras la sección (artículos, #48). */
   cta: z.object({ text: z.string(), label: z.string(), href: z.string() }).optional(),
+  /**
+   * Recuadro destacado tras los párrafos de la sección (blog, D-098): `note` (aviso general), `deadline` (plazo o fecha límite)
+   * y `rule` (norma oficial, con su cita). Opcional: ninguna página existente lo usa.
+   */
+  callout: z.object({ tone: z.enum(["note", "deadline", "rule"]), title: z.string().min(2), text: z.string().min(10) }).optional(),
 });
 
 /**
@@ -57,6 +62,16 @@ export const articleSchema = z.object({
   publishedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   category: z.enum(articleCategories),
   readingMinutes: z.number().int().min(1).max(60),
+  /**
+   * Campos opcionales del blog (D-098). `excerpt`: texto de la tarjeta (sin él se usa `metaDescription`). `featured`: candidato al
+   * destacado del índice (sin ninguno se destaca el más reciente). `series`: serie a la que pertenece (`amazon`). `topics`: rutas de
+   * las páginas comerciales del mismo idioma a las que sirve la guía (p. ej. `/en/vat-registration-spain/`); con ellas la página
+   * comercial lista la guía en «Guides for this topic».
+   */
+  excerpt: z.string().min(40).max(240).optional(),
+  featured: z.boolean().optional(),
+  series: z.enum(["amazon"]).optional(),
+  topics: z.array(z.string().regex(/^\/[a-z0-9\-/]+\/$/)).max(6).optional(),
 });
 
 export const pageSchema = z.object({
@@ -122,4 +137,12 @@ export const categoryLabel: Record<ArticleCategory, string> = {
   "envases-producto": "Envases y producto",
   marketplaces: "Marketplaces",
   juridico: "Jurídico",
+};
+
+/** Categorías del blog en inglés (D-098). Mismas claves que `categoryLabel`. */
+export const categoryLabelEn: Record<ArticleCategory, string> = {
+  fiscalidad: "Tax and VAT",
+  "envases-producto": "Packaging and product",
+  marketplaces: "Marketplaces",
+  juridico: "Legal",
 };

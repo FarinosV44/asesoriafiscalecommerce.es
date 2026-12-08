@@ -2,6 +2,9 @@ import { legalWatchReview } from "@/content/legal-watch";
 import { isIndexable, pages, pagesOf, pathOf } from "@/content/registry";
 import { kindBase, type PageKind } from "@/content/schema";
 import { indexUnreviewed, site } from "@/content/site";
+import { blogCopy } from "@/components/blog/copy";
+import { EN_BLOG_HUB, enBlogPosts, enPostPath, isEnBlogHubIndexable } from "@/content/intl/en-blog";
+import { isEnIndexable } from "@/content/intl/en-content";
 import { hubEn, TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { tools } from "@/content/tools";
 import { RULES_REVIEW_STATUS } from "@/rules/engine";
@@ -59,6 +62,9 @@ export function agentCatalog(): AgentPage[] {
     list.push({ path: TOOLS_EN_HUB, kind: "seccion", title: hubEn.metaTitle, description: hubEn.metaDescription });
     for (const t of toolsEn) list.push({ path: toolEnPath(t), kind: "herramienta", title: t.name, description: t.metaDescription });
   }
+  // Blog inglés (D-098): el índice con todos sus artículos indexables y cada artículo indexable. Con cero artículos, nada.
+  if (isEnBlogHubIndexable()) list.push({ path: EN_BLOG_HUB, kind: "seccion", title: blogCopy.en.index.h1, description: blogCopy.en.index.metaDescription });
+  for (const p of enBlogPosts().filter(isEnIndexable)) list.push({ path: enPostPath(p), kind: "articulo", title: p.h1, description: p.metaDescription });
   if (legalWatchIndexable())
     list.push({ path: "/novedades-normativas/", kind: "novedades", title: "Novedades normativas", description: "Fechas de aplicación de DAC7, GPSR, accesibilidad, envases y la reforma del IVA digital." });
   // Las rutas de la plataforma (área privada, acceso, /admin) nunca se anuncian, aunque alguien las añada al contenido.
@@ -75,5 +81,6 @@ export function hubChildren(path: string): AgentPage[] {
   }
   if (path === "/herramientas/") return all.filter((p) => p.kind === "herramienta" && p.path.startsWith("/herramientas/"));
   if (path === TOOLS_EN_HUB) return all.filter((p) => p.kind === "herramienta" && p.path.startsWith(TOOLS_EN_HUB));
+  if (path === EN_BLOG_HUB) return all.filter((p) => p.kind === "articulo" && p.path.startsWith(EN_BLOG_HUB));
   return [];
 }

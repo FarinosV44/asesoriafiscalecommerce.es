@@ -1,6 +1,8 @@
 import { legalWatch } from "@/content/legal-watch";
 import { formatDate, pageByPath } from "@/content/registry";
-import { categoryLabel, type ContentPage } from "@/content/schema";
+import { formatBlogDate } from "@/components/blog/copy";
+import { EN_BLOG_HUB, getEnPost } from "@/content/intl/en-blog";
+import { categoryLabel, categoryLabelEn, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
 import { getToolEn, quotePathEn, TOOLS_EN_HUB, type ToolEn } from "@/content/intl/tools-en";
 import { getTool, type Tool } from "@/content/tools";
@@ -17,19 +19,28 @@ const footer = [
   `Presupuesto: ${site.url}/presupuesto/ · Teléfono: ${site.phone} · Correo: ${site.email}`,
 ];
 
-function contentMd(p: ContentPage, path: string): string[] {
+/** Textos fijos del Markdown de un artículo, por idioma (los artículos ingleses del blog, D-098, salen en inglés). */
+const mdText = {
+  es: { published: "Publicado el", faq: "Preguntas frecuentes", sources: "Fuentes", reviewed: "Última revisión", status: "Estado", approved: "revisado por profesional", pending: "pendiente de revisión" },
+  en: { published: "Published on", faq: "Frequently asked questions", sources: "Sources", reviewed: "Last updated", status: "Status", approved: "reviewed by a lawyer", pending: "pending legal review" },
+};
+
+function contentMd(p: ContentPage, path: string, lang: "es" | "en" = "es"): string[] {
+  const x = mdText[lang];
+  const date = (iso: string) => formatBlogDate(iso, lang);
   const out = [`# ${p.h1}`, "", `> ${p.intro}`, ""];
-  if (p.article) out.push(`Publicado el ${formatDate(p.article.publishedAt)} · ${categoryLabel[p.article.category]}`, "");
+  if (p.article) out.push(`${x.published} ${date(p.article.publishedAt)} · ${(lang === "es" ? categoryLabel : categoryLabelEn)[p.article.category]}`, "");
   if (p.highlights.length) out.push(...p.highlights.map((h) => `- ${h}`), "");
   for (const s of p.sections) {
     out.push(`## ${s.h2}`, "", ...s.body.flatMap((b) => [b, ""]));
+    if (s.callout) out.push(`> **${s.callout.title}** ${s.callout.text}`, "");
     if (s.bullets) out.push(...s.bullets.map((b) => `- ${b}`), "");
   }
   if (p.referral && sisterLive) out.push(`## ${p.referral.title}`, "", p.referral.text, "", `[${p.referral.linkLabel}](${sisterUrl(p.referral.place)})`, "");
-  out.push("## Preguntas frecuentes", "");
+  out.push(`## ${x.faq}`, "");
   for (const f of p.faqs) out.push(`### ${f.q}`, "", f.a, "");
-  out.push("## Fuentes", "", ...p.sources.map((s) => `- [${s.label}](${s.url})`), "");
-  out.push(`Última revisión: ${formatDate(p.review.updatedAt)} · Estado: ${p.review.status === "approved" ? "revisado por profesional" : "pendiente de revisión"}`, "", `URL: ${site.url}${path}`, "");
+  out.push(`## ${x.sources}`, "", ...p.sources.map((s) => `- [${s.label}](${s.url})`), "");
+  out.push(`${x.reviewed}: ${date(p.review.updatedAt)} · ${x.status}: ${p.review.status === "approved" ? x.approved : x.pending}`, "", `URL: ${site.url}${path}`, "");
   return out;
 }
 
@@ -89,7 +100,9 @@ export function pageMarkdown(rawPath: string): string | null {
   const content = pageByPath(path);
   const tool = path.startsWith("/herramientas/") ? getTool(path.split("/")[2] ?? "") : undefined;
   const toolEn = path.startsWith(`${TOOLS_EN_HUB}`) ? getToolEn(path.split("/")[3] ?? "") : undefined;
+  const postEn = path.startsWith(EN_BLOG_HUB) && path !== EN_BLOG_HUB ? getEnPost(path.split("/")[3] ?? "") : undefined;
   if (content) body = contentMd(content, path);
+  else if (postEn) body = contentMd(postEn, path, "en");
   else if (tool) body = toolMd(tool, path);
   else if (toolEn) body = toolEnMd(toolEn, path);
   else if (entry.kind === "novedades")
@@ -107,7 +120,7 @@ export function pageMarkdown(rawPath: string): string | null {
     body.push(`URL: ${entry.url}`, "");
   }
   // Las páginas inglesas de herramientas llevan el pie en inglés y el formulario inglés, no /presupuesto/.
-  const foot = path.startsWith(TOOLS_EN_HUB) || path.startsWith("/en/plans/") ? footerEn(toolEn ? quotePathEn(toolEn) : "/en/") : footer;
+  const foot = path.startsWith(TOOLS_EN_HUB) || path.startsWith("/en/plans/") || path.startsWith(EN_BLOG_HUB) ? footerEn(toolEn ? quotePathEn(toolEn) : path.startsWith(EN_BLOG_HUB) ? "/en/quote/" : "/en/") : footer;
   return [...body, ...foot, ""].join("\n");
 }
 
@@ -115,8 +128,8 @@ export function pageMarkdown(rawPath: string): string | null {
 export function llmsTxt(): string {
   const cat = agentCatalog();
   const md = (p: { path: string; title: string; description: string }) => `- [${p.title}](${site.url}/api/md${p.path}): ${p.description}`;
-  const group = (title: string, kinds: string[]) => {
-    const items = cat.filter((p) => kinds.includes(p.kind));
+  const group = (title: string, kinds: string[], only?: (p: { path: string }) => boolean) => {
+    const items = cat.filter((p) => kinds.includes(p.kind) && (only ? only(p) : true));
     return items.length ? [`## ${title}`, "", ...items.map(md), ""] : [];
   };
   return [
@@ -129,9 +142,11 @@ export function llmsTxt(): string {
       // Las comprobaciones de cumplimiento solo se anuncian cuando están publicadas (D-021).
       (toolsIndexable() ? " Además de las páginas, ofrece comprobaciones de cumplimiento para vendedores internacionales (EPR, GPSR, IVA español, representación fiscal, envases, Amazon FBA, OSS/IOSS, entrada en mercados, calendario) y enlaces de presupuesto prellenados; ninguna herramienta envía solicitudes." : ""),
     "",
-    ...group("Secciones", ["inicio", "seccion"]),
+    ...group("Secciones", ["inicio", "seccion"], (p) => p.path !== EN_BLOG_HUB),
     ...group("Páginas", ["pagina", "novedades"]),
-    ...group("Blog", ["articulo"]),
+    ...group("Blog", ["articulo"], (p) => !p.path.startsWith(EN_BLOG_HUB)),
+    // Blog en inglés (D-098): solo con artículos ingleses indexables.
+    ...group("Blog (English)", ["seccion", "articulo"], (p) => p.path.startsWith(EN_BLOG_HUB)),
     ...group("Herramientas", ["herramienta"]),
     ...group("Contacto", ["contacto"]),
     "## Optional",

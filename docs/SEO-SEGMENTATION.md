@@ -156,6 +156,9 @@ cuenta-amazon-suspendida, fondos-retenidos-amazon, registro-lucid-alemania, insp
 ### Planificado (docs/EDITORIAL.md)
 Número de IVA intracomunitario; Qué es el IOSS; **Vender en Amazon sin ser autónomo**; **Inversión del sujeto pasivo en ventas online**; Registro de envases; Plazos de OSS, IOSS, 349 e Intrastat 2027 (ya corregido); **Verifactu para tiendas online**; Amazon Polonia y República Checa; Reclamar a Amazon fondos retenidos; Etiquetado en castellano.
 
+### Blog inglés (D-098)
+El blog inglés (`/en/blog/`) trabaja la intención informativa y deja la comercial a las páginas inglesas existentes, que conservan sus palabras: «fiscal representative / fiscal representation spain» → /en/fiscal-representative-spain/; «gpsr responsible person» → /en/gpsr-compliance-spain/; «how to sell on amazon spain» → /en/selling-on-amazon-spain/; «do i need a fiscal representative in spain» → la herramienta inglesa; registro de IVA en España → /en/vat-registration-spain/. Las guías inglesas enlazan a esas páginas (campo `article.topics`, que las lista en «Guides for this topic») y no compiten con ellas. Ninguna guía inglesa tiene como asunto principal lo que es de AFD (autónomo, IRPF, cuota; D-044); una prueba (`tests/unit/blog-en-contract.test.ts`) lo vigila en title, H1, slug y etiqueta. Hreflang de las guías con gemelo español: par ES↔EN con x-default en inglés; sin gemelo, solo canónica propia. Pendiente de DinoRANK: volúmenes de las palabras inglesas de las guías.
+
 ## 5. Qué publica o planea AFD (según su repositorio)
 
 Rutas existentes: `/calculadora-autonomos/`, `/cuota-autonomos/`, `/simulador-irpf/`, `/calculadora-iva/`, `/modelos/modelo-130/`, `/calculadora-sueldo-neto/`, `/autonomo-o-sociedad-limitada/`, `/cuanto-facturar-autonomo/`, `/cuanto-reservar-para-hacienda/`, `/coste-trabajador/`, `/calculadora-alquiler/`, `/calendario-fiscal/`, `/herramientas/`, `/servicios/`, `/precios/`.

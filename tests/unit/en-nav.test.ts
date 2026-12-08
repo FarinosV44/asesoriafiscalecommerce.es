@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildEnFooter, buildEnNav, enHeaderCopy, enQuoteHref, enRegistry, type EnRegistry } from "@/content/intl/en-nav";
 import { intlPages, intlPath } from "@/content/intl";
 import { enPages, enPathOf } from "@/content/intl/en-content";
+import { EN_BLOG_HUB, enBlogPosts, enPostPath } from "@/content/intl/en-blog";
 import { enStatic } from "@/content/intl/en-static";
 import { toolEnPath, toolsEn, TOOLS_EN_HUB } from "@/content/intl/tools-en";
 
@@ -18,6 +19,8 @@ const existing = new Set<string>([
   // Países, marketplaces y soluciones ingleses (D-083, unidad 2).
   ...enPages.map(enPathOf),
   ...enStatic.map((p) => p.en),
+  // Blog inglés (D-098): el índice y sus artículos, solo si hay.
+  ...(enBlogPosts().length ? [EN_BLOG_HUB, ...enBlogPosts().map(enPostPath)] : []),
 ]);
 
 const hrefs = (r: EnRegistry) => {
@@ -42,7 +45,8 @@ describe("navegación inglesa (D-083)", () => {
     // Países, marketplaces y soluciones ya tienen páginas inglesas (D-083, unidad 2).
     expect(nav.menus.map((m) => m.label)).toEqual(["Services", "Countries", "Marketplaces", "Solutions", "Tools"]);
     // Quiénes somos ya existe en inglés (unidad 2D); el blog y las novedades normativas siguen sin versión inglesa y no aparecen.
-    expect(nav.links.map((l) => l.label)).toEqual(["Plans", "About us"]);
+    // El blog inglés aparece solo con artículos ingleses (D-098; tests/unit/blog-system.test.ts cubre los dos casos).
+    expect(nav.links.map((l) => l.label)).toEqual(enBlogPosts().length ? ["Plans", "Blog", "About us"] : ["Plans", "About us"]);
     expect(buildEnFooter(enRegistry).columns.map((c) => c.title)).toEqual(["Services", "Countries", "Marketplaces", "Tools and resources"]);
   });
 

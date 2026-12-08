@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { ArticleView } from "@/components/blog/article-view";
 import { ContentPageView } from "@/components/content/content-page";
+import { getBlogPost } from "@/content/blog";
 import { Breadcrumbs, CtaBand, Eyebrow } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { getPage, isIndexable, pagesOf, pathOf } from "@/content/registry";
@@ -17,11 +19,19 @@ export function contentRoute(kind: PageKind) {
     generateMetadata: async ({ params }: Params): Promise<Metadata> => {
       const p = getPage(kind, (await params).slug);
       if (!p) return {};
-      return meta({ title: p.metaTitle, description: p.metaDescription, path: pathOf(p), index: isIndexable(p), languages: alternatesForEsPath(pathOf(p)) });
+      // Artículos (D-098): imagen Open Graph propia y og:type article con sus fechas.
+      const article = p.article ? { image: `/og/blog/es/${p.slug}.png`, article: { publishedTime: p.article.publishedAt, modifiedTime: p.review.updatedAt } } : {};
+      return meta({ title: p.metaTitle, description: p.metaDescription, path: pathOf(p), index: isIndexable(p), languages: alternatesForEsPath(pathOf(p)), ...article });
     },
     Page: async function Page({ params }: Params) {
       const p = getPage(kind, (await params).slug);
       if (!p) notFound();
+      // Los artículos usan su propia plantilla (D-098); el resto, la de páginas comerciales.
+      if (kind === "articulo") {
+        const post = getBlogPost("es", p.slug);
+        if (!post) notFound();
+        return <ArticleView post={post} />;
+      }
       return <ContentPageView page={p} path={pathOf(p)} />;
     },
   };

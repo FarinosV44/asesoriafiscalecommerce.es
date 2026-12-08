@@ -4,6 +4,7 @@ import { fitWordsStyle } from "@/lib/fit-words";
 import { notFound } from "next/navigation";
 import { CommitmentsSection } from "@/components/home/commitments-section";
 import { AreasSection, BackingSection, ChannelsSection, FaqSection, IncidentsSection, MarketsSection, ModalitiesSection, ProcessSection, ToolsSection, TrustBand } from "@/components/home/home-blocks";
+import { LatestGuides } from "@/components/blog/guide-strips";
 import { PlansTeaser } from "@/components/home/plans-teaser";
 import { IntlExpress } from "@/components/intl/intl-express";
 import { IntlQuote } from "@/components/intl/intl-quote";
@@ -162,6 +163,8 @@ export default async function Hub({ params }: Props) {
             facts={homeEn.backing.facts()}
           />
           <CommitmentsSection locale="en" />
+          {/* D-098: tres guías recientes, solo si hay artículos ingleses; la estructura de la portada no cambia (D-066). */}
+          <LatestGuides />
           <FaqSection eyebrow={homeEn.faq.eyebrow} title={homeEn.faq.title} faqs={faqs} />
           <CtaBand title={homeEn.cta.title} text={homeEn.cta.text} href="#quote" cta={t.quoteCta} orCall={t.orCall} />
           <JsonLd data={faqLd(faqs)} />

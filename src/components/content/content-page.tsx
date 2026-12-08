@@ -10,8 +10,9 @@ import { sisterLive } from "@/lib/sister";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { formatDate, pageByPath, pages, pathOf } from "@/content/registry";
-import { categoryLabel, kindBase, kindLabel, type ContentPage } from "@/content/schema";
+import { GuidesForTopic } from "@/components/blog/guide-strips";
+import { pageByPath, pages, pathOf } from "@/content/registry";
+import { kindBase, kindLabel, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
 import { getTool } from "@/content/tools";
 import { breadcrumbLd, faqLd } from "@/lib/seo";
@@ -54,13 +55,13 @@ export function ContentPageView({ page, path, en }: { page: ContentPage; path: s
       ];
   const related = en ? [] : page.related.map((r) => ({ path: r, page: pageByPath(r) })).filter((r) => r.page);
   const tools = en ? [] : page.tools.map(getTool).filter(Boolean);
-  // Enlazado interno (D-057): en artículos, otros de la misma categoría; en el resto, las guías que remiten a esta página.
+  // Enlazado interno (D-057): las guías que remiten a esta página. Los artículos usan su propia plantilla (src/components/blog).
   const taken = new Set([path, ...page.related]);
   const guides = en
     ? []
     : pages
     .filter((p) => p.kind === "articulo" && !taken.has(pathOf(p)))
-    .filter((p) => (page.article ? p.article?.category === page.article.category : p.related.includes(path)))
+    .filter((p) => p.related.includes(path))
     .sort((a, b) => (b.article?.publishedAt ?? "").localeCompare(a.article?.publishedAt ?? ""))
     .slice(0, 4);
 
@@ -70,20 +71,7 @@ export function ContentPageView({ page, path, en }: { page: ContentPage; path: s
         data={[
           breadcrumbLd(crumbs),
           faqLd(page.faqs),
-          page.article
-            ? {
-                "@context": "https://schema.org",
-                "@type": "Article",
-                headline: page.h1,
-                description: page.metaDescription,
-                datePublished: page.article.publishedAt,
-                dateModified: page.review.updatedAt,
-                articleSection: categoryLabel[page.article.category],
-                publisher: { "@id": `${site.url}/#org` },
-                mainEntityOfPage: `${site.url}${path}`,
-                inLanguage: "es-ES",
-              }
-            : {
+          {
             "@context": "https://schema.org",
             "@type": "Service",
             ...(isEn ? { inLanguage: "en" } : {}),
@@ -103,11 +91,6 @@ export function ContentPageView({ page, path, en }: { page: ContentPage; path: s
               <Eyebrow>{page.eyebrow}</Eyebrow>
             </div>
             <h1 className="text-display-lg animate-[settle-in_600ms_var(--ease-out-soft)_both] font-bold">{page.h1}</h1>
-            {page.article ? (
-              <p className="text-ink-500 mt-4 text-sm">
-                <time dateTime={page.article.publishedAt}>Publicado el {formatDate(page.article.publishedAt)}</time> · {page.article.readingMinutes} min de lectura
-              </p>
-            ) : null}
             <p className="text-ink-700 mt-6 max-w-2xl text-lg leading-relaxed sm:text-xl">{page.intro}</p>
             <ul className="text-ink-700 mt-8 grid gap-3 sm:grid-cols-2">
               {page.highlights.map((h) => (
@@ -199,7 +182,7 @@ export function ContentPageView({ page, path, en }: { page: ContentPage; path: s
           </article>
           <aside className="grid content-start gap-6 lg:col-span-4">
             <div className="bg-cream-100 rounded-[var(--radius-card)] p-6">
-              <p className="font-display font-semibold">{isEn ? u.providerTitle : page.article ? "Si necesitas ayuda con esto" : "Quién presta el servicio"}</p>
+              <p className="font-display font-semibold">{isEn ? u.providerTitle : "Quién presta el servicio"}</p>
               <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{page.providerText ?? (isEn ? providerNoteEn : providerNote)[page.provider]}</p>
               {page.offer || isEn ? <p className="text-ink-900 mt-3 text-[0.95rem] font-semibold">{u.served}</p> : null}
             </div>
@@ -291,7 +274,7 @@ export function ContentPageView({ page, path, en }: { page: ContentPage; path: s
 
       {guides.length ? (
         <section className="container-page pt-10 pb-4" aria-labelledby="guias">
-          <p id="guias" className="font-display text-xl font-semibold">{page.article ? `Más guías de ${categoryLabel[page.article.category]}` : "Guías relacionadas"}</p>
+          <p id="guias" className="font-display text-xl font-semibold">Guías relacionadas</p>
           <ul className="mt-5 grid gap-x-8 gap-y-3 sm:grid-cols-2" data-testid="related-guides">
             {guides.map((g) => (
               <li key={g.slug}>
@@ -301,6 +284,8 @@ export function ContentPageView({ page, path, en }: { page: ContentPage; path: s
           </ul>
         </section>
       ) : null}
+
+      {en ? <GuidesForTopic path={path} /> : null}
 
       {en ? (
         <CtaBand title="Tell us your case and we will send you a fixed quote" text="No obligation and no sign-up. We reply during office hours; if it is urgent, call us." href="#quote" cta={u.quoteCta} orCall={u.orCall} />
