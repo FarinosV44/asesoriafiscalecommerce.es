@@ -75,6 +75,7 @@ describe("planes de la plataforma (D-063)", () => {
       "Estimación de IVA por país",
       "Control EPR y GPSR",
       "Informes exportables",
+      "Vigilancia de números de IVA en VIES",
       "Hasta 3 usuarios",
     ]);
     expect(view("gestion", "es")).toMatchObject({ audience: "Software + servicios profesionales", amount: "Según país" });
@@ -83,6 +84,7 @@ describe("planes de la plataforma (D-063)", () => {
       "Asesor especializado",
       "Gestión de obligaciones contratadas",
       "Registros y declaraciones contratados",
+      "Seguimiento del alta fase a fase",
       "Representación fiscal según encargo",
     ]);
     expect(view("empresa", "es")).toMatchObject({
@@ -102,12 +104,13 @@ describe("planes de la plataforma (D-063)", () => {
   it("texto inglés de las tarjetas fijado por el propietario (D-069), literal a propósito: no sigue a plans.ts si alguien lo cambia", () => {
     const en = (id: "free" | "control" | "gestion" | "empresa") => planText(getPlan(id), "en");
     expect(en("free").features).toEqual(["Compliance check", "Compliance calendar", "Countries and tax registrations", "OSS threshold tracker (manual)"]);
-    expect(en("control").features).toEqual(["Everything in Free", "Amazon and Shopify import", "VAT estimate by country", "EPR and GPSR tracking", "Exportable reports", "Up to 3 users"]);
+    expect(en("control").features).toEqual(["Everything in Free", "Amazon and Shopify import", "VAT estimate by country", "EPR and GPSR tracking", "Exportable reports", "VIES monitoring of VAT numbers", "Up to 3 users"]);
     expect(en("gestion").features).toEqual([
       "Control plan included when your engagement covers the app",
       "Specialist adviser",
       "Filings and obligations you engage us for",
       "Registrations and returns you engage us for",
+      "Step-by-step registration tracker",
       "Fiscal representation, where engaged",
     ]);
     expect(en("empresa").features).toEqual(["Multi-country management", "Multiple companies", "Custom integrations", "Dedicated account manager", "Custom quote"]);

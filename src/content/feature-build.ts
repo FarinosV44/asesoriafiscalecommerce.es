@@ -21,12 +21,14 @@ export const FEATURE_BUILT: Readonly<Record<string, boolean>> = {
   "control.vat-estimate": true, // VATEST: /app/iva/ con estimateVat y guarda de plan estimacion_iva
   "control.epr-gpsr": true, // EPR en /app/epr/ y GPSR en /app/productos/ (integrados en feat/plataforma)
   "control.reports": true, // REPORTS: /app/informes/ (ficha imprimible y CSV por informe) con guarda de plan ficha_exportable
+  "control.vies-watch": true, // D-097: /app/vies/ con vigilancia diaria (cron vies_watch), tope VIES_WATCH_MAX, solo planes con la función
   "control.seats": true, // TEAM-UI: /app/ajustes/usuarios/ con plazas del plan (3 en Control)
   // Gestión (software + servicios)
   "gestion.control-included": true, // CONTROL-INCLUDED (D-081): engagements.includes_app + account_entitlement; staff set it in /admin/gestion/
   "gestion.adviser": true,
   "gestion.obligations": true,
   "gestion.registrations": true,
+  "gestion.registration-tracker": true, // D-095: /app/servicios/encargos/[id]/ con fases, documentos y aviso por correo
   "gestion.representation": true,
   // Empresa
   "empresa.multinational": true, // D-081 (propietario): vista de grupo /app/grupo/ para el propietario de todas sus empresas, solo con el plan Empresa
