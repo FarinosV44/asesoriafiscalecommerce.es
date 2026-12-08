@@ -3,7 +3,7 @@ import { z } from "zod";
 import { generateLinkToken, hashLinkToken, isWellFormedLinkToken, type LinkToken } from "@/lib/security/link-token";
 import { site } from "@/content/site";
 import { OfferError, offerErrorFrom } from "./errors";
-import { createOfferSchema, OFFER_STATUSES, updateOfferSchema, type OfferInterval, type OfferItem, type PublicOffer, type PublicOfferOpen } from "./schema";
+import { createOfferSchema, OFFER_STATUSES, offerItemSchema, updateOfferSchema, type OfferInterval, type OfferItem, type PublicOffer, type PublicOfferOpen } from "./schema";
 
 /**
  * Operaciones de las ofertas personalizadas (docs/OFFERS.md). Todo pasa por funciones SQL que solo ejecuta service_role (la tabla
@@ -100,6 +100,8 @@ export interface SentOffer {
   /** Importe total sin IVA (céntimos) y periodicidad, tal como los devuelve la base al enviar: el correo se arma solo con esto (L2). */
   amountCents: number;
   billingInterval: OfferInterval;
+  /** Partidas congeladas (honorarios, descuento, suplidos), tal como las devuelve la base al enviar: el correo enseña los suplidos y el precio de entrada. */
+  items: OfferItem[];
   termsVersion: string;
   /** Huella del contenido congelado (sha256 hex). */
   contentSha256: string;
@@ -146,6 +148,7 @@ export async function sendOffer(deps: OfferDeps, actor: Actor, id: string, opts:
     expiresAt: String(r.expires_at),
     amountCents: Number(r.amount_cents),
     billingInterval: String(r.billing_interval) as OfferInterval,
+    items: z.array(offerItemSchema).catch([]).parse(r.items),
     termsVersion: String(r.terms_version),
     contentSha256: String(r.content_sha256),
     resend: r.resend === true,

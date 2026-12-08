@@ -88,6 +88,7 @@ async function auditStripe(deps: OfferDeps, actor: Actor, id: string, action: St
 export function noticeForOfferError(e: unknown): string {
   if (!(e instanceof OfferError)) return "error";
   switch (e.code) {
+    case "invalid": return e.hint === "placeholders" ? "huecos-sin-completar" : "error";
     case "not_found": return "no-existe";
     case "not_editable": return "no-editable";
     case "not_sendable": return "no-enviable";

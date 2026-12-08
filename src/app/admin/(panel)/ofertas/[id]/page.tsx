@@ -7,7 +7,9 @@ import { FilterField, inputClass, ResultNotice } from "@/components/admin/list";
 import { SendOfferPanel } from "@/components/admin/send-offer-panel";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { buttonSecondary, DefinitionList, Disclosure, EmptyState, PageHeader, Panel, Pill } from "@/components/admin/ui";
+import { introLine, minusCents, SUPLIDOS_NOTE } from "@/lib/offers/copy";
 import { formatCents } from "@/lib/offers/money";
+import { computeOfferTotals, itemKind, lineCents } from "@/lib/offers/totals";
 import { fmtDateTime } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 import { offerActor, offerAuditTrail, offerDeps, trailActionLabel, trailDetail } from "@/server/admin/offers";
@@ -27,6 +29,8 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
 const SESSION_STATE: Record<string, string> = { open: "Abierta", completed: "Completada", expired: "Caducada", failed: "Fallida" };
 const mono = "font-mono text-xs [overflow-wrap:anywhere]";
+/** Etiqueta de las partidas que no son un honorario (los honorarios no llevan etiqueta). */
+const KIND_TAG: Record<string, string> = { suplido: "suplido, informativo", discount: "descuento" };
 
 function limitsSummary(d: OfferDetail): string {
   const parts = LIMIT_KEYS.filter((k) => d.plan_limits[k] !== undefined).map((k) => {
@@ -50,6 +54,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
 
   const status = d.status;
   const stored = d.stored_status;
+  const totals = computeOfferTotals(d.items);
   const settling = hasSettlingPayment(d);
   const anonymised = d.anonymised_at !== null;
   const recurring = d.billing_interval !== "one_off";
@@ -112,7 +117,9 @@ export default async function AdminOffer({ params, searchParams }: Props) {
               items={[
                 { label: "Correo del destinatario", value: <span className="[overflow-wrap:anywhere]">{anonymised ? "anonimizado" : d.recipient_email}</span> },
                 { label: "Nombre o empresa", value: anonymised ? "anonimizado" : (d.recipient_name ?? "—") },
-                { label: "Importe total (sin IVA)", value: <strong className="tabular-nums">{formatCents(d.amount_cents)}{INTERVAL_SUFFIX[d.billing_interval]}</strong> },
+                { label: "Importe que se cobra (sin IVA)", value: <strong className="tabular-nums">{formatCents(d.amount_cents)}{INTERVAL_SUFFIX[d.billing_interval]}</strong> },
+                ...(totals.intro ? [{ label: "Precio de entrada", value: introLine(totals.intro, d.billing_interval, "es") }] : []),
+                ...(totals.suplidosCents > 0 ? [{ label: "Suplidos estimados (aparte, sin IVA)", value: <span className="tabular-nums">{formatCents(totals.suplidosCents)}</span> }] : []),
                 { label: "Cobro", value: INTERVAL_LABEL[d.billing_interval] },
                 { label: "Plan incluido", value: d.grants_plan ? `Empresa · ${limitsSummary(d)}` : "Ninguno" },
                 { label: "Plantilla de encargo", value: d.engagement_template ?? "—" },
@@ -123,9 +130,10 @@ export default async function AdminOffer({ params, searchParams }: Props) {
               ]}
             />
             <p className="text-ink-500 mt-3 text-xs">El IVA no está incluido: lo calcula Stripe Tax con el país y el NIF-IVA del cliente cuando paga (D-065).</p>
+            {totals.suplidosCents > 0 ? <p className="text-ink-500 mt-1 text-xs">{SUPLIDOS_NOTE.es}</p> : null}
           </Panel>
 
-          <Panel title="Partidas" description="Importes sin IVA." flush>
+          <Panel title="Partidas" description="Importes sin IVA. Los suplidos son informativos: no suman al importe que se cobra." flush>
             <div className="hidden overflow-x-auto sm:block">
             <table>
               <thead>
@@ -139,32 +147,70 @@ export default async function AdminOffer({ params, searchParams }: Props) {
               <tbody>
                 {d.items.map((i, n) => (
                   <tr key={n}>
-                    <td className="[overflow-wrap:anywhere]">{i.description}</td>
+                    <td className="[overflow-wrap:anywhere]">
+                      {i.description}
+                      {KIND_TAG[itemKind(i)] ? <span className="text-ink-500 ml-2 text-xs">({KIND_TAG[itemKind(i)]}{i.periods ? `, ${i.periods} periodos` : ""})</span> : null}
+                    </td>
                     <td className="text-right tabular-nums">{i.quantity}</td>
                     <td className="text-right whitespace-nowrap tabular-nums">{formatCents(i.unit_amount_cents)}</td>
-                    <td className="text-right whitespace-nowrap tabular-nums">{formatCents(i.quantity * i.unit_amount_cents)}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{itemKind(i) === "discount" ? minusCents(lineCents(i), "es") : formatCents(lineCents(i))}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">Total sin IVA</th>
+                  <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">Honorarios con descuento (sin IVA)</th>
                   <td className="px-3 py-2 text-right font-bold whitespace-nowrap tabular-nums">{formatCents(d.amount_cents)}</td>
                 </tr>
+                <tr>
+                  <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">{d.billing_interval === "one_off" ? "IVA 21 % orientativo sobre los honorarios" : "IVA 21 % orientativo sobre la primera cuota"}</th>
+                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{formatCents(totals.vatCents)}</td>
+                </tr>
+                {totals.suplidosCents > 0 ? (
+                  <tr>
+                    <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">Suplidos estimados (aparte, sin IVA de ECC)</th>
+                    <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{formatCents(totals.suplidosCents)}</td>
+                  </tr>
+                ) : null}
+                {d.billing_interval === "one_off" ? (
+                  <tr>
+                    <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">Coste total estimado para el cliente</th>
+                    <td className="px-3 py-2 text-right font-bold whitespace-nowrap tabular-nums">{formatCents(totals.grandTotalCents)}</td>
+                  </tr>
+                ) : null}
               </tfoot>
             </table>
             </div>
             <ul className="grid divide-y sm:hidden" aria-label="Partidas">
               {d.items.map((i, n) => (
                 <li key={n} className="border-sand-300 grid gap-0.5 p-3.5 text-sm">
-                  <span className="[overflow-wrap:anywhere]">{i.description}</span>
-                  <span className="text-ink-500 text-xs tabular-nums">{i.quantity} × {formatCents(i.unit_amount_cents)} = <strong className="text-ink-900">{formatCents(i.quantity * i.unit_amount_cents)}</strong></span>
+                  <span className="[overflow-wrap:anywhere]">
+                    {i.description}
+                    {KIND_TAG[itemKind(i)] ? <span className="text-ink-500 ml-2 text-xs">({KIND_TAG[itemKind(i)]}{i.periods ? `, ${i.periods} periodos` : ""})</span> : null}
+                  </span>
+                  <span className="text-ink-500 text-xs tabular-nums">{i.quantity} × {formatCents(i.unit_amount_cents)} = <strong className="text-ink-900">{itemKind(i) === "discount" ? minusCents(lineCents(i), "es") : formatCents(lineCents(i))}</strong></span>
                 </li>
               ))}
               <li className="border-sand-300 flex justify-between gap-3 p-3.5 text-sm font-bold">
-                <span>Total sin IVA</span>
+                <span>Honorarios con descuento (sin IVA)</span>
                 <span className="tabular-nums">{formatCents(d.amount_cents)}</span>
               </li>
+              <li className="border-sand-300 flex justify-between gap-3 p-3.5 text-sm">
+                <span>{d.billing_interval === "one_off" ? "IVA 21 % orientativo" : "IVA 21 % orientativo (primera cuota)"}</span>
+                <span className="tabular-nums">{formatCents(totals.vatCents)}</span>
+              </li>
+              {totals.suplidosCents > 0 ? (
+                <li className="border-sand-300 flex justify-between gap-3 p-3.5 text-sm">
+                  <span>Suplidos estimados (aparte, sin IVA)</span>
+                  <span className="tabular-nums">{formatCents(totals.suplidosCents)}</span>
+                </li>
+              ) : null}
+              {d.billing_interval === "one_off" ? (
+                <li className="border-sand-300 flex justify-between gap-3 p-3.5 text-sm font-bold">
+                  <span>Coste total estimado</span>
+                  <span className="tabular-nums">{formatCents(totals.grandTotalCents)}</span>
+                </li>
+              ) : null}
             </ul>
           </Panel>
 
