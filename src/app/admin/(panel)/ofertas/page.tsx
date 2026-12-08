@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
 import { FilterField, inputClass, Pager, ResultNotice } from "@/components/admin/list";
 import { PremiumSelect } from "@/components/app/ui";
+import { OfferTemplateList } from "@/components/admin/offer-template-picker";
 import { buttonPrimary, buttonSecondary, EmptyState, PageHeader, Panel, Pill, tableLink } from "@/components/admin/ui";
 import { formatCents } from "@/lib/offers/money";
 import { fmtDate } from "@/server/admin/format";
@@ -12,6 +13,7 @@ import { encodeCursor, listHref, parseCursor, parseSearch } from "@/server/admin
 import { OFFER_RECURRING_PORTAL_READY } from "@/server/offers/checkout-params";
 import { INTERVAL_LABEL, isOfferInterval, isOfferStatus, OFFER_NOTICES, STATUS_LABEL, STATUS_TONE } from "@/server/offers/labels";
 import { OFFER_STATUSES, type OfferStatus } from "@/server/offers/schema";
+import { listOfferTemplates } from "@/server/offers/templates";
 
 export const generateMetadata = adminMetadata("Ofertas");
 
@@ -46,6 +48,8 @@ export default async function AdminOffers({ searchParams }: Props) {
           Las ofertas de cuota recurrente están cerradas hasta que el portal de Stripe impida al cliente cancelar la cuota por su cuenta: hoy solo se pueden enviar pagos únicos.
         </p>
       ) : null}
+
+      <OfferTemplateList templates={listOfferTemplates()} open={page.rows.length === 0 && !status && !q} />
 
       <form method="get" action="/admin/ofertas/" role="search" aria-label="Filtrar ofertas" className="mb-5 flex flex-wrap items-end gap-2">
         <FilterField label="Correo, referencia o título" className="w-full sm:w-80">
