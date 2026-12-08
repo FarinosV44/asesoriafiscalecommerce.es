@@ -1,9 +1,13 @@
 /*
- * Back office, Sistema Vía family (docs/design/admin-panel.md). `.adm` sits on the <body> of the
- * admin root layout, so portalled menus and dialogs inherit it, and the public site and the client
+ * Back office, Sistema Vía family (docs/design/admin-panel.md). `.adm` sits on the wrapper of the
+ * admin panel layout, so portalled menus and dialogs inherit it, and the public site and the client
  * portal never load this file. Re-pointing the theme variables re-skins every admin screen at once;
  * the coral scale stays as this product's accent, in the place DECA uses its blue.
  * Deliberately unlayered: these rules must beat the size utilities of the shared form primitives.
+ *
+ * D-094 (finish pass, 08/12/2026): the same neutral palette, now with the finish of the owner's other
+ * back offices (Asesoría Fiscal Digital, DECA): a larger type scale, 6-8 px radii, a hairline shadow
+ * on cards, status tints with a dot, sticky table heads and a grouped sidebar with a real top bar.
  */
 .adm {
   --color-white: #fbfaf7; /* paper: cards, sidebar, fields */
@@ -24,31 +28,47 @@
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
 
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 3px;
-  --radius-xl: 3px;
-  --radius-2xl: 4px;
-  --radius-3xl: 4px;
-  --radius-pill: 3px;
+  /* Shape: 4 / 6 / 8 px. Cards take the large radius, controls the medium one. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 12px;
+  --radius-pill: 6px;
 
+  /* Type scale of the panel: 12 / 14 / 15 / 17 / 19 / 24 / 28 px. The kit's sizes are re-pointed, so every utility follows. */
   --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.875rem;
-  --text-lg: 0.9375rem;
-  --text-xl: 0.9375rem;
-  --text-xl--line-height: 1.3;
-  --text-2xl: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.1875rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem;
   --text-2xl--line-height: 1.25;
-  --text-3xl: 1.25rem;
-  --text-3xl--line-height: 1.25;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 1.2;
+
+  /* Status tints. The text colour of each tone is the kit's state-700 token. */
+  --adm-danger-bg: #f5e1df;
+  --adm-danger-line: #e6bdb9;
+  --adm-warning-bg: #f5ebd8;
+  --adm-warning-line: #e4d0a8;
+  --adm-success-bg: #e4f0e8;
+  --adm-success-line: #bcd9c6;
+  --adm-info-bg: #e6eef7;
+  --adm-info-line: #bdd0e4;
+  --adm-info-ink: #1d4569;
+  --adm-shadow: 0 1px 2px rgb(22 24 29 / 0.05), 0 1px 1px rgb(22 24 29 / 0.03);
+  --adm-shadow-hover: 0 6px 16px -8px rgb(22 24 29 / 0.22);
 
   background-color: var(--color-cream-100);
   color: var(--color-ink-900);
   font-family: var(--font-sans);
   font-feature-settings: normal;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 .adm :where(h1, h2, h3) {
@@ -81,6 +101,123 @@
 .adm-header {
   border-bottom: 1px solid var(--color-sand-300);
 }
+/* The desktop bar stays in view while the page scrolls under it. */
+.adm-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.adm-brand-sub {
+  color: var(--color-ink-500);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.adm-avatar {
+  align-items: center;
+  background: var(--color-coral-50);
+  border: 1px solid var(--color-coral-100);
+  border-radius: 9999px;
+  color: var(--color-coral-700);
+  display: inline-flex;
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  height: 2rem;
+  justify-content: center;
+  width: 2rem;
+}
+.adm-env {
+  align-items: center;
+  border: 1px solid var(--color-sand-300);
+  border-radius: 6px;
+  color: var(--color-ink-700);
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  padding: 0 0.625rem;
+  white-space: nowrap;
+}
+.adm-env::before {
+  background: currentColor;
+  border-radius: 9999px;
+  content: "";
+  height: 0.4375rem;
+  width: 0.4375rem;
+}
+.adm-env-live {
+  background: var(--adm-success-bg);
+  border-color: var(--adm-success-line);
+  color: var(--color-success-700);
+}
+.adm-env-test {
+  background: var(--adm-warning-bg);
+  border-color: var(--adm-warning-line);
+  color: var(--color-warning-700);
+}
+
+/* Sidebar links: one look for the desktop sidebar, the rail and the phone drawer */
+.adm-nav-group {
+  align-items: center;
+  border-radius: 6px;
+  color: var(--color-ink-500);
+  display: flex;
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 0.5rem;
+  justify-content: space-between;
+  letter-spacing: 0.02em;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  text-align: left;
+  width: 100%;
+}
+.adm-nav-group:hover {
+  background: var(--color-cream-100);
+  color: var(--color-ink-900);
+}
+.adm-nav-group[data-holds="true"] {
+  color: var(--color-coral-700);
+}
+.adm-nav-link {
+  align-items: center;
+  border-radius: 6px;
+  color: var(--color-ink-700);
+  display: flex;
+  font-size: 0.875rem;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  position: relative;
+}
+.adm-nav-link:hover {
+  background: var(--color-cream-100);
+  color: var(--color-ink-900);
+}
+/* The folded rail: icon only, a square target. */
+.adm .adm-nav-link-rail {
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: 0;
+  width: 2.25rem;
+}
+.adm-nav-link[aria-current="page"] {
+  background: var(--color-coral-50);
+  color: var(--color-coral-700);
+  font-weight: 600;
+}
+.adm-nav-link[aria-current="page"]::before {
+  background: var(--color-coral-700);
+  border-radius: 9999px;
+  bottom: 0.4375rem;
+  content: "";
+  left: -0.125rem;
+  position: absolute;
+  top: 0.4375rem;
+  width: 3px;
+}
 
 /* One text style per job */
 .adm-overline {
@@ -96,6 +233,21 @@
   font-weight: 500;
 }
 
+/* Cards: paper, hairline, a whisper of shadow */
+/* In the components layer on purpose: the active and hover border of a stat card are utilities and must win over it. */
+@layer components {
+  .adm-card {
+    background: var(--color-white);
+    border: 1px solid var(--color-sand-300);
+    border-radius: 8px;
+    box-shadow: var(--adm-shadow);
+  }
+}
+/* Notices and blocks the pages draw by hand (a bordered white div or paragraph) take the same corner. Buttons are left out: a selected toggle has another border colour and would not match its siblings. */
+.adm-main :where(p, div, section, aside)[class~="border"][class~="border-sand-300"][class~="bg-white"] {
+  border-radius: 8px;
+}
+
 /*
  * Buttons. The shared <Button> carries data-variant, so the case screens and the conversation shared
  * with the client portal get the back-office tier here without forking the component.
@@ -105,17 +257,18 @@
   align-items: center;
   background: transparent;
   border: 1px solid var(--color-sand-500);
-  border-radius: 3px;
+  border-radius: 6px;
   box-shadow: none;
   color: var(--color-ink-900);
   cursor: pointer;
   display: inline-flex;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   gap: 0.5rem;
   justify-content: center;
-  min-height: 2.5rem;
-  padding: 0 1rem;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  text-decoration: none;
   transition:
     background-color 120ms,
     border-color 120ms,
@@ -140,6 +293,7 @@
 .adm .adm-btn-primary {
   background: var(--color-coral-700);
   border-color: transparent;
+  box-shadow: var(--adm-shadow);
   color: var(--color-white);
 }
 .adm [data-variant="primary"]:hover:not(:disabled),
@@ -165,6 +319,12 @@
 .adm .adm-btn-danger-solid:hover:not(:disabled) {
   background: #8f1e18;
 }
+/* A smaller button for toolbars and the top bar. */
+.adm .adm-btn-sm {
+  font-size: 0.8125rem;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+}
 /* A button in a stacked form is as wide as its label, not as the form. */
 .adm form.grid > [data-variant],
 .adm form.grid > div > [data-variant] {
@@ -178,14 +338,14 @@
 .adm-icon-button {
   align-items: center;
   border: 1px solid var(--color-sand-300);
-  border-radius: 2px;
+  border-radius: 6px;
   color: var(--color-ink-700);
   cursor: pointer;
   display: inline-flex;
   flex: none;
   justify-content: center;
-  min-height: 1.75rem;
-  min-width: 1.75rem;
+  min-height: 2rem;
+  min-width: 2rem;
 }
 .adm-icon-button:hover {
   background: var(--color-cream-100);
@@ -213,7 +373,7 @@
   ) {
   background-color: var(--color-white);
   border: 1px solid var(--color-sand-500);
-  border-radius: 3px;
+  border-radius: 6px;
   font-size: 0.875rem;
   padding: 0.5rem 0.75rem;
 }
@@ -227,13 +387,22 @@
 .adm :where(input, select, textarea):hover:not(:disabled) {
   border-color: var(--color-ink-500);
 }
+.adm
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+    select,
+    textarea
+  ):focus-visible {
+  border-color: var(--color-coral-700);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-coral-700) 16%, transparent);
+}
 .adm :where(input[type="checkbox"], input[type="radio"]) {
   accent-color: var(--color-coral-700);
 }
 .adm .adm-field {
   background: #fff;
   border: 1px solid var(--color-sand-500);
-  border-radius: 11px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 0.875rem;
   min-height: 2.75rem;
@@ -261,7 +430,7 @@
 .adm .adm-search {
   background: var(--color-white);
   border: 1px solid var(--color-sand-500);
-  border-radius: 3px;
+  border-radius: 6px;
   min-height: 2.375rem;
   padding: 0.25rem 0.75rem 0.25rem 2.25rem;
   width: 100%;
@@ -328,14 +497,14 @@
   }
 }
 .adm .form-label {
-  color: var(--color-ink-500);
-  font-size: 0.75rem;
-  font-weight: 400;
+  color: var(--color-ink-700);
+  font-size: 0.8125rem;
+  font-weight: 500;
   margin-bottom: 0.25rem;
 }
 .adm .app-field {
   background: var(--color-white);
-  border-radius: 3px;
+  border-radius: 6px;
   font-size: 0.875rem;
   min-height: 2.5rem;
 }
@@ -354,10 +523,10 @@
 }
 .adm .app-menu {
   background: var(--color-white);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .adm .app-menu [role="option"] {
-  border-radius: 3px;
+  border-radius: 4px;
   font-size: 0.875rem;
 }
 .adm .app-menu [role="option"][data-active="true"] {
@@ -382,7 +551,8 @@
 .adm-filter-card {
   background: var(--color-white);
   border: 1px solid var(--color-sand-300);
-  border-radius: 12px;
+  border-radius: 8px;
+  box-shadow: var(--adm-shadow);
   max-width: 100%;
   min-width: 0;
   padding: 1rem;
@@ -393,18 +563,115 @@
   }
 }
 
+/* Status pills: tint + dot + text, so a state never depends on the hue alone */
+.adm-pill {
+  align-items: center;
+  background: var(--color-cream-200);
+  border: 1px solid var(--color-sand-300);
+  border-radius: 6px;
+  color: var(--color-ink-700);
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 0.375rem;
+  line-height: 1.25;
+  padding: 0.125rem 0.5rem;
+  white-space: nowrap;
+}
+.adm-pill:not(.adm-pill-neutral)::before {
+  background: currentColor;
+  border-radius: 9999px;
+  content: "";
+  flex: none;
+  height: 0.375rem;
+  width: 0.375rem;
+}
+.adm-pill-coral {
+  background: var(--color-coral-50);
+  border-color: var(--color-coral-100);
+  color: var(--color-coral-700);
+}
+.adm-pill-danger {
+  background: var(--adm-danger-bg);
+  border-color: var(--adm-danger-line);
+  color: var(--color-danger-700);
+}
+.adm-pill-warning {
+  background: var(--adm-warning-bg);
+  border-color: var(--adm-warning-line);
+  color: var(--color-warning-700);
+}
+.adm-pill-success {
+  background: var(--adm-success-bg);
+  border-color: var(--adm-success-line);
+  color: var(--color-success-700);
+}
+.adm-pill-info {
+  background: var(--adm-info-bg);
+  border-color: var(--adm-info-line);
+  color: var(--adm-info-ink);
+}
+
+/* Notices: a tinted strip with a left rule; the title and the text carry the meaning */
+.adm-notice {
+  background: var(--color-white);
+  border: 1px solid var(--color-sand-300);
+  border-left-width: 4px;
+  border-radius: 8px;
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+.adm-notice-info {
+  background: var(--adm-info-bg);
+  border-color: var(--adm-info-line);
+  border-left-color: var(--adm-info-ink);
+}
+.adm-notice-success {
+  background: var(--adm-success-bg);
+  border-color: var(--adm-success-line);
+  border-left-color: var(--color-success-700);
+}
+.adm-notice-warning {
+  background: var(--adm-warning-bg);
+  border-color: var(--adm-warning-line);
+  border-left-color: var(--color-warning-700);
+}
+.adm-notice-danger {
+  background: var(--adm-danger-bg);
+  border-color: var(--adm-danger-line);
+  border-left-color: var(--color-danger-700);
+}
+
 /* Empty and modal */
 .adm-empty {
   background: var(--color-white);
   border: 1px dashed var(--color-sand-500);
-  border-radius: 4px;
-  padding: 2rem 1.5rem;
+  border-radius: 8px;
+  padding: 2.5rem 1.5rem;
   text-align: center;
+}
+.adm-empty-icon {
+  align-items: center;
+  background: var(--color-cream-100);
+  border: 1px solid var(--color-sand-300);
+  border-radius: 9999px;
+  color: var(--color-ink-500);
+  display: inline-flex;
+  height: 2.75rem;
+  justify-content: center;
+  width: 2.75rem;
+}
+/* Inside a card the empty state loses its own frame. */
+.adm-card .adm-empty {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 .adm-dialog {
   background: var(--color-white);
   border: 1px solid var(--color-sand-300);
-  border-radius: 4px;
+  border-radius: 8px;
   box-shadow: 0 24px 60px -24px rgb(22 24 29 / 0.45);
   color: var(--color-ink-900);
   margin: auto;
@@ -420,14 +687,16 @@
 .adm-disclosure {
   background: var(--color-white);
   border: 1px solid var(--color-sand-300);
-  border-radius: 4px;
+  border-radius: 8px;
+  box-shadow: var(--adm-shadow);
 }
 .adm-disclosure > summary {
   align-items: center;
+  border-radius: 8px;
   cursor: pointer;
   display: flex;
-  font-size: 0.8125rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
   gap: 0.5rem;
   list-style: none;
   min-height: 2.75rem;
@@ -455,49 +724,80 @@
   padding: 1rem;
 }
 
-/* Tables: heavy rule under the head, hairline rows, no zebra */
+/*
+ * Tables: a sticky head over a hairline, zebra rows, a tinted hover. A wrapper that opts in with tabindex (the long
+ * lists: role="region", focusable, so the keyboard can scroll it) also takes a height cap and keeps its head in view;
+ * the others only scroll sideways.
+ */
 .adm-main div.overflow-x-auto:has(> table) {
   /* Contains the sr-only text of the head, which would otherwise widen the page. */
   position: relative;
   background: var(--color-white);
   border: 1px solid var(--color-sand-300);
-  border-radius: 3px;
+  border-radius: 8px;
+  box-shadow: var(--adm-shadow);
+}
+.adm-main div.overflow-x-auto[tabindex]:has(> table) {
+  max-height: min(75dvh, 52rem);
+  scroll-padding-top: 2.75rem; /* the sticky head */
+}
+.adm-main div.overflow-x-auto[tabindex]:focus-visible {
+  outline-offset: -3px;
+}
+/* An anchor or a focused field scrolled into view does not hide under the sticky top bar. */
+@media (min-width: 48rem) {
+  html:has(.adm-header) {
+    scroll-padding-top: 4rem;
+  }
+}
+/* Inside a card (Panel flush) the card draws the frame: the table sits flush in it. */
+.adm-panel-body > div.overflow-x-auto:has(> table) {
+  border: 0;
+  border-radius: 0 0 7px 7px;
+  box-shadow: none;
 }
 .adm-main div.overflow-x-auto > table {
-  border-collapse: collapse;
-  font-size: 0.8125rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
   width: 100%;
-}
-.adm-main div.overflow-x-auto > table thead tr {
-  border-bottom: 2px solid var(--color-ink-900);
 }
 .adm-main div.overflow-x-auto > table thead th {
   background: var(--color-cream-100);
-  color: var(--color-ink-500);
-  font-size: 0.65625rem;
+  border-bottom: 1px solid var(--color-sand-300);
+  color: var(--color-ink-700);
+  font-size: 0.71875rem;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  padding: 0.5rem 0.75rem;
+  letter-spacing: 0.06em;
+  padding: 0.625rem 0.875rem;
+  position: sticky;
   text-align: left;
   text-transform: uppercase;
+  top: 0;
   white-space: nowrap;
+  z-index: 1;
 }
 /* Numeric columns: the header lines up with its figures (the cell carries text-right; the th rule above would otherwise win). */
 .adm-main div.overflow-x-auto > table thead th.text-right {
   text-align: right;
 }
-.adm-main div.overflow-x-auto > table tbody tr {
+.adm-main div.overflow-x-auto > table tbody td {
   border-bottom: 1px solid var(--adm-rule-soft);
+  padding: 0.625rem 0.875rem;
+  vertical-align: top;
 }
-.adm-main div.overflow-x-auto > table tbody tr:last-child {
+/* The reference link of a row (ECC-20261207-A1B2C3) reads as one token; paths, ids and JSON cells keep wrapping. */
+.adm-main div.overflow-x-auto > table a.font-mono {
+  white-space: nowrap;
+}
+.adm-main div.overflow-x-auto > table tbody tr:last-child td {
   border-bottom: 0;
 }
-.adm-main div.overflow-x-auto > table tbody tr:hover {
-  background: color-mix(in srgb, var(--color-cream-100) 55%, transparent);
+.adm-main div.overflow-x-auto > table tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--color-cream-100) 45%, transparent);
 }
-.adm-main div.overflow-x-auto > table tbody td {
-  padding: 0.5rem 0.75rem;
-  vertical-align: top;
+.adm-main div.overflow-x-auto > table tbody tr:hover td {
+  background: color-mix(in srgb, var(--color-coral-50) 70%, transparent);
 }
 
 /* Touch: 44 px targets and no iOS zoom on focus */
@@ -515,14 +815,31 @@
   .adm .app-menu [role="option"],
   .adm .app-menu-search,
   .adm [data-variant],
-  .adm .adm-btn {
+  .adm .adm-btn,
+  .adm .adm-nav-link {
     font-size: 16px;
     min-height: 2.75rem;
+  }
+  .adm .adm-nav-group {
+    min-height: 2.75rem;
+  }
+  .adm .adm-nav-link-rail {
+    min-width: 2.75rem;
+    width: 2.75rem;
+  }
+  .adm .adm-icon-button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .adm-menu,
   .adm .app-menu {
     animation: none;
+  }
+  .adm [data-variant],
+  .adm-btn,
+  .adm-disclosure > summary::before {
+    transition: none;
   }
 }

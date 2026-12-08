@@ -176,4 +176,36 @@ describe("panel /admin con su paleta propia", () => {
     expect(ratioHex(color("sand-500"), color("white"))).toBeGreaterThanOrEqual(3);
     expect(ratioHex(color("sand-500"), color("cream-50"))).toBeGreaterThanOrEqual(3);
   });
+  // D-094: insignias, avisos y entorno con tinte propio. El texto de cada tono (state-700) y la tinta del aviso llegan a AA sobre su fondo.
+  const tint = (n: string) => new RegExp(`--adm-${n}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(block)?.[1] ?? "";
+  it.each([
+    ["danger", resolve("danger-700")],
+    ["warning", resolve("warning-700")],
+    ["success", resolve("success-700")],
+    ["info", "#1d4569"],
+  ])("el tinte %s del admin: su texto, la tinta del aviso y el texto sobre el papel llegan a 4,5:1", (tone, text) => {
+    const bg = tint(`${tone}-bg`);
+    expect(bg, `--adm-${tone}-bg`).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(ratioHex(text, bg)).toBeGreaterThanOrEqual(4.5); // insignia y entorno
+    expect(ratioHex(color("ink-900"), bg)).toBeGreaterThanOrEqual(4.5); // título del aviso
+    expect(ratioHex(color("ink-700"), bg)).toBeGreaterThanOrEqual(4.5); // texto del aviso
+  });
+  it("la tinta de la insignia de información de la hoja es la declarada en el tema", () => {
+    expect(tint("info-ink").toLowerCase()).toBe("#1d4569");
+  });
+  it("el texto coral de la insignia y del menú activo llega a AA sobre coral-50 y coral-100", () => {
+    expect(ratioHex(resolve("coral-700"), color("coral-50"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratioHex(resolve("coral-700"), color("coral-100"))).toBeGreaterThanOrEqual(4.5);
+  });
+  it("la tabla lleva cabecera fija y la hoja respeta el movimiento reducido", () => {
+    expect(adminCss).toMatch(/thead th \{[^}]*position: sticky/);
+    expect(adminCss).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+    expect(adminCss).toMatch(/\.adm :focus-visible \{\s*outline: 3px solid var\(--color-coral-700\)/);
+  });
+  it("la escala tipográfica del panel no baja de 14 px en texto de lectura (sm) ni de 12 px en etiquetas (xs)", () => {
+    const rem = (n: string) => parseFloat(new RegExp(`--text-${n}:\\s*([\\d.]+)rem`).exec(block)?.[1] ?? "0");
+    expect(rem("sm")).toBeGreaterThanOrEqual(0.875);
+    expect(rem("xs")).toBeGreaterThanOrEqual(0.75);
+    expect(rem("base")).toBeGreaterThanOrEqual(0.9375);
+  });
 });

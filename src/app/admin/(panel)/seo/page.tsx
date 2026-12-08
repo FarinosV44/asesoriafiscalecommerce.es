@@ -43,7 +43,7 @@ export default async function SeoPage() {
           />
         </Panel>
         <Panel title="Lo que se ofrece a buscadores e IA" className="xl:col-span-2" flush>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Lo que se ofrece a buscadores e IA, desplazable">
             <table>
               <thead><tr><th scope="col">Página</th><th scope="col">Tipo</th><th scope="col">Markdown</th></tr></thead>
               <tbody>

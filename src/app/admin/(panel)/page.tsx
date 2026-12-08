@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { AdminShell } from "@/components/admin/shell";
-import { buttonSecondary, PageHeader, Panel, Pill, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
+import { buttonSecondary, Notice, PageHeader, Panel, Pill, Section, StatCard, StatGrid, tableLink } from "@/components/admin/ui";
 import { configChecks, contentReview, funnelLabel, leadStats, seoState } from "@/lib/admin/overview";
 import { probeLeadsDb } from "@/lib/leads/db-probe";
 import { listLeads } from "@/lib/leads/store";
@@ -30,16 +30,45 @@ export default async function AdminOverview() {
     <AdminShell current="overview">
       <PageHeader title="Resumen" description="Solicitudes, estado del contenido, visibilidad y configuración de un vistazo." />
 
-      <StatGrid columns={6} label="Solicitudes">
-        <StatCard label="Solicitudes nuevas" value={s.open} href="/admin/solicitudes/?estado=nuevo" tone={s.open ? "warning" : "neutral"} hint={`${s.urgent} ${s.urgent === 1 ? "urgente" : "urgentes"}`} />
-        <StatCard label="Últimos 7 días" value={s.last7} hint={`${s.last30} en 30 días`} />
-        <StatCard label="Total recibidas" value={s.total} href="/admin/solicitudes/" />
-        <StatCard label="Ganadas" value={s.won} />
-        <StatCard label="Correo pendiente" value={s.emailPending} tone={s.emailPending ? "danger" : "neutral"} href="/admin/solicitudes/" hint="aviso al equipo sin enviar" />
-        <StatCard label="Páginas indexables" value={seo.catalog.length} href="/admin/seo/" hint={`${seo.hidden} en noindex`} />
-      </StatGrid>
+      <section className="grid gap-3" aria-label="Qué requiere atención">
+        {s.emailPending ? (
+          <Notice
+            tone="danger"
+            title={`${s.emailPending} ${s.emailPending === 1 ? "aviso al equipo sin enviar" : "avisos al equipo sin enviar"}`}
+            actions={<Link href="/admin/solicitudes/" className={buttonSecondary}>Ir a Solicitudes</Link>}
+          >
+            La solicitud está guardada, pero el correo de aviso no ha salido. Reenvíalo desde Solicitudes, con el botón «Reintentar … correos pendientes».
+          </Notice>
+        ) : null}
+        {s.open ? (
+          <Notice
+            tone="warning"
+            title={`${s.open} ${s.open === 1 ? "solicitud nueva por atender" : "solicitudes nuevas por atender"}`}
+            actions={<Link href="/admin/solicitudes/?estado=nuevo" className={buttonSecondary}>Ver solicitudes</Link>}
+          >
+            {s.urgent ? `${s.urgent} ${s.urgent === 1 ? "marcada como urgente" : "marcadas como urgentes"}.` : "Ninguna está marcada como urgente."}
+          </Notice>
+        ) : null}
+        {failing.length ? (
+          <Notice tone="warning" title={`Configuración incompleta: ${failing.length} ${failing.length === 1 ? "punto pendiente" : "puntos pendientes"}`} actions={<Link href="/admin/ajustes/" className={buttonSecondary}>Revisar ajustes</Link>}>
+            {failing.map((k) => k.label).join(", ")}.
+          </Notice>
+        ) : null}
+        {platform && !s.emailPending && !s.open && !failing.length ? <Notice tone="success" title="Todo al día">No hay solicitudes por atender, avisos sin enviar ni ajustes pendientes.</Notice> : null}
+      </section>
 
-      <div className="mt-5">
+      <Section title="Solicitudes" description="Lo que entra por la web." className="mt-8">
+        <StatGrid columns={6} label="Solicitudes">
+          <StatCard label="Solicitudes nuevas" value={s.open} href="/admin/solicitudes/?estado=nuevo" tone={s.open ? "warning" : "neutral"} hint={`${s.urgent} ${s.urgent === 1 ? "urgente" : "urgentes"}`} />
+          <StatCard label="Últimos 7 días" value={s.last7} hint={`${s.last30} en 30 días`} />
+          <StatCard label="Total recibidas" value={s.total} href="/admin/solicitudes/" />
+          <StatCard label="Ganadas" value={s.won} />
+          <StatCard label="Correo pendiente" value={s.emailPending} tone={s.emailPending ? "danger" : "neutral"} href="/admin/solicitudes/" hint="aviso al equipo sin enviar" />
+          <StatCard label="Páginas indexables" value={seo.catalog.length} href="/admin/seo/" hint={`${seo.hidden} en noindex`} />
+        </StatGrid>
+      </Section>
+
+      <Section title="Plataforma" description="Cuentas, planes y trabajo abierto en el área privada." className="mt-8">
         {platform ? (
           <StatGrid columns={6} label="Plataforma">
             <StatCard label="Cuentas" value={platform.users_total} href="/admin/usuarios/" hint={`${platform.signups_7d} en 7 días · ${platform.signups_30d} en 30`} />
@@ -50,11 +79,13 @@ export default async function AdminOverview() {
             <StatCard label="Plan Gratis" value={platform.users_by_plan.free ?? 0} />
           </StatGrid>
         ) : (
-          <p role="status" className="border-sand-300 border bg-white p-3 text-sm">Las cifras de la plataforma no están disponibles: revisa Sistema (Supabase, clave de servicio y migraciones).</p>
+          <Notice tone="warning" title="Las cifras de la plataforma no están disponibles" actions={<Link href="/admin/sistema/" className={buttonSecondary}>Abrir Sistema</Link>}>
+            Revisa Supabase, la clave de servicio y las migraciones.
+          </Notice>
         )}
-      </div>
+      </Section>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-3">
+      <div className="mt-8 grid gap-5 xl:grid-cols-3">
         <Panel title="Últimas solicitudes" className="xl:col-span-2" actions={<Link href="/admin/solicitudes/" className={buttonSecondary}>Ver todas</Link>} flush>
           {leads.length ? (
             <div className="overflow-x-auto">
@@ -100,11 +131,11 @@ export default async function AdminOverview() {
             </ul>
           </Panel>
           <Panel title="Revisión jurídica" actions={<Link href="/admin/contenido/" className={buttonSecondary}>Contenido</Link>}>
-            <StatGrid columns={3}>
-              <StatCard label="Aprobadas" value={c.approved} />
-              <StatCard label="Pendientes" value={c.pending} tone={c.pending ? "warning" : "neutral"} />
-              <StatCard label="Revisión en 30 días" value={c.dueSoon} />
-            </StatGrid>
+            <ul className="grid gap-1.5 text-sm">
+              <li className="flex items-center justify-between gap-3"><span>Aprobadas</span><span className="font-semibold tabular-nums">{c.approved}</span></li>
+              <li className="flex items-center justify-between gap-3"><span>Pendientes</span><span className={`font-semibold tabular-nums ${c.pending ? "text-warning-700" : ""}`}>{c.pending}</span></li>
+              <li className="flex items-center justify-between gap-3"><span>Revisión en 30 días</span><span className="font-semibold tabular-nums">{c.dueSoon}</span></li>
+            </ul>
           </Panel>
           <Panel title="Origen de las solicitudes">
             {s.byFunnel.length ? (
