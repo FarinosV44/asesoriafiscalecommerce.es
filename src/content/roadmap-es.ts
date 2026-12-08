@@ -187,17 +187,26 @@ export const roadmapEs: RoadmapText = {
         : "Registro EORI en la aduana del país por el que importas (en España, la Agencia Tributaria) y declaración de importación.",
       deadline: "Antes del primer envío a la UE.",
     }),
+    "b2b-import": () => ({
+      title: "Venta B2B con la mercancía fuera de la UE: es una importación, no una entrega exenta",
+      why: "Si todo tu stock está fuera de la UE, vender a una empresa de otro Estado no es una entrega intracomunitaria exenta: la mercancía se importa. La importa tu cliente B2B, o tú si la envías con derechos e impuestos pagados. Quién figura como importador decide quién paga el IVA de importación y presenta la declaración de aduanas, y de eso depende también si necesitas el ROI y el modelo 349.",
+      form: "Pacto por escrito sobre quién importa (condiciones de entrega o incoterm), registro EORI de quien importe y declaración de importación.",
+      deadline: "Antes del primer pedido.",
+      note: "Si más adelante tienes stock en la UE, esos envíos sí pueden ser entregas intracomunitarias.",
+    }),
     "nonEu-marketplace": (c) => ({
       title: "El marketplace puede ser quien liquide el IVA de tus ventas",
-      why: `Cuando una empresa de fuera de la UE vende por un marketplace desde stock en la UE (${list(c.stockEu)}), la Directiva del IVA (art. 14 bis) considera que la plataforma compra y vende los bienes. Tu venta a la plataforma sigue siendo una entrega que hay que documentar, y tu alta de IVA en cada Estado con stock${c.stockEu.includes("ES") ? " y tu representante fiscal en España" : ""} siguen haciendo falta.`,
+      why: `Cuando una empresa de fuera de la UE vende por un marketplace desde stock en la UE (${list(c.stockEu)}), la Directiva del IVA (art. 14 bis) considera que la plataforma compra y vende los bienes. Tu venta a la plataforma sigue siendo una entrega que hay que documentar, y tu alta de IVA en cada Estado con stock${c.stockEu.includes("ES") ? " y tu representante fiscal en España siguen haciendo falta" : " sigue haciendo falta"}.`,
       form: "Contrato con el marketplace, facturación a la plataforma y declaración de IVA de cada Estado con stock (en España, el modelo 303).",
       deadline: "Antes de la primera venta; confírmalo con la plataforma y con tu asesor.",
       note: "El reparto exacto depende de cada operación y de cada plataforma.",
     }),
     "vat-foreign-registration": (c) => ({
-      title: `Alta de IVA donde tienes stock: ${list(c.vatStock)}`,
+      title: `Alta de IVA donde tienes stock: ${list([...c.vatStock, ...(c.uncertainStock ? ["OTHER_EU"] : [])])}`,
       why: "Vender desde un almacén de otro Estado es una entrega interior de ese Estado, no una venta a distancia. Hace falta número de IVA allí y declaraciones periódicas; las ventas desde ese almacén a clientes del mismo país no entran en la OSS.",
-      form: "Alta de IVA ante la administración tributaria de cada país. Mover tu propia mercancía a ese país se declara además como transferencia de stock.",
+      form: c.euEstablished
+        ? "Alta de IVA ante la administración tributaria de cada país. Mover tu propia mercancía a ese país se declara además como transferencia de stock."
+        : "Alta de IVA ante la administración tributaria de cada país. Si la mercancía entra directamente desde fuera de la UE en ese país, es una importación, no una transferencia de stock.",
       deadline: "Antes de que la mercancía entre en el almacén.",
       note: c.euEstablished ? undefined : "Algunos Estados exigen a las empresas de fuera de la UE un representante fiscal: compruébalo en cada país.",
     }),
@@ -266,7 +275,7 @@ export const roadmapEs: RoadmapText = {
             ? "Modelo 035 (alta en el régimen de la Unión) en España, que es el Estado desde el que salen los bienes."
             : `Alta en el régimen de la Unión de la OSS del Estado desde el que salen los bienes (${from}). Si salen de varios, se elige uno: confirma el procedimiento con su administración tributaria.`,
           deadline: "Antes de la primera venta a otro Estado. Plazo de efectos del alta: por confirmar en la administración tributaria del Estado.",
-          note: "Para una empresa de fuera de la UE el alta suele hacerse con representante: confírmalo con un asesor.",
+          note: "La OSS de la Unión no exige intermediario; el IOSS sí. Según el Estado, una empresa de fuera de la UE puede necesitar además otros trámites o un representante: confírmalo con un asesor.",
         };
       }
       return {
@@ -305,10 +314,10 @@ export const roadmapEs: RoadmapText = {
         note: `Umbral de expediciones en España: ${eur(now!.amount)} por flujo en ${now!.year}. Para ${next!.year} hay un proyecto que lo sube a ${eur(next!.amount)}: está pendiente de aprobación, no lo des por vigente.`,
       };
     },
-    "amazon-paneu": () => ({
+    "amazon-paneu": (c) => ({
       title: "Amazon FBA paneuropeo: IVA en cada país donde Amazon guarda tu stock",
       why: "Amazon decide en qué almacenes de qué países coloca tu stock. Cada Estado con stock exige número de IVA, y llevar mercancía de un país a otro es una transferencia de stock que se declara.",
-      form: "Alta de IVA en cada país con stock y modelo 349 en España por los traslados.",
+      form: c.home ? "Alta de IVA en cada país con stock y modelo 349 en España por los traslados." : "Alta de IVA en cada país con stock y la declaración recapitulativa de cada Estado de salida por los traslados.",
       deadline: "Antes de activar el programa.",
     }),
     "pack-de-b2c": () => ({
@@ -414,9 +423,9 @@ export const roadmapEs: RoadmapText = {
       title: `El umbral de ${eur(DISTANCE_SALES_THRESHOLD)} deja de valerte`,
       text: "Con stock en más de un Estado, las ventas a consumidores de otros países llevan el IVA del país del cliente desde la primera venta, y la OSS pasa a ser imprescindible.",
     }),
-    "later-transfers": () => ({
+    "later-transfers": (c) => ({
       title: "Cada traslado de stock se declara",
-      text: "Llevar tu mercancía a un almacén de Amazon en otro país es una transferencia: se declara en origen (en España, en el modelo 349) y como adquisición en destino.",
+      text: `Llevar tu mercancía a un almacén de Amazon en otro país es una transferencia: se declara en origen (${c.home ? "en España, en el modelo 349" : "en la declaración recapitulativa de tu Estado"}) y como adquisición en destino.`,
     }),
     "later-packaging": () => ({
       title: "Envases, aparatos y pilas en cada país con stock",

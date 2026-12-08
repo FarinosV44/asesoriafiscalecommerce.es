@@ -15,7 +15,7 @@ import { buildCalendar, type Deadline } from "./calendar";
 import type { Level } from "./engine";
 import { needsDomesticReferral } from "@/lib/sister";
 
-export const ROADMAP_RULES_VERSION = "2026.12-l2";
+export const ROADMAP_RULES_VERSION = "2026.12-l3";
 export const ROADMAP_REVIEW_STATUS: "pending" | "approved" = "pending";
 /** Fecha en que se consultaron las fuentes de los pasos (se enseña en el bloque de fuentes). */
 export const ROADMAP_CHECKED_AT = "2026-12-08";
@@ -119,6 +119,7 @@ export const stepIds = [
   "oss-register",
   "oss-return",
   "b2b-supply",
+  "b2b-import",
   "form-349",
   "intrastat",
   "amazon-paneu",
@@ -221,6 +222,10 @@ export type RoadmapContext = {
   /** Estados donde hace falta alta de IVA por el stock. Fuera de la UE, sin España: allí el alta es el paso `vat-es-registration`, con representante. */
   vatStock: RoadmapStock[];
   outsideStock: boolean;
+  /** Todo el stock está fuera de la UE: la mercancía se importa, no hay entregas intracomunitarias desde un Estado de la UE. */
+  importOnly: boolean;
+  /** El Estado de establecimiento y el stock son ambos «otro país de la UE»: no se sabe si son el mismo Estado. */
+  uncertainStock: boolean;
   /** Destinos de la UE distintos del Estado de establecimiento. */
   foreignTargets: RoadmapCountry[];
   /**
@@ -274,6 +279,8 @@ export function roadmapContext(input: RoadmapInput): RoadmapContext {
   // «Otro país de la UE» como destino es siempre otro Estado distinto del de establecimiento; los demás destinos son extranjeros si no son el propio.
   const foreignTargets = uniq(input.targets.filter((t) => t === "OTHER_EU" || t !== homeCode));
   const outsideStock = input.stock.includes("OUTSIDE_EU");
+  const importOnly = outsideStock && stockEu.length === 0;
+  const uncertainStock = homeCode === "OTHER_EU" && stockEu.includes("OTHER_EU");
   let regime: RoadmapContext["regime"] = "none";
   if (euEstablished && b2c && foreignTargets.length) {
     if (stockEu.length === 0 && outsideStock) regime = "import";
@@ -282,7 +289,7 @@ export function roadmapContext(input: RoadmapInput): RoadmapContext {
     else if (input.distance === "unknown") regime = "unknown";
     else regime = "home";
   }
-  return { input, euEstablished, home, homeCode, b2c, b2b, amazonPaneu, stockEu, stockAbroad, vatStock, outsideStock, foreignTargets, regime, intrastat: INTRASTAT_ES, flags: ROADMAP_FLAGS };
+  return { input, euEstablished, home, homeCode, b2c, b2b, amazonPaneu, stockEu, stockAbroad, vatStock, outsideStock, importOnly, uncertainStock, foreignTargets, regime, intrastat: INTRASTAT_ES, flags: ROADMAP_FLAGS };
 }
 
 /** Siguiente fecha anual (mes, día) en o después de `today`. */
@@ -307,7 +314,7 @@ const step = (
  */
 export function evaluateRoadmap(input: RoadmapInput, today: string): RoadmapResult {
   const ctx = roadmapContext(input);
-  const { home, homeCode, euEstablished, b2c, b2b, regime, stockAbroad, stockEu, vatStock, foreignTargets, amazonPaneu, outsideStock } = ctx;
+  const { home, homeCode, euEstablished, b2c, b2b, regime, stockAbroad, stockEu, vatStock, foreignTargets, amazonPaneu, outsideStock, importOnly, uncertainStock } = ctx;
   const t = (c: RoadmapCountry) => input.targets.includes(c);
   const ownShop = input.channels.includes("own_b2c");
   const marketplace = input.channels.includes("marketplace") || amazonPaneu;
@@ -328,10 +335,10 @@ export function evaluateRoadmap(input: RoadmapInput, today: string): RoadmapResu
     );
   }
   if (!euEstablished && marketplace && stockEu.length > 0) out.push(step("nonEu-marketplace", "setup", "review", "fiscal", { quote: "rep", services: ["fiscal-rep"], sources: ["vatDirective"] }));
-  if (vatStock.length > 0) out.push(step("vat-foreign-registration", "setup", "identified", "fiscal", { quote: "vat", services: ["vat"], sources: ["vatDirective"] }));
-  if (home && b2b) out.push(step("roi-vies", "setup", "identified", "fiscal", { quote: "tax", services: ["roi"], sources: ["aeatRoi", "aeat349"] }));
+  if (vatStock.length > 0 || uncertainStock) out.push(step("vat-foreign-registration", "setup", vatStock.length > 0 ? "identified" : "review", "fiscal", { quote: "vat", services: ["vat"], sources: ["vatDirective"] }));
+  if (home && b2b && !importOnly) out.push(step("roi-vies", "setup", "identified", "fiscal", { quote: "tax", services: ["roi"], sources: ["aeatRoi", "aeat349"] }));
   if (euEstablished && b2c && foreignTargets.length > 0 && regime !== "import")
-    out.push(step("vat-b2c-regime", "setup", regime === "unknown" ? "review" : "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["vatDirective", "aeatOss"] }));
+    out.push(step("vat-b2c-regime", "setup", regime === "unknown" || uncertainStock ? "review" : "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["vatDirective", "aeatOss"] }));
   if (home && b2c && foreignTargets.length > 0 && regime !== "import") {
     const f = ROADMAP_FLAGS.spainSmeCrossBorder;
     out.push(step("sme-scheme", "watch", "review", "fiscal", { sources: ["hacienda041", "ihkSme"], flags: f.available ? [] : ["not-available"] }));
@@ -343,7 +350,9 @@ export function evaluateRoadmap(input: RoadmapInput, today: string): RoadmapResu
   const euOss = euEstablished && b2c && foreignTargets.length > 0 && (regime === "destination" || regime === "stock" || regime === "unknown");
   if (nonEuOss) out.push(step("oss-register", "first", "review", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeatOss", "vatDirective"] }));
   else if (euOss) out.push(step("oss-register", "first", regime === "unknown" ? "review" : "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeatOss", "aeat369"] }));
-  if (euEstablished && b2b && foreignTargets.length > 0) out.push(step("b2b-supply", "first", "identified", "fiscal", { quote: "tax", services: ["roi"], sources: ["vatDirective", "aeatRoi", "aeat349"] }));
+  if (euEstablished && b2b && foreignTargets.length > 0 && !importOnly) out.push(step("b2b-supply", "first", "identified", "fiscal", { quote: "tax", services: ["roi"], sources: ["vatDirective", "aeatRoi", "aeat349"] }));
+  // Con todo el stock fuera de la UE la venta B2B no es una entrega intracomunitaria exenta: la mercancía se importa.
+  if (euEstablished && b2b && foreignTargets.length > 0 && importOnly) out.push(step("b2b-import", "first", "review", "fiscal", { quote: "tax", services: ["eori"], sources: ["vatDirective"] }));
   if (amazonPaneu) out.push(step("amazon-paneu", "first", "identified", "fiscal", { quote: "vat", services: ["amazon", "vat"], sources: ["vatDirective"] }));
 
   if (t("DE") && b2c) out.push(step("pack-de-b2c", "first", "identified", "epr", { quote: "epr", services: ["lucid", "germany"], sources: ["lucid", "lucidMailOrder", "ppwr"], flags: ["pending-review"] }));
@@ -376,10 +385,10 @@ export function evaluateRoadmap(input: RoadmapInput, today: string): RoadmapResu
   /* Cada periodo */
   if (euOss && (regime === "destination" || regime === "stock")) out.push(step("oss-return", "recurring", "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeat369"] }));
   else if (nonEuOss) out.push(step("oss-return", "recurring", "review", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeat369"] }));
-  if (euEstablished && (b2b || stockAbroad.length > 0 || amazonPaneu)) out.push(step("form-349", "recurring", home ? "identified" : "review", "fiscal", { quote: "tax", services: ["roi"], sources: ["aeat349"] }));
+  if (euEstablished && ((b2b && !importOnly) || stockAbroad.length > 0 || amazonPaneu)) out.push(step("form-349", "recurring", home ? "identified" : "review", "fiscal", { quote: "tax", services: ["roi"], sources: ["aeat349"] }));
 
   /* Vigilar */
-  if (home && (b2b || stockAbroad.length > 0 || amazonPaneu)) out.push(step("intrastat", "watch", "possible", "fiscal", { sources: ["aeatIntrastat"], flags: INTRASTAT_ES.some((x) => x.status === "draft") ? ["draft"] : [] }));
+  if (home && ((b2b && !importOnly) || stockAbroad.length > 0 || amazonPaneu)) out.push(step("intrastat", "watch", "possible", "fiscal", { sources: ["aeatIntrastat"], flags: INTRASTAT_ES.some((x) => x.status === "draft") ? ["draft"] : [] }));
 
   const steps = phaseOrder.flatMap((p) => out.filter((s) => s.phase === p));
 

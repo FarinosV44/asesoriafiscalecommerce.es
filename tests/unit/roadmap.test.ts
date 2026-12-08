@@ -657,3 +657,105 @@ describe("hoja de ruta (L3-L7): versión, textos y enlaces", () => {
     expect(stepIds).not.toContain("nonEu-import");
   });
 });
+
+/* ---------- segunda ronda de la revisión (versión 2026.12-l3) ---------- */
+
+describe("hoja de ruta (ronda 2, 1): B2B con todo el stock fuera de la UE no es una entrega intracomunitaria", () => {
+  const b2bOut: RoadmapInput = { ...spanishSl, channels: ["b2b_eu"], targets: ["FR"], stock: ["OUTSIDE_EU"], distance: "none" };
+  it("sin stock en la UE no salen ROI, entrega exenta, modelo 349 ni Intrastat, y sí un paso de revisión sobre la importación", () => {
+    const got = ids(b2bOut);
+    for (const id of ["roi-vies", "b2b-supply", "form-349", "intrastat"]) expect(got, id).not.toContain(id);
+    expect(step(b2bOut, "b2b-import")?.level).toBe("review");
+    expect(step(b2bOut, "b2b-import")?.phase).toBe("first");
+    expect(evaluateRoadmap(b2bOut, TODAY).deadlines.some((d) => d.model === "349")).toBe(false);
+  });
+  it("el texto dice quién importa: el cliente B2B o el vendedor si envía con derechos e impuestos pagados", () => {
+    const ctx = roadmapContext(b2bOut);
+    const es = roadmapEs.steps["b2b-import"](ctx);
+    const en = roadmapEn.steps["b2b-import"](ctx);
+    expect(`${es.title} ${es.why}`).toMatch(/importa/);
+    expect(es.why).toMatch(/derechos e impuestos pagados/);
+    expect(es.why).toMatch(/no es una entrega intracomunitaria/);
+    expect(en.why).toMatch(/duty-paid/);
+    expect(en.why).toMatch(/not an exempt intra-EU supply/);
+    expect(Object.values(en).join(" ")).not.toMatch(SPANISH);
+  });
+  it("con algo de stock en la UE, o sin stock indicado, todo sigue como antes y no sale el paso de importación", () => {
+    for (const stock of [["ES", "OUTSIDE_EU"], ["ES"], []] as RoadmapInput["stock"][]) {
+      const got = ids({ ...b2bOut, stock });
+      expect(got, JSON.stringify(stock)).toEqual(expect.arrayContaining(["roi-vies", "b2b-supply", "form-349"]));
+      expect(got).not.toContain("b2b-import");
+    }
+  });
+  it("lo mismo para una empresa de otro Estado de la UE", () => {
+    const i: RoadmapInput = { ...b2bOut, establishment: "EU", homeCountry: "DE" };
+    const got = ids(i);
+    expect(got).toContain("b2b-import");
+    for (const id of ["b2b-supply", "form-349"]) expect(got, id).not.toContain(id);
+  });
+});
+
+describe("hoja de ruta (ronda 2, 2): «otro país de la UE» como país de establecimiento y de stock", () => {
+  const same: RoadmapInput = { ...german, homeCountry: "OTHER_EU", stock: ["OTHER_EU"], targets: ["ES"] };
+  it("no se da por hecho que son el mismo Estado: el régimen y el alta de IVA por el stock quedan en revisión", () => {
+    const r = evaluateRoadmap(same, TODAY);
+    expect(r.ctx.uncertainStock).toBe(true);
+    expect(r.steps.find((s) => s.id === "vat-b2c-regime")?.level).toBe("review");
+    const reg = r.steps.find((s) => s.id === "vat-foreign-registration");
+    expect(reg?.level).toBe("review");
+    expect(roadmapEs.steps["vat-foreign-registration"](r.ctx).title).toContain("otros países de la UE");
+    expect(roadmapEn.steps["vat-foreign-registration"](r.ctx).title).toContain("other EU countries");
+  });
+  it("con un país concreto, o con otro país de la UE solo como establecimiento, no hay incertidumbre", () => {
+    expect(roadmapContext({ ...german, stock: ["DE"] }).uncertainStock).toBe(false);
+    expect(roadmapContext({ ...same, stock: ["DE"] }).uncertainStock).toBe(false);
+    expect(roadmapContext({ ...same, homeCountry: "DE" }).uncertainStock).toBe(false);
+    expect(roadmapContext({ ...spanishSl, stock: ["OTHER_EU"] }).uncertainStock).toBe(false);
+    expect(ids({ ...same, homeCountry: "DE", stock: ["DE"] })).not.toContain("vat-foreign-registration");
+  });
+});
+
+describe("hoja de ruta (ronda 2, 3-6): redacción", () => {
+  it("3: concordancia en el paso del marketplace; el plural solo cuando se añade el representante", () => {
+    const de = roadmapContext({ ...usSeller, channels: ["marketplace"] });
+    const es = roadmapContext({ ...usSeller, channels: ["marketplace"], stock: ["ES"] });
+    expect(roadmapEs.steps["nonEu-marketplace"](de).why).toContain("sigue haciendo falta");
+    expect(roadmapEs.steps["nonEu-marketplace"](de).why).not.toContain("siguen");
+    expect(roadmapEs.steps["nonEu-marketplace"](es).why).toContain("siguen haciendo falta");
+    expect(roadmapEn.steps["nonEu-marketplace"](de).why).toContain("is still needed");
+    expect(roadmapEn.steps["nonEu-marketplace"](es).why).toContain("are still needed");
+  });
+  it("4: «modelo 349 en España» solo para quien se establece en España", () => {
+    const home = roadmapContext({ ...spanishSl, channels: ["amazon_paneu"] });
+    const eu = roadmapContext({ ...german, channels: ["amazon_paneu"] });
+    const non = roadmapContext({ ...usSeller, channels: ["amazon_paneu"] });
+    expect(roadmapEs.steps["amazon-paneu"](home).form).toContain("modelo 349 en España");
+    expect(roadmapEn.steps["amazon-paneu"](home).form).toContain("Form 349 in Spain");
+    for (const c of [eu, non]) {
+      expect(roadmapEs.steps["amazon-paneu"](c).form).not.toContain("349");
+      expect(roadmapEs.steps["amazon-paneu"](c).form).toContain("declaración recapitulativa de cada Estado de salida");
+      expect(roadmapEn.steps["amazon-paneu"](c).form).not.toContain("349");
+      expect(roadmapEn.steps["amazon-paneu"](c).form).toContain("recapitulative statement of each State of dispatch");
+    }
+    expect(roadmapEs.later["later-transfers"](eu).text).not.toContain("349");
+    expect(roadmapEs.later["later-transfers"](home).text).toContain("349");
+    expect(roadmapEn.later["later-transfers"](eu).text).not.toContain("349");
+  });
+  it("5: un vendedor de fuera de la UE que importa directamente al Estado del stock hace una importación, no una transferencia", () => {
+    const non = roadmapContext(usSeller);
+    for (const [T, imp, tr] of [[roadmapEs, /importación/, /transferencia de stock/], [roadmapEn, /import/, /stock transfer/]] as const) {
+      const f = T.steps["vat-foreign-registration"](non).form!;
+      expect(f, T.lang).toMatch(imp);
+      expect(f, T.lang).toMatch(/no (es )?(una )?transferencia|not a stock transfer/);
+    }
+    expect(roadmapEs.steps["vat-foreign-registration"](roadmapContext({ ...german, stock: ["DE", "FR"] })).form).toContain("transferencia de stock");
+  });
+  it("6: la OSS de la Unión no exige intermediario; el IOSS sí, y el texto lo dice con cautela", () => {
+    const ctx = roadmapContext(usSeller);
+    for (const T of [roadmapEs, roadmapEn]) {
+      const note = T.steps["oss-register"](ctx).note!;
+      expect(note, T.lang).not.toMatch(/suele hacerse con representante|usually done through a representative/);
+      expect(note, T.lang).toContain("IOSS");
+    }
+  });
+});

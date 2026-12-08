@@ -1,10 +1,10 @@
 {
-  "version": "2026.12-l2",
+  "version": "2026.12-l3",
   "sections": {
-    "constants": "748d7f4a9a163088",
-    "scenarios": "9cda7db8e5efe479",
-    "textsEs": "2c5c128b8c153a9d",
-    "textsEn": "daf387aa6ee2f068",
+    "constants": "918a5b19b1743468",
+    "scenarios": "5c430351258fb7d0",
+    "textsEs": "757eb037365cd91c",
+    "textsEn": "6fcb4bb98a03dd71",
     "labelsEs": "ed2dddf9f3f5e68f",
     "labelsEn": "12ff3328aa49ce2c"
   }

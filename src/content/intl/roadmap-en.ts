@@ -194,17 +194,26 @@ export const roadmapEn: RoadmapText = {
         : "EORI registration with the customs authority of the country you import through (in Spain, the Tax Agency) and an import declaration.",
       deadline: "Before the first shipment into the EU.",
     }),
+    "b2b-import": () => ({
+      title: "B2B sales with the goods outside the EU: an import, not an exempt supply",
+      why: "If all your stock is outside the EU, selling to a business in another State is not an exempt intra-EU supply: the goods are imported. Either your B2B customer imports them, or you do if you ship duty-paid. Whoever is the importer decides who pays the import VAT and files the customs declaration, and whether you need the ROI and Form 349 depends on it too.",
+      form: "A written agreement on who imports (delivery terms or Incoterm), EORI registration for the importer and an import declaration.",
+      deadline: "Before the first order.",
+      note: "If you later hold stock in the EU, those shipments may be intra-EU supplies.",
+    }),
     "nonEu-marketplace": (c) => ({
       title: "The marketplace may be the one accounting for the VAT on your sales",
-      why: `When a company outside the EU sells through a marketplace from stock in the EU (${list(c.stockEu)}), the VAT Directive (art. 14a) treats the platform as if it had bought and sold the goods. Your sale to the platform is still a supply that has to be documented, and your VAT registration in each State with stock${c.stockEu.includes("ES") ? " and your tax representative in Spain" : ""} are still needed.`,
+      why: `When a company outside the EU sells through a marketplace from stock in the EU (${list(c.stockEu)}), the VAT Directive (art. 14a) treats the platform as if it had bought and sold the goods. Your sale to the platform is still a supply that has to be documented, and your VAT registration in each State with stock${c.stockEu.includes("ES") ? " and your tax representative in Spain are still needed" : " is still needed"}.`,
       form: "Marketplace contract, invoicing to the platform and the VAT return of each State with stock (in Spain, Form 303).",
       deadline: "Before the first sale; confirm it with the platform and with your adviser.",
       note: "The exact split depends on each transaction and each platform.",
     }),
     "vat-foreign-registration": (c) => ({
-      title: `VAT registration where you hold stock: ${list(c.vatStock)}`,
+      title: `VAT registration where you hold stock: ${list([...c.vatStock, ...(c.uncertainStock ? ["OTHER_EU"] : [])])}`,
       why: "Selling from a warehouse in another Member State is a domestic supply of that State, not a distance sale. You need a VAT number there and periodic returns; sales from that warehouse to customers in the same country are not covered by the OSS.",
-      form: "VAT registration with the tax authority of each country. Moving your own goods there is also declared as a stock transfer.",
+      form: c.euEstablished
+        ? "VAT registration with the tax authority of each country. Moving your own goods there is also declared as a stock transfer."
+        : "VAT registration with the tax authority of each country. If the goods enter that country directly from outside the EU, that is an import, not a stock transfer.",
       deadline: "Before the goods enter the warehouse.",
       note: c.euEstablished ? undefined : "Some States require companies established outside the EU to appoint a tax representative: check each country.",
     }),
@@ -273,7 +282,7 @@ export const roadmapEn: RoadmapText = {
             ? "Form 035 (registration in the Union scheme) in Spain, the State the goods are dispatched from."
             : `Registration in the Union scheme of the OSS of the State the goods are dispatched from (${from}). If they ship from several, you choose one: confirm the procedure with that State's tax authority.`,
           deadline: "Before the first sale to another State. When the registration takes effect: to be confirmed with the tax authority of that State.",
-          note: "For a company outside the EU the registration is usually done through a representative: confirm it with an adviser.",
+          note: "The Union OSS does not require an intermediary; the IOSS does. Depending on the State, a company outside the EU may need further formalities or a representative: confirm it with an adviser.",
         };
       }
       return {
@@ -312,10 +321,10 @@ export const roadmapEn: RoadmapText = {
         note: `Spanish dispatches threshold: ${eur(now!.amount)} per flow in ${now!.year}. For ${next!.year} a draft raises it to ${eur(next!.amount)}: it is still only a proposal, so do not treat it as in force.`,
       };
     },
-    "amazon-paneu": () => ({
+    "amazon-paneu": (c) => ({
       title: "Pan-European FBA: VAT in every country where Amazon stores your stock",
       why: "Amazon decides which warehouses in which countries hold your stock. Each State with stock requires a VAT number, and moving goods from one country to another is a stock transfer that has to be declared.",
-      form: "VAT registration in every country with stock, and Form 349 in Spain for the transfers.",
+      form: c.home ? "VAT registration in every country with stock, and Form 349 in Spain for the transfers." : "VAT registration in every country with stock, and the recapitulative statement of each State of dispatch for the transfers.",
       deadline: "Before you activate the programme.",
     }),
     "pack-de-b2c": () => ({
@@ -421,9 +430,9 @@ export const roadmapEn: RoadmapText = {
       title: `The ${eur(DISTANCE_SALES_THRESHOLD)} threshold stops helping you`,
       text: "With stock in more than one State, sales to consumers in other countries carry the VAT of the customer's country from the first sale, and the OSS becomes essential.",
     }),
-    "later-transfers": () => ({
+    "later-transfers": (c) => ({
       title: "Every stock transfer is declared",
-      text: "Sending your goods to an Amazon warehouse in another country is a transfer: it is declared at origin (in Spain, on Form 349) and as an acquisition at destination.",
+      text: `Sending your goods to an Amazon warehouse in another country is a transfer: it is declared at origin (${c.home ? "in Spain, on Form 349" : "in the recapitulative statement of your State"}) and as an acquisition at destination.`,
     }),
     "later-packaging": () => ({
       title: "Packaging, equipment and batteries in every country with stock",
