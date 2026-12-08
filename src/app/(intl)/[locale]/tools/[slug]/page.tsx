@@ -67,6 +67,15 @@ export default async function ToolPageEn({ params }: Props) {
           <h1 className="text-display-md font-bold">{t.h1}</h1>
           <p className="text-ink-700 mt-5 text-lg leading-relaxed">{t.intro}</p>
           <p className="text-ink-500 mt-4 text-sm leading-relaxed">{t.scope}</p>
+          {t.link ? (
+            <p className="text-ink-700 mt-4 text-sm leading-relaxed">
+              {t.link.text}{" "}
+              <Link href={t.link.href} className="text-coral-700 font-semibold underline underline-offset-4">
+                {t.link.label}
+              </Link>
+              .
+            </p>
+          ) : null}
           <div className="mt-6 print:hidden">
             <ShareButton title={t.name} path={path} labels={{ share: "Share this tool", copied: "Link copied", shared: "Shared" }} />
           </div>

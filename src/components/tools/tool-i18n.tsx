@@ -3,12 +3,13 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { toolLabelsEs, type ToolLabels, type ToolLocale } from "@/content/intl/tool-labels";
 import type { RulesCatalog } from "@/rules/i18n/core";
+import type { RoadmapText } from "@/rules/roadmap";
 
 /**
  * Idioma, textos de interfaz y catálogo de reglas de las herramientas. Sin proveedor es español (herramientas españolas y widgets),
  * y no importa nada inglés: el inglés lo aporta `ToolSwitchEn`, que solo cargan las páginas /en/tools/.
  */
-export type ToolI18n = { locale: ToolLocale; L: ToolLabels; catalog: RulesCatalog | undefined };
+export type ToolI18n = { locale: ToolLocale; L: ToolLabels; catalog: RulesCatalog | undefined; /** Textos de la hoja de ruta; sin ellos, español. */ roadmap?: RoadmapText };
 
 const Ctx = createContext<ToolI18n>({ locale: "es", L: toolLabelsEs, catalog: undefined });
 

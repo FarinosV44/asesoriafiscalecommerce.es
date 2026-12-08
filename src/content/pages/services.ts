@@ -230,6 +230,11 @@ export const services = [
           "Para hacer operaciones intracomunitarias con NIF-IVA, la empresa debe estar dada de alta en el Registro de Operadores Intracomunitarios. Solo así su número aparece como válido en VIES, que es donde lo comprueban proveedores, clientes y plataformas.",
           "Amazon y muchos proveedores europeos rechazan facturar sin IVA a quien no aparece en VIES.",
         ],
+        cta: {
+          text: "El caso de esta página es la venta de bienes. Cómo se pide el alta, con casillas del modelo 036, plazos y comprobación:",
+          label: "Alta en el ROI para empresas que venden bienes en la UE",
+          href: "/blog/alta-en-el-roi/",
+        },
       },
       {
         h2: "Modelo 349",
@@ -255,11 +260,11 @@ export const services = [
         a: "Sí. Son movimientos físicos de mercancía entre Estados y computan para el umbral.",
       },
     ],
-    sources: [S.liva, S.ivaDirective, { label: "Agencia Tributaria, Intrastat", url: "https://sede.agenciatributaria.gob.es/Sede/estadisticas/intrastat.html" }],
-    related: ["/blog/intrastat-que-es-umbral/", "/blog/numero-iva-intracomunitario/", "/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/", "/servicios/oss-ioss/"],
+    sources: [S.liva, S.ivaDirective, { label: "Agencia Tributaria, Intrastat", url: "https://sede.agenciatributaria.gob.es/Sede/aduanas/intrastat-obligaciones-estadisticas/obligacion-presentar-declaracion-plazos-presentacion.html" }],
+    related: ["/blog/alta-en-el-roi/", "/blog/intrastat-que-es-umbral/", "/blog/numero-iva-intracomunitario/", "/servicios/iva-internacional/", "/marketplaces/amazon-paneuropeo/", "/servicios/oss-ioss/"],
     tools: ["evaluador-fiscalidad-internacional"],
     quote: { services: ["vat", "tax"] },
-    review: pending("España / UE", "Confirmar umbrales Intrastat vigentes y periodicidad del 349."),
+    review: { ...pending("España / UE", "Confirmar umbrales Intrastat vigentes y periodicidad del 349."), updatedAt: "2026-12-08" },
   }),
   svc({
     slug: "representacion-fiscal",
@@ -380,7 +385,7 @@ export const services = [
     related: ["/servicios/iva-internacional/", "/servicios/representante-autorizado-epr/", "/paises/espana/"],
     tools: ["evaluador-representante-fiscal", "evaluador-fiscalidad-internacional"],
     quote: { services: ["rep"], markets: ["ES"] },
-    review: { ...pending("España", "Verificar literal del art. 164.Uno.7.º LIVA (excepción Canarias/Ceuta/Melilla), supuestos especiales de responsabilidad del representante y casos Reino Unido/Irlanda del Norte."), updatedAt: "2026-11-30" },
+    review: { ...pending("España", "Verificar literal del art. 164.Uno.7.º LIVA (excepción Canarias/Ceuta/Melilla), supuestos especiales de responsabilidad del representante y casos Reino Unido/Irlanda del Norte."), updatedAt: "2026-12-08" },
   }),
   svc({
     slug: "epr-registro-envases",
@@ -444,13 +449,13 @@ export const services = [
   svc({
     slug: "representante-autorizado-epr",
     navLabel: "Representante autorizado EPR",
-    metaTitle: "Representante autorizado de envases en España (EPR)",
+    metaTitle: "Representante autorizado EPR de envases en España",
     metaDescription:
-      "Representante autorizado EPR en España para empresas extranjeras: alta en el Registro de Productores, mandato, coordinación con el SCRAP y declaraciones.",
+      "Representante autorizado de envases (EPR) en España para empresas extranjeras: Registro de Productores, mandato escrito, SCRAP y declaraciones anuales.",
     eyebrow: "Representación EPR",
     h1: "Tu representante autorizado de envases en España",
     intro:
-      "Registro, coordinación con el sistema de responsabilidad ampliada y declaraciones, con un interlocutor local. Si tu empresa está fuera de España y vende productos envasados directamente a clientes finales aquí, necesitas un representante autorizado establecido en España. PRAETORIA SL puede serlo, con mandato escrito y un único equipo para todo lo demás.",
+      "Un representante autorizado de envases es quien actúa en España, mediante mandato escrito, en nombre de un productor extranjero para cumplir su responsabilidad ampliada (EPR): registro, coordinación con el sistema colectivo y declaraciones, con un interlocutor local. Si tu empresa está fuera de España y vende productos envasados directamente a clientes finales aquí, necesitas uno establecido en España. PRAETORIA SL puede serlo, con mandato escrito y un único equipo para todo lo demás.",
     highlights: [
       "Comprobamos si el productor en España eres tú o tu distribuidor",
       "Alta en el Registro de Productores de Producto, sección envases",
@@ -474,7 +479,7 @@ export const services = [
         bullets: [
           "Inscripción por el procedimiento electrónico de la sede del Ministerio",
           "Declaración simplificada hasta 15 toneladas mientras no se publique el acto de ejecución del Reglamento (que prevé 10)",
-          "La propuesta de la Comisión para suspender parte del artículo 45.3 sigue en tramitación y no es derecho vigente",
+          "A comienzos de diciembre de 2026, el Consejo y el Parlamento Europeo alcanzaron un acuerdo provisional para suspender la obligación del representante autorizado a los productores que pongan menos de una tonelada de envases al año en un Estado miembro. Está pendiente de adopción formal y publicación y no es derecho aplicable.",
         ],
       },
       {
@@ -538,6 +543,10 @@ export const services = [
     },
     faqs: [
       {
+        q: "¿Qué es un representante autorizado de envases y quién tiene que nombrarlo?",
+        a: "Es quien actúa en España, con mandato escrito, en nombre de un productor establecido en otro país para cumplir su responsabilidad ampliada por los envases. Tiene que nombrarlo el productor extranjero que vende envases o productos envasados directamente a usuarios finales en España. No es el representante fiscal del IVA ni la persona responsable del GPSR.",
+      },
+      {
         q: "Mi empresa está en Portugal y vende online en España. ¿Necesito representante?",
         a: "Según la nota del Ministerio, si vendes directamente a usuarios finales en España eres productor aquí y debes designar representante autorizado. El propio Ministerio usa un ejemplo de empresa portuguesa.",
       },
@@ -559,11 +568,16 @@ export const services = [
       S.ppwr,
       { label: "MITECO, nota interpretativa sobre la inscripción de productores de envases (27/07/2026)", url: "https://www.miteco.gob.es/content/dam/miteco/es/calidad-y-evaluacion-ambiental/sgecocir/envases/Nota%20interpretativa%20del%20Ministerio%20para%20la%20Transici%C3%B3n%20Ecol%C3%B3gica%20y%20el%20Reto%20Demogr%C3%A1fico%20Inscripcion%20RPP%20envases.pdf" },
       S.ley7,
+      { label: "Ministerio federal alemán de Medio Ambiente (BMUKN), suspensión de la regla del representante autorizado (04/12/2026, en alemán)", url: "https://www.bundesumweltministerio.de/ME12010" },
+      {
+        label: "Packaging Europe, acuerdo provisional sobre el representante autorizado de la PPWR (02/12/2026, en inglés)",
+        url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
+      },
     ],
     related: ["/servicios/epr-registro-envases/", "/servicios/representacion-fiscal/", "/servicios/gpsr-seguridad-productos/"],
     tools: ["evaluador-epr-envases"],
     quote: { services: ["epr", "rep"], markets: ["ES"] },
-    review: { ...pending("España / UE", "Verificar redacción literal del art. 17.2 RD 1055/2022 y su encaje con los arts. 44–45 del Reglamento 2025/40. Requisitos internos (seguro, objeto social) pendientes: ver documento de revisión."), updatedAt: "2026-11-30" },
+    review: { ...pending("España / UE", "Verificar redacción literal del art. 17.2 RD 1055/2022 y su encaje con los arts. 44–45 del Reglamento 2025/40. Requisitos internos (seguro, objeto social) pendientes: ver documento de revisión."), updatedAt: "2026-12-08" },
   }),
   svc({
     slug: "gpsr-seguridad-productos",

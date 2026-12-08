@@ -18,7 +18,41 @@ const approved = (jurisdiction: string) => ({
 const art = (p: Input & { article: NonNullable<Input["article"]> }) => ({ kind: "articulo", ...p }) as const;
 
 const vies = { label: "Comisión Europea, comprobación de números de IVA (VIES)", url: "https://ec.europa.eu/taxation_customs/vies/" };
-const aeatRoi = { label: "Agencia Tributaria, Registro de Operadores Intracomunitarios", url: "https://sede.agenciatributaria.gob.es/Sede/iva/registro-operadores-intracomunitarios.html" };
+const aeatRoi = {
+  label: "Agencia Tributaria, guía del modelo 036: Registro de operadores intracomunitarios",
+  url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/capitulo-06-impuesto-sobre-valor-anadido/registros/registro-operadores-intracomunitarios.html",
+};
+const aeatRoiPlazo = {
+  label: "Agencia Tributaria, guía del modelo 036: plazo de la solicitud de alta en el ROI",
+  url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/capitulo-01-cuestiones-generales/plazos-presentacion/declaracion-modificacion-modelo-036.html",
+};
+const aeatIntraConsulta = {
+  label: "Agencia Tributaria, operaciones intracomunitarias y consulta de operadores",
+  url: "https://sede.agenciatributaria.gob.es/Sede/no-residentes/iva-empresarios-profesionales-no-establecidos/operaciones-intracomunitarias-consulta-operadores.html",
+};
+const aeat036 = { label: "Agencia Tributaria, procedimiento del modelo 036", url: "https://sede.agenciatributaria.gob.es/Sede/procedimientos/G322.shtml" };
+const aeatNoEstablecidos = {
+  label: "Agencia Tributaria, identificación de empresarios no establecidos (IVA)",
+  url: "https://sede.agenciatributaria.gob.es/Sede/no-residentes/iva-empresarios-profesionales-no-establecidos/identificacion-empresarios-no-establecidos.html",
+};
+const aeat349 = {
+  label: "Agencia Tributaria, Manual práctico del IVA 2026: modelo 349",
+  url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/manual-iva-2026/capitulo-09-declaraciones-informativas-iva-379/declaracion-recapitulativa-operac-intracomunitarias-modelo-349.html",
+};
+const aeat349Plazo = {
+  label: "Agencia Tributaria, modelo 349: plazo de presentación",
+  url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/manual-iva-2026/capitulo-09-declaraciones-informativas-iva-379/declaracion-recapitulativa-operac-intracomunitarias-modelo-349/plazo-presentacion.html",
+};
+const rgat = { label: "Real Decreto 1065/2007, Reglamento de gestión e inspección tributaria, arts. 24, 25 y 146 (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2007-15984" };
+const aeatNifEntidades = {
+  label: "Agencia Tributaria, composición del NIF de personas jurídicas y entidades",
+  url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/anexos/anexo-01-solicitud-nif-documentacion-aportar/informacion-sobre-numero-identificacion-fiscal/composicion-nif/personas-juridicas-entidades.html",
+};
+const ordenNif = { label: "Orden EHA/451/2008, composición del NIF (BOE), art. 4", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2008-3580" };
+const aeatDocExtranjeras = {
+  label: "Agencia Tributaria, documentación para el NIF de entidades extranjeras",
+  url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/anexos/anexo-01-solicitud-nif-documentacion-aportar/documentacion-solicitud-nif-personas-juridicas-entidades/entidades-extranjeras-sucursales-establecimientos-permanentes-espana.html",
+};
 const aeatCustoms2026 = {
   label: "Agencia Tributaria, novedades del comercio electrónico desde el 1 de julio de 2026",
   url: "https://sede.agenciatributaria.gob.es/Sede/eu_es/aduanas/novedades/2026/abril/30/novedades-comercio-electronico-1-julio.html",
@@ -90,11 +124,157 @@ export const seoArticles = [
       { q: "¿Lo necesito si solo vendo a particulares de otros países?", a: "Para esas ventas no hace falta, pero sí para recibir sin IVA las facturas de Amazon y de proveedores europeos y para declararlas bien." },
     ],
     sources: [S.liva, S.ivaDirective, aeatRoi, vies],
-    related: ["/servicios/intrastat-roi-vies/", "/blog/facturas-amazon-iva/", "/blog/inversion-sujeto-pasivo-ventas-ue/"],
+    related: ["/servicios/intrastat-roi-vies/", "/blog/alta-en-el-roi/", "/blog/facturas-amazon-iva/", "/blog/inversion-sujeto-pasivo-ventas-ue/"],
     tools: ["evaluador-fiscalidad-internacional", "evaluador-representante-fiscal"],
     quote: { services: ["vat"] },
     review: approved("España / UE"),
     article: { publishedAt: "2026-12-02", category: "fiscalidad", readingMinutes: 5 },
+  }),
+  art({
+    slug: "alta-en-el-roi",
+    navLabel: "Alta en el ROI para empresas que venden en la UE",
+    metaTitle: "Alta en el ROI para empresas: modelo 036, plazos y VIES",
+    metaDescription:
+      "Cómo dar de alta a una sociedad en el ROI para vender bienes en la UE: modelo 036, casillas 582 y 584, plazo de tres meses, consulta en VIES y modelo 349.",
+    eyebrow: "Fiscalidad e IVA",
+    h1: "Alta en el ROI para empresas que venden bienes en la UE: pasos, plazos y comprobación",
+    intro:
+      "El ROI es el Registro de Operadores Intracomunitarios de la Agencia Tributaria. Una sociedad, española o extranjera, que vende mercancía a empresas de otros países de la UE o mueve stock propio a otro Estado miembro tiene que estar en él. Se entra con el modelo 036, el número que se recibe es el NIF con el prefijo ES y desde entonces la empresa figura en VIES. Esta guía explica cómo se pide el alta, cuánto puede tardar, cómo se comprueba y qué se declara después.",
+    highlights: [
+      "Se pide con el modelo 036: casilla 582 y fecha prevista en la 584",
+      "La solicitud se presenta antes de la primera operación",
+      "A los tres meses sin respuesta, la asignación puede considerarse denegada",
+      "Dentro del ROI, el modelo 349 es trimestral o mensual según el importe",
+    ],
+    sections: [
+      {
+        h2: "Qué es el ROI y qué tiene que ver con VIES",
+        body: [
+          "La Agencia Tributaria define el registro como el formado por las personas y entidades que tienen asignado el NIF a efectos del IVA y que están en alguno de los supuestos que prevé el reglamento. Forma parte del Censo de Empresarios, Profesionales y Retenedores.",
+          "Cuando te incluyen, el número de IVA intracomunitario es tu NIF con el prefijo ES y pasas a constar en el censo VIES. VIES es el sistema de la Comisión Europea donde proveedores, clientes y plataformas comprueban si un número de IVA está activo. Sin el alta no hay número válido y la factura sin IVA a una empresa de otro país no se sostiene.",
+        ],
+      },
+      {
+        h2: "Quién tiene que estar en el ROI",
+        body: ["La Agencia Tributaria enumera los supuestos en su guía del modelo 036. Los que importan a una empresa que vende productos son los dos primeros:"],
+        bullets: [
+          "Quien va a hacer entregas o adquisiciones intracomunitarias de bienes sujetas al IVA. La Agencia incluye en el modelo 349 los traslados de bienes propios a otro Estado miembro, por ejemplo el stock que se manda a un almacén de Amazon en Alemania",
+          "Quien recibe servicios de empresarios no establecidos en España y es el sujeto pasivo, como las comisiones de plataformas facturadas desde otro país",
+          "Quien presta servicios que se entienden realizados en otro Estado miembro cuando el sujeto pasivo es el cliente",
+          "Las personas jurídicas que no actúan como empresarios y hacen adquisiciones intracomunitarias sujetas",
+        ],
+        cta: {
+          text: "Esta guía trata la venta de bienes. Si tu caso es el de una tienda o un vendedor de marketplace con ventas a empresas de la UE:",
+          label: "Mira el servicio de alta en el ROI, 349 e Intrastat",
+          href: "/servicios/intrastat-roi-vies/",
+        },
+      },
+      {
+        h2: "Cómo se pide: modelo 036 paso a paso",
+        body: [
+          "El alta se pide con el modelo 036, el mismo de las altas y modificaciones censales. La casilla 130 es la del ROI y agrupa la solicitud de alta (casilla 582) y la de baja (583). Para el alta se marca la 582 y en la 584 se escribe la fecha prevista de la primera operación.",
+          "Las sociedades anónimas y de responsabilidad limitada tienen que presentar el 036 por vía electrónica. Si quien firma en nombre de la empresa no tiene NIF español, tiene que pedirlo antes con el modelo 030.",
+          "Si la sociedad se está constituyendo y tiene un NIF provisional, tiene que aportar la escritura y la inscripción en el registro público en el plazo de un mes desde que se produzcan (artículo 24.3 del Real Decreto 1065/2007). Si no lo hace, la Agencia puede darla de baja en el ROI (artículo 146.1.b).",
+        ],
+        bullets: [
+          "Comprueba que la empresa tiene NIF definitivo, o que aportas a tiempo lo que falta para pasar de NIF provisional a definitivo",
+          "Describe las operaciones intracomunitarias que vas a hacer y con quién",
+          "Indica en la 584 la fecha en que prevés la primera operación",
+          "Guarda el justificante y revisa la sede electrónica, donde llegan los requerimientos",
+        ],
+      },
+      {
+        h2: "Si la empresa es extranjera o de otro país de la UE",
+        body: [
+          "Una sociedad que no está constituida en España pide primero su NIF de entidad extranjera, que empieza por N, con el modelo 036. La Agencia Tributaria exige acreditar la existencia de la sociedad con un documento de su país, apostillado o legalizado y traducido al castellano cuando no esté en español.",
+          "En cuanto al IVA, según la Agencia, las empresas establecidas en la UE que hacen operaciones sujetas en la Península y Baleares no necesitan actuar a través de representante. Las de fuera de la UE sí, salvo que estén establecidas en un país con instrumentos de asistencia mutua análogos a los comunitarios, que hoy es solo Noruega. El 036 de un no residente se presenta en la oficina correspondiente al domicilio fiscal de su representante o, si no lo tiene, a la del lugar donde opere.",
+        ],
+        cta: {
+          text: "¿Tu empresa está fuera de la UE o no sabes si necesita representante?",
+          label: "Representante fiscal en España",
+          href: "/servicios/representacion-fiscal/",
+        },
+      },
+      {
+        h2: "Plazos: cuándo pedirlo y qué pasa si Hacienda no contesta",
+        body: [
+          "La solicitud de alta en el ROI se presenta antes de que se produzcan las circunstancias que la justifican. No sirve el plazo de un mes que rige con carácter general para otras modificaciones censales: la guía de la Agencia Tributaria recoge el alta y la baja en el ROI entre las excepciones a esa regla.",
+          "La Agencia tiene tres meses para resolver. Si no lo ha hecho en ese plazo, el reglamento dice que podrá considerarse denegada la asignación del número (artículo 25.1 del Real Decreto 1065/2007). Es decir, el silencio no te da el número ni el alta. No hay un plazo medio oficial, así que conviene no planificar el primer envío intracomunitario contando con una fecha.",
+          "La Agencia puede comprobar que los datos comunicados son veraces. Si de la comprobación resulta que no lo son, tras un trámite de audiencia de diez días puede denegar la asignación (artículo 24.1). Por eso importa describir bien la actividad y acompañar lo que la acredite: un contrato con un marketplace, pedidos o presupuestos de proveedores europeos, la web de la tienda.",
+          "Si la Agencia te pide información o documentos, responde dentro del plazo que figure en el requerimiento y con pruebas de la actividad real. Los requerimientos llegan a la sede electrónica: si nadie la revisa, se pierde el plazo.",
+        ],
+      },
+      {
+        h2: "Cómo comprobar que estás dado de alta",
+        body: [
+          "Hay dos comprobaciones y conviene hacer las dos. En VIES, el sistema de la Comisión Europea, eliges el país y escribes el número sin el prefijo. En la sede de la Agencia Tributaria hay una consulta de operadores intracomunitarios españoles y otra de no españoles, que sirve para comprobar a un cliente de otro país.",
+          "Si tu número no aparece, lo primero que hay que mirar es si la solicitud de alta se presentó y si la Agencia ha contestado. El NIF a secas no consta en VIES: tiene que estar el alta en el ROI. Antes de facturar sin IVA a un cliente, comprueba su número y guarda el resultado con la fecha.",
+        ],
+      },
+      {
+        h2: "Después del alta: el modelo 349",
+        body: [
+          "Quien hace entregas o adquisiciones intracomunitarias presenta el modelo 349, con independencia de su régimen de IVA, y no lo presenta en los períodos sin esas operaciones. No se incluyen las entregas a destinatarios que no tienen NIF-IVA en otro Estado miembro, así que las ventas a particulares no van en el 349.",
+          "Si ni en el trimestre ni en cada uno de los cuatro anteriores el importe de las entregas de bienes y prestaciones de servicios que se declaran supera 50.000 euros sin IVA, el 349 es trimestral. Si se supera, pasa a mensual. Si el importe se supera en el primer mes del trimestre, se presenta una declaración mensual de ese mes; si se supera en el segundo, una mensual con los dos primeros meses, marcada como trimestre truncado.",
+        ],
+        table: {
+          caption: "Plazos del modelo 349 según la Agencia Tributaria",
+          head: ["Periodicidad", "Cuándo se presenta"],
+          rows: [
+            ["Trimestral (1.º, 2.º y 3.er trimestre)", "Los veinte primeros días de abril, julio y octubre"],
+            ["Trimestral (4.º trimestre)", "Los treinta primeros días de enero"],
+            ["Mensual (general)", "Los veinte primeros días del mes siguiente"],
+            ["Mensual (julio)", "Durante agosto y hasta el 20 de septiembre"],
+            ["Mensual (diciembre)", "Los treinta primeros días de enero"],
+          ],
+        },
+        cta: {
+          text: "El calendario de la empresa, con todos los plazos intracomunitarios:",
+          label: "Calendario de OSS, IOSS, 349 e Intrastat",
+          href: "/herramientas/calendario-fiscal-ecommerce/",
+        },
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      {
+        q: "¿Qué pasa si la Agencia Tributaria no resuelve en tres meses?",
+        a: "A los tres meses sin respuesta, la asignación del número puede considerarse denegada: el silencio no da el alta. No existe un plazo medio oficial. Una solicitud que explica bien la actividad y aporta pruebas reduce el riesgo de requerimientos.",
+      },
+      {
+        q: "¿Se puede pedir el alta en el ROI con efectos retroactivos?",
+        a: "La guía de la Agencia Tributaria pide presentar la solicitud antes de que se produzcan las operaciones, con la fecha prevista de la primera en la casilla 584. Pedirla después de haber empezado a operar sin estar en el ROI es otra situación: hay que revisar qué operaciones se hicieron, con quién y cómo se declararon antes de decidir cómo regularizar.",
+      },
+      {
+        q: "¿Cómo sé si estoy dado de alta en el ROI?",
+        a: "Busca tu número, el NIF con el prefijo ES, en VIES, la base de datos de la Comisión Europea, y en la consulta de operadores intracomunitarios de la sede de la Agencia Tributaria. Si no figura, falta el alta o todavía no se ha resuelto.",
+      },
+      {
+        q: "¿Una empresa extranjera puede estar en el ROI español?",
+        a: "Sí. Necesita un NIF español, que para una entidad extranjera empieza por N, y operaciones de las que dan derecho al alta, por ejemplo ventas desde un almacén en España a empresas de otros países de la UE. Si está establecida fuera de la UE, en general también necesita representante fiscal.",
+      },
+      {
+        q: "¿Necesito el ROI si solo vendo a consumidores de otros países de la UE?",
+        a: "Por sí solas, las ventas a consumidores no son entregas intracomunitarias: se declaran con IVA o por la OSS. El alta sí pesa si compras a proveedores de la UE sin IVA, recibes facturas sin IVA de plataformas de otros países o vendes además a empresas.",
+      },
+      {
+        q: "¿Cada cuánto se presenta el modelo 349?",
+        a: "Cada trimestre, durante los veinte primeros días del mes siguiente y los treinta primeros de enero en el cuarto trimestre, salvo que en el trimestre o en alguno de los cuatro anteriores se superen 50.000 euros sin IVA: entonces es mensual.",
+      },
+    ],
+    sources: [aeatRoi, aeatRoiPlazo, aeatIntraConsulta, aeat036, aeatNoEstablecidos, aeat349, aeat349Plazo, rgat, aeatNifEntidades, ordenNif, aeatDocExtranjeras, vies, S.liva],
+    related: ["/servicios/intrastat-roi-vies/", "/blog/numero-iva-intracomunitario/", "/blog/intrastat-que-es-umbral/", "/servicios/representacion-fiscal/"],
+    tools: ["calendario-fiscal-ecommerce", "evaluador-fiscalidad-internacional"],
+    quote: { services: ["vat"] },
+    review: {
+      ...pending(
+        "España / UE",
+        "Confirmar: (1) casillas 130, 582, 583 y 584 del 036 vigente; (2) plazo de tres meses y silencio (art. 25.1 RD 1065/2007; la guía de la AEAT dice «podrá considerarse denegada»); (3) arts. 24.1 y 146.1.b leídos en el BOE el 08/12/2026; (4) la frase sobre ventas a consumidores y ROI no sale literal de la Agencia; (5) efectos retroactivos: no se cita doctrina de la DGT ni del TEAC porque no se ha podido verificar ninguna resolución; (6) la oficina de presentación del 036 de no residentes procede del procedimiento G322.",
+      ),
+      updatedAt: "2026-12-08",
+      nextReview: "2027-06-08",
+    },
+    article: { publishedAt: "2026-12-08", category: "fiscalidad", readingMinutes: 7 },
   }),
   art({
     slug: "que-es-ioss",

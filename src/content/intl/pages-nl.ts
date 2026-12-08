@@ -16,14 +16,14 @@ export const pagesNl: IntlPageInput[] = [
     locale: "nl",
     slug: "epr-vertegenwoordiger-spanje",
     navLabel: "EPR-vertegenwoordiger",
-    keyword: "gemachtigde vertegenwoordiger EPR verpakkingen Spanje",
-    metaTitle: "Gemachtigde EPR-vertegenwoordiger in Spanje voor webwinkels",
+    keyword: "gemachtigde vertegenwoordiger EPR verpakkingen Spanje / gemachtigd vertegenwoordiger EPR",
+    metaTitle: "Gemachtigde vertegenwoordiger EPR in Spanje voor webwinkels",
     metaDescription:
-      "Verkoopt u verpakte producten aan Spaanse klanten? Wij beoordelen of u een EPR-vertegenwoordiger nodig heeft en regelen mandaat, registratie en meldingen.",
+      "Verkoopt u verpakte producten in Spanje? Wij toetsen of u een gemachtigde vertegenwoordiger voor EPR nodig heeft en regelen mandaat, registratie en meldingen.",
     eyebrow: "Spanje · Uitgebreide producentenverantwoordelijkheid",
-    h1: "Uw gemachtigde vertegenwoordiger voor verpakkingen in Spanje",
+    h1: "Gemachtigde vertegenwoordiger voor EPR in Spanje: verpakkingen en registratie",
     intro:
-      "Stuurt u verpakte producten rechtstreeks naar consumenten in Spanje zonder Spaanse vestiging? Dan bent u volgens de Spaanse regels de producent. In Nederland regelt u dat via Afvalfonds Verpakkingen, in België via Fost Plus. In Spanje heeft u een registratie, jaarlijkse meldingen en inmiddels een gemachtigde vertegenwoordiger ter plaatse nodig. Die rol kunnen wij op ons nemen, met één aanspreekpunt voor alles.",
+      "Een gemachtigde vertegenwoordiger voor EPR is de persoon of onderneming in Spanje die namens een buitenlandse producent de producentenverantwoordelijkheid voor verpakkingen invult. Stuurt u verpakte producten rechtstreeks naar consumenten in Spanje zonder Spaanse vestiging? Dan bent u volgens de Spaanse regels de producent. In Nederland regelt u dat via Afvalfonds Verpakkingen, in België via Fost Plus. In Spanje heeft u een registratie, jaarlijkse meldingen en inmiddels een gemachtigde vertegenwoordiger ter plaatse nodig. Die rol kunnen wij op ons nemen, met één aanspreekpunt voor alles.",
     highlights: [
       "Beoordeling of u of uw distributeur in Spanje de producent is",
       "Schriftelijk mandaat met een duidelijke afbakening",
@@ -47,7 +47,7 @@ export const pagesNl: IntlPageInput[] = [
         h2: "Wat anders is dan in Nederland of België",
         body: [
           "Uw bijdrage aan Afvalfonds of Fost Plus geldt voor verpakkingen op de Nederlandse of Belgische markt, niet voor pakketten naar Spanje. In Spanje moet u ingeschreven zijn in de afdeling verpakkingen van het Producentenregister van het ministerie voor Ecologische Transitie, aangesloten zijn bij een collectief systeem voor huishoudelijke verpakkingen en jaarlijks de hoeveelheden per materiaal melden.",
-          "De vertegenwoordiger heeft een Spaans fiscaal nummer nodig en handelt met een digitaal vertegenwoordigerscertificaat of via het elektronische register van volmachten. Een voorstel van de Europese Commissie om de verplichting deels op te schorten wordt nog besproken en is geen geldend recht.",
+          "De vertegenwoordiger heeft een Spaans fiscaal nummer nodig en handelt met een digitaal vertegenwoordigerscertificaat of via het elektronische register van volmachten. Begin december 2026 bereikten de Raad en het Europees Parlement een voorlopig akkoord om de plicht tot het aanwijzen van een gemachtigde op te schorten voor producenten die minder dan één ton verpakkingen per jaar in een lidstaat op de markt brengen. Het akkoord moet nog formeel worden aangenomen en gepubliceerd en is nog geen toepasselijk recht.",
         ],
       },
       {
@@ -95,6 +95,10 @@ export const pagesNl: IntlPageInput[] = [
     provider,
     faqs: [
       {
+        q: "Wat doet een gemachtigde vertegenwoordiger voor EPR in Spanje en wie moet er een aanwijzen?",
+        a: "Die persoon of onderneming treedt in Spanje op namens een producent die in een ander land is gevestigd, voor de taken uit het schriftelijke mandaat: inschrijving, afstemming met het collectieve systeem en meldingen. Aanwijzen moet de buitenlandse producent die verpakte producten rechtstreeks aan eindgebruikers in Spanje verkoopt. Het is niet de fiscaal vertegenwoordiger voor de btw en ook niet de verantwoordelijke marktdeelnemer van de GPSR.",
+      },
+      {
         q: "Wij betalen al aan Afvalfonds Verpakkingen. Dekt dat Spanje?",
         a: "Nee. Afvalfonds dekt verpakkingen op de Nederlandse markt. Voor pakketten naar Spaanse consumenten heeft u een Spaanse inschrijving en aansluiting nodig.",
       },
@@ -111,12 +115,17 @@ export const pagesNl: IntlPageInput[] = [
       { label: "Real Decreto 1055/2022 over verpakkingen (BOE, Spaans)", url: SRC.rd1055 },
       { label: "Verordening (EU) 2025/40 betreffende verpakking en verpakkingsafval (EUR-Lex)", url: eurlex(SRC.ppwr) },
       { label: "Producentenregister, afdeling verpakkingen (MITECO, Spaans)", url: SRC.miteco },
+      { label: "Duits federaal ministerie van Milieu (BMUKN), opschorting van de regel voor de gemachtigde (04/12/2026, Duits)", url: "https://www.bundesumweltministerium.de/ME12010" },
+      {
+        label: "Packaging Europe, voorlopig akkoord over de gemachtigde onder de PPWR (02/12/2026, Engels)",
+        url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
+      },
     ],
     esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
-    review: pendingIntl("Controleren: art. 17.2 RD 1055/2022, art. 44–45 Verordening 2025/40 en MITECO-nota van 27/07/2026. Nederlandse taalcontrole."),
+    review: { ...pendingIntl("Controleren: art. 17.2 RD 1055/2022, art. 44–45 Verordening 2025/40 en MITECO-nota van 27/07/2026. Nederlandse taalcontrole."), updatedAt: "2026-12-08" },
   },
   {
     key: "packaging",

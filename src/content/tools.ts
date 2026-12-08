@@ -1,7 +1,9 @@
 import { S } from "./pages/review";
 import { sisterLive } from "@/lib/sister";
+import { ROADMAP_SOURCES } from "@/rules/roadmap";
+import { roadmapEs } from "./roadmap-es";
 
-export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat" | "dac7" | "fiscal-rep" | "margin" | "labelling";
+export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat" | "dac7" | "fiscal-rep" | "margin" | "labelling" | "roadmap";
 
 export type Tool = {
   slug: string;
@@ -339,6 +341,38 @@ export const tools: Tool[] = [
       { q: "¿Los textiles llevan marcado CE?", a: "No. Llevan etiqueta de composición. Pero tienen que ser seguros y cumplir el GPSR como cualquier producto." },
     ],
     sources: [S.gpsr, S.surveillance, { label: "Real Decreto 1468/1988 sobre etiquetado de productos industriales (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-1988-29001" }],
+  },
+  {
+    slug: "hoja-ruta-vender-europa",
+    kind: "roadmap",
+    name: "Hoja de ruta para vender online en Europa desde España",
+    metaTitle: "Hoja de ruta para vender online en Europa desde España",
+    metaDescription:
+      "Pasos ordenados para vender online en la UE: IVA, OSS, ROI, envases (LUCID) y GPSR, con formulario, plazo y costes de terceros cuando están confirmados. Gratis.",
+    h1: "Hoja de ruta para vender online en Europa desde España",
+    intro:
+      "Dinos dónde está tu empresa, qué vendes, cómo y a qué países. Te damos los pasos en orden, con el porqué, el formulario o registro oficial, el plazo y el coste de terceros cuando está comprobado, y qué cambia si añades Amazon más adelante.",
+    minutes: 3,
+    steps: [],
+    faqs: [
+      {
+        q: "¿Sirve si mi empresa está fuera de España?",
+        a: "Sí. Elige «Fuera de la UE» u «Otro país de la UE» y marca España como destino o como lugar del stock. Los formularios concretos son los españoles; para otro Estado el fondo es el mismo, pero los modelos y los plazos los fija ese país.",
+      },
+      {
+        q: "¿Qué no cubre?",
+        a: "No cubre la constitución de la sociedad, la contabilidad, el alta como autónomo societario ni el Impuesto sobre Sociedades. Tampoco la cosmética ni la alimentación, que necesitan un especialista.",
+      },
+      {
+        q: "¿Se guardan mis respuestas?",
+        a: "No. Todo se calcula en tu navegador. Si pides presupuesto desde el resultado, el formulario recibe tus datos sin que los repitas.",
+      },
+      {
+        q: "¿Los plazos y las normas son definitivos?",
+        a: "Son orientativos. Hay normas aún sin publicar o sin aprobar, y están marcadas como tales en cada paso. Confirma cada plazo en el organismo que corresponda antes de actuar.",
+      },
+    ],
+    sources: (Object.keys(ROADMAP_SOURCES) as (keyof typeof ROADMAP_SOURCES)[]).map((id) => ({ label: roadmapEs.sources[id], url: ROADMAP_SOURCES[id] })),
   },
 ];
 

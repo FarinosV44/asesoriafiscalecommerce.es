@@ -31,6 +31,8 @@ export type EnInput = Pick<ContentPage, "navLabel" | "metaTitle" | "metaDescript
   jurisdiction: string;
   /** Nota de revisión en inglés (qué hay que verificar), si la española la tenía. */
   notes?: string;
+  /** Fecha de la última revisión del texto inglés, si difiere de la fecha general. */
+  updatedAt?: string;
 };
 
 export type EnContentPage = ContentPage & { esSlug: string; need: string };
@@ -41,7 +43,7 @@ const TODAY = "2026-12-07";
 export function enPage(kind: EnKind, i: EnInput): EnContentPage {
   const es = getPage(kind, i.es);
   if (!es) throw new Error(`Falta la página española ${kind}/${i.es} para ${i.slug}`);
-  const { es: _es, slug, need, jurisdiction, notes, ...texts } = i;
+  const { es: _es, slug, need, jurisdiction, notes, updatedAt, ...texts } = i;
   void _es;
   const page = pageSchema.parse({
     kind,
@@ -55,7 +57,7 @@ export function enPage(kind: EnKind, i: EnInput): EnContentPage {
       status: "pending",
       jurisdiction,
       author: "ECC drafting team (technical draft)",
-      updatedAt: TODAY,
+      updatedAt: updatedAt ?? TODAY,
       nextReview: es.review.nextReview,
       notes,
     },

@@ -29,6 +29,8 @@ export const toolEnSchema = z.object({
   withPlan: z.boolean().default(false),
   /** Qué mide y qué no, antes de usarla. */
   scope: z.string(),
+  /** Enlace editorial a una página relacionada, que se muestra bajo la introducción. */
+  link: z.object({ text: z.string(), label: z.string(), href: z.string() }).optional(),
   faqs: z.array(z.object({ q: z.string(), a: z.string() })).min(3),
   sources: z.array(source).min(2),
   review: z.object({
@@ -117,12 +119,13 @@ const raw: z.input<typeof toolEnSchema>[] = [
     esSlug: "evaluador-representante-fiscal",
     slug: "fiscal-representative-checker",
     name: "Fiscal representative checker",
-    keyword: "fiscal representative spain",
+    keyword: "do i need a fiscal representative in spain",
     metaTitle: "Do you need a fiscal representative in Spain? Free checker",
     metaDescription: "Check whether your company needs a fiscal representative to register for VAT in Spain or another EU country, depending on where it is established.",
     h1: "Do you need a fiscal representative to register for VAT?",
     intro:
       "It depends on where your company is established and in which countries you register. Tick both and you get the general rule and the exceptions to check.",
+    link: { text: "For what the role involves and how it works, see", label: "fiscal representation in Spain", href: "/en/fiscal-representative-spain/" },
     minutes: 1,
     need: "fiscal-rep",
     scope: spanishScope,
@@ -289,6 +292,36 @@ const raw: z.input<typeof toolEnSchema>[] = [
       { label: "European Commission, VAT One-Stop Shop", url: SRC.oss },
       { label: "Spanish Tax Agency, taxpayer calendar (in Spanish)", url: "https://sede.agenciatributaria.gob.es/Sede/calendario-contribuyente.html" },
       { label: "Spanish Tax Agency, special one-stop-shop schemes (in Spanish)", url: "https://sede.agenciatributaria.gob.es/Sede/iva/regimenes-especiales-ventanilla-unica.html" },
+    ],
+    review: pendingIntl(NOTE),
+  },
+  {
+    esSlug: "hoja-ruta-vender-europa",
+    slug: "eu-ecommerce-launch-roadmap",
+    name: "Launch roadmap for selling online across the EU",
+    keyword: "sell online europe from spain launch roadmap",
+    metaTitle: "Launch roadmap: selling online across the EU",
+    metaDescription: "Ordered steps to sell online across the EU: VAT, OSS, ROI, packaging (LUCID) and GPSR, with forms, deadlines and third-party costs where confirmed. Free.",
+    h1: "Launch roadmap for selling online across the EU",
+    intro:
+      "Tell us where your company is established, what you sell, how and to which countries. You get the steps in order, with the reason, the official form or register, the deadline, the third-party cost where it has been checked, and what changes if you add Amazon later.",
+    minutes: 3,
+    need: "vat",
+    scope:
+      "The forms and deadlines are the Spanish ones, so the result is most useful if your company is established in Spain or you sell from stock held in Spain. For another EU State the substance is the same but each State sets its own forms and dates.",
+    faqs: [
+      { q: "Does it work if my company is outside Spain?", a: "Yes. Choose 'Outside the EU' or 'Another EU country' and tick Spain as a destination or as the place where your stock is. The concrete forms are the Spanish ones; for another State the substance is the same, but that State sets its own forms and dates." },
+      { q: "What does it not cover?", a: "It does not cover incorporating the company, bookkeeping, registering a company director on the Spanish self-employed scheme or corporate income tax. Cosmetics and food need a specialist and are not covered either." },
+      { q: "Are my answers stored?", a: "No. Everything is calculated in your browser. If you request a quote from the result, the form receives your answers so you do not have to repeat them." },
+      { q: "Are the deadlines and rules final?", a: "They are indicative. Some rules are not yet published or adopted, and each step marks them as such. Confirm every deadline with the relevant authority before acting." },
+    ],
+    sources: [
+      { label: "Council Directive 2006/112/EC on VAT (EUR-Lex)", url: SRC.vatDirective },
+      { label: "Spanish Tax Agency, special one-stop-shop schemes (in Spanish)", url: "https://sede.agenciatributaria.gob.es/Sede/iva/regimenes-especiales-ventanilla-unica.html" },
+      { label: "Regulation (EU) 2025/40 on packaging and packaging waste (EUR-Lex)", url: SRC.ppwr },
+      { label: "Zentrale Stelle Verpackungsregister (LUCID)", url: "https://www.verpackungsregister.org/" },
+      { label: "Royal Decree 1055/2022 on packaging (BOE, in Spanish)", url: SRC.rd1055 },
+      { label: "Regulation (EU) 2023/988 on general product safety (EUR-Lex)", url: SRC.gpsr },
     ],
     review: pendingIntl(NOTE),
   },
