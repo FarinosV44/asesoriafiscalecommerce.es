@@ -53,6 +53,7 @@ export const viesEs: ViesText = {
     },
   },
   data: { number: "Número consultado", name: "Nombre", address: "Dirección", date: "Fecha de la consulta", reference: "Referencia de la consulta", notProvided: "El VIES no facilita este dato" },
+  guideTitle: "Cómo leer el resultado",
   disclaimer:
     "El resultado es el que devuelve el VIES en el momento de la consulta y no sustituye a una comunicación oficial. Cada Estado miembro decide qué datos cede: que falten el nombre o la dirección es normal.",
   roi: {

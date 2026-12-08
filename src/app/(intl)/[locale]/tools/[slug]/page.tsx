@@ -43,6 +43,8 @@ export default async function ToolPageEn({ params }: Props) {
   const u = ui.en;
   const es = esToolOf(t);
   const path = toolEnPath(t);
+  // El comprobador de VIES es un formulario corto: se reparte en 5/7, con «cómo leer el resultado» bajo el formulario y las fuentes abajo.
+  const short = es.kind === "vies";
   const crumbs = [
     { name: u.home, path: hubPath("en") },
     { name: "Free tools", path: TOOLS_EN_HUB },
@@ -59,7 +61,7 @@ export default async function ToolPageEn({ params }: Props) {
         ]}
       />
       <section className="container-page grid gap-10 pt-8 pb-16 lg:grid-cols-12 lg:pt-12">
-        <div className="lg:col-span-4">
+        <div className={short ? "lg:col-span-5" : "lg:col-span-4"}>
           <Breadcrumbs items={crumbs} label="Breadcrumb" />
           <div className="mt-8">
             <Eyebrow>Free tool</Eyebrow>
@@ -79,21 +81,21 @@ export default async function ToolPageEn({ params }: Props) {
           <div className="mt-6 print:hidden">
             <ShareButton title={t.name} path={path} labels={{ share: "Share this tool", copied: "Link copied", shared: "Shared" }} />
           </div>
-          <div className="mt-8 hidden lg:block print:hidden">
+          <div className={short ? "mt-8 hidden print:hidden" : "mt-8 hidden lg:block print:hidden"}>
             <SourceList sources={t.sources} updatedAt={t.review.sourcesCheckedAt} title={u.sourcesTitle} updatedLabel={u.updated} locale="en-GB" />
           </div>
         </div>
-        <div className="lg:col-span-8">
+        <div className={short ? "lg:col-span-7" : "lg:col-span-8"}>
           <ToolSwitchEn tool={es} need={t.need} withPlan={t.withPlan} />
         </div>
       </section>
       <section className="container-page grid gap-10 pb-8 lg:grid-cols-12 print:hidden">
-        <div className="lg:col-span-4">
+        <div className={short ? "lg:col-span-5" : "lg:col-span-4"}>
           <h2 className="text-display-md font-bold">{u.faqTitle}</h2>
         </div>
-        <div className="lg:col-span-8">
+        <div className={short ? "lg:col-span-7" : "lg:col-span-8"}>
           <FaqList faqs={t.faqs} />
-          <div className="mt-8 lg:hidden">
+          <div className={short ? "mt-8" : "mt-8 lg:hidden"}>
             <SourceList sources={t.sources} updatedAt={t.review.sourcesCheckedAt} title={u.sourcesTitle} updatedLabel={u.updated} locale="en-GB" />
           </div>
           {service ? (

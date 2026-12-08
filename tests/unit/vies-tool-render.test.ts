@@ -30,7 +30,9 @@ describe("HTML estático", () => {
     expect(out).toMatch(/<label[^>]*for="[^"]*-number"/);
     expect(out).toMatch(/<label[^>]*for="[^"]*-country"/);
     expect(out).not.toContain("vies-roi");
-    expect(out).not.toContain("No válido en el VIES");
+    // Sin consulta no hay tarjeta de resultado (data-state); los títulos de estado sí aparecen en «Cómo leer el resultado».
+    expect(out).not.toContain("data-state=");
+    expect(out).toContain("Cómo leer el resultado");
   });
 
   it("inglés: mismos controles con los textos ingleses y ninguna palabra española de la interfaz", () => {
@@ -41,7 +43,8 @@ describe("HTML estático", () => {
     expect(out).toContain("We do not store it");
     expect(out).toContain("Greece (EL)");
     expect(out).toContain("Northern Ireland (XI)");
-    expect(out).not.toMatch(/Comprobar|Número de IVA|Grecia/);
+    expect(out).toContain("How to read the result");
+    expect(out).not.toMatch(/Comprobar|Número de IVA|Grecia|Cómo leer/);
   });
 });
 

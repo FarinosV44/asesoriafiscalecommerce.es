@@ -30,6 +30,8 @@ export interface ViesText {
     unavailable: { title: string; text: string; reasons: Record<UnavailableReason, string>; retry: string };
   };
   data: { number: string; name: string; address: string; date: string; reference: string; notProvided: string };
+  /** Título del bloque «cómo leer el resultado» bajo el formulario. */
+  guideTitle: string;
   /** Qué dice la herramienta y qué no. */
   disclaimer: string;
   /** Bloque que se enseña con un número español «no válido». Redacción conservadora y pendiente de revisión jurídica (docs/LEGAL-REVIEW.md). */
