@@ -36,8 +36,14 @@ export const isAppPath = (path: string): boolean => /^\/app(?:[/?#]|$)/.test(pat
  */
 export const INVITATION_RETURN_PATH = "/invitacion/continuar/";
 
-/** Destinos a los que puede volver la pantalla de aceptación: el área privada o la invitación (exacta). */
-const isReturnPath = (path: string): boolean => isAppPath(path) || path === INVITATION_RETURN_PATH;
+/**
+ * Página de una oferta personalizada (docs/OFFERS.md, O3): EXACTA, como la invitación. La ruta con el token (/oferta/<token>/) nunca es un
+ * destino: el token iría en la URL.
+ */
+export const OFFER_RETURN_PATH = "/oferta/continuar/";
+
+/** Destinos a los que puede volver la pantalla de aceptación: el área privada, la invitación o la oferta (exactas). */
+const isReturnPath = (path: string): boolean => isAppPath(path) || path === INVITATION_RETURN_PATH || path === OFFER_RETURN_PATH;
 
 /** Entrada «normal» a la app: no hace falta recordarla para volver. */
 const APP_HOME = "/app/";

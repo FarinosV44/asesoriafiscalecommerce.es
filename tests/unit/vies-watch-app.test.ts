@@ -1,5 +1,5 @@
 /**
- * Vigilancia VIES en el área privada (D-093): servicio (dobles, sin base de datos), redes estructurales de la página y las acciones, y la
+ * Vigilancia VIES en el área privada (D-097): servicio (dobles, sin base de datos), redes estructurales de la página y las acciones, y la
  * pantalla pintada (lista, textos EN/ES).
  */
 import { readFileSync } from "node:fs";

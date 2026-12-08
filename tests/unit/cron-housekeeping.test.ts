@@ -260,7 +260,7 @@ describe("runHousekeeping (registro de trabajos)", () => {
     await expect(runHousekeeping([j("a"), j("a")], ctx(), quiet)).rejects.toThrow();
     await expect(runHousekeeping([j("Mal Nombre")], ctx(), quiet)).rejects.toThrow();
   });
-  it("el registro real: purgas de email_log y advisory_requests, purga de solicitudes web (D-087), barrido de invitaciones (TEAM) y recordatorios de plazos (D6) y Vigilancia VIES (D-093: comprobación y purga), con nombres únicos y todos se ejecutan", async () => {
+  it("el registro real: purgas de email_log y advisory_requests, purga de solicitudes web (D-087), barrido de invitaciones (TEAM) y recordatorios de plazos (D6) y Vigilancia VIES (D-097: comprobación y purga), con nombres únicos y todos se ejecutan", async () => {
     const REAL = await realRegistry();
     expect(REAL.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge", "web_leads_purge", "team_invitations_expire", "deadline_reminders", "vies_watch", "vies_watch_purge"]);
     const f = fakeDb({ email_log_purge: { data: 1, error: null }, advisory_requests_purge: { data: 2, error: null }, web_leads_purge: { data: 4, error: null }, team_invitations_expire_due: { data: 3, error: null }, deadline_reminder_sources: { data: [], error: null }, vies_watch_due: { data: [], error: null }, vies_watch_purge: { data: 5, error: null } });

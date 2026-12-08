@@ -11,7 +11,7 @@ import { assertSameOrigin } from "@/server/request-origin";
 import { addWatch, removeWatch, supabaseViesWatchRepo, type ViesWatchDeps } from "@/server/vies/watch-service";
 
 /**
- * Acciones de la Vigilancia VIES (`/app/vies/`, D-093). Una acción de servidor se puede invocar sin pasar por la página: cada una comprueba
+ * Acciones de la Vigilancia VIES (`/app/vies/`, D-097). Una acción de servidor se puede invocar sin pasar por la página: cada una comprueba
  * aquí el origen, la sesión (con segundo factor y condiciones), el limitador del titular, la pertenencia a `entityId` (explícito, nunca la
  * cookie) y el rol owner o admin; valida la forma del número y escribe con la sesión de la persona, bajo las funciones SECURITY DEFINER de la
  * base de datos (que repiten rol, plan y tope). Sin cliente de administración. Los mensajes salen del idioma de la petición; del error de la

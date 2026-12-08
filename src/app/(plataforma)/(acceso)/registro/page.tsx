@@ -7,6 +7,7 @@ import { googleAuthEnabled } from "@/lib/auth/google";
 import { firstNext, withNext } from "@/lib/auth/next";
 import { platformLang } from "@/lib/platform-i18n";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { offerPrefillEmail } from "@/server/offers/prefill";
 import { accessEmailMode } from "@/server/auth/access-live";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,6 +21,8 @@ export const dynamic = "force-dynamic";
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const lang = await platformLang();
   const next = firstNext((await searchParams).next);
+  // Vuelta a una oferta: el correo del destinatario, precargado en el servidor (docs/OFFERS.md, O3).
+  const prefill = await offerPrefillEmail(next);
   const c = authCopy(lang).signup;
   return (
     <AuthShell
@@ -37,7 +40,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     >
       {isSupabaseConfigured() ? (
         <Suspense>
-          <AuthForm lang={lang} mode="signup" googleEnabled={googleAuthEnabled()} emailDelivery={accessEmailMode()} />
+          <AuthForm lang={lang} mode="signup" googleEnabled={googleAuthEnabled()} emailDelivery={accessEmailMode()} initialEmail={prefill} />
         </Suspense>
       ) : (
         <p className="border-sand-300 bg-cream-100 text-ink-700 rounded-lg border p-4">{c.unavailable}</p>

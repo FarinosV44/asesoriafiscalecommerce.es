@@ -56,7 +56,7 @@ export default async function AdminCases({ searchParams }: Props) {
         {page.rows.length === 0 ? (
           <EmptyState title="Ningún expediente con este filtro">Cuando un cliente pida un servicio desde la plataforma, aparecerá aquí.</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Expedientes, desplazable">
             <table>
               <thead>
                 <tr>

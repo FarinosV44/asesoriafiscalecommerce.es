@@ -7,7 +7,7 @@ import { CronJobError, SQLSTATE_RE, type CronContext, type CronJob } from "../ho
 import { callPurge } from "./purge";
 
 /**
- * Vigilancia VIES (D-093), dos trabajos del mantenimiento diario (`/api/cron/housekeeping/`):
+ * Vigilancia VIES (D-097), dos trabajos del mantenimiento diario (`/api/cron/housekeeping/`):
  *  - `vies_watch`: comprueba en el VIES los números que los clientes vigilan (como mucho 5 por empresa), anota el estado y, si ha
  *    CAMBIADO, avisa por correo al cliente y al equipo.
  *  - `vies_watch_purge`: borra a los 12 meses lo que el cliente quitó (o de una empresa borrada), con su historial.

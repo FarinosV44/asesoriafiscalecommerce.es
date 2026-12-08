@@ -1,5 +1,5 @@
 /**
- * Cliente del VIES (src/lib/vies/client.ts, D-093): interpretación de las respuestas y fallos, con un doble de `fetch` y sin red.
+ * Cliente del VIES (src/lib/vies/client.ts, D-097): interpretación de las respuestas y fallos, con un doble de `fetch` y sin red.
  * Regla que se prueba una y otra vez: un fallo del servicio NUNCA se convierte en «inválido».
  */
 import { describe, expect, it, vi } from "vitest";

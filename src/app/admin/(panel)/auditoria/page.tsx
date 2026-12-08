@@ -48,7 +48,7 @@ export default async function AdminAudit({ searchParams }: Props) {
         {page.rows.length === 0 ? (
           <EmptyState title="No hay entradas con este filtro" />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Registro de auditoría, desplazable">
             <table>
               <thead>
                 <tr>

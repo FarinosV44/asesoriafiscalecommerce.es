@@ -1,7 +1,7 @@
 import type { PlatformLang } from "@/lib/platform-lang";
 
 /**
- * Textos de `/app/vies/` (Vigilancia VIES, D-093): inglés natural primero (D-066) y español de España. Solo datos y funciones puras, sin
+ * Textos de `/app/vies/` (Vigilancia VIES, D-097): inglés natural primero (D-066) y español de España. Solo datos y funciones puras, sin
  * imports de servidor (los componentes de cliente pueden importarlo).
  *
  * Reglas de redacción: el VIES es un sistema de la Comisión Europea y lo que contesta no es una resolución de ninguna administración

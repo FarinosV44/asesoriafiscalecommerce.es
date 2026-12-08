@@ -1,5 +1,5 @@
 /**
- * Normalización y forma del número de IVA por país (src/lib/vies/format.ts, D-093). Solo comprueba la FORMA: que el número exista lo
+ * Normalización y forma del número de IVA por país (src/lib/vies/format.ts, D-097). Solo comprueba la FORMA: que el número exista lo
  * dice el VIES.
  */
 import { describe, expect, it } from "vitest";

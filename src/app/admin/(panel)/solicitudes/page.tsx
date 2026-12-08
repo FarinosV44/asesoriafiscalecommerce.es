@@ -63,7 +63,7 @@ export default async function LeadsPage({ searchParams }: Props) {
 
       <Panel className="mt-5" flush title={`${leads.length} solicitudes`}>
         {leads.length ? (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Solicitudes web, desplazable">
             <table>
               <thead>
                 <tr>

@@ -1,5 +1,5 @@
 -- =====================================================================
--- Reversión de supabase/migrations/20261208170000_vies_watch.sql (Vigilancia VIES, D-093)
+-- Reversión de supabase/migrations/20261208170000_vies_watch.sql (Vigilancia VIES, D-097)
 --
 -- Quita las funciones, el disparador y las dos tablas (BORRA los números vigilados y su historial: exporta antes lo que quieras
 -- conservar), devuelve `feature_min_plan` a su lista anterior (sin 'vigilancia_vies') y retira 'vies_status' de `email_log.kind`

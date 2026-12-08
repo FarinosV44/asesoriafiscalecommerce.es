@@ -57,7 +57,7 @@ export default async function AdminUsers({ searchParams }: Props) {
         {page.rows.length === 0 ? (
           <EmptyState title="Ningún usuario con este filtro">{q || plan ? "Prueba con otro texto u otro plan." : "Todavía no hay cuentas registradas."}</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Usuarios, desplazable">
             <table>
               <thead>
                 <tr>

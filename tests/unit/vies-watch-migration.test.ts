@@ -1,5 +1,5 @@
 /**
- * supabase/migrations/20261208170000_vies_watch.sql (D-093) sobre PGlite: la vigilancia VIES del área privada.
+ * supabase/migrations/20261208170000_vies_watch.sql (D-097) sobre PGlite: la vigilancia VIES del área privada.
  *  - RLS: el cliente solo lee lo de sus empresas (sin lo quitado) y no escribe en las tablas; escribe con vies_watch_add / _remove.
  *  - Altas: rol owner o admin, segundo factor, condiciones aceptadas, plan que incluya la función y 5 números vigentes como máximo.
  *  - Tarea programada (solo service_role): primera comprobación sin aviso, cambio con aviso pendiente y destinatarios, historial de

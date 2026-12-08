@@ -1,7 +1,7 @@
 import type { ViesText } from "@/lib/vies/text";
 
 /**
- * Textos en español del comprobador de NIF-IVA (D-093). Redacción conservadora: dice lo que devuelve el VIES y lo que la Agencia
+ * Textos en español del comprobador de NIF-IVA (D-097). Redacción conservadora: dice lo que devuelve el VIES y lo que la Agencia
  * Tributaria publica sobre el ROI, sin afirmar nada sobre la empresa consultada. «Servicio no disponible» nunca se presenta como «no
  * válido». El bloque del ROI queda pendiente de revisión jurídica (docs/LEGAL-REVIEW.md); no hay importes.
  */

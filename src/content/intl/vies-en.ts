@@ -1,7 +1,7 @@
 import type { ViesText } from "@/lib/vies/text";
 
 /**
- * English texts of the VAT number (VIES) checker (D-093). Only the /en/tools/ pages load this module (tests/unit/import-graph.test.ts).
+ * English texts of the VAT number (VIES) checker (D-097). Only the /en/tools/ pages load this module (tests/unit/import-graph.test.ts).
  * Conservative wording: it says what VIES returns and what the Spanish Tax Agency publishes about the ROI, and nothing about the
  * company checked. "Service unavailable" is never shown as "invalid". The ROI block is pending legal review (docs/LEGAL-REVIEW.md).
  */

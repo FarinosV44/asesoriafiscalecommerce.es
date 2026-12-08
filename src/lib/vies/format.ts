@@ -1,5 +1,5 @@
 /**
- * Número de IVA intracomunitario: normalización y comprobación de forma por país, ANTES de consultar el VIES (D-093). Módulo puro,
+ * Número de IVA intracomunitario: normalización y comprobación de forma por país, ANTES de consultar el VIES (D-097). Módulo puro,
  * sin E/S ni Next: lo usan la herramienta pública, la ruta del servidor, las acciones del área privada y las pruebas.
  *
  * Los países son códigos ISO (Grecia es `GR`); el VIES usa el prefijo de IVA (`EL` para Grecia): `viesCode` hace esa traducción. Irlanda

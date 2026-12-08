@@ -226,12 +226,12 @@ Contenido nuevo o reescrito sin revisor. Qué comprobar, y qué se leyó y dónd
 
 - **Cambios solo de enlace en artículos aprobados (D-091, sin cambio de texto jurídico).** /blog/numero-iva-intracomunitario/ y /blog/inversion-sujeto-pasivo-ventas-ue/: la fuente `aeatRoi` apuntaba a una página que ya no existía y ahora lleva a la guía del modelo 036 sobre el ROI (comprobado con respuesta 200 el 08/12/2026); en el primero se añadió además un enlace en «relacionados» a /blog/alta-en-el-roi/. La fuente `aeatIntrastat` (404) se sustituyó por la página de la Agencia sobre la obligación de presentar la declaración Intrastat y sus plazos (200 el 08/12/2026); solo la usan páginas pendientes (/blog/intrastat-que-es-umbral/, /blog/plazos-oss-ioss-349-intrastat-2027/, un artículo de Amazon y /servicios/intrastat-roi-vies/), no los artículos aprobados.
 
-## Comprobador y vigilancia VIES (08/12/2026, D-093), pendiente
+## Comprobador y vigilancia VIES (08/12/2026, D-097), pendiente
 Contenido nuevo sin revisor. Nada de lo aprobado se ha cambiado. Qué comprobar:
 - **/herramientas/comprobar-nif-iva-vies/ y /en/tools/vies-vat-number-checker/ (`pending`).** (a) Texto del NIF español «no válido» (`src/content/vies-es.ts`, bloque ROI): causas (no figura en el ROI; alta pendiente, hasta tres meses, sin respuesta puede entenderse denegada) apoyadas en la guía del modelo 036 de la Agencia Tributaria (leída el 08/12/2026, la misma fuente de /blog/alta-en-el-roi/); que la redacción no promete un resultado ni dice que el número «sea inválido» en sentido jurídico, solo que el VIES no lo da como activo. (b) Texto de «servicio no disponible»: que no atribuye el fallo a la persona ni al número. (c) Las FAQ (cuatro) y que el resultado del VIES no es un certificado oficial (la consulta con «número del solicitante» sí lo sería y no se ofrece).
 - **Privacidad del comprobador.** El número que escribe el visitante se envía solo al servicio VIES de la Comisión Europea (que a su vez consulta la base del Estado miembro) y no se guarda en ECC; el registro técnico solo lleva el resultado. Si la política de privacidad del sitio no menciona a la Comisión como destinatario de lo que el visitante escribe en una herramienta, conviene decirlo; no se ha tocado el texto aprobado. Un NIF de autónomo es un dato personal: el nombre y la dirección que devuelve el VIES se muestran solo en la pantalla del visitante y no se guardan.
 - **Vigilancia VIES en la plataforma (`/app/vies/`).** (a) Datos tratados: número de IVA (de la empresa del cliente; si es un autónomo, personal), estado y fecha de cada comprobación; nada más del VIES. (b) Conservación: 12 meses desde que el cliente quita el número o se borra la empresa; la política de privacidad de la plataforma (pendiente, ver arriba) debería listarlo con ese plazo. (c) Destinatarios: Comisión Europea (VIES) y Resend (correo, ya listado). (d) Aviso interno al equipo: lleva el número enmascarado y el nombre de la empresa, no el correo ni el nombre de la persona. (e) Textos de las dos pantallas en inglés y español: que no dicen que la empresa «cumpla» ni que ECC haya revisado el número.
-- **Plan.** La función se ofrece en Control (propuesta, D-093); no se anuncia aún en la tarjeta del plan. Si se anuncia, revisar la redacción de la tarjeta.
+- **Plan.** La función se ofrece en Control (propuesta, D-097); no se anuncia aún en la tarjeta del plan. Si se anuncia, revisar la redacción de la tarjeta.
 
 ## Aprobados (D-053, 02/12/2026)
 Revisor: Juan José Farinós Ibáñez, abogado ICAV n.º 13.981. Próxima revisión: 02/06/2027.
@@ -284,3 +284,30 @@ Pendientes de revisar y qué comprobar en cada una:
 - `envases-epr-impuesto-plastico`: Ley 7/2022, RD 1055/2022 (arts. 15 a 17), Reglamento (UE) 2025/40 desde el 12/08/2026 y nota interpretativa del MITECO vigente (hallazgos 3 y 4 de docs/LEGAL-MATRIX.md); impuesto especial sobre envases de plástico no reutilizables (hecho imponible y base).
 - `honorarios-y-suplidos`: coherencia con el alcance de las ofertas y con `fees.ts` y `prices.ts` (qué excluyen los honorarios); suplidos solo si se pagan en nombre y por cuenta del cliente (art. 78.Tres.3.º LIVA, también para un colaborador local); que los gastos nuevos se comunican antes de incurrir en ellos es una práctica que debe confirmar el propietario.
 - `derivacion-asesoria-fiscal-digital`: D-044 y D-046; que el texto no promete nada en nombre de la otra firma y que la derivación sigue siendo transparente y sin datos compartidos.
+
+## Página pública de la oferta (OFFERS O3, D-093, 08/12/2026), pendiente
+Textos nuevos para el cliente en `src/content/platform/offer-copy.ts` (español e inglés), en `pending` (sin revisor ni fecha). Qué comprobar:
+- Aviso junto al botón de pago: «Pagar no inicia el encargo: queda sujeto a que lo aceptemos tras revisarlo. Si no lo aceptamos, te devolvemos el importe íntegro.» Coherencia con la cláusula D-045 y con los plazos aprobados en D-082 (5 y 10 días hábiles), que la página no repite.
+- «Al aceptarla confirmas el contenido de esta propuesta»: si la aceptación en línea de la oferta, con la versión de las condiciones registrada al enviarla, basta como aceptación del encargo o solo como aceptación del presupuesto (la base guarda quién y cuándo acepta y la huella del contenido).
+- Suplidos «se facturan aparte al coste, sin IVA de ECC» e importes «estimados»; IVA «orientativo» (el real lo calcula Stripe Tax).
+- Mención del plan Empresa incluido en la oferta («que activamos cuando aceptamos el encargo»).
+- Estados finales (pagada, cerrada, devuelta, caducada, cancelada): que no prometen nada distinto de las condiciones.
+- Aviso a una cuenta que no es la que aceptó («ya está aceptada con otra cuenta…»): que no revela quién aceptó.
+## Lista de documentos del alta y plazo del ROI (D-095, 08/12/2026), pendiente
+`src/server/registration/checklist-content.ts` (`REVIEW.status = "pending"`, sin revisor ni fecha) y `src/content/platform/registration-tracker-copy.ts` (nota del plazo del ROI). Se muestran al cliente en `/app/servicios/encargos/[id]/` con la insignia «Pendiente de revisión jurídica» y la línea «lo revisamos en tu expediente». Consultadas el 08/12/2026 las páginas de la sede de la AEAT citadas en cada partida.
+
+Leído en la AEAT (por eso figura como «obligatorio» cuando procede): prueba de existencia de la sociedad, poder del firmante, apostilla o legalización de documentos extranjeros, traducción (jurada cuando se exige), NIF tipo N para entidades extranjeras y NIF provisional.
+
+Sin verificar (figuran como «según el caso» y con la fuente «en comprobación»), a comprobar por el revisor:
+- Certificado de residencia fiscal del IRS (formulario 6166): que se acepta y cuándo; nunca se da por obligatorio.
+- Página de la AEAT sobre NIE y NIF tipo M del representante.
+- Modelos de apoderamiento de la AEAT para cada trámite.
+- Qué prueba de actividad admite la AEAT para el alta en el ROI y para la UE con NIF español.
+- Reglamento (UE) 2016/1191 (documentos públicos de la UE sin apostilla) y su alcance para documentos societarios.
+- Alcance de la traducción jurada en documentos de la UE.
+- Formulario «G322»: no se ha encontrado; no se cita.
+- Plazo entre el NIF provisional y el definitivo: las fuentes no coinciden, no se muestra ningún plazo.
+- Plazo del ROI: tres meses y posible denegación por silencio (artículo 25.1 del RD 1065/2007). Se leyó en una transcripción secundaria, no en el BOE consolidado: contrastarlo con el texto consolidado y con la LGT antes de aprobar. Coincide con la respuesta tipo `roi-plazo` (D-088).
+- Representante fiscal (D-095, revisión): la partida `fiscal_rep_appointment` (solo fuera de la UE, «según el caso») cita el art. 164.Uno.7.º LIVA y la excepción de los Estados con asistencia mutua; fuente a verificar con la AEAT (hoy, según docs/LEGAL-MATRIX.md, solo Noruega). El texto dice que ECC no firma ni acepta ningún nombramiento sin revisar antes el encargo (docs/LEGAL-MATRIX.md, seguro antes del primer mandato).
+- Apostilla en la UE (D-095, revisión): la partida `eu_legalisation` («según el caso») y la nota de la lista de la UE dicen que el Reglamento (UE) 2016/1191 no cubre, según nuestra lectura, los documentos del registro mercantil, por lo que puede hacer falta apostilla o legalización aunque la sociedad sea de la UE. Hay que comprobarlo contra el texto del Reglamento y contra lo que la AEAT acepta de cada país.
+- NIE del representante: «puede no hacer falta; lo confirmamos» cuando firma otra persona con poder.

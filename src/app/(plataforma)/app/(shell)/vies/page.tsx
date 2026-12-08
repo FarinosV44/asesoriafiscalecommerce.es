@@ -22,7 +22,7 @@ const XI_LABEL = { es: "Irlanda del Norte", en: "Northern Ireland" } as const;
 const CHECKER = { es: "/herramientas/comprobar-nif-iva-vies/", en: "/en/tools/vies-vat-number-checker/" } as const;
 
 /**
- * Vigilancia VIES (D-093): los números de IVA de la empresa que se comprueban cada día en el VIES, con aviso por correo si cambian de estado.
+ * Vigilancia VIES (D-097): los números de IVA de la empresa que se comprueban cada día en el VIES, con aviso por correo si cambian de estado.
  * Función del plan Control (`vigilancia_vies`): el derecho se comprueba AQUÍ, en el servidor, ANTES de leer ningún dato de vigilancia, y otra
  * vez en la acción de alta (y en la base de datos). Sin derecho solo se pinta la oferta del plan. Leer exige ser miembro de la empresa (RLS);
  * añadir y quitar, ser owner o admin. La empresa activa es la de la cookie validada por `requireEntity`; las acciones reciben su id explícito.

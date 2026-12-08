@@ -61,7 +61,7 @@ const EVICT_SCOPES = new Set([
   // IP nuevas llenaba el mapa y dejaba sin consulta a las IP legítimas y a `user:<titular>`, que comparte ámbito precisamente para
   // que una avalancha anónima no impida ver la invitación. El tope global (600/min) sigue en la misma clave `global`.
   "invitation-lookup",
-  // Comprobador público de NIF-IVA en el VIES (D-093): la clave `ip:<IP>` la elige el anónimo. El tope global (`vies-global`) protege el
+  // Comprobador público de NIF-IVA en el VIES (D-097): la clave `ip:<IP>` la elige el anónimo. El tope global (`vies-global`) protege el
   // servicio de la Comisión y al equipo; con «deny» una avalancha de IP nuevas lo dejaría sin cupo para las legítimas.
   "vies-check",
   "vies-global",

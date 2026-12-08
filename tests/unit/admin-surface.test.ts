@@ -94,6 +94,10 @@ const SERVICE_CLIENT_ALLOWED = [
   // (empresa y nombre de quien invita saneados con cleanUserText, rol, estado), nunca identificadores ni correos. Va tras el
   // limitador por IP y global (allowInvitationLookup). Todo lo demás (invitar, aceptar, listar…) usa el cliente de la SESIÓN.
   "server/team/deps.ts",
+  // Ofertas personalizadas O3 (docs/OFFERS.md): `offerPublicDeps()` solo la usan la página pública /oferta/continuar/, sus acciones y la
+  // precarga del correo en /acceso/ y /registro/, para las funciones `offer_*` que solo ejecuta service_role (la tabla no tiene acceso
+  // directo). El token sale de la cookie httpOnly, va tras el limitador, y el usuario de aceptar y pagar sale de la sesión del servidor.
+  "server/offers/deps.ts",
   // Importación de ventas (D7): ÚNICO escritor de sales_import_commit (función solo para service_role, que vuelve a comprobar dentro
   // pertenencia, rol, plan y cupo). Solo lo construye app/api/app/upload/ventas/route.ts, DESPUÉS de handleSalesUpload comprobar origen,
   // sesión con 2FA y condiciones, pertenencia con rol member o superior y la función csv_generico del plan; la empresa y el usuario
@@ -131,6 +135,10 @@ const SERVER_ADMIN_EXCEPTIONS: { file: string; module: string }[] = [
   { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/facts" },
   // Los textos de la opción viven en un módulo solo de servidor (no en auth-copy, que va al navegador de todos); solo los lee la pantalla del desafío.
   { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/backup-copy" },
+  // «Volver al superadmin» del área privada (D-094): componente de SERVIDOR que solo emite el enlace si isAdminViewer() dice que es un
+  // administrador verificado. OJO: viewer NO es un módulo puro como access o facts: lee la sesión del usuario (getUser, getClaims) y su fila de staff por RLS, y aplica la MISMA decisión pura
+  // decideAdminAccess; nunca redirige, nunca lanza, sin service_role ni «server-only». A un no-admin no se le entrega nada (tests/unit/admin-back-link.test.ts).
+  { file: "components/app/AdminBackLink.tsx", module: "server/admin/viewer" },
   // La acción de la contraseña de emergencia (revisada en SERVICE_CLIENT_ALLOWED) decide con las mismas piezas puras y compara la contraseña.
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/access" },
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/backup" },
@@ -200,7 +208,7 @@ const USE_SERVER_REVIEWED = [
   // limitador propio, rol owner o admin sobre un entityId explícito y derecho `productos` del plan leído en el servidor ANTES de llamar a
   // los servicios de productos; la escritura va con la sesión de la persona bajo RLS (products-ui-actions.test.ts, products-ui-guards.test.ts).
   "app/(plataforma)/app/product-actions.ts",
-  // Vigilancia VIES (D-093): mismo contrato que EPR. Origen (assertSameOrigin), sesión verificada con 2FA y condiciones, limitador del titular
+  // Vigilancia VIES (D-097): mismo contrato que EPR. Origen (assertSameOrigin), sesión verificada con 2FA y condiciones, limitador del titular
   // ANTES de leer pertenencias, rol owner o admin sobre un entityId explícito (requireEntityAccessLimited), derecho `vigilancia_vies` del plan
   // leído en el servidor y validación de la forma del número; escribe con la sesión de la persona (funciones vies_watch_add / _remove, que la
   // base vuelve a comprobar); sin administración ni service_role (vies-watch-service.test.ts).
@@ -215,6 +223,10 @@ const USE_SERVER_REVIEWED = [
   // Aceptar una invitación (TEAM UI): POST explícito con origen, sesión verificada y limitador; el token sale solo de la cookie ecc_invite
   // (el formulario no aporta nada); team_accept con el cliente de la sesión; cierra sesión y vuelve a la invitación sin tocar datos.
   "app/(plataforma)/(acceso)/invitacion/actions.ts",
+  // Oferta personalizada (O3): origen propio en cada acción; el token sale solo de la cookie ecc_offer (el formulario no aporta ningún id);
+  // aceptar y pagar exigen requireSessionUser (sesión, segundo factor, condiciones) más la guarda pura de aal2 (L6) y el limitador; la
+  // marca de vista va con limitador por IP. Solo funciones offer_* (service_role, offerPublicDeps) y el Checkout; códigos cerrados.
+  "app/(plataforma)/(acceso)/oferta/actions.ts",
 ];
 /** Idem (sin exención): «use server» de unidades aún no integradas en esta rama. */
 const USE_SERVER_PENDING_MERGE: string[] = [];
@@ -403,7 +415,7 @@ describe("(b) lista cerrada de quién importa el cliente de servicio, la adminis
     for (const e of SERVER_ADMIN_EXCEPTIONS) expect(importsOf(e.file), e.file).toContain(e.module);
   });
 
-  it("los módulos puros que importan fuera del panel no usan el cliente de servicio ni «server-only»", () => {
+  it("los módulos de administración que se importan fuera del panel (puros, o con solo la sesión del usuario) no usan el cliente de servicio ni «server-only»", () => {
     for (const e of SERVER_ADMIN_EXCEPTIONS) {
       const src = readSrc(`${e.module}.ts`);
       expect(usesServiceClient(src), e.module).toBe(false);

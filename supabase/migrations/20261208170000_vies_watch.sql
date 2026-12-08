@@ -1,5 +1,5 @@
 -- =====================================================================
--- European Commerce Compliance · Vigilancia VIES del área privada (D-093, docs/OPERATIONS.md)
+-- European Commerce Compliance · Vigilancia VIES del área privada (D-097, docs/OPERATIONS.md)
 --
 -- La empresa guarda sus propios números de IVA (hasta 5 por empresa) y una tarea diaria del mantenimiento los consulta en el VIES de la
 -- Comisión Europea. Se guarda el estado (activo / no activo) y la fecha de cada CAMBIO; cuando cambia, se avisa por correo a la empresa

@@ -19,6 +19,15 @@ const stripSqlComments = (sql: string) => sql.replace(/\/\*[\s\S]*?\*\//g, " ").
  * ¿Crea el SQL alguna tabla en public? Sin distinguir mayúsculas, con o sin comillas, con nombre sin esquema (el search_path
  * de las migraciones es public), `unlogged` e `if not exists`. Las temporales no cuentan (no viven en public).
  */
+/**
+ * Migraciones con tablas públicas SIN políticas terms_required, revisadas una a una: son tablas solo de servidor (service_role) a las que
+ * anon y authenticated no tienen ningún privilegio, así que no hay escritura de cliente que condicionar. La exención se SOSTIENE con una
+ * aserción sobre el catálogo (más abajo): si alguien da un privilegio a un cliente, la prueba falla. No añade políticas a esas tablas.
+ */
+const SERVER_ONLY_MIGRATIONS: Record<string, { table: string; reason: string }> = {
+  "20261207220000_web_leads.sql": { table: "web_leads", reason: "solo service_role" },
+};
+
 function createsPublicTable(sql: string): boolean {
   const re = /\bcreate\s+(?:(?:global|local)\s+)?(temp|temporary|unlogged\s+)?\s*table\s+(?:if\s+not\s+exists\s+)?((?:"[^"]+"|[a-z_][\w$]*)(?:\s*\.\s*(?:"[^"]+"|[a-z_][\w$]*))?)/gi;
   for (const m of stripSqlComments(sql).matchAll(re)) {
@@ -69,6 +78,23 @@ describe("versión vigente", () => {
     expect(src).not.toMatch(/\d{4}-\d{2}-\d{2}/); // ninguna fecha escrita a mano en esas funciones
   });
 
+  it("la exención de las tablas solo de servidor se sostiene: anon y authenticated no tienen NINGÚN privilegio sobre ellas ni hay políticas", async () => {
+    for (const [file, { table, reason }] of Object.entries(SERVER_ONLY_MIGRATIONS)) {
+      expect(reason).toBe("solo service_role");
+      expect(migrationFiles().map((f) => path.basename(f)), file).toContain(file);
+      for (const role of ["anon", "authenticated"]) {
+        for (const priv of ["select", "insert", "update", "delete", "truncate", "references", "trigger"]) {
+          expect((await t.one<{ r: boolean }>(`select has_table_privilege($1, $2, $3) as r`, [role, `public.${table}`, priv])).r, `${role} ${priv} ${table}`).toBe(false);
+        }
+        for (const priv of ["select", "insert", "update", "references"]) {
+          expect((await t.one<{ r: boolean }>(`select has_any_column_privilege($1, $2, $3) as r`, [role, `public.${table}`, priv])).r, `${role} columnas ${priv} ${table}`).toBe(false);
+        }
+      }
+      expect((await t.one<{ n: number }>(`select count(*)::int as n from pg_policies where schemaname = 'public' and tablename = $1`, [table])).n, `políticas de ${table}`).toBe(0);
+      expect((await t.one<{ r: boolean }>(`select relrowsecurity as r from pg_class where oid = $1::regclass`, [`public.${table}`])).r, table).toBe(true);
+    }
+  });
+
   it("la política terms_required recorre las tablas que crean todas las anteriores; una migración posterior que cree tablas públicas les pone la suya", () => {
     // Antes exigía ser la última migración; con D3 (20261207120000_app_entitlements, sin tablas nuevas), D5, O2, D6… ya no lo
     // es. La regla: toda migración posterior a esta que cree una tabla pública lleva políticas terms_required. Esto es solo
@@ -79,7 +105,7 @@ describe("versión vigente", () => {
     const later = migrationFiles().filter((f) => path.basename(f) > `${MIGRATION}.sql`);
     for (const f of later) {
       const sql = readSql(f);
-      if (createsPublicTable(sql)) expect(stripSqlComments(sql), path.basename(f)).toMatch(/terms_required/i);
+      if (createsPublicTable(sql) && !SERVER_ONLY_MIGRATIONS[path.basename(f)]) expect(stripSqlComments(sql), path.basename(f)).toMatch(/terms_required/i);
     }
     // La red funciona: casos que crean tabla pública y casos que no.
     for (const s of [
@@ -105,6 +131,7 @@ describe("versión vigente", () => {
     // terms_required_insert la nombran (tests/unit/terms-rls.test.ts deriva del catálogo que no falte ninguna).
     for (const f of later) {
       const sql = readSql(f);
+      if (SERVER_ONLY_MIGRATIONS[path.basename(f)]) continue; // exención revisada: sus privilegios a clientes los comprueba la aserción de arriba (catálogo)
       for (const m of sql.matchAll(/create table (?:if not exists )?public\.(\w+)/g)) {
         if (!/grant\s+(?:select,\s*)?(?:insert|update|delete)/i.test(sql.slice(sql.indexOf(m[0])))) continue; // sin escritura del cliente
         expect(sql, `${path.basename(f)} crea ${m[1]} sin terms_required_*`).toMatch(new RegExp(`terms_required_insert[^;]*${m[1]}|${m[1]}[^;]*terms_required_insert`));

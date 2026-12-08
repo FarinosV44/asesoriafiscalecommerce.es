@@ -8,7 +8,7 @@ import { formatMadridDateTime, greeting, type RenderedEmail } from "@/server/ema
 import { cleanUserText } from "@/server/team/invite-email";
 
 /**
- * Correos de la Vigilancia VIES (D-093): cuando un número vigilado cambia de estado en el VIES, un correo a las personas con rol de
+ * Correos de la Vigilancia VIES (D-097): cuando un número vigilado cambia de estado en el VIES, un correo a las personas con rol de
  * propietario o administrador de la empresa (en el idioma que se guardó al añadir el número) y uno interno al equipo (siempre en español).
  *
  * Tipo `vies_status` en `email_log` (reserva con clave única por número y cambio: un reintento del trabajo no duplica, un cambio posterior sí

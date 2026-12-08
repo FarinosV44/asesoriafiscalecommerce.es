@@ -10,6 +10,9 @@ import { logAdmin } from "@/server/admin/audit";
 import { listManagerChoices, managersOf } from "@/server/admin/account-managers";
 import { getCompany } from "@/server/admin/companies";
 import { getEngagement } from "@/server/admin/engagements";
+import { getTracker } from "@/server/admin/registration-tracker";
+import { REGISTRATION_MESSAGES } from "@/server/admin/registration-form";
+import { RegistrationPanel } from "@/components/admin/registration-panel";
 import { END_REASONS, END_REASON_LABEL, ENGAGEMENT_MODE_LABEL, ENGAGEMENT_STATUS_LABEL, NEXT_STATUSES, RESULT_MESSAGES, type EngagementMode } from "@/server/admin/engagements-form";
 import { fmtDateTime } from "@/server/admin/format";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
@@ -42,6 +45,7 @@ export default async function AdminEngagement({ params, searchParams }: Props) {
   const closed = e.status === "ended" || e.status === "declined" || e.status === "cancelled";
   const next = NEXT_STATUSES[e.status];
   const live = e.status === "active" && e.includes_app;
+  const tracker = await getTracker(admin, e.id, { id: e.id, reference: e.reference, status: e.status });
 
   return (
     <AdminShell current="management">
@@ -56,7 +60,7 @@ export default async function AdminEngagement({ params, searchParams }: Props) {
           </>
         }
       />
-      <ResultNotice result={r} messages={RESULT_MESSAGES} />
+      <ResultNotice result={r} messages={{ ...RESULT_MESSAGES, ...REGISTRATION_MESSAGES }} />
       {live ? (
         <p className="border-sand-300 mb-4 border bg-white p-3 text-sm" role="status">
           Este encargo está activo y incluye la app: la cuenta del propietario tiene el plan Control (si hay fechas, solo dentro de ellas). Al terminarlo o suspenderlo vuelve a su plan.
@@ -97,6 +101,8 @@ export default async function AdminEngagement({ params, searchParams }: Props) {
           )}
         </Panel>
       </div>
+
+      {tracker ? <RegistrationPanel engagementId={e.id} tracker={tracker} closed={closed} draft={e.status === "draft"} /> : null}
 
       {closed ? null : (
         <Panel className="mt-5" title="Datos y plan" description="La casilla del plan Control se aplica en cuanto el encargo está activo (y, si hay fechas, dentro de ellas).">

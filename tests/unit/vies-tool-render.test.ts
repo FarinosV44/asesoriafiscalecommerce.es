@@ -1,5 +1,5 @@
 /**
- * Comprobador de NIF-IVA (src/components/tools/vies-tool.tsx, D-093): HTML estático en español e inglés, y los registros de la
+ * Comprobador de NIF-IVA (src/components/tools/vies-tool.tsx, D-097): HTML estático en español e inglés, y los registros de la
  * herramienta (ruta, hreflang, catálogo, sitemap). Sin navegador: el comportamiento del servidor está en vies-handler.test.ts.
  */
 import { createElement } from "react";

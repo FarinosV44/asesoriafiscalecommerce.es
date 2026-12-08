@@ -18,6 +18,8 @@ export async function loadAdminFacts(
   nowSec: number = Math.floor(Date.now() / 1000),
   /** Valor de la cookie de la contraseña de emergencia (D-085). Solo la guarda y el proxy la pasan, porque la cookie solo viaja a /admin. */
   backupCookie?: string | null,
+  /** `quiet`: no registra el fallo de lectura de staff (lo usa isAdminViewer, que pasa por cada página del área privada). */
+  opts?: { quiet?: boolean },
 ): Promise<AdminAccessFacts> {
   const allowEmails = parseAdminEmails(env.ADMIN_EMAILS);
   const requireMfa = mfaRequired(env);
@@ -27,7 +29,7 @@ export async function loadAdminFacts(
   const { data: staff, error } = await session.from("staff").select("role, active, totp_factor_id").eq("user_id", state.user.id).maybeSingle();
   // Un fallo de PostgREST (esquema sin migrar, RLS, red) NO es «no es personal»: se cierra igual (staff = null → 404/deniega),
   // pero se registra aparte para que un administrador legítimo sin acceso no se confunda con un cliente. Solo el código de error: sin ids ni correos.
-  if (error) console.error(`[admin] lectura de staff fallida (se deniega): ${String(error.code ?? "sin-codigo").slice(0, 16)}`);
+  if (error && !opts?.quiet) console.error(`[admin] lectura de staff fallida (se deniega): ${String(error.code ?? "sin-codigo").slice(0, 16)}`);
   return {
     user: { id: state.user.id, email: state.user.email ?? null, emailConfirmed: Boolean(state.user.email_confirmed_at) },
     staff: staff && !error ? { role: String(staff.role), active: staff.active === true, totpFactorId: typeof staff.totp_factor_id === "string" && staff.totp_factor_id ? staff.totp_factor_id : null } : null,

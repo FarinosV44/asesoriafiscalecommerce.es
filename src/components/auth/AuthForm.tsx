@@ -33,12 +33,25 @@ type FieldEl = HTMLElement | null;
  * Sin casillas de aceptación (D-072): marcar casillas aquí no cuenta como aceptación (quien rellena el alta puede no ser quien
  * controla el buzón). Una nota informa de que las condiciones, el encargo y la política se aceptan en /aceptar-condiciones/.
  */
-export function AuthForm({ lang, mode, googleEnabled = false, emailDelivery = "supabase" }: { lang: PlatformLang; mode: "signin" | "signup"; googleEnabled?: boolean; emailDelivery?: "app" | "supabase" }) {
+export function AuthForm({
+  lang,
+  mode,
+  googleEnabled = false,
+  emailDelivery = "supabase",
+  initialEmail = "",
+}: {
+  lang: PlatformLang;
+  mode: "signin" | "signup";
+  googleEnabled?: boolean;
+  emailDelivery?: "app" | "supabase";
+  /** Correo precargado por el SERVIDOR (p. ej. el destinatario de una oferta, docs/OFFERS.md O3); editable. Nunca sale de la URL. */
+  initialEmail?: string;
+}) {
   const copy = authCopy(lang);
   const v = copy.validation;
   const router = useRouter();
   const params = useSearchParams();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [company, setCompany] = useState("");
   const [country, setCountry] = useState("");

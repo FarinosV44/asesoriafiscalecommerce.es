@@ -1,5 +1,5 @@
 /**
- * Forma de los textos del comprobador de NIF-IVA (herramienta pública y área privada, D-093). Solo tipos: el español vive en
+ * Forma de los textos del comprobador de NIF-IVA (herramienta pública y área privada, D-097). Solo tipos: el español vive en
  * `src/content/vies-es.ts` y el inglés en `src/content/intl/vies-en.ts` (que solo cargan las páginas /en/tools/, como el resto del
  * inglés de las herramientas). Sin imports de servidor.
  */

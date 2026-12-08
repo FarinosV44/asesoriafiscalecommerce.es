@@ -57,7 +57,7 @@ export const FEATURE_MIN_PLAN: Readonly<Record<FeatureId, PlanId>> = {
   estimacion_iva: "control",
   epr: "control",
   productos: "control",
-  // Vigilancia VIES (D-093): decisión del propietario si pasa a otro plan; hay que cambiarlo aquí Y en `app_private.feature_min_plan` (la prueba de paridad lo ata).
+  // Vigilancia VIES (D-097): decisión del propietario si pasa a otro plan; hay que cambiarlo aquí Y en `app_private.feature_min_plan` (la prueba de paridad lo ata).
   vigilancia_vies: "control",
   api_privada: "empresa",
   grupo: "empresa",

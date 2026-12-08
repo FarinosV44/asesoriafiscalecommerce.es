@@ -1,5 +1,5 @@
 /**
- * Vigilancia VIES (D-093): el trabajo `vies_watch` del cron CONTRA las funciones SQL reales (PGlite), con el VIES y Resend simulados:
+ * Vigilancia VIES (D-097): el trabajo `vies_watch` del cron CONTRA las funciones SQL reales (PGlite), con el VIES y Resend simulados:
  * sin red y sin correos reales. Comprueba que solo avisa en un cambio, que «no disponible» no cambia nada ni avisa, que un aviso que no
  * llegó se reintenta sin repetir lo ya enviado, que el recorrido respeta el presupuesto y que ni el número ni el correo llegan al registro.
  */

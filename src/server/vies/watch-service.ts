@@ -5,7 +5,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
 import { DbError, failure, type DomainFailure, type DomainLog, type DomainResult } from "@/server/db-errors";
 
 /**
- * Servicio de la Vigilancia VIES del área privada (D-093): leer, añadir y quitar los números vigilados de una empresa, con la sesión de la
+ * Servicio de la Vigilancia VIES del área privada (D-097): leer, añadir y quitar los números vigilados de una empresa, con la sesión de la
  * persona (cliente de sesión, nunca la clave de servicio). La autorización es la RLS de `vies_watches` (lectura de miembros) y las funciones
  * `vies_watch_add` / `vies_watch_remove` de la base de datos (solo owner o admin, segundo factor, condiciones aceptadas, plan que incluye la
  * función y tope de 5 números vigentes por empresa). Este módulo valida la forma del número ANTES de llamar (misma regla que el comprobador

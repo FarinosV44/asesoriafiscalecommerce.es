@@ -125,7 +125,7 @@ export const services = [
     faqs: [
       {
         q: "¿Cuánto tarda un alta de IVA en Alemania?",
-        a: "Depende de la oficina tributaria competente y de la documentación. Es habitual que pasen varias semanas. Conviene empezar antes de enviar el stock.",
+        a: "Depende de la oficina tributaria competente y de que la documentación llegue completa. Conviene empezar antes de enviar el stock.",
       },
       {
         q: "¿Puedo usar solo la OSS y olvidarme de los registros locales?",
