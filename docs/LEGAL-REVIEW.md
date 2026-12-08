@@ -277,3 +277,12 @@ Pendientes de revisar y qué comprobar en cada una:
 - `envases-epr-impuesto-plastico`: Ley 7/2022, RD 1055/2022 (arts. 15 a 17), Reglamento (UE) 2025/40 desde el 12/08/2026 y nota interpretativa del MITECO vigente (hallazgos 3 y 4 de docs/LEGAL-MATRIX.md); impuesto especial sobre envases de plástico no reutilizables (hecho imponible y base).
 - `honorarios-y-suplidos`: coherencia con el alcance de las ofertas y con `fees.ts` y `prices.ts` (qué excluyen los honorarios); suplidos solo si se pagan en nombre y por cuenta del cliente (art. 78.Tres.3.º LIVA, también para un colaborador local); que los gastos nuevos se comunican antes de incurrir en ellos es una práctica que debe confirmar el propietario.
 - `derivacion-asesoria-fiscal-digital`: D-044 y D-046; que el texto no promete nada en nombre de la otra firma y que la derivación sigue siendo transparente y sin datos compartidos.
+
+## Página pública de la oferta (OFFERS O3, D-093, 08/12/2026), pendiente
+Textos nuevos para el cliente en `src/content/platform/offer-copy.ts` (español e inglés), en `pending` (sin revisor ni fecha). Qué comprobar:
+- Aviso junto al botón de pago: «Pagar no inicia el encargo: queda sujeto a que lo aceptemos tras revisarlo. Si no lo aceptamos, te devolvemos el importe íntegro.» Coherencia con la cláusula D-045 y con los plazos aprobados en D-082 (5 y 10 días hábiles), que la página no repite.
+- «Al aceptarla confirmas el contenido de esta propuesta»: si la aceptación en línea de la oferta, con la versión de las condiciones registrada al enviarla, basta como aceptación del encargo o solo como aceptación del presupuesto (la base guarda quién y cuándo acepta y la huella del contenido).
+- Suplidos «se facturan aparte al coste, sin IVA de ECC» e importes «estimados»; IVA «orientativo» (el real lo calcula Stripe Tax).
+- Mención del plan Empresa incluido en la oferta («que activamos cuando aceptamos el encargo»).
+- Estados finales (pagada, cerrada, devuelta, caducada, cancelada): que no prometen nada distinto de las condiciones.
+- Aviso a una cuenta que no es la que aceptó («ya está aceptada con otra cuenta…»): que no revela quién aceptó.

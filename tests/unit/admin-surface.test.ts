@@ -94,6 +94,10 @@ const SERVICE_CLIENT_ALLOWED = [
   // (empresa y nombre de quien invita saneados con cleanUserText, rol, estado), nunca identificadores ni correos. Va tras el
   // limitador por IP y global (allowInvitationLookup). Todo lo demás (invitar, aceptar, listar…) usa el cliente de la SESIÓN.
   "server/team/deps.ts",
+  // Ofertas personalizadas O3 (docs/OFFERS.md): `offerPublicDeps()` solo la usan la página pública /oferta/continuar/, sus acciones y la
+  // precarga del correo en /acceso/ y /registro/, para las funciones `offer_*` que solo ejecuta service_role (la tabla no tiene acceso
+  // directo). El token sale de la cookie httpOnly, va tras el limitador, y el usuario de aceptar y pagar sale de la sesión del servidor.
+  "server/offers/deps.ts",
   // Importación de ventas (D7): ÚNICO escritor de sales_import_commit (función solo para service_role, que vuelve a comprobar dentro
   // pertenencia, rol, plan y cupo). Solo lo construye app/api/app/upload/ventas/route.ts, DESPUÉS de handleSalesUpload comprobar origen,
   // sesión con 2FA y condiciones, pertenencia con rol member o superior y la función csv_generico del plan; la empresa y el usuario
@@ -210,6 +214,10 @@ const USE_SERVER_REVIEWED = [
   // Aceptar una invitación (TEAM UI): POST explícito con origen, sesión verificada y limitador; el token sale solo de la cookie ecc_invite
   // (el formulario no aporta nada); team_accept con el cliente de la sesión; cierra sesión y vuelve a la invitación sin tocar datos.
   "app/(plataforma)/(acceso)/invitacion/actions.ts",
+  // Oferta personalizada (O3): origen propio en cada acción; el token sale solo de la cookie ecc_offer (el formulario no aporta ningún id);
+  // aceptar y pagar exigen requireSessionUser (sesión, segundo factor, condiciones) más la guarda pura de aal2 (L6) y el limitador; la
+  // marca de vista va con limitador por IP. Solo funciones offer_* (service_role, offerPublicDeps) y el Checkout; códigos cerrados.
+  "app/(plataforma)/(acceso)/oferta/actions.ts",
 ];
 /** Idem (sin exención): «use server» de unidades aún no integradas en esta rama. */
 const USE_SERVER_PENDING_MERGE: string[] = [];

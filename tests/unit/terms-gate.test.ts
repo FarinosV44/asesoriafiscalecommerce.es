@@ -106,6 +106,16 @@ describe("destinos", () => {
     }
   });
 
+  it("OFFERS O3: la pantalla de aceptar condiciones puede volver a EXACTAMENTE /oferta/continuar/ y nunca a la ruta con el token", () => {
+    expect(acceptTermsUrl("/oferta/continuar/")).toBe("/aceptar-condiciones/?next=%2Foferta%2Fcontinuar%2F");
+    expect(acceptanceDestination("/oferta/continuar/")).toBe("/oferta/continuar/");
+    const token = "k".repeat(43);
+    for (const bad of [`/oferta/${token}/`, "/oferta/", "/oferta", "/oferta/continuar", "/oferta/continuar/?pago=ok", "/oferta/continuar/#a", "/oferta/Continuar/", "/oferta/continuar/%2e%2e/"]) {
+      expect(acceptTermsUrl(bad), bad).toBe("/aceptar-condiciones/");
+      expect(acceptanceDestination(bad), bad).toBe("/app/");
+    }
+  });
+
   it("isAppPath", () => {
     for (const p of ["/app", "/app/", "/app/plan/", "/app?x=1", "/app/bienvenida/#a"]) expect(isAppPath(p), p).toBe(true);
     for (const p of ["/application/", "/appx", "/", "/acceso/", "/admin/app/", ""]) expect(isAppPath(p), p).toBe(false);

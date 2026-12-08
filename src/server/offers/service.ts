@@ -365,6 +365,38 @@ export async function recordOfferSession(deps: OfferDeps, offerId: string, sessi
   return call(deps, "offer_record_session", { p_id: parseId(offerId), p_session_id: parseSession(sessionId), p_state: state });
 }
 
+export type InitiatedRefundReason = "mismatch" | "duplicate" | "not_payable";
+
+/**
+ * Anota una devolución que el WEBHOOK inició en Stripe (importe que no cuadra, cobro duplicado u oferta ya cerrada), enlazada a la oferta,
+ * la sesión y el PaymentIntent (migración 20261208153000_offers_o3, M1). Con ella el `charge.refunded` posterior se resuelve desde la base
+ * y queda `recorded_other` aunque la oferta aún no tenga cobro propio. Idempotente: `recorded` o `exists`.
+ */
+export async function recordOfferInitiatedRefund(
+  deps: OfferDeps,
+  offerId: string,
+  p: { sessionId: string; paymentIntentId: string; refundId: string; reason: InitiatedRefundReason },
+): Promise<"recorded" | "exists"> {
+  if (!PAYMENT_INTENT_ID.test(String(p.paymentIntentId))) throw new OfferError("invalid", "payment_intent");
+  if (!REFUND_ID.test(String(p.refundId))) throw new OfferError("invalid", "refund");
+  if (p.reason !== "mismatch" && p.reason !== "duplicate" && p.reason !== "not_payable") throw new OfferError("invalid", "reason");
+  return call(deps, "offer_record_initiated_refund", {
+    p_id: parseId(offerId),
+    p_session_id: parseSession(p.sessionId),
+    p_payment_intent_id: p.paymentIntentId,
+    p_refund_id: p.refundId,
+    p_reason: p.reason,
+  });
+}
+
+/**
+ * Sesión de Checkout creada que NO quedó enlazada a la oferta (perdió la carrera o el enlace falló): se anota ya caducada en el historial
+ * ANTES de caducarla en Stripe (M2), para que su `checkout.session.expired` se resuelva desde la base. Devuelve el estado que queda.
+ */
+export async function noteOfferUnlinkedSession(deps: OfferDeps, offerId: string, sessionId: string): Promise<OfferSessionState> {
+  return call(deps, "offer_note_unlinked_session", { p_id: parseId(offerId), p_session_id: parseSession(sessionId) });
+}
+
 export type PaidOutcome =
   | "paid" // primer cobro correcto
   | "already_paid" // reintento del mismo evento

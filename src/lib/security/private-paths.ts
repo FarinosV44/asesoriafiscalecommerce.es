@@ -10,14 +10,14 @@
 /** Rutas con la CSP estricta (nonce por petición). Toda página bajo ellas debe renderizarse en dinámico. */
 // /interno: listado de solicitudes con datos personales de los leads (D-028); se renderiza por petición.
 // /planes y /en/plans: públicas e indexables, pero con CSP estricta (form-action a Stripe) y render por petición (U7).
-export const STRICT_CSP_PREFIXES = ["/app", "/admin", "/interno", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/invitacion", "/auth/confirm", "/planes", "/en/plans"] as const;
+export const STRICT_CSP_PREFIXES = ["/app", "/admin", "/interno", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/invitacion", "/oferta", "/auth/confirm", "/planes", "/en/plans"] as const;
 
 /**
  * Rutas de la plataforma que nunca se indexan ni se cachean en compartido (X-Robots-Tag noindex y Cache-Control
  * private, no-store), quedan fuera de robots.txt, sitemap y llms.txt, y nunca cargan analítica. No dependen de
  * HOLD_UNREVIEWED (D-039): eso solo afecta al contenido público.
  */
-export const PRIVATE_ROBOTS_PREFIXES = ["/app", "/admin", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/invitacion", "/auth", "/nf-404"] as const;
+export const PRIVATE_ROBOTS_PREFIXES = ["/app", "/admin", "/acceso", "/registro", "/recuperar", "/aceptar-condiciones", "/invitacion", "/oferta", "/auth", "/nf-404"] as const;
 
 /**
  * Rutas que staging (STAGING_USER / STAGING_PASSWORD) deja pasar sin Basic Auth: las llaman Supabase (enlaces de correo,
@@ -81,6 +81,19 @@ export function isInvitationPath(pathname: string): boolean {
  */
 export function isInvitationSessionPath(pathname: string): boolean {
   return pathVariants(pathname).some((v) => v === "/invitacion/continuar" || v === "/invitacion/continuar/");
+}
+
+/**
+ * ¿Es una ruta de oferta personalizada (`/oferta/<token>/`, `/oferta/continuar/`)? Como las invitaciones: el token va en el camino de la
+ * primera, así que estas rutas responden siempre con `Referrer-Policy: no-referrer` (lo pone el proxy) y nunca se indexan ni llevan analítica.
+ */
+export function isOfferPath(pathname: string): boolean {
+  return matchesPrefix(pathname, ["/oferta"]);
+}
+
+/** ¿Es la página `/oferta/continuar/` (exacta)? Lee la sesión si la hay; un anónimo es normal: el proxy solo refresca las cookies. */
+export function isOfferSessionPath(pathname: string): boolean {
+  return pathVariants(pathname).some((v) => v === "/oferta/continuar" || v === "/oferta/continuar/");
 }
 
 /** ¿Es el listado interno de solicitudes (/interno), protegido solo con Basic Auth (D-028)? */

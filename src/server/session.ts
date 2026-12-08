@@ -26,14 +26,15 @@ export interface SessionOptions {
  * error al leer el perfil tampoco deja pasar. Este es el único ayudante de sesión del área privada; las ofertas (aceptar y pagar)
  * lo reutilizan tal cual.
  */
-export async function requireSessionUser(next: string, opts: SessionOptions = {}): Promise<{ supabase: SupabaseClient; user: User; amr: unknown; sessionId: string | null }> {
+export async function requireSessionUser(next: string, opts: SessionOptions = {}): Promise<{ supabase: SupabaseClient; user: User; amr: unknown; sessionId: string | null; aal: string | null }> {
   const supabase = await createSessionClient();
   if (!supabase) redirect("/acceso/");
   const state = await sessionMfaState(supabase);
   if (!state) redirect(`/acceso/?next=${encodeURIComponent(next)}`);
   if (state.blocked) redirect(mfaChallengeUrl(next));
   if (!opts.allowPendingTerms) await requireCurrentAcceptance(supabase, state.user.id, next);
-  return { supabase, user: state.user, amr: state.amr, sessionId: state.sessionId ?? null };
+  // `aal` (del JWT verificado): las ofertas lo vuelven a comprobar en su propia guarda pura (L6, docs/OFFERS.md), como segunda capa.
+  return { supabase, user: state.user, amr: state.amr, sessionId: state.sessionId ?? null, aal: state.aal };
 }
 
 /**
