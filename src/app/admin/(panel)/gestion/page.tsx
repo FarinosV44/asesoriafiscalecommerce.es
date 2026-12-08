@@ -60,7 +60,7 @@ export default async function AdminManagement({ searchParams }: Props) {
         {rows.length === 0 ? (
           <EmptyState title="Ningún encargo de gestión con este filtro">Crea el primero con el formulario de abajo.</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Encargos de gestión, desplazable">
             <table>
               <thead>
                 <tr>

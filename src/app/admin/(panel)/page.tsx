@@ -35,9 +35,9 @@ export default async function AdminOverview() {
           <Notice
             tone="danger"
             title={`${s.emailPending} ${s.emailPending === 1 ? "aviso al equipo sin enviar" : "avisos al equipo sin enviar"}`}
-            actions={<Link href="/admin/solicitudes/" className={buttonSecondary}>Reintentar</Link>}
+            actions={<Link href="/admin/solicitudes/" className={buttonSecondary}>Ir a Solicitudes</Link>}
           >
-            La solicitud está guardada, pero el correo de aviso no ha salido. Reinténtalo desde Solicitudes.
+            La solicitud está guardada, pero el correo de aviso no ha salido. Reenvíalo desde Solicitudes, con el botón «Reintentar … correos pendientes».
           </Notice>
         ) : null}
         {s.open ? (
@@ -54,7 +54,7 @@ export default async function AdminOverview() {
             {failing.map((k) => k.label).join(", ")}.
           </Notice>
         ) : null}
-        {!s.emailPending && !s.open && !failing.length ? <Notice tone="success" title="Todo al día">No hay solicitudes por atender, avisos sin enviar ni ajustes pendientes.</Notice> : null}
+        {platform && !s.emailPending && !s.open && !failing.length ? <Notice tone="success" title="Todo al día">No hay solicitudes por atender, avisos sin enviar ni ajustes pendientes.</Notice> : null}
       </section>
 
       <Section title="Solicitudes" description="Lo que entra por la web." className="mt-8">
@@ -131,11 +131,11 @@ export default async function AdminOverview() {
             </ul>
           </Panel>
           <Panel title="Revisión jurídica" actions={<Link href="/admin/contenido/" className={buttonSecondary}>Contenido</Link>}>
-            <StatGrid columns={3}>
-              <StatCard label="Aprobadas" value={c.approved} />
-              <StatCard label="Pendientes" value={c.pending} tone={c.pending ? "warning" : "neutral"} />
-              <StatCard label="Revisión en 30 días" value={c.dueSoon} />
-            </StatGrid>
+            <ul className="grid gap-1.5 text-sm">
+              <li className="flex items-center justify-between gap-3"><span>Aprobadas</span><span className="font-semibold tabular-nums">{c.approved}</span></li>
+              <li className="flex items-center justify-between gap-3"><span>Pendientes</span><span className={`font-semibold tabular-nums ${c.pending ? "text-warning-700" : ""}`}>{c.pending}</span></li>
+              <li className="flex items-center justify-between gap-3"><span>Revisión en 30 días</span><span className="font-semibold tabular-nums">{c.dueSoon}</span></li>
+            </ul>
           </Panel>
           <Panel title="Origen de las solicitudes">
             {s.byFunnel.length ? (

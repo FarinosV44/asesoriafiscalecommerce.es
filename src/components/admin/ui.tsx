@@ -261,13 +261,13 @@ export function Notice({
   actions?: ReactNode;
 }) {
   return (
-    <div role={tone === "danger" ? "alert" : "status"} className={cn("adm-notice items-start", `adm-notice-${tone}`)}>
+    <div role={tone === "danger" ? "alert" : "status"} className={cn("adm-notice flex-wrap items-start sm:flex-nowrap", `adm-notice-${tone}`)}>
       <Icon name={noticeIcon[tone]} className="mt-0.5 size-4.5 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="text-ink-900 text-sm font-semibold">{title}</p>
         {children ? <div className="text-ink-700 mt-0.5 text-sm">{children}</div> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex w-full flex-wrap items-center gap-2 pl-7 sm:w-auto sm:pl-0">{actions}</div> : null}
     </div>
   );
 }

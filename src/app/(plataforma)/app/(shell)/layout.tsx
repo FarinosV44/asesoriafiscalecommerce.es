@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <MobileMenu lang={lang} ctx={navCtx}>
           <AppNav lang={lang} ctx={navCtx} />
           <div className="mt-6 grid gap-3">
-            <AdminBackLink />
+            <AdminBackLink lang={lang} />
             {account}
           </div>
         </MobileMenu>
@@ -78,7 +78,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <AppNav lang={lang} ctx={navCtx} />
         </div>
         <div className="grid gap-3 p-3">
-          <AdminBackLink />
+          <AdminBackLink lang={lang} />
           {account}
         </div>
       </aside>

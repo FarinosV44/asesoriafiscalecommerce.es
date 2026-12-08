@@ -69,7 +69,7 @@ export default async function AdminOffers({ searchParams }: Props) {
           </EmptyState>
         ) : (
           <>
-            <div className="hidden overflow-x-auto xl:block">
+            <div className="hidden overflow-x-auto xl:block" tabIndex={0} role="region" aria-label="Ofertas, desplazable">
             <table>
               <thead>
                 <tr>

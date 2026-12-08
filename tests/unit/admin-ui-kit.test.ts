@@ -89,4 +89,41 @@ describe("carcasa: barra superior y menú", () => {
     expect(nav).toContain('from "@/components/brand/logo"');
     expect(nav).toContain("<Mark ");
   });
+  it("el cajón móvil es modal: Tab da la vuelta dentro de él y el clic en el fondo devuelve el foco al botón", () => {
+    expect(nav).toContain('e.key !== "Tab"');
+    expect(nav).toMatch(/e\.shiftKey && \(document\.activeElement === first/);
+    expect(nav).toMatch(/setDrawer\(false\);\s*toggleRef\.current\?\.focus\(\);/);
+  });
+  it("el correo del pie no lleva caracteres invisibles y conserva la expresión del segundo factor", () => {
+    expect(shell).not.toContain("u200b");
+    expect(shell).not.toContain("​");
+    expect(shell).toContain('mfaRequired(process.env) ? " · segundo factor activo" : ""');
+  });
+});
+
+describe("tablas: región desplazable, tope de altura solo para las listas largas", () => {
+  const css = src("src/app/admin/admin.css");
+  const longLists = ["auditoria", "solicitudes", "usuarios", "suscripciones", "encargos", "expedientes", "gestion", "contenido", "seo", "ofertas"];
+  it("el tope de altura y el relleno de desplazamiento solo se aplican al contenedor con tabindex", () => {
+    const generic = /\.adm-main div\.overflow-x-auto:has\(> table\) \{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(generic).not.toContain("max-height");
+    expect(css).toMatch(/div\.overflow-x-auto\[tabindex\]:has\(> table\) \{[^}]*max-height:[^}]*scroll-padding-top/);
+    expect(css).toMatch(/html:has\(\.adm-header\) \{\s*scroll-padding-top: 4rem/);
+  });
+  it("solo las referencias de fila (enlaces) quedan sin partir: los ids, rutas y JSON siguen envolviendo", () => {
+    expect(css).toMatch(/table a\.font-mono \{\s*white-space: nowrap/);
+    expect(css).not.toMatch(/table \.font-mono \{/);
+  });
+  it.each(longLists)("la lista larga de %s es una región con nombre y foco de teclado", (dir) => {
+    const page = src(`src/app/admin/(panel)/${dir}/page.tsx`);
+    expect(page).toMatch(/overflow-x-auto[^"]*" tabIndex=\{0\} role="region" aria-label="[^"]+, desplazable"/);
+  });
+  it("el radio forzado de las cajas hechas a mano no alcanza a los botones (el conmutador seleccionado de las respuestas)", () => {
+    expect(css).toMatch(/\.adm-main :where\(p, div, section, aside\)\[class~="border"\]/);
+  });
+  it("los objetivos táctiles del menú llegan a 44 px en puntero grueso", () => {
+    const coarse = css.slice(css.indexOf("@media (pointer: coarse)"));
+    expect(coarse).toMatch(/\.adm-nav-group \{\s*min-height: 2\.75rem/);
+    expect(coarse).toMatch(/\.adm-nav-link-rail \{[^}]*width: 2\.75rem/);
+  });
 });

@@ -176,6 +176,24 @@ export function SidebarNav({
       if (e.key === "Escape") {
         setDrawer(false);
         toggleButton?.focus();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      // Focus trap: the drawer is modal (the page behind is covered), so Tab and Shift+Tab wrap inside it.
+      const panel = drawerRef.current;
+      const items = panel
+        ? Array.from(panel.querySelectorAll<HTMLElement>("a[href], button:not(:disabled)")).filter((el) => el.tabIndex >= 0)
+        : [];
+      if (!panel || items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const outside = !panel.contains(document.activeElement) || document.activeElement === panel;
+      if (e.shiftKey && (document.activeElement === first || outside)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || outside)) {
+        e.preventDefault();
+        first.focus();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -230,7 +248,10 @@ export function SidebarNav({
             type="button"
             tabIndex={-1}
             aria-hidden="true"
-            onClick={() => setDrawer(false)}
+            onClick={() => {
+              setDrawer(false);
+              toggleRef.current?.focus();
+            }}
             className="fixed inset-0 z-30 bg-black/40 md:hidden"
           />
           <nav

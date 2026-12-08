@@ -132,8 +132,8 @@ const SERVER_ADMIN_EXCEPTIONS: { file: string; module: string }[] = [
   // Los textos de la opción viven en un módulo solo de servidor (no en auth-copy, que va al navegador de todos); solo los lee la pantalla del desafío.
   { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/backup-copy" },
   // «Volver al superadmin» del área privada (D-094): componente de SERVIDOR que solo emite el enlace si isAdminViewer() dice que es un
-  // administrador verificado (sesión + la MISMA decisión pura decideAdminAccess; nunca redirige, nunca lanza, sin service_role). A un
-  // no-admin no se le entrega nada (tests/unit/admin-back-link.test.ts). Es el único acceso de la web/plataforma a la administración.
+  // administrador verificado. OJO: viewer NO es un módulo puro como access o facts: lee la sesión del usuario (getUser, getClaims) y su fila de staff por RLS, y aplica la MISMA decisión pura
+  // decideAdminAccess; nunca redirige, nunca lanza, sin service_role ni «server-only». A un no-admin no se le entrega nada (tests/unit/admin-back-link.test.ts).
   { file: "components/app/AdminBackLink.tsx", module: "server/admin/viewer" },
   // La acción de la contraseña de emergencia (revisada en SERVICE_CLIENT_ALLOWED) decide con las mismas piezas puras y compara la contraseña.
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/access" },
@@ -402,7 +402,7 @@ describe("(b) lista cerrada de quién importa el cliente de servicio, la adminis
     for (const e of SERVER_ADMIN_EXCEPTIONS) expect(importsOf(e.file), e.file).toContain(e.module);
   });
 
-  it("los módulos puros que importan fuera del panel no usan el cliente de servicio ni «server-only»", () => {
+  it("los módulos de administración que se importan fuera del panel (puros, o con solo la sesión del usuario) no usan el cliente de servicio ni «server-only»", () => {
     for (const e of SERVER_ADMIN_EXCEPTIONS) {
       const src = readSrc(`${e.module}.ts`);
       expect(usesServiceClient(src), e.module).toBe(false);

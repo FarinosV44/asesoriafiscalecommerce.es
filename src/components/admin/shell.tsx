@@ -94,7 +94,7 @@ export async function AdminShell({ current, children }: { current: Section; chil
       <span aria-hidden="true" className="adm-avatar">{initial}</span>
       <div className="min-w-0">
         <p className="text-ink-900 text-sm leading-tight font-semibold">Superadministrador</p>
-        <p className="text-ink-500 mt-0.5 text-xs [overflow-wrap:anywhere]">{email.replace("@", "@\u200b")}{mfaRequired(process.env) ? " · segundo factor activo" : ""}</p>
+        <p className="text-ink-500 mt-0.5 text-xs [overflow-wrap:anywhere]">{email}{mfaRequired(process.env) ? " · segundo factor activo" : ""}</p>
       </div>
     </div>
   );

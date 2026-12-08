@@ -5,7 +5,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ADMIN_OK, DENIED, harness, type Harness } from "./helpers/admin-session";
 
@@ -21,22 +21,43 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, g
 const { AdminBackLink } = await import("@/components/app/AdminBackLink");
 const { isAdminViewer } = await import("@/server/admin/viewer");
 
-/** Admin verificado al que solo le falta el segundo factor reciente: ve el enlace (el panel lo lleva al desafío). */
+/**
+ * Admin verificado al que solo le falta el segundo factor reciente (mfa-required): ve el enlace (el panel lo lleva al desafío).
+ * Los de factor sin vincular, con uno de más o sin ninguno (mfa-bootstrap) NO lo ven: sin enlace, se entra por /admin/.
+ */
 const ONLY_MFA_PENDING = new Set([
   "administrador con sesión aal1 (sin segundo factor)",
   "administrador aal2 con el TOTP de hace 13 horas",
   "administrador aal2 sin marca de tiempo del TOTP",
-  "administrador con un segundo factor TOTP inscrito después del rol",
-  "administrador cuyo único factor no es el vinculado",
-  "administrador con la fila de staff sin factor vinculado",
-  "administrador sin ningún factor",
 ]);
 
 const root = path.resolve(import.meta.dirname, "../..");
-const render = async () => renderToStaticMarkup(await AdminBackLink({}));
+const render = async (lang: "es" | "en" = "es") => renderToStaticMarkup(await AdminBackLink({ lang }));
+
+/** Una sesión que cuenta las llamadas a getClaims y a la tabla de staff (lo que un cliente corriente no debe provocar). */
+const counted = (s: Parameters<typeof harness>[0], staffError = false) => {
+  const inner = harness(s);
+  let calls = 0;
+  const create = async () => {
+    const sess = (await inner.createSessionClient()) as { auth: { getUser: () => Promise<unknown>; getClaims: () => Promise<unknown> }; from: (t: string) => unknown };
+    return {
+      auth: { getUser: sess.auth.getUser, getClaims: async () => (calls++, sess.auth.getClaims()) },
+      from: (t: string) => {
+        calls++;
+        return staffError ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: "42P01" } }) }) }) } : sess.from(t);
+      },
+    };
+  };
+  return { harness: { ...inner, createSessionClient: create } as Harness, calls: () => calls };
+};
 
 beforeEach(() => {
   h = harness(ADMIN_OK);
+  delete process.env.ADMIN_EMAILS;
+});
+afterEach(() => {
+  delete process.env.ADMIN_EMAILS;
+  vi.restoreAllMocks();
 });
 
 describe("isAdminViewer: nunca redirige, nunca lanza y no toca el cliente de servicio", () => {
@@ -48,6 +69,32 @@ describe("isAdminViewer: nunca redirige, nunca lanza y no toca el cliente de ser
     h = harness(scenario);
     await expect(isAdminViewer()).resolves.toBe(ONLY_MFA_PENDING.has(name));
     expect(h.serviceTouched()).toBe(false);
+  });
+  it("el correo sin confirmar corta antes de getClaims y de la tabla de staff", async () => {
+    const c = counted({ name: "x", staff: { role: "admin", active: true, totp_factor_id: null }, emailConfirmed: false });
+    h = c.harness;
+    await expect(isAdminViewer()).resolves.toBe(false);
+    expect(c.calls()).toBe(0);
+  });
+  it("con ADMIN_EMAILS definida, un correo que no está corta antes de getClaims y de staff; uno que está sigue su camino", async () => {
+    process.env.ADMIN_EMAILS = "otra@example.org";
+    const out = counted(ADMIN_OK);
+    h = out.harness;
+    await expect(isAdminViewer()).resolves.toBe(false);
+    expect(out.calls()).toBe(0);
+    process.env.ADMIN_EMAILS = "Admin@Example.test, otra@example.org";
+    const inn = counted(ADMIN_OK);
+    h = inn.harness;
+    await expect(isAdminViewer()).resolves.toBe(true);
+    expect(inn.calls()).toBeGreaterThan(0);
+  });
+  it("un fallo al leer staff se deniega sin registrar nada (se pasa por cada página del área privada)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    h = counted(ADMIN_OK, true).harness;
+    await expect(isAdminViewer()).resolves.toBe(false);
+    expect(spy).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
   });
   it("si la lectura de la sesión falla, responde que no", async () => {
     h = { ...harness(ADMIN_OK), createSessionClient: async () => Promise.reject(new Error("caída")) };
@@ -69,9 +116,18 @@ describe("AdminBackLink: lo que recibe cada visitante", () => {
     expect(html).toContain('href="/admin/"');
     expect(html).toContain("Volver al superadmin");
   });
+  it("el texto sigue el idioma de la plataforma", async () => {
+    const en = await render("en");
+    expect(en).toContain("Back to superadmin");
+    expect(en).not.toContain("Volver");
+  });
   it("a un administrador con el segundo factor pendiente también (el panel lo lleva al desafío)", async () => {
     h = harness(DENIED.find((s) => s.name === "administrador con sesión aal1 (sin segundo factor)")!);
     expect(await render()).toContain('href="/admin/"');
+  });
+  it("un administrador con el factor sin vincular (mfa-bootstrap) no ve el enlace", async () => {
+    h = harness(DENIED.find((s) => s.name === "administrador sin ningún factor")!);
+    expect(await render()).toBe("");
   });
 });
 
@@ -80,7 +136,9 @@ describe("el enlace nunca viaja en un paquete de cliente", () => {
   const src = (f: string) => readFileSync(f, "utf8");
 
   it("AdminBackLink es un componente de servidor y el área privada lo monta en la barra lateral y en el menú móvil", () => {
-    expect(src(path.join(root, "src/components/app/AdminBackLink.tsx"))).not.toMatch(/["']use client["']/);
+    const back = src(path.join(root, "src/components/app/AdminBackLink.tsx"));
+    expect(back).not.toMatch(/["']use client["']/);
+    expect(back).toMatch(/^import "server-only";/m);
     const layout = src(path.join(root, "src/app/(plataforma)/app/(shell)/layout.tsx"));
     expect(layout).toContain('import { AdminBackLink } from "@/components/app/AdminBackLink"');
     expect(layout.match(/<AdminBackLink\b/g)).toHaveLength(2);

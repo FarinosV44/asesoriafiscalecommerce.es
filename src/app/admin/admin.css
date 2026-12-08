@@ -243,8 +243,8 @@
     box-shadow: var(--adm-shadow);
   }
 }
-/* Boxes the pages draw by hand (a bordered white block) take the same corner. */
-.adm-main [class~="border"][class~="border-sand-300"][class~="bg-white"] {
+/* Notices and blocks the pages draw by hand (a bordered white div or paragraph) take the same corner. Buttons are left out: a selected toggle has another border colour and would not match its siblings. */
+.adm-main :where(p, div, section, aside)[class~="border"][class~="border-sand-300"][class~="bg-white"] {
   border-radius: 8px;
 }
 
@@ -725,8 +725,9 @@
 }
 
 /*
- * Tables: a sticky head over a hairline, zebra rows, a tinted hover. The wrapper scrolls on both axes
- * (long lists keep their head in view; wide ones scroll sideways), so it takes a height cap.
+ * Tables: a sticky head over a hairline, zebra rows, a tinted hover. A wrapper that opts in with tabindex (the long
+ * lists: role="region", focusable, so the keyboard can scroll it) also takes a height cap and keeps its head in view;
+ * the others only scroll sideways.
  */
 .adm-main div.overflow-x-auto:has(> table) {
   /* Contains the sr-only text of the head, which would otherwise widen the page. */
@@ -735,7 +736,19 @@
   border: 1px solid var(--color-sand-300);
   border-radius: 8px;
   box-shadow: var(--adm-shadow);
+}
+.adm-main div.overflow-x-auto[tabindex]:has(> table) {
   max-height: min(75dvh, 52rem);
+  scroll-padding-top: 2.75rem; /* the sticky head */
+}
+.adm-main div.overflow-x-auto[tabindex]:focus-visible {
+  outline-offset: -3px;
+}
+/* An anchor or a focused field scrolled into view does not hide under the sticky top bar. */
+@media (min-width: 48rem) {
+  html:has(.adm-header) {
+    scroll-padding-top: 4rem;
+  }
 }
 /* Inside a card (Panel flush) the card draws the frame: the table sits flush in it. */
 .adm-panel-body > div.overflow-x-auto:has(> table) {
@@ -773,8 +786,8 @@
   padding: 0.625rem 0.875rem;
   vertical-align: top;
 }
-/* References and codes (ECC-20261207-A1B2C3) read as one token. */
-.adm-main div.overflow-x-auto > table .font-mono {
+/* The reference link of a row (ECC-20261207-A1B2C3) reads as one token; paths, ids and JSON cells keep wrapping. */
+.adm-main div.overflow-x-auto > table a.font-mono {
   white-space: nowrap;
 }
 .adm-main div.overflow-x-auto > table tbody tr:last-child td {
@@ -806,6 +819,17 @@
   .adm .adm-nav-link {
     font-size: 16px;
     min-height: 2.75rem;
+  }
+  .adm .adm-nav-group {
+    min-height: 2.75rem;
+  }
+  .adm .adm-nav-link-rail {
+    min-width: 2.75rem;
+    width: 2.75rem;
+  }
+  .adm .adm-icon-button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

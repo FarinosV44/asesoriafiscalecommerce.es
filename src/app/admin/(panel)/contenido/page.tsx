@@ -47,7 +47,7 @@ export default async function ContentPage() {
       </Panel>
 
       <Panel className="mt-5" title={`${c.rows.length} páginas de contenido`} flush>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Páginas de contenido, desplazable">
           <table>
             <thead>
               <tr>
