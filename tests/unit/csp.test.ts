@@ -110,13 +110,13 @@ describe("upgrade-insecure-requests", () => {
 });
 
 describe("isStrictCspPath", () => {
-  it.each(["/app/", "/app", "/app/paises/", "/admin/", "/admin/solicitudes/", "/interno/solicitudes/", "/%69nterno/", "/acceso/", "/acceso/mfa/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/invitacion/", "/invitacion/continuar/", "/auth/confirm/", "/planes/", "/planes", "/en/plans/", "/en/plans", "/EN/Plans/", "/en/%70lans/"])(
+  it.each(["/app/", "/app", "/app/paises/", "/admin/", "/admin/solicitudes/", "/interno/solicitudes/", "/%69nterno/", "/acceso/", "/acceso/mfa/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/invitacion/", "/invitacion/continuar/", "/oferta/", "/oferta/continuar/", "/%6Fferta/continuar/", "/auth/confirm/", "/planes/", "/planes", "/en/plans/", "/en/plans", "/EN/Plans/", "/en/%70lans/"])(
     "%s es estricta",
     (p) => expect(isStrictCspPath(p)).toBe(true),
   );
   it.each([
     "/", "/herramientas/", "/tarifas/", "/presupuesto/", "/embed/calendario-fiscal-ecommerce/", "/api/leads/",
-    "/applet/", "/application/", "/administracion/", "/acceso-denegado/", "/planes-de-precios/", "/auth/callback/", "/x/app/", "/nf-404/", "/en/", "/en/plansx/", "/fr/plans/", "/en/tools/",
+    "/applet/", "/application/", "/ofertas/", "/oferta-especial/", "/administracion/", "/acceso-denegado/", "/planes-de-precios/", "/auth/callback/", "/x/app/", "/nf-404/", "/en/", "/en/plansx/", "/fr/plans/", "/en/tools/",
   ])("%s es laxa", (p) => expect(isStrictCspPath(p)).toBe(false));
 });
 
@@ -135,7 +135,7 @@ describe("rutas codificadas, con mayúsculas o con barras repetidas (falla cerra
 });
 
 describe("rutas sin indexar y sin analítica", () => {
-  it.each(["/app/", "/admin/", "/acceso/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/invitacion/", "/invitacion/continuar/", "/auth/callback/", "/auth/confirm/", "/nf-404/", "/%61uth/callback/"])(
+  it.each(["/app/", "/admin/", "/acceso/", "/registro/", "/recuperar/", "/aceptar-condiciones/", "/invitacion/", "/invitacion/continuar/", "/oferta/", "/oferta/continuar/", "/auth/callback/", "/auth/confirm/", "/nf-404/", "/%61uth/callback/"])(
     "%s: noindex y sin analítica",
     (p) => {
       expect(isNoindexPath(p)).toBe(true);

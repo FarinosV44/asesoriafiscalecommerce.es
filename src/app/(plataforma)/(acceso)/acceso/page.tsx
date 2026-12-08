@@ -7,6 +7,7 @@ import { googleAuthEnabled } from "@/lib/auth/google";
 import { firstNext, withNext } from "@/lib/auth/next";
 import { platformLang } from "@/lib/platform-i18n";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { offerPrefillEmail } from "@/server/offers/prefill";
 
 export async function generateMetadata(): Promise<Metadata> {
   const c = authCopy(await platformLang());
@@ -22,6 +23,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const sp = await searchParams;
   const deleted = sp.cuenta === "borrada";
   const next = firstNext(sp.next);
+  // Vuelta a una oferta: el correo del destinatario, precargado en el servidor (docs/OFFERS.md, O3).
+  const prefill = await offerPrefillEmail(next);
   return (
     <AuthShell
       lang={lang}
@@ -43,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       )}
       {isSupabaseConfigured() ? (
         <Suspense>
-          <AuthForm lang={lang} mode="signin" googleEnabled={googleAuthEnabled()} />
+          <AuthForm lang={lang} mode="signin" googleEnabled={googleAuthEnabled()} initialEmail={prefill} />
         </Suspense>
       ) : (
         <p className="border-sand-300 bg-cream-100 text-ink-700 rounded-lg border p-4">{c.unavailable}</p>

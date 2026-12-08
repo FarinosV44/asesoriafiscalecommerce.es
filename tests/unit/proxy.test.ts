@@ -92,6 +92,10 @@ describe("decideProxy: /app y Markdown", () => {
     for (const p of ["/invitacion/continuar/", "/invitacion/continuar", "/%69nvitacion/continuar/"]) expect(decideProxy(input(p), {}), p).toEqual({ action: "private", area: "invitation" });
     for (const p of ["/invitacion/", `/invitacion/${"k".repeat(43)}/`, "/invitacion/continuar/otra/"]) expect(decideProxy(input(p), {}), p).toEqual({ action: "next" });
   });
+  it("OFFERS O3: /oferta/continuar/ (exacta) solo refresca la sesión; /oferta/<token>/ pasa tal cual (la ruta cambia el token por la cookie)", () => {
+    for (const p of ["/oferta/continuar/", "/oferta/continuar", "/%6Fferta/continuar/", "/OFERTA/continuar/"]) expect(decideProxy(input(p), {}), p).toEqual({ action: "private", area: "offer" });
+    for (const p of ["/oferta/", `/oferta/${"k".repeat(43)}/`, "/oferta/continuar/otra/", "/ofertas/"]) expect(decideProxy(input(p), {}), p).toEqual({ action: "next" });
+  });
   it("Markdown por Accept en páginas públicas, igual que antes", () => {
     const md = { accept: "text/markdown, text/html;q=0.5" };
     expect(decideProxy(input("/", md), {})).toEqual({ action: "markdown", target: "/api/md/index/" });
@@ -182,6 +186,25 @@ describe("proxy() de punta a punta (NextRequest)", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
     check(await proxy(req("/invitacion/continuar/")));
+  });
+
+  it("OFFERS O3: /oferta/continuar/ y /oferta/<token>/ no redirigen a nadie y llevan noindex, no-store, no-referrer y CSP con nonce", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proyecto.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-publica-de-prueba");
+    const check = (res: Response) => {
+      expect(res.status).toBe(200);
+      expect(res.headers.get("location")).toBeNull();
+      expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(getScriptNonceFromHeader(res.headers.get("content-security-policy")!)).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    };
+    check(await proxy(req("/oferta/continuar/")));
+    session.user = { id: "u1", factors: [{ factor_type: "totp", status: "verified" }] };
+    session.aal = "aal1";
+    check(await proxy(req("/oferta/continuar/")));
+    check(await proxy(req(`/oferta/${"k".repeat(43)}/`)));
+    expect(session.staffReads).toBe(0);
   });
 
   it("/admin anónimo con Basic Auth: reescritura a la 404 fija, igual para cualquier subruta", async () => {

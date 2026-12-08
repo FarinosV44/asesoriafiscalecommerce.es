@@ -60,5 +60,27 @@ export function defaultIntroLabel(lang: OfferLang): string {
   return lang === "es" ? "Precio reducido de entrada" : "Introductory reduced price";
 }
 
+const DEFAULT_LABEL: Record<OfferLang, RegExp> = {
+  es: /^(Descuento del paquete|Precio reducido de entrada)\b/,
+  en: /^(Package discount|Introductory reduced price)\b/,
+};
+
+/**
+ * Idioma de una oferta guardada (no se guarda: docs/OFFERS.md, D-089), para la página pública. Se infiere de los textos que pone el
+ * sistema: los rótulos por defecto del descuento y del precio de entrada y los del catálogo (`catalogLabels`, en los dos idiomas). Gana el
+ * idioma con más coincidencias; sin ninguna, o empatados, null (quien llama usa entonces el idioma de la plataforma).
+ */
+export function inferOfferLang(items: readonly { description: string }[], catalogLabels: readonly Record<OfferLang, string>[] = []): OfferLang | null {
+  const es = new Set(catalogLabels.map((l) => l.es));
+  const en = new Set(catalogLabels.map((l) => l.en));
+  let votes = 0;
+  for (const i of items) {
+    const d = i.description.trim();
+    if (DEFAULT_LABEL.es.test(d) || (es.has(d) && !en.has(d))) votes--;
+    else if (DEFAULT_LABEL.en.test(d) || (en.has(d) && !es.has(d))) votes++;
+  }
+  return votes > 0 ? "en" : votes < 0 ? "es" : null;
+}
+
 /** Un importe negativo («−100,00 €») para mostrar un descuento en céntimos positivos. */
 export const minusCents = (cents: number, lang: OfferLang): string => `−${formatCents(cents, lang)}`;

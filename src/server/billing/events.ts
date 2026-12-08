@@ -5,6 +5,10 @@ import { expireOtherControlSessions } from "./checkout";
 import { closedErrorCode } from "./error-code";
 import { markServicePaymentExpired, markServicePaymentFailed, markServicePaymentPaid, markServicePaymentRefunded } from "./service-payments";
 import { subscriptionIdOfInvoice, syncSubscription } from "./sync";
+import { liveDeliverDeps, runAfterResponse } from "@/server/email/account-emails";
+import { notifyTeamOffer } from "@/server/offers/notify";
+import type { OfferDb } from "@/server/offers/service";
+import { handleOfferEvent, type OfferWebhookDeps } from "@/server/offers/webhook";
 
 /**
  * Proceso de un evento de Stripe, común al webhook y al reproceso (reintentos automáticos y botón del admin).
@@ -23,6 +27,8 @@ export interface BillingDeps {
   stripe: Stripe;
   db: SupabaseClient;
   now?: () => Date;
+  /** Aviso al equipo de una oferta pagada (pruebas); por defecto, correo interno tras responder (src/server/offers/notify.ts). */
+  notifyOfferPaid?: OfferWebhookDeps["notifyPaid"];
 }
 
 export type EventOutcome = "processed" | "duplicate" | "in_progress" | "failed" | "claim_error";
@@ -63,9 +69,22 @@ export function retrieveSubscription(s: Stripe, id: string): Promise<Stripe.Subs
   return s.subscriptions.retrieve(id);
 }
 
+/** Dependencias del enrutado de ofertas a partir de las del cobro (mismo Stripe y mismo cliente de service_role). */
+function offerDeps(deps: BillingDeps): OfferWebhookDeps {
+  return {
+    stripe: deps.stripe,
+    offers: { db: deps.db as unknown as OfferDb },
+    notifyPaid: deps.notifyOfferPaid ?? ((input) => runAfterResponse(() => notifyTeamOffer(liveDeliverDeps(), "paid", input))),
+  };
+}
+
 export async function handleEvent(deps: BillingDeps, event: Stripe.Event): Promise<void> {
   const { stripe: s, db } = deps;
   const now = (deps.now ?? (() => new Date()))();
+  // Ofertas personalizadas PRIMERO (docs/OFFERS.md, O3, F5): un evento de oferta no pasa por el plan Control ni por los cobros de
+  // servicios. Excepción: charge.refunded sigue abajo para cerrar también la fila de service_payments que el webhook creó al cobrar.
+  const offerRoute = await handleOfferEvent(offerDeps(deps), event);
+  if (offerRoute === "handled" && event.type !== "charge.refunded") return;
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {
