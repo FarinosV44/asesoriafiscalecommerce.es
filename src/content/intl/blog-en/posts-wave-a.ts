@@ -110,6 +110,8 @@ const src = {
   ppwr: { label: "Regulation (EU) 2025/40 on packaging and packaging waste (EUR-Lex)", url: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32025R0040" },
   weeeDecree: { label: "Royal Decree 110/2015 on waste electrical and electronic equipment (BOE, in Spanish)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2015-1762" },
   batteries: { label: "Regulation (EU) 2023/1542 on batteries and waste batteries (EUR-Lex)", url: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32023R1542" },
+  miteco: { label: "Producer Register, packaging section (MITECO, in Spanish)", url: "https://www.miteco.gob.es/es/calidad-y-evaluacion-ambiental/temas/prevencion-y-gestion-residuos/prevencion-y-gestion-residuos/registro-productores-producto-seccion-envases.html" },
+  bmukn: { label: "German Federal Environment Ministry, suspension of the authorised representative rule (4 December 2026, in German)", url: "https://www.bundesumweltministerium.de/ME12010" },
   marketSurveillance: { label: "Regulation (EU) 2019/1020 on market surveillance and compliance of products (EUR-Lex)", url: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32019R1020" },
   textiles: { label: "Directive (EU) 2025/1892 on extended producer responsibility for textiles (EUR-Lex)", url: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32025L1892" },
 } as const;
@@ -136,7 +138,7 @@ const raw = [
     highlights: [
       "Foreign entities receive an NIF that starts with the letter N",
       "The request is made with form 036; an individual who has no NIF first files form 030",
-      "Documents issued abroad need a Spanish translation and an apostille or legalisation",
+      "Documents issued abroad may need a Spanish translation, and must be legalised or apostilled",
       "A non-EU company registering for VAT must appoint a representative with a Spanish tax domicile",
     ],
     sections: [
@@ -156,7 +158,7 @@ const raw = [
       {
         h2: "What the number looks like",
         body: [
-          "A company NIF has nine characters: one letter, seven digits and a control character. The letter shows the kind of entity. For foreign entities the AEAT states that the NIF starts with the letter N. The AEAT also notes that when a non-resident entity operates in Spain through permanent establishments with clearly separate activities and separate management, each establishment must request an NIF different from the one assigned to the non-resident entity.",
+          "A company NIF has nine characters: one letter, seven digits and a control character. The letter shows the kind of entity. For foreign entities the AEAT states that the NIF starts with the letter N. A permanent establishment of a non-resident entity in Spain gets an NIF that starts with the letter W (AEAT, composition of the NIF). The AEAT also notes that when a non-resident entity operates in Spain through permanent establishments with clearly separate activities and separate management, each establishment must request an NIF different from the one assigned to the non-resident entity.",
           "Your Spanish VAT number is the NIF with the prefix ES. The AEAT ties the VIES listing to the assignment of that VAT number through the register of intra-EU operators (ROI), so a plain NIF is not yet a number you can quote to EU customers or suppliers.",
         ],
         table: {
@@ -182,7 +184,7 @@ const raw = [
             ["1. Confirm the trigger", "Check that you will carry out operations taxable in Spain or otherwise have a Spanish tax obligation.", "Spanish VAT Act, art. 164"],
             [
               "2. Prepare the corporate documents",
-              "Gather the documents that prove the company exists and who can sign. The AEAT lists the exact documents by type of entity, so confirm the list for your structure before you start. Documents not issued in Spain must be translated into Spanish and shown to be authentic.",
+              "Gather the documents that prove the company exists and who can sign. The AEAT lists the exact documents by type of entity, so confirm the list for your structure before you start. Documents not in an official language of Spain may have to be translated into Spanish (or another official language of Spain), and a legalised or apostilled copy is required.",
               "AEAT, form 036 guide, foreign entities",
             ],
             [
@@ -205,7 +207,7 @@ const raw = [
             ["8. Check VIES", "Once the number is assigned, the operator appears in VIES. Look it up there and save the result with the date.", "AEAT; European Commission, VIES"],
           ],
         },
-        cta: { text: "Not sure which of these steps your company needs? Tell us where your stock is and where you sell.", label: "Ask for a quote", href: "/en/quote/" },
+        cta: { text: "Not sure which of these steps your company needs? Tell us where your stock is and where you sell.", label: "Get an instant quote", href: "/en/quote/instant/" },
       },
       {
         h2: "Who has to appoint a representative in Spain",
@@ -220,7 +222,7 @@ const raw = [
           "This is an illustration, not a real client. A US company sells garden tools through its own website. It stores stock with a logistics provider in Spain and ships from there to consumers in Spain. The goods are in Spain when dispatch begins, so under the VAT Directive (art. 32) these sales take place in Spain and carry Spanish VAT.",
           "Because the company is established outside the EU, it needs a representative with a Spanish tax domicile (VAT Act, art. 164). The file then needs translated and apostilled corporate documents, form 030 for the individual who signs if that person has no NIF, and form 036 for the company. If the company later moves stock to a warehouse in another EU country, that transfer counts as an intra-EU operation (Directive, arts. 17 and 21) and the company also needs the ROI entry.",
         ],
-        cta: { text: "Stock in Spain and a company outside the EU? We map your registrations before the first pallet arrives.", label: "See Spanish VAT registration", href: "/en/vat-registration-spain/" },
+        cta: { text: "Stock in Spain and a company outside the EU? We set out the registrations you need.", label: "See Spanish VAT registration", href: "/en/vat-registration-spain/" },
       },
     ],
     provider: "mixto",
@@ -231,7 +233,7 @@ const raw = [
         a: "Not for distance sales you declare through the OSS: under the Union scheme you are identified for VAT in one Member State only (Directive, art. 369d). Stock in Spain, local sales or imports in your own name change that, and so does anything outside the scheme.",
       },
       { q: "Does the person who signs for the company need a Spanish NIF?", a: "If the individual acting as the representative of the entity has no Spanish NIF, the AEAT says they must first request one with form 030." },
-      { q: "In which language do the documents have to be?", a: "Documents not issued in Spain must be translated into Spanish and show they are authentic. The AEAT may require a translation into Spanish or another official language of Spain." },
+      { q: "In which language do the documents have to be?", a: "Documents may have to be translated into Spanish (or another official language of Spain), and they must be legalised or apostilled. The AEAT can require the translation when the document is written in a language that is not official in Spain, and an official translation can be made by a sworn translator or through consular or diplomatic representations." },
       { q: "Can ECC apply for the NIF for us?", a: "We prepare and file the application. The quote sets out what we do and what you provide. Representation mandates are accepted case by case, after we have checked the scope of the engagement." },
     ],
     sources: [src.aeatIdentification, src.aeatForeignEntityDocs, src.aeatNifLegalEntities, src.aeatRoi, src.aeatIntraAcquisitions, src.vatAct, src.directive, src.vies],
@@ -273,7 +275,7 @@ const raw = [
         h2: "The rule behind everything: where the goods are",
         body: [
           "Under the VAT Directive, when goods are dispatched or transported to the customer, the place of supply is where the goods are located when dispatch begins (art. 32). The main exception is the intra-EU distance sale to a consumer: its place of supply is where dispatch ends (art. 33), which moves the VAT to the country of the customer.",
-          "For a seller with stock in Spain this gives four common situations. The table is a simplification. The 10,000 euro threshold of art. 59c applies only to sellers established in a single Member State, so it may not be available to you.",
+          "For a seller with stock in Spain this gives four common situations. The table is a simplification. The 10,000 euro threshold of art. 59c applies only to sellers established in a single Member State, for goods dispatched from that Member State, so it may not be available to you.",
         ],
         table: {
           caption: "Four common situations for stock held in or outside Spain",
@@ -302,7 +304,7 @@ const raw = [
         h2: "Moving your own stock between countries",
         body: [
           "The Directive treats the transfer by a taxable person of goods from his business assets to another Member State as a supply of goods for consideration (art. 17). It treats the use of goods that the same person dispatched from another Member State as an intra-Community acquisition (art. 21). The practical result is that you need a VAT number in the destination country even if no customer there has bought anything yet.",
-          "On the Spanish side, the AEAT lists transfers of goods dispatched from Spanish VAT territory under consignment-stock arrangements among the operations reported on form 349. How your own transfers are reported depends on the case, so we check it before the first movement.",
+          "On the Spanish side, the AEAT lists transfers of goods dispatched from Spanish VAT territory under consignment-stock arrangements among the operations reported on form 349. In Spain a transfer of your own goods to another Member State is treated as a supply (VAT Act, art. 9.3) that is exempt as an intra-EU supply (art. 25.Tres), subject to the exclusions in art. 9.3, and is normally reported on form 349. We confirm the reporting in the other country.",
         ],
         bullets: [
           "In which countries can your inventory sit at any time?",
@@ -366,7 +368,7 @@ const raw = [
     quote: { services: ["vat", "tax"], channel: "amazon_paneu" },
     review: review(
       "Spain / EU",
-      "Confirm: (1) how stock transfers are reported in Spain (form 349 and other reporting) for own goods, beyond the consignment-stock case the AEAT page lists; (2) the effect of art. 14a(2) on the registration obligations of the seller; (3) the national rules in each country mentioned. Programme features of any marketplace are deliberately not described.",
+      "Confirm: (1) the reading of arts. 9.3 and 25.Tres of the VAT Act for own-goods transfers, and how they are reported in Spain and in the other country; (2) the effect of art. 14a(2) on the registration obligations of the seller; (3) the national rules in each country mentioned. Programme features of any marketplace are deliberately not described.",
     ),
     article: {
       publishedAt: PUBLISHED,
@@ -392,7 +394,7 @@ const raw = [
     highlights: [
       "The Union OSS covers intra-EU distance sales to consumers, not local sales from local stock",
       "You register for the OSS in one Member State and file one quarterly return",
-      "The 10,000 euro threshold is only for sellers established in a single Member State",
+      "The 10,000 euro threshold is only for sellers established in a single Member State, for goods dispatched from it",
       "Stock in Spain, a local sale or an import in your own name needs a Spanish registration",
     ],
     sections: [
@@ -421,9 +423,9 @@ const raw = [
       },
       {
         h2: "The 10,000 euro threshold",
-        callout: { tone: "rule", title: "Only for single-State sellers", text: "The 10,000 euro threshold (Directive, art. 59c) is available only to a supplier established in one Member State. A company established outside the EU does not meet that condition." },
+        callout: { tone: "rule", title: "Only for single-State sellers", text: "The 10,000 euro threshold (Directive, art. 59c) is available only to a supplier established in one Member State, for goods dispatched from that Member State. A company established outside the EU does not meet that condition." },
         body: [
-          "The Directive lets a supplier keep taxing intra-EU distance sales in its home country until the total of its cross-border sales passes 10,000 euros. The condition is that the supplier is established, or has its permanent address or usual residence, in only one Member State, and that the total does not exceed 10,000 euros (excluding VAT) in the current or the preceding calendar year (art. 59c). Once the threshold is exceeded, the general destination rule applies.",
+          "The Directive lets a supplier keep taxing intra-EU distance sales in its home country until the total of its cross-border sales passes 10,000 euros. The condition is that the supplier is established, or has its permanent address or usual residence, in only one Member State, that the goods are dispatched from that Member State, and that the total does not exceed 10,000 euros (excluding VAT) in the current or the preceding calendar year (art. 59c). Once the threshold is exceeded, the general destination rule applies.",
           "A company established outside the EU does not meet the condition of being established in a single Member State, so for such a company the destination rule applies from the first sale. This follows the wording of the Directive. We confirm it with you for your structure.",
         ],
       },
@@ -437,7 +439,7 @@ const raw = [
             ["What sales does it cover?", "Intra-EU distance sales to consumers, domestic supplies by marketplaces under art. 14a(2), and consumer services", "Sales that take place in Spain, for example from stock held in Spain, and operations such as imports in your own name"],
             ["Where do you register?", "One Member State of identification, which for a non-EU company is where dispatch begins", "With the Spanish Tax Agency"],
             ["What do you file?", "One quarterly OSS return (in Spain, form 369), even for a quarter without operations", "Periodic Spanish VAT returns for the sales located in Spain"],
-            ["Is there a threshold?", "10,000 euros, only for a seller established in a single Member State", "No sales threshold for the sales that take place in Spain"],
+            ["Is there a threshold?", "10,000 euros, only for a seller established in a single Member State, for goods dispatched from it", "No sales threshold for the sales that take place in Spain"],
             ["Typical trigger", "You ship from one EU country to consumers in other EU countries", "Stock in Spain, local sales, imports, or moving your own stock into Spain"],
           ],
         },
@@ -459,7 +461,7 @@ const raw = [
         q: "Can I use the OSS and skip the Spanish registration if my stock is in Spain?",
         a: "Not for sales to customers in Spain made from that stock. The OSS covers cross-border distance sales and certain marketplace supplies. A sale from Spanish stock to a Spanish customer is local and needs a Spanish registration.",
       },
-      { q: "Is the 10,000 euro threshold per country?", a: "No. Under art. 59c of the Directive it is a single threshold for the total value of your cross-border supplies, and it applies only if you are established in one Member State." },
+      { q: "Is the 10,000 euro threshold per country?", a: "No. Under art. 59c of the Directive it is a single threshold for the total value of your cross-border supplies, and it applies only if you are established in one Member State and the goods are dispatched from that Member State." },
       { q: "How often is the OSS return filed?", a: "Quarterly for the Union scheme, by the end of the month after the quarter. The page of the AEAT on form 369 says the return is also due when there were no operations in the period." },
       {
         q: "Does a non-EU company that only uses the OSS also need a representative?",
@@ -523,7 +525,7 @@ const raw = [
         h2: "The IOSS: what you need to know",
         callout: { tone: "note", title: "The 150 euro limit is still in force", text: "On 9 November 2026 the Commission welcomed a Council general approach to remove the limit from 1 July 2028. It is not law yet." },
         body: [
-          "A business established outside the EU has to appoint an intermediary established in the EU to use the IOSS. The Commission makes one exception, for a business in a third country that has a VAT recovery agreement with the EU and ships only from that country. Do not assume it applies to your country, and check with us before you rely on it. The intermediary registers each represented business and obtains an IOSS number for it.",
+          "A business established outside the EU has to appoint an intermediary established in the EU to use the IOSS. The Commission makes one exception, for a business established in a third country that has a VAT mutual-assistance agreement with the EU and ships only from that country. The Commission gives Norway as its example, and the exception currently covers only Norway. Check with us before you rely on it for any other country. The intermediary registers each represented business and obtains an IOSS number for it.",
           "The 150 euro limit is under review. On 9 November 2026 the Commission reported that Member States had reached a general approach in the Council to remove it. The text still needs formal adoption, the European Parliament is to be consulted again, and the new rules would apply from 1 July 2028 with the EU Customs Data Hub. Until then, the limit stays in force.",
         ],
       },
@@ -534,7 +536,7 @@ const raw = [
           "Council Regulation (EU) 2026/382 ends the customs-duty exemption for low-value consignments. From 1 July 2026 to 1 July 2028 a temporary duty of 3 euros applies to consignments with an intrinsic value of 150 euros or less, whatever the VAT route (IOSS, special arrangement or standard import VAT). The European Commission defines an article as the goods in a consignment that share the same tariff classification, description and, where relevant, origin, and applies the 3 euros per declaration line.",
           "The AEAT, in a note of 30 April 2026 based on draft implementing texts that were still subject to change before adoption, says the duty is 3 euros per line of the declaration, not per parcel, and that goods sharing tariff classification, description and, where relevant, origin can be grouped on one line. It applies to B2C distance sales shipped from outside the EU customs territory, including purchases by consumers in the Canary Islands. Check the final texts before you plan your declarations.",
         ],
-        cta: { text: "Selling from outside the EU and unsure which route fits your parcels?", label: "Ask for a quote", href: "/en/quote/" },
+        cta: { text: "Selling from outside the EU and unsure which route fits your parcels?", label: "Get an instant quote", href: "/en/quote/instant/" },
       },
       {
         h2: "EORI: the customs number",
@@ -560,7 +562,7 @@ const raw = [
         body: [
           "This is an illustration, not a real client. A UK brand sells cushions and throws on its own website. Most orders are below 150 euros and go from the UK to Spain by parcel. The brand looks at the IOSS, which needs an EU intermediary, and it plans for the 3 euro duty per declaration line from 1 July 2026. Later it wants a faster delivery promise and sends a pallet to a logistics provider in Spain. From that moment, sales from that stock are Spanish sales: it registers for Spanish VAT with a representative, and packaging and product-safety duties apply to what it stores there.",
         ],
-        cta: { text: "Moving from parcel shipments to stock in Spain? We set out the registrations before the pallet leaves.", label: "See Spanish VAT registration", href: "/en/vat-registration-spain/" },
+        cta: { text: "Moving from parcel shipments to stock in Spain? We set out the registrations you need.", label: "See Spanish VAT registration", href: "/en/vat-registration-spain/" },
       },
     ],
     provider: "mixto",
@@ -572,7 +574,7 @@ const raw = [
       { q: "Is the 3 euro duty a fee per parcel?", a: "No. The Commission and the AEAT describe it as applied per declaration line, where an article is goods sharing the same tariff classification, description and origin. It runs from 1 July 2026 to 1 July 2028." },
       { q: "Does the IOSS remove import VAT?", a: "No. The IOSS changes how and when VAT is collected: the customer pays it at checkout and the seller declares it in a monthly return. VAT on the import still applies." },
       { q: "What happens to the 150 euro limit?", a: "On 9 November 2026 the Commission welcomed a Council general approach to remove it, to apply from 1 July 2028 once the EU Customs Data Hub is operational. It is not in force yet." },
-      { q: "Does selling from the UK, the US or Asia change the rules?", a: "The EU rules above apply to any seller established outside the EU. The one point where the country can matter is the narrow IOSS exception for countries with a VAT recovery agreement with the EU." },
+      { q: "Does selling from the UK, the US or Asia change the rules?", a: "The EU rules above apply to any seller established outside the EU. The one point where the country can matter is the narrow IOSS exception, which currently covers only Norway." },
     ],
     sources: [src.vatAct, src.directive, src.ecOss, src.ecOssRegister, src.ecIossNews, src.ecDuty3, src.aeatCustoms2026, src.aeatEori, src.aeatImports, src.aeatIdentification],
     related: ["/en/vat-registration-spain/", "/en/fiscal-representative-spain/", "/en/countries/spain/", "/en/blog/gpsr-label-checklist-online-sellers/", "/en/blog/epr-spain-foreign-sellers/"],
@@ -645,7 +647,7 @@ const raw = [
         h2: "Which country rate applies to your sale",
         body: [
           "Spanish rates apply to sales that take place in Spain. For a distance sale of goods to a consumer in another EU country, the sale is located where dispatch ends (Directive 2006/112/EC, art. 33), so the country of the consumer sets the rate. The OSS return shows each Member State of consumption, the applicable rate, the base and the VAT due (art. 369g). Selling from Spain to a consumer in France means French VAT, not Spanish VAT, once the destination rule applies.",
-          "A seller established in only one Member State can keep charging its home VAT on cross-border distance sales until the total of its sales to other Member States passes 10,000 euros in the current or the preceding year (art. 59c). Imports into Spain are taxed at the same Spanish rates as domestic supplies of the goods (art. 91.Uno.1 and Dos.1 refer to imports).",
+          "A seller established in only one Member State can keep charging that State VAT on cross-border distance sales of goods dispatched from it until the total of its sales to other Member States passes 10,000 euros in the current or the preceding year (art. 59c). Imports into Spain are taxed at the same Spanish rates as domestic supplies of the goods (art. 91.Uno.1 and Dos.1 refer to imports).",
         ],
         table: {
           caption: "Price arithmetic: VAT on a net price of 100 euros and VAT contained in a gross price of 100 euros",
@@ -675,13 +677,13 @@ const raw = [
           "Look at the yearly rate table of the AEAT for the date of the sale.",
           "If the product is borderline, ask before you publish the price.",
         ],
-        cta: { text: "Unsure which rate or which country applies to your catalogue?", label: "Ask for a quote", href: "/en/quote/" },
+        cta: { text: "Unsure which rate or which country applies to your catalogue?", label: "Get an instant quote", href: "/en/quote/instant/" },
       },
     ],
     provider: "directo",
     faqs: [
       { q: "What is the VAT rate in Spain?", a: "The general rate is 21%. The reduced rates are 10% and 4%, and 0% applies to certain operations. The reduced rates are limited to the goods and services listed in art. 91 of the VAT Act." },
-      { q: "Do I charge Spanish VAT on sales to consumers in other EU countries?", a: "Once the destination rule applies, you charge the VAT of the country of the consumer at its rate, usually declared through the OSS. Below the 10,000 euro threshold, a seller established in only one Member State can keep charging its home VAT." },
+      { q: "Do I charge Spanish VAT on sales to consumers in other EU countries?", a: "Once the destination rule applies, you charge the VAT of the country of the consumer at its rate, usually declared through the OSS. Below the 10,000 euro threshold, a seller established in only one Member State can keep charging that State VAT on goods dispatched from it." },
       { q: "Are e-books taxed at 4%?", a: "Art. 91.Dos.1.2 lists books, newspapers and magazines, including electronic ones, that are not mainly advertising and not predominantly video or audible music. Whether a specific digital product qualifies must be checked." },
       { q: "Is VAT charged on deliveries to the Canary Islands?", a: "Spanish VAT does not apply there. The Canary Islands have IGIC and customs formalities apply. Check the details for your shipment before you offer delivery." },
       { q: "Does the rate change during the year?", a: "It can. The rate that applies to a transaction is the one in force when the VAT becomes chargeable. Check the current rate table of the AEAT." },
@@ -692,7 +694,7 @@ const raw = [
     quote: { services: ["vat"] },
     review: review(
       "Spain",
-      "Confirm the rate lists in art. 91 against the current consolidated text (it records amendments from 1 December 2026 to items outside goods), the examples classified at 21%, the treatment of digital books, and the paragraph on the Canary Islands, Ceuta and Melilla. Rates and the AEAT rate table must be re-checked at each review.",
+      "Confirm the rate lists in art. 91 against the current consolidated text (it records amendments from 1 December 2026 to items outside goods), the examples classified at 21%, the treatment of digital books, and the paragraph on the Canary Islands, Ceuta and Melilla. Rates and the AEAT rate table must be re-checked at each review. Whether Royal Decree-law 29/2026 has been validated was not verified.",
     ),
     article: {
       publishedAt: PUBLISHED,
@@ -828,7 +830,7 @@ const raw = [
     ],
     sections: [
       {
-        h2: "Map the flows before the first pallet moves",
+        h2: "Map the flows around the warehouse",
         body: [
           "Stock in a Spanish warehouse can arrive in two ways: imported from a non-EU country, or moved from another EU country. It can leave in four: to consumers in Spain, to consumers in other EU countries, to business customers, or back out of Spain. Each combination has its own VAT treatment and its own reporting.",
         ],
@@ -848,7 +850,7 @@ const raw = [
       {
         h2: "Form 349 and Intrastat: two different reports",
         body: [
-          "Form 349 is a VAT information return. The AEAT says it covers intra-EU supplies and acquisitions of goods and services, and transfers of goods dispatched from Spanish VAT territory to another Member State under consignment-stock arrangements. It is filed by any business that carries out these operations, whatever its VAT regime.",
+          "Form 349 is a VAT information return. The AEAT says it covers intra-EU supplies and acquisitions of goods and services, and transfers of goods dispatched from Spanish VAT territory to another Member State under consignment-stock arrangements. It is filed by any business that carries out these operations, whatever its VAT regime. In Spain a transfer of your own goods to another Member State is treated as a supply (VAT Act, art. 9.3) that is exempt as an intra-EU supply (art. 25.Tres), subject to the exclusions in art. 9.3, and is normally reported on form 349. We confirm the reporting in the other country.",
           "Intrastat is a statistical declaration for physical movements of goods with other Member States. It is due monthly when the value of operations has reached the annual exemption threshold, which the AEAT states is currently 400,000 euros. The obligation is set separately for each flow, so you may have to file for exports and not for imports, or the reverse. A month without operations still needs a nil declaration once you are obliged.",
         ],
         table: {
@@ -882,7 +884,7 @@ const raw = [
           head: ["Goods", "Who is the producer", "Representative and register", "Source"],
           rows: [
             ["Packaged products and packaging", "Packers, and businesses importing or acquiring packaged products from other Member States for placing on the market", "A producer established in another Member State or a third country must appoint an authorised representative in Spain; register in the packaging section of the Producers Register and report each year", "Royal Decree 1055/2022, arts. 2.t, 15, 16 and 17"],
-            ["Electrical and electronic equipment", "Includes a business established in another Member State or a third country that sells directly to households or professional users in Spain by distance means", "Authorised representative in Spain by written power of attorney; register in the Integrated Industrial Register", "Royal Decree 110/2015, arts. 3.h, 3.j and 8"],
+            ["Electrical and electronic equipment", "Includes a business established in another Member State or a third country that sells directly to households or professional users in Spain by distance means", "A producer established in another Member State that sells at a distance to Spain must appoint an authorised representative in Spain by written power of attorney (art. 3.j). For a producer outside the EU the decree does not spell out the representative rule, so we confirm how it registers in the Integrated Industrial Register (art. 8)", "Royal Decree 110/2015, arts. 3.h, 3.j and 8"],
             ["Batteries, including those built into appliances", "Includes a business established elsewhere that sells batteries by distance contract to end users in a Member State", "Authorised representative for EPR in each Member State where it sells batteries, by written mandate", "Regulation (EU) 2023/1542, arts. 3(47)(d) and 56(3)"],
           ],
         },
@@ -899,7 +901,7 @@ const raw = [
         h2: "Fulfilment providers now ask for your EPR data",
         body: [
           "Regulation (EU) 2025/40 on packaging (PPWR), which applies from 12 August 2026, adds a duty on both sides of a fulfilment contract. Producers offering packaging or packaged products to consumers in the Union have to give fulfilment service providers their registration information and a self-certification that they meet the EPR requirements where the consumer is located. The provider must then make best efforts to check that the information is reliable and complete, and must suspend the service if the producer does not correct inaccurate or incomplete information (art. 45(7) and (8)).",
-          "Expect a 3PL to ask for these details at signing. A producer of packaging or packaged products established in another Member State, or in a third country where the Member State so provides, has to appoint an authorised representative by written mandate for EPR (art. 45(3)).",
+          "Expect a 3PL to ask for these details at signing. A producer of packaging or packaged products established in another Member State, or in a third country where the Member State so provides, has to appoint an authorised representative by written mandate for EPR (art. 45(3)). In early December 2026 the Council and the European Parliament reached a provisional agreement that would suspend the authorised representative obligation for producers that place less than one tonne of packaging a year on the market of a Member State. It still needs formal adoption and publication and is not law today.",
         ],
       },
       {
@@ -930,13 +932,13 @@ const raw = [
       { q: "Does my 3PL handle EPR for me?", a: "Not automatically. EPR duties belong to the producer. A 3PL has to ask for your registration data under the new packaging rules, but registering and reporting stay with you or your authorised representative unless a written mandate says otherwise." },
       { q: "Can I use one VAT number for several warehouses in different countries?", a: "Not in general. Each country where your own goods are acquired or where sales are located has its own registration rules, so we check the position country by country." },
     ],
-    sources: [src.directive, src.vatAct, src.aeat349, src.aeat349Deadline, src.aeatIntrastat, src.aeatIntrastatDeadline, src.aeatUnionRegime, src.packagingDecree, src.ppwr, src.weeeDecree, src.batteries],
+    sources: [src.directive, src.vatAct, src.aeat349, src.aeat349Deadline, src.aeatIntrastat, src.aeatIntrastatDeadline, src.aeatUnionRegime, src.packagingDecree, src.ppwr, src.weeeDecree, src.batteries, src.bmukn],
     related: ["/en/vat-registration-spain/", "/en/epr-authorised-representative-spain/", "/en/marketplaces/amazon-pan-european-fba/", "/en/blog/oss-vs-spanish-vat-registration/", "/en/blog/epr-spain-foreign-sellers/"],
     tools: ["evaluador-epr-envases", "evaluador-oss-ioss"],
     quote: { services: ["vat", "epr"] },
     review: review(
       "Spain / EU",
-      "Confirm: (1) how own-goods transfers are reported in the Spanish form 349 and in the other country, beyond the consignment-stock case the AEAT lists; (2) the intra-EU supply exemption and its evidence rules, mentioned only in outline; (3) the EPR representative rules for batteries and electronics in Spanish law (Spain's rules on batteries were not read); (4) whether the Intrastat threshold is quoted correctly each year.",
+      "Confirm: (1) the reading of arts. 9.3 and 25.Tres of the VAT Act for own-goods transfers, and how they are reported in the other country; (2) the intra-EU supply exemption and its evidence rules, mentioned only in outline; (3) the EPR representative rules for batteries and electronics in Spanish law (Spain's rules on batteries were not read); (4) whether the Intrastat threshold is quoted correctly each year.",
     ),
     article: {
       publishedAt: PUBLISHED,
@@ -976,7 +978,7 @@ const raw = [
           rows: [
             ["Main rule", "Royal Decree 1055/2022", "Royal Decree 110/2015", "Regulation (EU) 2023/1542"],
             ["Who counts as producer for a foreign seller", "Businesses importing or acquiring packaged products from other Member States for the Spanish market (art. 2.t)", "A business in another Member State or a third country that sells EEE directly to households or professional users in Spain by distance means (art. 3.h.4)", "A business that sells batteries by distance contract to end users in a Member State and is established elsewhere (art. 3(47)(d))"],
-            ["Representative", "Producers from another Member State or a third country must appoint an authorised representative in Spain (art. 17.2)", "Authorised representative in Spain, appointed in writing (art. 3.j)", "Authorised representative in each Member State where batteries are sold, by written mandate (art. 56(3))"],
+            ["Representative", "Producers from another Member State or a third country must appoint an authorised representative in Spain (art. 17.2)", "Producer in another Member State: authorised representative in Spain by written power of attorney (art. 3.j). Producer outside the EU: the decree does not spell out the representative rule, so we confirm how it registers (art. 8)", "Authorised representative in each Member State where batteries are sold, by written mandate (art. 56(3))"],
             ["Register", "Packaging section of the Producers Register (art. 15)", "Integrated Industrial Register, special EEE section (art. 8)", "Register of producers in each Member State where you first make batteries available (art. 55)"],
             ["Reporting", "Annual, before 31 March of the following year (art. 16.2)", "Quarterly to the Integrated Industrial Register (art. 8.4)", "Producer reporting is set by the Regulation and national rules; the Spanish battery rules were not verified for this guide"],
           ],
@@ -985,7 +987,7 @@ const raw = [
       {
         h2: "Do you need a company in Spain?",
         body: [
-          "No Spanish company is required by the rules read for this guide. What they require is a person in Spain who acts for you: an authorised representative for packaging (Royal Decree 1055/2022, art. 17.2) and for electrical equipment (Royal Decree 110/2015, art. 3.j), appointed in writing. If a producer of packaged goods names none, the first distributor or trader based in Spain becomes subsidiarily responsible for the producer obligations (art. 17.2), and an e-commerce platform that introduces the goods acts subsidiarily as producer for the financial, information and organisational obligations (art. 2.t). Relying on that fallback is a risk to your relationship with the party who ends up carrying it.",
+          "No Spanish company is required by the rules read for this guide. What they require is a person in Spain who acts for you: an authorised representative for packaging (Royal Decree 1055/2022, art. 17.2) and, for electrical equipment from another Member State, an authorised representative appointed by written power of attorney (Royal Decree 110/2015, art. 3.j). For electrical equipment from outside the EU the decree does not spell out the representative rule, and we confirm how the producer registers. If a producer of packaged goods names none, the first distributor or trader based in Spain becomes subsidiarily responsible for the producer obligations (art. 17.2), and an e-commerce platform that introduces the goods acts subsidiarily as producer for the financial, information and organisational obligations (art. 2.t). Relying on that fallback is a risk to your relationship with the party who ends up carrying it.",
           "The packaging representative must hold the documents that prove the representation, so that compliance can be checked (art. 17.2).",
         ],
         callout: { tone: "rule", title: "Registration number on invoices", text: "The registration number assigned in the Producers Register has to appear on invoices and other documents accompanying the trade in packaged products, from placing on the market to the point of sale (Royal Decree 1055/2022, art. 15.3)." },
@@ -993,14 +995,14 @@ const raw = [
       {
         h2: "How platforms and fulfilment providers check you",
         body: [
-          "The EU packaging Regulation (EU) 2025/40, applicable from 12 August 2026, makes online platforms that let consumers conclude distance contracts obtain two things from producers before they use the platform: their registration in the Member State where the consumer is located, with the number, and a self-certification that they only offer packaging whose EPR requirements are met there (art. 45(4)). Fulfilment service providers receive the same information when the contract is signed and have to assess it with best efforts (art. 45(7) and (8)).",
-          "The recitals of the battery Regulation (EU) 2023/1542 also extend the platform rules of the Digital Services Act to batteries sold at a distance. In practice a seller whose registration data is missing or inconsistent is likely to be asked for it by a marketplace or a logistics provider before listing or storing the goods.",
+          "The EU packaging Regulation (EU) 2025/40, applicable from 12 August 2026, makes online platforms that let consumers conclude distance contracts obtain two things from producers before they use the platform: their registration in the Member State where the consumer is located, with the number, and a self-certification that they only offer packaging whose EPR requirements are met there (art. 45(4)). Fulfilment service providers receive the same information when the contract is signed and have to assess it with best efforts (art. 45(7) and (8)). According to the interpretive note of the Spanish Ministry of July 2026, a manufacturer established abroad that sells directly to end users in Spain must appoint an authorised representative. In early December 2026 the Council and the European Parliament reached a provisional agreement that would suspend the authorised representative obligation for producers that place less than one tonne of packaging a year on the market of a Member State. It still needs formal adoption and publication and is not law today.",
+          "Recital 104 of the battery Regulation (EU) 2023/1542 explains that online platforms must obtain producers battery registration data under the trader-traceability rules of the Digital Services Act. In practice a seller whose registration data is missing or inconsistent is likely to be asked for it by a marketplace or a logistics provider before listing or storing the goods.",
         ],
       },
       {
         h2: "Textiles: what is coming",
         body: [
-          "Directive (EU) 2025/1892 sets EPR for textiles, textile-related products and footwear. Member States have to bring the necessary laws into force by 17 June 2027 at the latest. The Directive requires Member States to ensure that a producer established in another Member State appoints an authorised representative on their territory by written mandate, and lets them require the same of producers in third countries. We have not verified how Spain will transpose it, so treat this as an upcoming obligation to watch, not a current Spanish rule.",
+          "Directive (EU) 2025/1892 sets EPR for textiles, textile-related products and footwear. Member States have to bring the necessary laws into force by 17 June 2027 at the latest, and the EPR schemes themselves have to be established by 17 April 2028. The Directive requires Member States to ensure that a producer established in another Member State appoints an authorised representative on their territory by written mandate, and lets them require the same of producers in third countries. We have not verified how Spain will transpose it, so treat this as an upcoming obligation to watch, not a current Spanish rule.",
         ],
       },
       {
@@ -1019,25 +1021,25 @@ const raw = [
       {
         h2: "Example: a Turkish seller of small kitchen appliances",
         body: [
-          "This is an illustration, not a real client. A seller in Turkey ships small appliances in retail boxes directly to Spanish consumers through its own website and through a marketplace. The appliances are electrical equipment sold at a distance to households in Spain, so the seller is a producer under art. 3.h.4 of Royal Decree 110/2015 and needs an authorised representative and a registration. The retail boxes are packaging placed on the Spanish market, which brings the packaging duties. Any built-in or bundled batteries bring the battery regime. Each has its own register, so the seller ends up with three sets of numbers to keep and to supply to the marketplace.",
+          "This is an illustration, not a real client. A seller in Turkey ships small appliances in retail boxes directly to Spanish consumers through its own website and through a marketplace. The appliances are electrical equipment sold at a distance to households in Spain, so the seller is a producer under art. 3.h.4 of Royal Decree 110/2015 and has to register in the Integrated Industrial Register (art. 8). The decree names the authorised representative only for producers established in another Member State (art. 3.j); for a seller outside the EU it does not spell the rule out, so we confirm how the registration is made. The retail boxes are packaging placed on the Spanish market, which brings the packaging duties. Any built-in or bundled batteries bring the battery regime. Each has its own register, so the seller ends up with three sets of numbers to keep and to supply to the marketplace.",
         ],
       },
     ],
     provider: "mixto",
     faqs: [
       { q: "Am I a producer under Spanish EPR if I only ship parcels from abroad?", a: "Often yes. For electrical equipment, the Spanish definition includes a business in another Member State or a third country that sells directly to households or professional users in Spain by distance means. Batteries sold at a distance to end users have a similar rule, and packaged products brought into Spain bring the packaging duties." },
-      { q: "Do I need a Spanish company?", a: "The rules we read ask for an authorised representative in Spain, appointed in writing, not for a Spanish company of your own." },
+      { q: "Do I need a Spanish company?", a: "The rules we read ask for an authorised representative in Spain for packaging, and for electrical equipment from another Member State, not for a Spanish company of your own. For electrical equipment from outside the EU we confirm how the registration is made." },
       { q: "When is the packaging report due?", a: "Producers registered in the packaging section report the packaging placed on the market each calendar year before 31 March of the following year (Royal Decree 1055/2022, art. 16.2)." },
       { q: "What if I do nothing?", a: "For packaged products, the first distributor or trader based in Spain becomes subsidiarily responsible for the producer obligations, and a platform that introduces the goods can act subsidiarily as producer. We have not summarised the penalty regime, which sits in the national waste law." },
       { q: "Does the textile Directive apply in Spain now?", a: "Not yet. Member States have until 17 June 2027 to transpose Directive (EU) 2025/1892. We have not verified the Spanish implementing rules." },
     ],
-    sources: [src.packagingDecree, src.weeeDecree, src.batteries, src.ppwr, src.textiles],
+    sources: [src.packagingDecree, src.weeeDecree, src.batteries, src.ppwr, src.textiles, src.miteco, src.bmukn],
     related: ["/en/epr-authorised-representative-spain/", "/en/gpsr-compliance-spain/", "/en/countries/spain/", "/en/blog/spanish-warehouse-3pl-vat-intrastat-epr/", "/en/blog/gpsr-label-checklist-online-sellers/"],
     tools: ["evaluador-epr-envases", "evaluador-gpsr"],
     quote: { services: ["epr"] },
     review: review(
       "Spain / EU",
-      "Confirm: (1) the Spanish battery rules and the national battery register (only the EU Regulation was read); (2) the penalty regime for EPR breaches; (3) how Spain transposes Directive (EU) 2025/1892; (4) whether the PPWR changes any Spanish packaging duty from 12 August 2026 beyond the platform and fulfilment rules cited; (5) the producer definitions for the example product.",
+      "Confirm: (1) the Spanish battery rules and the national battery register (only the EU Regulation was read); (2) the penalty regime for EPR breaches; (3) how Spain transposes Directive (EU) 2025/1892; (4) whether the PPWR changes any Spanish packaging duty from 12 August 2026 beyond the platform and fulfilment rules cited, and the status of the provisional December 2026 agreement (formal adoption, publication); the July 2026 note of the Spanish Ministry is cited from the English representative page and was not read for this guide; the Norway-only IOSS exception and Implementing Decision (EU) 2021/942 were not read either; the RD 110/2015 representative rule for producers outside the EU; (5) the producer definitions for the example product.",
     ),
     article: {
       publishedAt: PUBLISHED,

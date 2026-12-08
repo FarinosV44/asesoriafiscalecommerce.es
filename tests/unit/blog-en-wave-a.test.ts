@@ -12,7 +12,7 @@ import { pageSchema } from "@/content/schema";
  * fuentes oficiales, revisión pendiente, sin plazos de trabajo de ECC, enlaces internos que existen, y límites de título y meta.
  */
 
-const OFFICIAL = /^https:\/\/([a-z0-9-]+\.)*(gob\.es|boe\.es|europa\.eu)\//;
+const OFFICIAL = /^https:\/\/([a-z0-9-]+\.)*(gob\.es|boe\.es|bundesumweltministerium\.de|europa\.eu)\//;
 
 /** Rutas inglesas a las que puede enlazar un artículo: comerciales, herramientas, estáticas y las propias guías de la ola. */
 const routes = new Set<string>([
