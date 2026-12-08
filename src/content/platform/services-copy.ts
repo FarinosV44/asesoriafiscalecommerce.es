@@ -42,6 +42,7 @@ export interface ServicesCopy {
       fee: string;
       feeValue: (amount: string, unit: FeeUnit) => string;
       payLink: string;
+      trackerLink: string;
       appIncluded: string;
       letterSigned: (d: string) => string;
       letterPending: string;
@@ -242,6 +243,7 @@ const en: ServicesCopy = {
       fee: "Recurring fee",
       feeValue: (amount, unit) => `${amount} per ${unit === "month" ? "month" : unit === "quarter" ? "quarter" : "year"}, excluding VAT`,
       payLink: "Open payment link",
+      trackerLink: "Registration progress and documents",
       appIncluded: "Includes the Control plan while the engagement is active.",
       letterSigned: (d) => `Engagement letter signed on ${d}`,
       letterPending: "Engagement letter not signed yet",
@@ -409,6 +411,7 @@ const es: ServicesCopy = {
       fee: "Cuota recurrente",
       feeValue: (amount, unit) => `${amount} al ${unit === "month" ? "mes" : unit === "quarter" ? "trimestre" : "año"}, sin IVA`,
       payLink: "Abrir enlace de pago",
+      trackerLink: "Seguimiento del alta y documentos",
       appIncluded: "Incluye el plan Control mientras el encargo esté en vigor.",
       letterSigned: (d) => `Hoja de encargo firmada el ${d}`,
       letterPending: "Hoja de encargo sin firmar todavía",

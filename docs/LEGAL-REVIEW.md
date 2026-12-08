@@ -286,3 +286,21 @@ Textos nuevos para el cliente en `src/content/platform/offer-copy.ts` (español 
 - Mención del plan Empresa incluido en la oferta («que activamos cuando aceptamos el encargo»).
 - Estados finales (pagada, cerrada, devuelta, caducada, cancelada): que no prometen nada distinto de las condiciones.
 - Aviso a una cuenta que no es la que aceptó («ya está aceptada con otra cuenta…»): que no revela quién aceptó.
+## Lista de documentos del alta y plazo del ROI (D-095, 08/12/2026), pendiente
+`src/server/registration/checklist-content.ts` (`REVIEW.status = "pending"`, sin revisor ni fecha) y `src/content/platform/registration-tracker-copy.ts` (nota del plazo del ROI). Se muestran al cliente en `/app/servicios/encargos/[id]/` con la insignia «Pendiente de revisión jurídica» y la línea «lo revisamos en tu expediente». Consultadas el 08/12/2026 las páginas de la sede de la AEAT citadas en cada partida.
+
+Leído en la AEAT (por eso figura como «obligatorio» cuando procede): prueba de existencia de la sociedad, poder del firmante, apostilla o legalización de documentos extranjeros, traducción (jurada cuando se exige), NIF tipo N para entidades extranjeras y NIF provisional.
+
+Sin verificar (figuran como «según el caso» y con la fuente «en comprobación»), a comprobar por el revisor:
+- Certificado de residencia fiscal del IRS (formulario 6166): que se acepta y cuándo; nunca se da por obligatorio.
+- Página de la AEAT sobre NIE y NIF tipo M del representante.
+- Modelos de apoderamiento de la AEAT para cada trámite.
+- Qué prueba de actividad admite la AEAT para el alta en el ROI y para la UE con NIF español.
+- Reglamento (UE) 2016/1191 (documentos públicos de la UE sin apostilla) y su alcance para documentos societarios.
+- Alcance de la traducción jurada en documentos de la UE.
+- Formulario «G322»: no se ha encontrado; no se cita.
+- Plazo entre el NIF provisional y el definitivo: las fuentes no coinciden, no se muestra ningún plazo.
+- Plazo del ROI: tres meses y posible denegación por silencio (artículo 25.1 del RD 1065/2007). Se leyó en una transcripción secundaria, no en el BOE consolidado: contrastarlo con el texto consolidado y con la LGT antes de aprobar. Coincide con la respuesta tipo `roi-plazo` (D-088).
+- Representante fiscal (D-095, revisión): la partida `fiscal_rep_appointment` (solo fuera de la UE, «según el caso») cita el art. 164.Uno.7.º LIVA y la excepción de los Estados con asistencia mutua; fuente a verificar con la AEAT (hoy, según docs/LEGAL-MATRIX.md, solo Noruega). El texto dice que ECC no firma ni acepta ningún nombramiento sin revisar antes el encargo (docs/LEGAL-MATRIX.md, seguro antes del primer mandato).
+- Apostilla en la UE (D-095, revisión): la partida `eu_legalisation` («según el caso») y la nota de la lista de la UE dicen que el Reglamento (UE) 2016/1191 no cubre, según nuestra lectura, los documentos del registro mercantil, por lo que puede hacer falta apostilla o legalización aunque la sociedad sea de la UE. Hay que comprobarlo contra el texto del Reglamento y contra lo que la AEAT acepta de cada país.
+- NIE del representante: «puede no hacer falta; lo confirmamos» cuando firma otra persona con poder.
