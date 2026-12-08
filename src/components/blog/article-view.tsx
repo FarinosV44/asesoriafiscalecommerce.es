@@ -232,8 +232,8 @@ export function ArticleView({ post }: { post: BlogPost }) {
       <ReadingProgress targetId={ARTICLE_ID} />
 
       <section className="bg-ink-900 text-cream-50 relative" style={heroGrid}>
-        <div aria-hidden="true" className="bg-coral-500 absolute top-0 left-4 h-1.5 w-24 rounded-b-full md:left-8" />
-        <div className="container-page pt-10 pb-12 lg:pt-14 lg:pb-16">
+        <div className="container-page relative pt-10 pb-12 lg:pt-14 lg:pb-16">
+          <div aria-hidden="true" className="bg-coral-500 absolute top-0 h-1.5 w-24 rounded-b-full" />
           <nav aria-label={t.breadcrumb} className="text-cream-200 text-sm">
             <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
               {crumbs.map((c, i) => (
