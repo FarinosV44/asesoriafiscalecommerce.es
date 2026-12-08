@@ -60,6 +60,12 @@ export function EngagementList({ lang, engagements, variant = "full", limit }: {
             </dl>
             <p className="text-ink-700 mt-4 text-sm">{e.letterSignedAt ? c.letterSigned(formatDay(e.letterSignedAt, lang)) : c.letterPending}</p>
             {e.includesApp && ["accepted", "active"].includes(e.status) && <p className="text-ink-700 mt-1 text-sm">{c.appIncluded}</p>}
+            <p className="mt-4">
+              <AppLink href={`/app/servicios/encargos/${e.id}/`} className={buttonClasses({ variant: "secondary", className: "w-full sm:w-auto" })} data-testid="tracker-link">
+                {c.trackerLink}
+                <span className="sr-only"> {e.reference}</span>
+              </AppLink>
+            </p>
             {e.paymentLink && (
               <p className="mt-4">
                 <AppLink href={e.paymentLink} rel="noopener noreferrer" className={buttonClasses({ variant: "secondary", className: "w-full sm:w-auto" })}>

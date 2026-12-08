@@ -265,3 +265,19 @@ Pendientes de revisar y qué comprobar en cada una:
 - `envases-epr-impuesto-plastico`: Ley 7/2022, RD 1055/2022 (arts. 15 a 17), Reglamento (UE) 2025/40 desde el 12/08/2026 y nota interpretativa del MITECO vigente (hallazgos 3 y 4 de docs/LEGAL-MATRIX.md); impuesto especial sobre envases de plástico no reutilizables (hecho imponible y base).
 - `honorarios-y-suplidos`: coherencia con el alcance de las ofertas y con `fees.ts` y `prices.ts` (qué excluyen los honorarios); suplidos solo si se pagan en nombre y por cuenta del cliente (art. 78.Tres.3.º LIVA, también para un colaborador local); que los gastos nuevos se comunican antes de incurrir en ellos es una práctica que debe confirmar el propietario.
 - `derivacion-asesoria-fiscal-digital`: D-044 y D-046; que el texto no promete nada en nombre de la otra firma y que la derivación sigue siendo transparente y sin datos compartidos.
+
+## Lista de documentos del alta y plazo del ROI (D-093, 08/12/2026), pendiente
+`src/server/registration/checklist-content.ts` (`REVIEW.status = "pending"`, sin revisor ni fecha) y `src/content/platform/registration-tracker-copy.ts` (nota del plazo del ROI). Se muestran al cliente en `/app/servicios/encargos/[id]/` con la insignia «Pendiente de revisión jurídica» y la línea «lo revisamos en tu expediente». Consultadas el 08/12/2026 las páginas de la sede de la AEAT citadas en cada partida.
+
+Leído en la AEAT (por eso figura como «obligatorio» cuando procede): prueba de existencia de la sociedad, poder del firmante, apostilla o legalización de documentos extranjeros, traducción (jurada cuando se exige), NIF tipo N para entidades extranjeras y NIF provisional.
+
+Sin verificar (figuran como «según el caso» y con la fuente «en comprobación»), a comprobar por el revisor:
+- Certificado de residencia fiscal del IRS (formulario 6166): que se acepta y cuándo; nunca se da por obligatorio.
+- Página de la AEAT sobre NIE y NIF tipo M del representante.
+- Modelos de apoderamiento de la AEAT para cada trámite.
+- Qué prueba de actividad admite la AEAT para el alta en el ROI y para la UE con NIF español.
+- Reglamento (UE) 2016/1191 (documentos públicos de la UE sin apostilla) y su alcance para documentos societarios.
+- Alcance de la traducción jurada en documentos de la UE.
+- Formulario «G322»: no se ha encontrado; no se cita.
+- Plazo entre el NIF provisional y el definitivo: las fuentes no coinciden, no se muestra ningún plazo.
+- Plazo del ROI: tres meses y posible denegación por silencio (artículo 25.1 del RD 1065/2007). Se leyó en una transcripción secundaria, no en el BOE consolidado: contrastarlo con el texto consolidado y con la LGT antes de aprobar. Coincide con la respuesta tipo `roi-plazo` (D-088).
