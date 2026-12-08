@@ -9,7 +9,7 @@ import { buildOfferCheckout, OFFER_RECURRING_PORTAL_READY, OfferCheckoutError } 
 import { ensureOfferCoupons } from "./coupons";
 import { OfferError } from "./errors";
 import { isOpenOffer, type PublicOfferFinal, type PublicOfferOpen } from "./schema";
-import { acceptOffer, linkOfferCheckoutSession, loadOfferForCheckout, lookupOfferByToken, markOfferViewed, recordOfferSession, type OfferDeps } from "./service";
+import { acceptOffer, linkOfferCheckoutSession, loadOfferForCheckout, lookupOfferByToken, markOfferViewed, noteOfferUnlinkedSession, recordOfferSession, type OfferDeps } from "./service";
 
 /**
  * Lo que hace la página pública de una oferta (`/oferta/continuar/`, docs/OFFERS.md, O3), separado de Next para probarlo con dobles:
@@ -28,7 +28,17 @@ import { acceptOffer, linkOfferCheckoutSession, loadOfferForCheckout, lookupOffe
  */
 
 export type OfferView =
-  | { kind: "open"; offer: PublicOfferOpen; totals: OfferTotals; lang: OfferLang | null }
+  | {
+      kind: "open";
+      offer: PublicOfferOpen;
+      totals: OfferTotals;
+      lang: OfferLang | null;
+      /**
+       * Solo con la oferta aceptada y una sesión: true si la aceptó ESTA cuenta, false si otra (L4). Lo calcula el servidor con
+       * `offer_checkout_data` (que solo responde a quien aceptó); la oferta pública nunca dice quién aceptó. null en los demás casos.
+       */
+      acceptedByMe: boolean | null;
+    }
   | { kind: "final"; reference: string; status: PublicOfferFinal["status"] }
   | { kind: "not_found" }
   | { kind: "busy" }
@@ -38,7 +48,14 @@ export type OfferView =
  * La oferta del token, para pintarla. `allowed` es el limitador (va ANTES de la base); `catalogLabels` sirve para inferir el idioma de la
  * oferta (null si no se puede: quien llama usa el de la plataforma). Un token mal formado no consulta nada.
  */
-export async function loadOfferView(deps: OfferDeps | null, token: string | null | undefined, allowed: () => boolean, catalogLabels: readonly Record<OfferLang, string>[] = []): Promise<OfferView> {
+export async function loadOfferView(
+  deps: OfferDeps | null,
+  token: string | null | undefined,
+  allowed: () => boolean,
+  catalogLabels: readonly Record<OfferLang, string>[] = [],
+  /** Usuario de la sesión del servidor, si la hay (para `acceptedByMe`). */
+  userId: string | null = null,
+): Promise<OfferView> {
   if (!isWellFormedLinkToken(token)) return { kind: "not_found" };
   if (!allowed()) return { kind: "busy" };
   if (!deps) return { kind: "error" };
@@ -51,7 +68,15 @@ export async function loadOfferView(deps: OfferDeps | null, token: string | null
   if (!offer) return { kind: "not_found" };
   if (!isOpenOffer(offer)) return { kind: "final", reference: offer.reference, status: offer.status };
   const items = Array.isArray(offer.items) ? offer.items : [];
-  return { kind: "open", offer: { ...offer, items }, totals: computeOfferTotals(items), lang: inferOfferLang(items, catalogLabels) };
+  let acceptedByMe: boolean | null = null;
+  if (offer.status === "accepted" && userId) {
+    try {
+      acceptedByMe = (await loadOfferForCheckout(deps, offer.id, userId)) !== null;
+    } catch {
+      return { kind: "error" };
+    }
+  }
+  return { kind: "open", offer: { ...offer, items }, totals: computeOfferTotals(items), lang: inferOfferLang(items, catalogLabels), acceptedByMe };
 }
 
 /** POST del navegador al ver la oferta: `sent` → `viewed` una sola vez. Nunca lanza ni devuelve nada útil (no confirma si el token vale). */
@@ -133,8 +158,9 @@ async function reuseStored(stripe: OfferCheckoutStripe, deps: OfferDeps, offerId
     throw e;
   }
   if (s.status === "complete") {
-    await recordOfferSession(deps, offerId, sessionId, "completed").catch(() => undefined);
-    return "in_progress";
+    // Una completada que el webhook dejó «failed» (su cobro se devolvió: importe que no cuadra, M1) no bloquea: se abre otra.
+    const state = await recordOfferSession(deps, offerId, sessionId, "completed").catch(() => null);
+    return state === "failed" ? null : "in_progress";
   }
   return s.status === "open" && s.url ? s.url : null;
 }
@@ -185,6 +211,8 @@ export async function payOfferCore(input: {
       linked = await linkOfferCheckoutSession(deps, data.id, s.userId, session.id, previous);
     } catch (e) {
       if (e instanceof OfferError && e.code === "session_completed") {
+        // Primero en la base (M2): así su checkout.session.expired se resuelve y no falla para siempre.
+        await noteOfferUnlinkedSession(deps, data.id, session.id).catch(() => undefined);
         await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
         return { ok: false, code: "in_progress" };
       }
@@ -195,9 +223,10 @@ export async function payOfferCore(input: {
     // Otra petición se adelantó. Con la misma clave de idempotencia puede ser la MISMA sesión: entonces es la nuestra.
     const fresh = await loadOfferForCheckout(deps, data.id, s.userId);
     if (fresh?.stripe_checkout_session_id === session.id) return { ok: true, url: session.url };
-    // Si no, la nuestra ha perdido: se caduca en Stripe, se anota y se ofrece la ganadora si sigue abierta.
+    // Si no, la nuestra ha perdido: se anota caducada en la base ANTES de caducarla en Stripe (M2: su checkout.session.expired se resuelve
+    // desde la base) y se ofrece la ganadora si sigue abierta.
+    await noteOfferUnlinkedSession(deps, data.id, session.id).catch(() => undefined);
     await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
-    await recordOfferSession(deps, data.id, session.id, "expired").catch(() => undefined);
     if (!fresh) return { ok: false, code: "not_accepted" };
     if (fresh.has_completed_session) return { ok: false, code: "in_progress" };
     const winner = await reuseStored(stripe, deps, data.id, fresh.stripe_checkout_session_id);

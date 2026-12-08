@@ -3,7 +3,17 @@ import type Stripe from "stripe";
 import { expectedPaidSubtotalCents } from "@/lib/offers/totals";
 import { OFFER_METADATA_KEY } from "./checkout-params";
 import { OfferError } from "./errors";
-import { isOfferSubscriptionCancelMarked, lookupOfferByStripe, markOfferPaid, markOfferRefunded, recordOfferSession, type OfferDeps, type PaidOutcome } from "./service";
+import {
+  isOfferSubscriptionCancelMarked,
+  lookupOfferByStripe,
+  markOfferPaid,
+  markOfferRefunded,
+  recordOfferInitiatedRefund,
+  recordOfferSession,
+  type InitiatedRefundReason,
+  type OfferDeps,
+  type PaidOutcome,
+} from "./service";
 
 /**
  * Eventos de Stripe de las ofertas personalizadas (docs/OFFERS.md, O3, puntos 6 a 9). Lo llama `handleEvent` (src/server/billing/events.ts)
@@ -98,17 +108,28 @@ async function offerOfPaymentIntent(deps: OfferWebhookDeps, paymentIntentId: str
   return s ? offerOfSession(deps, s.id) : null;
 }
 
-/** Devuelve el cobro de ESTA sesión (nunca el de la oferta legítima) y cancela su suscripción si la hay. Clave por sesión. */
-async function refundSession(deps: OfferWebhookDeps, offerId: string, session: Stripe.Checkout.Session, why: string): Promise<void> {
+/**
+ * Devuelve el cobro de ESTA sesión (nunca el de la oferta legítima) y cancela su suscripción si la hay. Clave por sesión. Después (M1 de
+ * la revisión de seguridad): anota en la base cada devolución de ese PaymentIntent (el charge.refunded que llegará se resuelve desde la
+ * base y queda «recorded_other», sin dejar el evento fallando para siempre) y deja la sesión «failed» para que el cliente pueda volver a
+ * pagar. Todo idempotente: un reintento del evento repite la misma clave en Stripe y las mismas anotaciones.
+ */
+async function refundSession(deps: OfferWebhookDeps, offerId: string, session: Stripe.Checkout.Session, why: InitiatedRefundReason): Promise<void> {
   const pi = idOf(session.payment_intent);
   if (pi) {
+    const refundIds: string[] = [];
     try {
-      await deps.stripe.refunds.create({ payment_intent: pi, metadata: { [OFFER_METADATA_KEY]: offerId } }, { idempotencyKey: `ecc-offer-refund-${session.id}` });
+      const r = await deps.stripe.refunds.create({ payment_intent: pi, metadata: { [OFFER_METADATA_KEY]: offerId } }, { idempotencyKey: `ecc-offer-refund-${session.id}` });
+      refundIds.push(r.id);
     } catch (e) {
       // «Ya devuelto» es un éxito; cualquier otro fallo hace fallar el evento para reintentar (la clave evita una segunda devolución).
       if ((e as { code?: unknown } | null)?.code !== "charge_already_refunded") throw e;
+      refundIds.push(...(await deps.stripe.refunds.list({ payment_intent: pi, limit: 100 })).data.map((r) => r.id));
     }
+    for (const refundId of refundIds) await recordOfferInitiatedRefund(deps.offers, offerId, { sessionId: session.id, paymentIntentId: pi, refundId, reason: why });
   }
+  // La sesión no cobró la oferta: «failed» no impide abrir otra (la base no la cambia si es la que cobró una oferta pagada).
+  await recordOfferSession(deps.offers, offerId, session.id, "failed");
   const sub = idOf(session.subscription as string | { id: string } | null);
   if (sub) {
     try {
@@ -147,9 +168,10 @@ async function settleSession(deps: OfferWebhookDeps, offerId: string, session: S
       return;
     }
     if (e instanceof OfferError && e.code === "session_unknown") {
-      // No debería pasar (la sesión se resolvió por el historial): no se marca nada y una persona decide la devolución.
+      // No debería pasar (la sesión se resolvió por el historial): no se marca nada, se avisa y el evento FALLA (L5): queda visible como
+      // fallido en la conciliación y Stripe lo reintenta; una persona decide la devolución.
       (deps.alert ?? defaultAlert)("offer_session_unknown", { offer: offerId, session: session.id });
-      return;
+      throw e;
     }
     throw e;
   }
@@ -174,10 +196,18 @@ async function settleSession(deps: OfferWebhookDeps, offerId: string, session: S
 async function handleRefund(deps: OfferWebhookDeps, charge: Stripe.Charge): Promise<OfferRouting> {
   const pi = idOf(charge.payment_intent);
   if (!pi) return "not_offer";
-  // La pista va en el PaymentIntent (payment_intent_data.metadata); el cargo puede no traerla.
-  const hint = hintOf(charge.metadata) ?? hintOf((await deps.stripe.paymentIntents.retrieve(pi)).metadata);
-  if (!hint) return "not_offer";
-  const offerId = confirm(deps, hint, await offerOfPaymentIntent(deps, pi), { charge: charge.id, payment_intent: pi });
+  // Primero la base (L1): el PaymentIntent de una oferta pagada, de una devolución registrada o de una devolución que inició el webhook.
+  // Solo si la base no lo conoce se busca la pista: en el cargo o, como último recurso, en el PaymentIntent (una llamada a Stripe).
+  const ids = { charge: charge.id, payment_intent: pi };
+  let offerId: string | null;
+  const known = PAYMENT_INTENT_ID.test(pi) ? await lookupOfferByStripe(deps.offers, { paymentIntentId: pi }) : null;
+  if (known) {
+    offerId = confirm(deps, hintOf(charge.metadata), known, ids);
+  } else {
+    const hint = hintOf(charge.metadata) ?? hintOf((await deps.stripe.paymentIntents.retrieve(pi)).metadata);
+    if (!hint) return "not_offer";
+    offerId = confirm(deps, hint, await offerOfPaymentIntent(deps, pi), ids);
+  }
   if (!offerId) return "not_offer";
   let refunds = charge.refunds?.data ?? [];
   if (charge.refunds?.has_more || refunds.length === 0) refunds = (await deps.stripe.refunds.list({ charge: charge.id, limit: 100 })).data;
@@ -211,7 +241,14 @@ export async function handleOfferEvent(deps: OfferWebhookDeps, event: Stripe.Eve
       const session = event.data.object as Stripe.Checkout.Session;
       const hint = hintOf(session.metadata);
       if (!hint) return "not_offer";
-      const offerId = confirm(deps, hint, await offerOfSession(deps, session.id), { session: session.id });
+      const resolved = await offerOfSession(deps, session.id);
+      // Una sesión caducada sin cobro que la base no conoce (creada y nunca enlazada, M2): no hay dinero en juego. Se avisa y el evento
+      // se da por procesado en vez de fallar para siempre. Cualquier otro evento con pista sin confirmar sigue fallando.
+      if (!resolved && event.type === "checkout.session.expired") {
+        (deps.alert ?? defaultAlert)("offer_expired_unconfirmed", { session: session.id, offer_hint: hint.slice(0, 64) });
+        return "not_offer";
+      }
+      const offerId = confirm(deps, hint, resolved, { session: session.id });
       if (!offerId) return "not_offer";
       if (event.type === "checkout.session.expired") await recordOfferSession(deps.offers, offerId, session.id, "expired");
       // Un cobro asíncrono que falla no impide pedir otra sesión (F4).

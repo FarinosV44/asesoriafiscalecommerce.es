@@ -115,10 +115,16 @@ describe("el token nunca sale en ?next=, en registros ni en la página", () => {
     expect(prefill).toMatch(/next !== OFFER_CONTINUE_PATH/);
     expect(prefill).toMatch(/allowOfferLookup/);
   });
+  it("L4: con la oferta aceptada por otra cuenta la página no enseña el pago, sino un aviso neutro (acceptedByMe del servidor)", () => {
+    const src = readFileSync("src/app/(plataforma)/(acceso)/oferta/continuar/page.tsx", "utf8");
+    expect(src).toMatch(/o.status === "accepted" && view.acceptedByMe !== true/);
+    expect(src).toMatch(/offer-not-acceptor/);
+    expect(src.indexOf("view.acceptedByMe !== true")).toBeLessThan(src.indexOf("<OfferPayForm"));
+  });
   it("todas las acciones de la oferta empiezan comprobando el origen", () => {
     const src = readFileSync("src/app/(plataforma)/(acceso)/oferta/actions.ts", "utf8");
     const bodies = src.split(/export async function /).slice(1);
-    expect(bodies).toHaveLength(4);
+    expect(bodies).toHaveLength(5);
     for (const b of bodies) expect(b.slice(0, b.indexOf("\n", b.indexOf("{")) + 60), b.slice(0, 30)).toMatch(/\{\s*\r?\n\s*await assertSameOrigin\(\);/);
   });
 });

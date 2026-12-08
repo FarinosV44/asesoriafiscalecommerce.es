@@ -9,7 +9,9 @@ type Handler = (args: Row, db: FakeDb) => unknown | Promise<unknown>;
 
 export class FakeDb {
   tables = new Map<string, Row[]>();
-  rpcs = new Map<string, Handler>();
+  // Base sin ofertas: el webhook pregunta primero a la base de qué oferta es un PaymentIntent (OFFERS O3, L1) y aquí no hay ninguna.
+  // Una prueba que necesite otra respuesta la sustituye con `.on("offer_lookup_by_stripe", ...)`.
+  rpcs = new Map<string, Handler>([["offer_lookup_by_stripe", () => null]]);
   calls: { rpc: string; args: Row }[] = [];
   /** Tablas cuyas consultas fallan (simula una migración sin aplicar). */
   failing = new Set<string>();

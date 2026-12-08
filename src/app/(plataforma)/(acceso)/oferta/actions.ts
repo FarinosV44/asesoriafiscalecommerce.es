@@ -76,6 +76,16 @@ export async function payOfferAction(_prev: OfferActionState, form: FormData): P
   redirect(result.url);
 }
 
+/**
+ * Borra la cookie de la oferta (las dos variantes). La llama la página cuando ya no hace falta: estado final o vuelta de un pago (L2). Una
+ * página de servidor no puede escribir cookies al pintarse, así que va como acción del navegador. Sin sesión ni limitador: solo borra.
+ */
+export async function clearOfferCookieAction(): Promise<void> {
+  await assertSameOrigin();
+  const store = await cookies();
+  clearOfferCookies((name, value, options) => store.set(name, value, options));
+}
+
 /** «¿No es tu cuenta?»: cierra la sesión y vuelve a entrar con destino de nuevo en la oferta (la cookie se conserva y caduca sola a las 2 h). */
 export async function signOutForOffer(): Promise<void> {
   await assertSameOrigin();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
-import { acceptOfferAction, markOfferViewedAction, payOfferAction, signOutForOffer, type OfferActionState } from "@/app/(plataforma)/(acceso)/oferta/actions";
+import { acceptOfferAction, clearOfferCookieAction, markOfferViewedAction, payOfferAction, signOutForOffer, type OfferActionState } from "@/app/(plataforma)/(acceso)/oferta/actions";
 import { Alert } from "@/components/app/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/form";
@@ -18,6 +18,17 @@ export function OfferViewedBeacon() {
     if (sent.current) return;
     sent.current = true;
     void markOfferViewedAction().catch(() => undefined);
+  }, []);
+  return null;
+}
+
+/** Borra la cookie de la oferta cuando la página ya no la necesita (estado final o vuelta de un pago): un POST, una vez por carga. */
+export function OfferCookieClear() {
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    void clearOfferCookieAction().catch(() => undefined);
   }, []);
   return null;
 }

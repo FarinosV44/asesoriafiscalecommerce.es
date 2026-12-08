@@ -17,7 +17,7 @@ import { acceptOfferCore, loadOfferView, markViewedCore, offerNeedsMfa, payOffer
 import { acceptOffer, createOfferDraft, sendOffer, type OfferDb, type OfferDeps } from "@/server/offers/service";
 import { handleOfferEvent, OfferWebhookError, type OfferWebhookDeps } from "@/server/offers/webhook";
 import { eventObj, fakeStripe, lastArg } from "./helpers/fake-stripe";
-import { createTestDb, readSql, rollbackDir, root, type TestDb } from "./helpers/pglite";
+import { createTestDb, migrationFiles, readSql, rollbackDir, root, type TestDb } from "./helpers/pglite";
 
 const ADMIN = "f3000000-0000-4000-8000-000000000001";
 const CLIENT = "f3000000-0000-4000-8000-000000000003";
@@ -67,12 +67,13 @@ const clientSession = (over: Partial<OfferSession> = {}): (() => Promise<OfferSe
 const tokenFn = (token: string | null) => async () => token;
 
 let globalSession = 0;
+let globalRefund = 0;
 
 /** Doble de Stripe de las ofertas: el de la facturación más cupones y devoluciones (con la regla de idempotencia básica). */
 function offerStripe() {
   const f = fakeStripe({ now: () => NOW });
   const coupons = new Map<string, Record<string, unknown>>();
-  const refundKeys = new Set<string>();
+  const refundKeys = new Map<string, string>();
   const extra = {
     coupons: {
       retrieve: vi.fn(async (id: string) => {
@@ -88,9 +89,12 @@ function offerStripe() {
     },
     refunds: {
       create: vi.fn(async (params: { payment_intent: string }, o?: { idempotencyKey?: string }) => {
-        if (o?.idempotencyKey && refundKeys.has(o.idempotencyKey)) return { id: "re_dup", payment_intent: params.payment_intent };
-        if (o?.idempotencyKey) refundKeys.add(o.idempotencyKey);
-        return { id: `re_${refundKeys.size}`, payment_intent: params.payment_intent };
+        // Como Stripe: la misma clave devuelve la misma devolución.
+        const hit = o?.idempotencyKey ? refundKeys.get(o.idempotencyKey) : undefined;
+        if (hit) return { id: hit, payment_intent: params.payment_intent };
+        const id = `re_o3${String(++globalRefund).padStart(5, "0")}`;
+        if (o?.idempotencyKey) refundKeys.set(o.idempotencyKey, id);
+        return { id, payment_intent: params.payment_intent };
       }),
       list: vi.fn(async () => ({ data: [] as Stripe.Refund[], has_more: false })),
     },
@@ -197,6 +201,21 @@ describe("página pública: loadOfferView", () => {
     expect(["final", "not_found"]).toContain(v.kind);
     if (v.kind === "final") expect(v.reference).toBe(o.reference);
   });
+  it("L4: acceptedByMe lo calcula el servidor: true solo para quien aceptó; false para otra cuenta; null sin sesión o sin aceptar", async () => {
+    const o = await sentOffer();
+    const before = await loadOfferView(deps, o.token, () => true, [], CLIENT);
+    expect(before.kind === "open" && before.acceptedByMe).toBeNull();
+    await acceptOffer(deps, o.token, CLIENT, null);
+    const mine = await loadOfferView(deps, o.token, () => true, [], CLIENT);
+    expect(mine.kind === "open" && mine.acceptedByMe).toBe(true);
+    const other = await loadOfferView(deps, o.token, () => true, [], OTHER);
+    expect(other.kind === "open" && other.acceptedByMe).toBe(false);
+    const anon = await loadOfferView(deps, o.token, () => true, []);
+    expect(anon.kind === "open" && anon.acceptedByMe).toBeNull();
+    // El dato no viaja en la oferta pública (nadie ve quién aceptó).
+    expect(JSON.stringify(other)).not.toContain(CLIENT);
+  });
+
   it("marca de vista: sent → viewed solo por el POST, con limitador", async () => {
     const o = await sentOffer();
     await loadOfferView(deps, o.token, () => true);
@@ -380,6 +399,46 @@ describe("webhook de la oferta (dentro del webhook de Stripe existente)", () => 
     expect(w.notifyPaid).not.toHaveBeenCalled();
   });
 
+  it("M1: importe que no cuadra → devolución anotada → charge.refunded se procesa (recorded_other, sin preguntar a Stripe) → la sesión queda fallida y se puede volver a pagar", async () => {
+    const { o, f, sid } = await paidFlow();
+    const bad = completeSession(f, sid, "pi_offerchain1", { subtotal: 150_000, discount: 0, tax: 31_500 });
+    const w = webhookDeps(f);
+    expect(await handleOfferEvent(w, eventObj("checkout.session.completed", bad))).toBe("handled");
+    // La devolución que inició el webhook queda enlazada a la oferta, la sesión y el PaymentIntent; la sesión, fallida.
+    const refundId = (await f.extra.refunds.create.mock.results[0]!.value) as { id: string };
+    const ir = await t.one<Record<string, unknown>>(`select * from app_private.offer_initiated_refunds where refund_id = $1`, [refundId.id]);
+    expect(ir).toMatchObject({ offer_id: o.id, session_id: sid, payment_intent_id: "pi_offerchain1", reason: "mismatch" });
+    expect((await t.one<{ state: string }>(`select state from app_private.offer_sessions where session_id = $1`, [sid])).state).toBe("failed");
+    // Llega el charge.refunded de esa devolución (la pista va en el cargo): se procesa y NO deja el evento fallando.
+    const charge = { id: "ch_chain1", object: "charge", payment_intent: "pi_offerchain1", refunded: true, metadata: { [OFFER_METADATA_KEY]: o.id }, refunds: { data: [{ id: refundId.id }], has_more: false } };
+    expect(await handleOfferEvent(w, eventObj("charge.refunded", charge))).toBe("handled");
+    expect(await handleOfferEvent(w, eventObj("charge.refunded", charge))).toBe("handled"); // reintento
+    // Sin pista en el cargo también: la base conoce el PaymentIntent (L1), así que no se consulta a Stripe.
+    expect(await handleOfferEvent(w, eventObj("charge.refunded", { ...charge, metadata: {} }))).toBe("handled");
+    expect(f.mock.paymentIntents.retrieve).not.toHaveBeenCalled();
+    expect((await row(o.id)).status).toBe("accepted");
+    expect(await t.one<{ n: number }>(`select count(*)::int as n from app_private.offer_refunds where refund_id = $1`, [refundId.id])).toEqual({ n: 1 });
+    // El cliente puede volver a pagar: otra sesión, y esa sí cobra la oferta.
+    const again = await payWith(f.stripe, o.token);
+    expect(again.ok).toBe(true);
+    const sid2 = String((await row(o.id)).stripe_checkout_session_id);
+    expect(sid2).not.toBe(sid);
+    const good = completeSession(f, sid2, "pi_offerchain2", { subtotal: 150_000, discount: 15_000, tax: 28_350 });
+    expect(await handleOfferEvent(w, eventObj("checkout.session.completed", good))).toBe("handled");
+    expect((await row(o.id)).status).toBe("paid");
+    expect(f.extra.refunds.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("L5: session_unknown al marcar pagada hace FALLAR el evento (queda visible y se reintenta)", async () => {
+    const { f, sid } = await paidFlow();
+    const session = completeSession(f, sid, "pi_offerunknown1", { subtotal: 150_000, discount: 15_000, tax: 28_350 });
+    const rpc: OfferDb["rpc"] = async (fn, args) =>
+      fn === "offer_mark_paid" ? { data: null, error: { message: "offer_session_unknown", code: "P0002" } } : db.rpc(fn, args);
+    const w = webhookDeps(f, { offers: { db: { rpc } } });
+    await expect(handleOfferEvent(w, eventObj("checkout.session.completed", session))).rejects.toThrow();
+    expect(f.extra.refunds.create).not.toHaveBeenCalled();
+  });
+
   it("sin pista de oferta: not_offer sin consultar nada; con pista y sesión desconocida: el evento falla (reintento de Stripe)", async () => {
     const f = offerStripe();
     const rpc = vi.fn(db.rpc);
@@ -413,6 +472,8 @@ describe("webhook de la oferta (dentro del webhook de Stripe existente)", () => 
     f.mock.paymentIntents.retrieve.mockImplementation(async (id: string) => ({ id, metadata: (id === "pi_offerrefund1" ? { [OFFER_METADATA_KEY]: o.id } : {}) as Record<string, string> }));
     expect(await handleOfferEvent(w, eventObj("charge.refunded", charge))).toBe("handled");
     expect((await row(o.id)).status).toBe("refunded");
+    // L1: la base ya conocía el PaymentIntent de la oferta; no se ha preguntado a Stripe.
+    expect(f.mock.paymentIntents.retrieve).not.toHaveBeenCalled();
     // Reintento: idempotente.
     expect(await handleOfferEvent(w, eventObj("charge.refunded", charge))).toBe("handled");
     expect((await row(o.id)).status).toBe("refunded");
@@ -429,6 +490,58 @@ describe("webhook de la oferta (dentro del webhook de Stripe existente)", () => 
     expect(state.state).toBe("expired");
     expect((await row(o.id)).status).toBe("accepted");
   });
+
+  it("M2: checkout.session.expired con pista sin confirmar (sesión nunca enlazada): not_offer y alerta, el evento no falla", async () => {
+    const f = offerStripe();
+    const w = webhookDeps(f);
+    const ghost = { id: "cs_test_ghost0001", object: "checkout.session", mode: "payment", status: "expired", payment_status: "unpaid", metadata: { [OFFER_METADATA_KEY]: "f3000000-0000-4000-8000-0000000000aa" } };
+    expect(await handleOfferEvent(w, eventObj("checkout.session.expired", ghost))).toBe("not_offer");
+    expect(w.alert).toHaveBeenCalledWith("offer_expired_unconfirmed", expect.objectContaining({ session: "cs_test_ghost0001" }));
+    // Un completed con la misma pista sin confirmar sigue fallando (podría haber dinero).
+    await expect(handleOfferEvent(w, eventObj("checkout.session.completed", { ...ghost, status: "complete", payment_status: "paid" }))).rejects.toThrow("offer_unconfirmed");
+  });
+
+  it("M2: la sesión que pierde la carrera se anota caducada ANTES de caducarla en Stripe, y su checkout.session.expired se procesa", async () => {
+    const o = await sentOffer();
+    await acceptOffer(deps, o.token, CLIENT, null);
+    const f = offerStripe();
+    await payWith(f.stripe, o.token);
+    const winner = String((await row(o.id)).stripe_checkout_session_id);
+    // Otra pestaña leyó la oferta antes de que se enlazara la ganadora: cree que no hay sesión previa.
+    const order: string[] = [];
+    let stale = true;
+    const rpc: OfferDb["rpc"] = async (fn, args) => {
+      order.push(fn);
+      const r = await db.rpc(fn, args);
+      if (fn === "offer_checkout_data" && stale && r.data) {
+        stale = false;
+        return { data: { ...(r.data as object), stripe_checkout_session_id: null }, error: null };
+      }
+      return r;
+    };
+    f.mock.checkout.sessions.expire.mockImplementation(async (id: string) => {
+      order.push(`stripe.expire:${id}`);
+      const s = f.sessions[id]!;
+      s.status = "expired";
+      s.url = null;
+      return { id, ...s } as never;
+    });
+    // 31 minutos después: otra ventana de la clave de idempotencia (si no, Stripe devolvería la misma sesión).
+    const later = () => new Date(NOW.getTime() + 31 * 60_000);
+    const r = await payWith(f.stripe, o.token, { deps: { db: { rpc } }, now: later, checkout: { stripe: f.stripe, db: customerDb as never, now: later } });
+    // Se ofrece la ganadora (sigue abierta).
+    expect(r).toEqual({ ok: true, url: f.sessions[winner]!.url });
+    const loser = Object.keys(f.sessions).find((id) => id !== winner)!;
+    expect((await t.one<{ state: string }>(`select state from app_private.offer_sessions where session_id = $1`, [loser])).state).toBe("expired");
+    const noted = order.indexOf("offer_note_unlinked_session");
+    expect(noted).toBeGreaterThan(-1);
+    expect(noted).toBeLessThan(order.indexOf(`stripe.expire:${loser}`));
+    expect(String((await row(o.id)).stripe_checkout_session_id)).toBe(winner);
+    const expired = { id: loser, object: "checkout.session", ...f.sessions[loser] } as unknown as Stripe.Checkout.Session;
+    const w = webhookDeps(f);
+    expect(await handleOfferEvent(w, eventObj("checkout.session.expired", expired))).toBe("handled");
+    expect(w.alert).not.toHaveBeenCalled();
+  });
 });
 
 describe("offer_record_service_payment (migración 20261208153000_offers_o3)", () => {
@@ -441,6 +554,37 @@ describe("offer_record_service_payment (migración 20261208153000_offers_o3)", (
     await expect(t.asService(`select public.offer_record_service_payment($1, 'cs_test_x1', -1)`, [o.id])).rejects.toThrow(/offer_invalid_data/);
     expect(await servicePayments(o.id)).toEqual([]);
   });
+  it("offer_record_initiated_refund y offer_note_unlinked_session: solo service_role, validan y son idempotentes", async () => {
+    const o = await sentOffer();
+    await acceptOffer(deps, o.token, CLIENT, null);
+    const f = offerStripe();
+    await payWith(f.stripe, o.token);
+    const sid = String((await row(o.id)).stripe_checkout_session_id);
+    for (const [who, aal] of [[CLIENT, "aal2"], [null, "aal1"]] as const) {
+      await expect(t.as(who, aal, `select public.offer_record_initiated_refund($1, $2, 'pi_x1', 're_x1', 'mismatch')`, [o.id, sid])).rejects.toThrow(/permission denied/);
+      await expect(t.as(who, aal, `select public.offer_note_unlinked_session($1, 'cs_test_x9')`, [o.id])).rejects.toThrow(/permission denied/);
+    }
+    const rec = (s: string, pi: string, re: string, why = "mismatch") =>
+      t.asService<{ r: string }>(`select public.offer_record_initiated_refund($1, $2, $3, $4, $5) as r`, [o.id, s, pi, re, why]);
+    expect((await rec(sid, "pi_x1", "re_x1"))[0]!.r).toBe("recorded");
+    expect((await rec(sid, "pi_x1", "re_x1"))[0]!.r).toBe("exists");
+    await expect(rec(sid, "pi_x2", "re_x1")).rejects.toThrow(/offer_invalid_data/);
+    await expect(rec("cs_test_notmine1", "pi_x1", "re_x3")).rejects.toThrow(/offer_session_unknown/);
+    await expect(rec(sid, "pi_x1", "re_x4", "otro")).rejects.toThrow(/offer_invalid_data/);
+    // Devolución de ese PaymentIntent sin cobro propio de la oferta: recorded_other (antes, offer_not_refundable para siempre).
+    expect((await t.asService<{ r: string }>(`select public.offer_mark_refunded($1, 'pi_x1', 're_x1', true) as r`, [o.id]))[0]!.r).toBe("recorded_other");
+    // Un PaymentIntent desconocido sigue fallando mientras el cobro de la oferta no conste.
+    await expect(t.asService(`select public.offer_mark_refunded($1, 'pi_unknown9', 're_x5', true)`, [o.id])).rejects.toThrow(/offer_not_refundable/);
+    expect((await t.asService<{ r: string }>(`select public.offer_lookup_by_stripe(null, null, 'pi_x1') as r`))[0]!.r).toBe(o.id);
+    const note = (s: string, id = o.id) => t.asService<{ r: string }>(`select public.offer_note_unlinked_session($1, $2) as r`, [id, s]);
+    expect((await note("cs_test_lost0001"))[0]!.r).toBe("expired");
+    expect((await note("cs_test_lost0001"))[0]!.r).toBe("expired");
+    expect((await note(sid))[0]!.r).toBe("open"); // ya constaba: no cambia
+    const other = await sentOffer();
+    await expect(note("cs_test_lost0001", other.id)).rejects.toThrow(/offer_invalid_data/);
+    await expect(note("malo")).rejects.toThrow(/offer_invalid_data/);
+  });
+
   it("email_log admite los avisos offer_accepted y offer_paid", async () => {
     for (const kind of ["offer_accepted", "offer_paid"]) {
       await t.db.query(`insert into public.email_log (user_id, kind, dedupe_key) values ($1, $2, $3)`, [CLIENT, kind, `${kind}:test`]);
@@ -466,11 +610,22 @@ describe("rollback de 20261208153000_offers_o3", () => {
     await expect(own.db.query(`insert into public.email_log (user_id, kind, dedupe_key) values ($1, 'offer_paid', 'k2')`, [U])).rejects.toThrow();
     // El resto de tipos sigue admitido (el rollback solo quita los dos nuevos).
     await own.db.query(`insert into public.email_log (user_id, kind, dedupe_key) values ($1, 'offer_sent', 'k3')`, [U]);
+    // La reversión deja exactamente lo de antes de O3: mismos tipos (lista explícita) y las funciones sustituidas, como eran.
+    const before = await createTestDb({ migrate: false });
+    for (const f of migrationFiles()) if (!f.includes("20261208153000_offers_o3")) await before.db.exec(readSql(f));
+    const kinds = async (d: TestDb) =>
+      ((await d.db.query<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'email_log_kind_check'`)).rows[0]!.d.match(/'([a-z_]+)'/g) ?? []).sort();
+    expect(await kinds(own)).toEqual(await kinds(before));
+    const fn = async (d: TestDb, name: string) =>
+      (await d.db.query<{ s: string; c: string | null }>(`select replace(prosrc, chr(13), '') as s, array_to_string(proconfig, ',') as c from pg_proc where proname = $1`, [name])).rows;
+    for (const name of ["offer_mark_refunded", "offer_lookup_by_stripe"]) expect(await fn(own, name), name).toEqual(await fn(before, name));
+    for (const name of ["offer_record_initiated_refund", "offer_note_unlinked_session"]) expect(await fn(own, name), name).toEqual([]);
+    expect((await own.db.query(`select 1 from pg_tables where tablename = 'offer_initiated_refunds'`)).rows).toEqual([]);
     await own.db.exec(up);
     await own.db.exec(up);
     expect((await own.db.query(`select 1 from pg_proc where proname = 'offer_record_service_payment'`)).rows).toHaveLength(1);
     await own.db.query(`insert into public.email_log (user_id, kind, dedupe_key) values ($1, 'offer_accepted', 'k4')`, [U]);
-  }, 120_000);
+  }, 240_000);
 });
 
 // El hash del token es lo único que guarda la base (comprobación de que el token en claro no llega a ninguna fila).

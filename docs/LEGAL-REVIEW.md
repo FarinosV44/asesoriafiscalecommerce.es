@@ -285,3 +285,4 @@ Textos nuevos para el cliente en `src/content/platform/offer-copy.ts` (español 
 - Suplidos «se facturan aparte al coste, sin IVA de ECC» e importes «estimados»; IVA «orientativo» (el real lo calcula Stripe Tax).
 - Mención del plan Empresa incluido en la oferta («que activamos cuando aceptamos el encargo»).
 - Estados finales (pagada, cerrada, devuelta, caducada, cancelada): que no prometen nada distinto de las condiciones.
+- Aviso a una cuenta que no es la que aceptó («ya está aceptada con otra cuenta…»): que no revela quién aceptó.

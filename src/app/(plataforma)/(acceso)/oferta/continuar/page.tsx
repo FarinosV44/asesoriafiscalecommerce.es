@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Alert } from "@/components/app/ui/alert";
-import { OfferAcceptForm, OfferPayForm, OfferPrintButton, OfferSignOut, OfferViewedBeacon } from "@/components/offers/OfferClient";
+import { OfferAcceptForm, OfferCookieClear, OfferPayForm, OfferPrintButton, OfferSignOut, OfferViewedBeacon } from "@/components/offers/OfferClient";
 import { buttonClasses } from "@/components/ui/button";
 import { offerPageCopy, type OfferPageCopy } from "@/content/platform/offer-copy";
 import { withNext } from "@/lib/auth/next";
@@ -119,16 +119,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const token = singleOfferCookie((await headers()).get("cookie"), (await cookies()).get(offerCookieName())?.value);
   const ip = limitIp(await headers());
   const labels = buildOfferCatalog().map((e) => e.label);
-  const view: OfferView = await loadOfferView(offerPublicDeps(), token, () => (state ? allowOfferLookupUser(state.user.id) : allowOfferLookup(ip)), labels);
+  const view: OfferView = await loadOfferView(offerPublicDeps(), token, () => (state ? allowOfferLookupUser(state.user.id) : allowOfferLookup(ip)), labels, state?.user.id ?? null);
 
   if (view.kind !== "open") {
     const c = offerPageCopy(platform);
     // Vuelta de Stripe con la cookie ya caducada: el pago lo confirma el webhook; aquí solo se dice que se ha recibido.
-    if (pago === "ok" && view.kind === "not_found") return <Notice lang={platform} title={c.paidOkTitle} text={c.paidOkText} testId="offer-paid-ok" />;
+    // La cookie ya no sirve en estos casos: el navegador la borra (L2).
+    if (pago === "ok" && view.kind === "not_found")
+      return (
+        <Notice lang={platform} title={c.paidOkTitle} text={c.paidOkText} testId="offer-paid-ok">
+          <OfferCookieClear />
+        </Notice>
+      );
     if (view.kind === "final") {
       const f = c.final[view.status];
       return (
         <Notice lang={platform} title={f.title} text={f.text} testId="offer-final">
+          <OfferCookieClear />
           <p className="text-ink-700 mt-4 text-sm">
             {c.reference}: <span className="text-ink-900 font-semibold tabular-nums">{view.reference}</span>
           </p>
@@ -166,9 +173,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   let action: ReactNode;
   if (pago === "ok") {
     action = (
-      <Alert tone="success" title={c.paidOkTitle} testId="offer-paid-ok">
-        {c.paidOkText}
-      </Alert>
+      <>
+        <OfferCookieClear />
+        <Alert tone="success" title={c.paidOkTitle} testId="offer-paid-ok">
+          {c.paidOkText}
+        </Alert>
+      </>
     );
   } else if (!state) {
     action = (
@@ -182,6 +192,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             {c.signIn}
           </a>
         </div>
+      </div>
+    );
+  } else if (o.status === "accepted" && view.acceptedByMe !== true) {
+    // Aceptada por OTRA cuenta (L4, calculado en el servidor): ni botón de pago ni quién aceptó; un aviso neutro.
+    action = (
+      <div className="space-y-4">
+        <p className="text-ink-700 wrap-anywhere text-sm">{c.signedInAs(email)}</p>
+        <Alert tone="info" testId="offer-not-acceptor" live={false}>
+          {c.notAcceptor}
+        </Alert>
       </div>
     );
   } else if (o.status === "accepted") {
