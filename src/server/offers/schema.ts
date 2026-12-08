@@ -27,7 +27,7 @@ const asciiLower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 
 /**
- * Partida. `kind` (D-088): `fee` (por defecto) honorario de ECC; `suplido` gasto de terceros, informativo y sin IVA de ECC; `discount`
+ * Partida. `kind` (D-089): `fee` (por defecto) honorario de ECC; `suplido` gasto de terceros, informativo y sin IVA de ECC; `discount`
  * descuento sobre los honorarios (cantidad 1; con `periods` es el precio reducido de entrada de una cuota). Mismas reglas que
  * `app_private.valid_offer_items`; el descuento ligado a la periodicidad lo comprueba `offerItemsRules`.
  */
@@ -52,6 +52,8 @@ export function offerItemsRules(items: readonly OfferItem[], interval: OfferInte
   if (discounts.length > 1) return "one_discount";
   if (items.some((i) => i.periods !== undefined && itemKind(i) !== "discount")) return "periods_only_discount";
   const gross = fees.reduce((n, i) => n + lineCents(i), 0);
+  // Los honorarios BRUTOS (antes del descuento) también caben en el tope: es lo que valida la base.
+  if (gross > OFFER_MAX_AMOUNT_CENTS) return "fees_too_large";
   const d = discounts[0];
   if (d) {
     if (d.quantity !== 1) return "discount_quantity";

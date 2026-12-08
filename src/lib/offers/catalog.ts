@@ -4,7 +4,7 @@ import { centsToInput } from "./money";
 export type { OfferLang };
 
 /**
- * «Añadir del catálogo» del formulario de ofertas (D-088). Tipos y funciones PURAS del navegador y del servidor, sin importar los
+ * «Añadir del catálogo» del formulario de ofertas (D-089). Tipos y funciones PURAS del navegador y del servidor, sin importar los
  * precios: las entradas las arma el servidor (`src/server/offers/catalog-data.ts`) leyendo la fuente única de honorarios
  * (`service-catalog.ts`, `fees.ts`, `prices.ts`) y llegan al formulario como propiedades. Aquí no hay ningún importe escrito a mano.
  */

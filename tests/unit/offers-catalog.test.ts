@@ -1,5 +1,5 @@
 /**
- * «Añadir del catálogo» (D-088): los importes salen SIEMPRE de la fuente única de honorarios (fees.ts, prices.ts, service-catalog.ts);
+ * «Añadir del catálogo» (D-089): los importes salen SIEMPRE de la fuente única de honorarios (fees.ts, prices.ts, service-catalog.ts);
  * nada de precios escritos a mano en el catálogo de ofertas.
  */
 import { afterEach, describe, expect, it } from "vitest";

@@ -45,13 +45,14 @@ export const SUPLIDOS_NOTE: Record<OfferLang, string> = {
 /** El IVA de las cifras orientativas. El real lo calcula Stripe Tax al pagar (D-065). */
 export const VAT_NOTE: Record<OfferLang, string> = {
   es: "El IVA de los honorarios es orientativo (tipo general del 21 %, si procede). El definitivo se calcula al pagar con tu país y tu NIF-IVA: con NIF-IVA de otro país de la UE suele aplicarse la inversión del sujeto pasivo, y fuera de la UE no suele haber IVA español.",
-  en: "VAT on the fees is indicative (21 % standard rate, if it applies). The final VAT is calculated when you pay, from your country and VAT number: with a VAT number from another EU country the reverse charge usually applies, and outside the EU there is usually no Spanish VAT.",
+  en: "VAT on the fees is indicative (21% standard rate, if it applies). The final VAT is calculated when you pay, from your country and VAT number: with a VAT number from another EU country the reverse charge usually applies, and outside the EU there is usually no Spanish VAT.",
 };
 
 /** Texto por defecto de la línea de descuento de paquete («Descuento del paquete (10 %)»). */
 export function defaultDiscountLabel(lang: OfferLang, percentText?: string): string {
   const base = lang === "es" ? "Descuento del paquete" : "Package discount";
-  return percentText ? `${base} (${percentText} %)` : base;
+  // Español «10 %» (con espacio), inglés «10%».
+  return percentText ? `${base} (${percentText}${lang === "es" ? " %" : "%"})` : base;
 }
 
 /** Texto por defecto de la línea del precio reducido de entrada (es una línea informativa de la oferta recurrente). */

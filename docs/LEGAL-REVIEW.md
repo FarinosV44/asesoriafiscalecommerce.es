@@ -12,6 +12,7 @@ En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status
 ## Pendiente de revisar
 - 25 páginas comerciales (9 servicios, 7 países, 4 marketplaces, 5 soluciones).
 - Reglas `2026.11-r2` de las 8 herramientas.
+- 14 respuestas tipo del personal (`src/content/admin/reply-templates.ts`, D-088): detalle al final de este documento.
 - Aviso legal, privacidad y cookies (falta el dato registral de PRAETORIA SL; seguro del letrado publicado el 30/11/2026, póliza de la sociedad en negociación).
 - Comprobar que todos los enlaces de fuentes oficiales funcionan (algunos apuntan a portadas institucionales).
 
@@ -245,3 +246,22 @@ Valores rellenados (español e inglés):
 Todos los valores y criterios anteriores son **decisiones del propietario del 07/12/2026** (D-082), tomadas en dos tandas en la conversación: primero preavisos, exportación, reembolsos, plazos de 5 y 10 días hábiles y auditorías; después responsabilidad, idioma que prevalece (inglés), fuero, y la confirmación expresa del resto de redacciones propuestas (parte contratante, silencio como rechazo, cuotas por oferta, ámbito del encargo, 48 horas, coste de la auditoría, subencargados, profesionales locales, plazos de supresión, copias y exportación).
 
 Siguen abiertos fuera del texto (no bloquean la aprobación): dato de inscripción registral, región y acuerdo de tratamiento de cada subencargado («a verificar» en el encargo y en la privacidad), plazo real de caducidad de las copias de los proveedores (debe caber en los 30 días), Ley de Datos (capítulo VI) y la póliza de PRAETORIA SL para representaciones.
+
+## Respuestas tipo del personal (D-088, 08/12/2026)
+Las 14 respuestas de `src/content/admin/reply-templates.ts` están en `pending` (sin revisor ni fecha) y se muestran con la insignia «Pendiente de revisión» en `/admin/respuestas/`. Son para uso interno del personal, que debe comprobar la fuente antes de enviarlas (cada una lista las que corresponden). Para aprobarlas: cambiar `review` a `{ status: "approved", reviewer: "<nombre y colegiación>", lastReviewed: "AAAA-MM-DD" }`; la prueba `reply-templates` exige revisor y fecha.
+
+Pendientes de revisar y qué comprobar en cada una:
+- `roi-plazo`: plazo máximo de resolución de tres meses y efecto del silencio en el alta en el ROI (modelo 036); artículo de la LGT que lo respalda.
+- `roi-solicitud-previa`: sin citas legales; comprobar que la consulta de justificantes descrita existe en la sede electrónica.
+- `nif-m-administrador`: asignación del NIF que empieza por M a extranjeros sin NIE; modelo y documentación vigentes (queda como `{{modelo}}`); artículos del RD 1065/2007 y de la Orden EHA/451/2008 a verificar.
+- `nif-n-sociedad-extranjera`: NIF tipo N con el modelo 036 y documentación habitual (apostilla, traducción jurada).
+- `tramites-a-distancia`: qué puede hacerse sin viajar; requisitos de acreditación de identidad de la FNMT para representantes no residentes.
+- `certificado-representante-fnmt`: certificado de representante de persona jurídica y forma de acreditar la identidad desde el extranjero; que la representación registrada en la AEAT permite mantener el acceso propio y revocarla.
+- `representacion-aeat`: colaboración social (art. 92 LGT), modelo de representación de la AEAT limitado a un trámite y apoderamiento amplio (Registro de apoderamientos de la sede electrónica, sin notario, o poder notarial); qué trámites admiten cada vía y cuáles exigen poder notarial.
+- `representacion-fiscal-obligatoria`: art. 164.Uno.7.º LIVA, art. 47 LGT y art. 10 del texto refundido del IRNR (hallazgos 1 y 2 de docs/LEGAL-MATRIX.md); lista vigente de Estados con asistencia mutua (la AEAT, hoy solo Noruega según la matriz).
+- `declaraciones-a-cero`: obligación de presentar el 303 sin actividad mientras haya alta en IVA (art. 71 del reglamento del IVA: comprobar el contenido exacto), efectos de la baja censal y que una sociedad presenta con el certificado de representante o a través de un representante autorizado (no con Cl@ve).
+- `modelos-303-349-390`: periodicidad del 303 (mensual para grandes empresas, inscritos en el REDEME y otros supuestos), umbrales de periodicidad del 349 y supuestos de exoneración del 390; plazo «primeros veinte días del mes siguiente, el cuarto trimestre y el 390 en enero» (la respuesta no cita cifras exactas ni fechas).
+- `traslado-stock-propio`: art. 17 de la Directiva 2006/112/CE y su traspaso en la LIVA; obligaciones informativas (recapitulativa, estadística) que no se han concretado a propósito.
+- `envases-epr-impuesto-plastico`: Ley 7/2022, RD 1055/2022 (arts. 15 a 17), Reglamento (UE) 2025/40 desde el 12/08/2026 y nota interpretativa del MITECO vigente (hallazgos 3 y 4 de docs/LEGAL-MATRIX.md); impuesto especial sobre envases de plástico no reutilizables (hecho imponible y base).
+- `honorarios-y-suplidos`: coherencia con el alcance de las ofertas y con `fees.ts` y `prices.ts` (qué excluyen los honorarios); suplidos solo si se pagan en nombre y por cuenta del cliente (art. 78.Tres.3.º LIVA, también para un colaborador local); que los gastos nuevos se comunican antes de incurrir en ellos es una práctica que debe confirmar el propietario.
+- `derivacion-asesoria-fiscal-digital`: D-044 y D-046; que el texto no promete nada en nombre de la otra firma y que la derivación sigue siendo transparente y sin datos compartidos.

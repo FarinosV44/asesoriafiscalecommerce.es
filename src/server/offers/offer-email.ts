@@ -36,7 +36,7 @@ const INTERVAL: Record<EmailLang, Record<OfferInterval, string>> = {
 };
 
 /**
- * Datos extra de la tarjeta según las partidas (D-088), SIN cambiar el importe de arriba (honorarios con el descuento ya restado): el
+ * Datos extra de la tarjeta según las partidas (D-089), SIN cambiar el importe de arriba (honorarios con el descuento ya restado): el
  * descuento de paquete, el precio reducido de entrada de una cuota y los suplidos (informativos: no van en el importe, se facturan aparte
  * y sin el IVA de ECC). Sin partidas, o sin nada de eso, no añade nada.
  */
@@ -56,8 +56,8 @@ function extraCard(input: OfferEmailInput, lang: EmailLang): { rows: { label: st
   if (t.suplidosCents > 0) {
     rows.push(
       es
-        ? { label: "Suplidos (no incluidos)", value: `${formatCents(t.suplidosCents, lang)} aprox., aparte y sin IVA` }
-        : { label: "Third-party expenses (not included)", value: `approx. ${formatCents(t.suplidosCents, lang)}, billed separately, no VAT` },
+        ? { label: "Suplidos (no incluidos)", value: `${formatCents(t.suplidosCents, lang)} aprox., aparte y sin IVA de ECC` }
+        : { label: "Third-party expenses (not included)", value: `approx. ${formatCents(t.suplidosCents, lang)}, billed separately, no ECC VAT` },
     );
   }
   return { rows, suplidos: t.suplidosCents > 0 };

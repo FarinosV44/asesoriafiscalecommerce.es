@@ -163,7 +163,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
                   <td className="px-3 py-2 text-right font-bold whitespace-nowrap tabular-nums">{formatCents(d.amount_cents)}</td>
                 </tr>
                 <tr>
-                  <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">IVA 21 % orientativo sobre los honorarios</th>
+                  <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">{d.billing_interval === "one_off" ? "IVA 21 % orientativo sobre los honorarios" : "IVA 21 % orientativo sobre la primera cuota"}</th>
                   <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{formatCents(totals.vatCents)}</td>
                 </tr>
                 {totals.suplidosCents > 0 ? (
@@ -172,10 +172,12 @@ export default async function AdminOffer({ params, searchParams }: Props) {
                     <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{formatCents(totals.suplidosCents)}</td>
                   </tr>
                 ) : null}
-                <tr>
-                  <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">Coste total estimado para el cliente</th>
-                  <td className="px-3 py-2 text-right font-bold whitespace-nowrap tabular-nums">{formatCents(totals.grandTotalCents)}</td>
-                </tr>
+                {d.billing_interval === "one_off" ? (
+                  <tr>
+                    <th scope="row" colSpan={3} className="px-3 py-2 text-right text-sm">Coste total estimado para el cliente</th>
+                    <td className="px-3 py-2 text-right font-bold whitespace-nowrap tabular-nums">{formatCents(totals.grandTotalCents)}</td>
+                  </tr>
+                ) : null}
               </tfoot>
             </table>
             </div>
@@ -194,7 +196,7 @@ export default async function AdminOffer({ params, searchParams }: Props) {
                 <span className="tabular-nums">{formatCents(d.amount_cents)}</span>
               </li>
               <li className="border-sand-300 flex justify-between gap-3 p-3.5 text-sm">
-                <span>IVA 21 % orientativo</span>
+                <span>{d.billing_interval === "one_off" ? "IVA 21 % orientativo" : "IVA 21 % orientativo (primera cuota)"}</span>
                 <span className="tabular-nums">{formatCents(totals.vatCents)}</span>
               </li>
               {totals.suplidosCents > 0 ? (
@@ -203,10 +205,12 @@ export default async function AdminOffer({ params, searchParams }: Props) {
                   <span className="tabular-nums">{formatCents(totals.suplidosCents)}</span>
                 </li>
               ) : null}
-              <li className="border-sand-300 flex justify-between gap-3 p-3.5 text-sm font-bold">
-                <span>Coste total estimado</span>
-                <span className="tabular-nums">{formatCents(totals.grandTotalCents)}</span>
-              </li>
+              {d.billing_interval === "one_off" ? (
+                <li className="border-sand-300 flex justify-between gap-3 p-3.5 text-sm font-bold">
+                  <span>Coste total estimado</span>
+                  <span className="tabular-nums">{formatCents(totals.grandTotalCents)}</span>
+                </li>
+              ) : null}
             </ul>
           </Panel>
 

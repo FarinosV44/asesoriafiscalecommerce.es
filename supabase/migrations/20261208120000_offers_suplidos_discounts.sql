@@ -1,5 +1,5 @@
 -- =====================================================================
--- OFFERS: catálogo, suplidos, descuento de paquete y precio reducido de entrada (D-088).
+-- OFFERS: catálogo, suplidos, descuento de paquete y precio reducido de entrada (D-089).
 --   Las partidas (items) admiten un tipo opcional (`kind`):
 --     fee      (por defecto, también si falta): honorario de ECC. Suma al importe de la oferta y lleva IVA al cobrar.
 --     suplido  gasto de terceros (notaría, registro, certificado de la FNMT...): INFORMATIVO. No suma a `amount_cents`, no se cobra por
@@ -83,8 +83,8 @@ begin
     end if;
   end loop;
   -- Al menos un honorario; a lo sumo un descuento y siempre menor que los honorarios (nunca deja la oferta a cero ni en negativo); los
-  -- suplidos no pueden pasar del tope de una oferta.
-  if v_fee_n < 1 or v_disc_n > 1 or v_disc >= v_fees or v_sup > 100000000 then
+  -- honorarios BRUTOS (antes del descuento) y los suplidos no pueden pasar del tope de una oferta (100.000.000 céntimos).
+  if v_fee_n < 1 or v_disc_n > 1 or v_disc >= v_fees or v_fees > 100000000 or v_sup > 100000000 then
     return false;
   end if;
   return true;
@@ -128,7 +128,8 @@ alter table public.offers add constraint offers_items_fit_interval check (app_pr
 revoke all on function app_private.offer_items_fit_interval(jsonb, text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------
--- admin_offer_send: igual que la de 20261206167000, y devuelve además las partidas (el correo enseña los suplidos y el precio de entrada).
+-- admin_offer_send: igual que la de 20261206167000, devuelve además las partidas (el correo enseña los suplidos y el precio de entrada) y
+-- rechaza en el primer envío el contenido con huecos «{{nombre}}» sin rellenar.
 -- ---------------------------------------------------------------------
 create or replace function public.admin_offer_send(p_admin uuid, p_admin_email text, p_id uuid, p_token_hash text, p_terms_version text, p_expect_send_count integer default null,
   p_expect_updated_at timestamptz default null)
@@ -157,6 +158,12 @@ begin
     raise exception 'offer_not_sendable' using errcode = 'P0001', hint = case when o.status in ('sent', 'viewed') then 'expired' else o.status end;
   end if;
   v_first := o.status = 'draft';
+  -- D-089: una oferta con huecos «{{nombre}}» sin rellenar (los deja el selector de respuestas tipo en título, nombre, condiciones o partidas)
+  -- no se envía: el destinatario vería el texto a medias. Solo en el primer envío (después el contenido ya está congelado).
+  if v_first and (o.title ~ '\{\{[a-z_]+\}\}' or coalesce(o.recipient_name, '') ~ '\{\{[a-z_]+\}\}' or coalesce(o.conditions, '') ~ '\{\{[a-z_]+\}\}'
+                  or exists (select 1 from jsonb_array_elements(o.items) e where (e ->> 'description') ~ '\{\{[a-z_]+\}\}')) then
+    raise exception 'offer_invalid_data' using errcode = '22023', hint = 'placeholders';
+  end if;
   -- N2 de la re-auditoría: el primer envío congela el contenido, así que quien lo envía dice qué versión del borrador revisó (el updated_at que
   -- pintó la pantalla). Si otro lo editó después, no se congela ni se envía lo que nadie ha visto: el administrador recarga y revisa. Solo
   -- en el primer envío: en un reenvío el contenido ya está congelado y updated_at cambia con cada visita del destinatario.

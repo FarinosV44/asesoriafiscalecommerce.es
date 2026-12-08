@@ -1,10 +1,10 @@
 import { resolveDiscountCents } from "./discount";
 import type { OfferFormItemValues, OfferFormValues } from "./form-values";
-import { centsToInput, parseEuros } from "./money";
-import { computeOfferTotals, introDurationMonths, lineCents, type OfferTotals, type TotalsItem } from "./totals";
+import { centsToInput, parseEuros, parsePercentBp } from "./money";
+import { computeOfferTotals, introDurationMonths, lineCents, percentOfCents, type OfferTotals, type TotalsItem } from "./totals";
 
 /**
- * Vista previa del formulario de ofertas (D-088): las cuentas del servidor aplicadas a lo que hay escrito AHORA, con tolerancia (una
+ * Vista previa del formulario de ofertas (D-089): las cuentas del servidor aplicadas a lo que hay escrito AHORA, con tolerancia (una
  * fila a medias no cuenta y se avisa). Usa los mismos módulos puros que la acción (`parseEuros`, `resolveDiscountCents`,
  * `computeOfferTotals`), así que la cifra que ve quien edita es la que se guardará. Y, a la inversa, `itemsToFormValues` rellena el
  * formulario a partir de las partidas guardadas de un borrador.
@@ -52,13 +52,23 @@ export function previewOffer(v: OfferFormValues): OfferPreview {
   return { items, totals: computeOfferTotals(items), incomplete, discountInvalid, introInvalid };
 }
 
+/** Texto por defecto de la línea de descuento con porcentaje («Descuento del paquete (10 %)», «Package discount (12.5%)»). */
+const DEFAULT_PERCENT_LABEL = /^(Descuento del paquete|Package discount) \((\d{1,2}(?:[.,]\d{1,2})?) ?%\)$/;
+/** Textos por defecto de cada idioma (los de `defaultDiscountLabel` y `defaultIntroLabel`): de ellos se infiere el idioma de una oferta guardada. */
+const EN_LABEL = /^(Package discount|Introductory reduced price)\b/;
+
 type StoredItem = { description: string; quantity: number; unit_amount_cents: number; kind?: string | undefined; periods?: number | undefined };
 
 /**
- * Partidas guardadas → campos del formulario. Honorarios y suplidos vuelven como filas; el descuento de paquete como importe fijo (con su
- * texto) y el precio de entrada como precio reducido por periodo (cuota normal menos lo que se resta) y número de periodos.
+ * Partidas guardadas → campos del formulario. Honorarios y suplidos vuelven como filas. El descuento de paquete vuelve como el mismo
+ * porcentaje si su texto es el de por defecto con un porcentaje y el importe es justo ese porcentaje de los honorarios (así no queda un
+ * importe fijo con un «(10 %)» desfasado si luego se cambian los honorarios); si no, como importe fijo con su texto. El precio de entrada
+ * vuelve como precio reducido por periodo (cuota normal menos lo que se resta) y número de periodos. El idioma (`lang`) no se guarda: se
+ * infiere de los textos por defecto de esas líneas (si no hay o el texto es propio, español), para no reescribirlos en otro idioma al editar.
  */
-export function itemsToFormValues(items: readonly StoredItem[]): Pick<OfferFormValues, "items" | "discount_mode" | "discount_value" | "discount_label" | "intro_price" | "intro_periods"> {
+export function itemsToFormValues(
+  items: readonly StoredItem[],
+): Pick<OfferFormValues, "items" | "lang" | "discount_mode" | "discount_value" | "discount_label" | "intro_price" | "intro_periods"> {
   const rows: OfferFormItemValues[] = [];
   let gross = 0;
   for (const i of items) {
@@ -67,9 +77,17 @@ export function itemsToFormValues(items: readonly StoredItem[]): Pick<OfferFormV
     if (kind === "fee") gross += lineCents(i);
     rows.push({ description: i.description, quantity: String(i.quantity), price: centsToInput(i.unit_amount_cents), kind: kind === "suplido" ? "suplido" : "fee" });
   }
-  const out = { items: rows, discount_mode: "", discount_value: "", discount_label: "", intro_price: "", intro_periods: "" };
   const d = items.find((i) => i.kind === "discount");
-  if (d && d.periods === undefined) return { ...out, discount_mode: "fixed", discount_value: centsToInput(d.unit_amount_cents), discount_label: d.description };
+  const lang = d && EN_LABEL.test(d.description) ? "en" : "es";
+  const out = { items: rows, lang, discount_mode: "", discount_value: "", discount_label: "", intro_price: "", intro_periods: "" };
+  if (d && d.periods === undefined) {
+    const m = DEFAULT_PERCENT_LABEL.exec(d.description);
+    const bp = m ? parsePercentBp(m[2]!) : null;
+    if (m && bp !== null && percentOfCents(gross, bp) === d.unit_amount_cents) {
+      return { ...out, lang: m[1] === "Package discount" ? "en" : "es", discount_mode: "percent", discount_value: m[2]!, discount_label: "" };
+    }
+    return { ...out, discount_mode: "fixed", discount_value: centsToInput(d.unit_amount_cents), discount_label: d.description };
+  }
   if (d && d.periods !== undefined) return { ...out, intro_price: centsToInput(gross - d.unit_amount_cents), intro_periods: String(d.periods) };
   return out;
 }

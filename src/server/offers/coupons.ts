@@ -2,12 +2,12 @@ import type Stripe from "stripe";
 import { OfferCheckoutError, type OfferCouponSpec } from "./checkout-params";
 
 /**
- * Cupones de Stripe de una oferta (descuento de paquete o precio de entrada, D-088). `buildOfferCheckout` devuelve los `coupons` que la sesión
+ * Cupones de Stripe de una oferta (descuento de paquete o precio de entrada, D-089). `buildOfferCheckout` devuelve los `coupons` que la sesión
  * necesita y quien abre la sesión los asegura AQUÍ antes de llamar a `checkout.sessions.create`: el id es determinista
  * (`ecc-offer-<id>-pkg|intro`), así que repetir la llamada es seguro (idempotente) y dos clics a la vez acaban con el mismo cupón.
  *
  * Interfaz mínima de Stripe (`CouponsApi`) para poder probarlo con un doble sin red y sin claves: en las pruebas NUNCA se llama a Stripe.
- * El cupón existente se COMPRUEBA (importe, moneda y duración): si alguien lo cambió o es de otra oferta, no se usa (`OfferCheckoutError("coupon")`).
+ * El cupón existente se COMPRUEBA y solo se acepta si su importe, su moneda y su duración coinciden (y sigue siendo válido): si alguien lo cambió o es de otra oferta, no se usa (`OfferCheckoutError("coupon")`). Los cupones no llevan `max_redemptions` (ver `offerCouponSpecs`).
  */
 export interface CouponsApi {
   retrieve(id: string): Promise<Pick<Stripe.Coupon, "id" | "amount_off" | "currency" | "duration" | "duration_in_months" | "valid">>;

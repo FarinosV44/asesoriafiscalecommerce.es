@@ -3,7 +3,7 @@ import { feeOf, isClosedPrice, perUnitWords, SERVICE_CATALOG, type PlatformText,
 import type { OfferCatalogEntry, OfferLang } from "@/lib/offers/catalog";
 
 /**
- * Catálogo de honorarios para «Añadir del catálogo» (D-088). Los IMPORTES salen siempre de la fuente única (`feeOf` sobre
+ * Catálogo de honorarios para «Añadir del catálogo» (D-089). Los IMPORTES salen siempre de la fuente única (`feeOf` sobre
  * `fees.ts` y `prices.ts`): este módulo solo pone texto (título en español e inglés) y apunta a la entrada de honorarios. Si el propietario
  * cambia un precio en esa fuente, el catálogo lo recoge sin tocar nada aquí. Los servicios del catálogo de `/app/servicios/` entran todos;
  * `EXTRA` añade modalidades que la oferta necesita y ese catálogo no lista (representación anual, requerimientos de la AEAT…).

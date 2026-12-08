@@ -1,5 +1,5 @@
 /**
- * OFFERS D-088: 20261208120000_offers_suplidos_discounts.sql sobre PGlite con todas las anteriores.
+ * OFFERS D-089: 20261208120000_offers_suplidos_discounts.sql sobre PGlite con todas las anteriores.
  *  - Partidas con tipo: honorario (por defecto), suplido (informativo, fuera del importe) y descuento (de paquete o precio de entrada).
  *  - El importe cobrado es honorarios menos el descuento de paquete; los suplidos y el precio de entrada nunca entran.
  *  - El descuento se liga a la periodicidad con una restricción; las reglas de partidas valen también para quien escriba directo.
@@ -99,6 +99,11 @@ describe("reglas de las partidas (valen también para quien escriba directo)", (
     await expect(create([fee(100_000), discount(10_000, 12)], "month")).resolves.toBeTruthy();
     await expect(create([fee(100_000), discount(10_000, 4)], "quarter")).resolves.toBeTruthy();
   });
+  it("los honorarios BRUTOS (antes del descuento) también caben en el tope de una oferta", async () => {
+    await expect(create([fee(99_999_999), fee(99_999_999), discount(99_999_999)])).rejects.toThrow();
+    await expect(create([fee(100_000_001)])).rejects.toThrow();
+    await expect(create([fee(99_999_999), fee(1), discount(5)])).resolves.toBeTruthy();
+  });
   it("cambiar la periodicidad de un borrador con descuento de paquete a una cuota se rechaza", async () => {
     const id = await create([fee(100_000), discount(10_000)]);
     await expect(svc(`select public.admin_offer_update($1, 'admin@ecc.test', $2, $3::jsonb)`, [ADMIN, id, JSON.stringify({ billing_interval: "month" })])).rejects.toThrow(/offers_items_fit_interval/);
@@ -115,6 +120,19 @@ describe("congelado al enviar, lectura pública y anonimización", () => {
     const { r } = await send(id);
     expect(r).toMatchObject({ amount_cents: 90_000, billing_interval: "one_off" });
     expect(r.items).toEqual([fee(100_000), suplido(15_000), discount(10_000)]);
+  });
+  it("no se envía una oferta con huecos {{nombre}} sin rellenar (condiciones, título o partidas); rellenados, sí", async () => {
+    const withConditions = async (conditions: string) => {
+      const id = await create([fee(100_000)]);
+      await svc(`select public.admin_offer_update($1, 'admin@ecc.test', $2, $3::jsonb)`, [ADMIN, id, JSON.stringify({ conditions })]);
+      return id;
+    };
+    const bad = await withConditions("Hola {{client_name}}");
+    await expect(send(bad)).rejects.toMatchObject({ message: expect.stringMatching(/offer_invalid_data/), hint: "placeholders" });
+    const badItem = await create([fee(100_000, "Alta en {{pais}}")]);
+    await expect(send(badItem)).rejects.toThrow(/offer_invalid_data/);
+    const ok = await withConditions("Hola Ana, {a la firma}");
+    await expect(send(ok)).resolves.toBeTruthy();
   });
   it("tras enviar, ni las partidas ni el importe cambian (la huella los cubre), ni siquiera escribiendo directo", async () => {
     const id = await create([fee(100_000), suplido(15_000)]);

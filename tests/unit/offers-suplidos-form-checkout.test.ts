@@ -1,5 +1,5 @@
 /**
- * Suplidos, descuento de paquete y precio de entrada (D-088): lectura del formulario, parámetros de Stripe Checkout, cupones (con un
+ * Suplidos, descuento de paquete y precio de entrada (D-089): lectura del formulario, parámetros de Stripe Checkout, cupones (con un
  * doble de Stripe: NUNCA se llama a Stripe en las pruebas) y correo. Sin base de datos ni red.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -59,7 +59,7 @@ describe("parseOfferForm: descuento de paquete", () => {
     const es = parse({ discount_mode: "percent", discount_value: "10" });
     expect(es.ok && es.input.items!.at(-1)).toEqual({ description: "Descuento del paquete (10 %)", quantity: 1, unit_amount_cents: 15_000, kind: "discount" });
     const en = parse({ discount_mode: "percent", discount_value: "12,5", lang: "en" });
-    expect(en.ok && en.input.items!.at(-1)).toEqual({ description: "Package discount (12.5 %)", quantity: 1, unit_amount_cents: 18_750, kind: "discount" });
+    expect(en.ok && en.input.items!.at(-1)).toEqual({ description: "Package discount (12.5%)", quantity: 1, unit_amount_cents: 18_750, kind: "discount" });
   });
   it("un importe fijo y un texto propio", () => {
     const r = parse({ discount_mode: "fixed", discount_value: "200,50", discount_label: "  Cliente recurrente " });
@@ -139,7 +139,7 @@ describe("Checkout con suplidos y descuento", () => {
     expect(params.line_items).toHaveLength(2);
     expect(params.discounts).toEqual([{ coupon: `ecc-offer-${ID}-pkg` }]);
     expect(coupons).toEqual([
-      { id: `ecc-offer-${ID}-pkg`, params: { id: `ecc-offer-${ID}-pkg`, name: "Descuento del paquete (10 %)", amount_off: 15_000, currency: "eur", duration: "once", max_redemptions: 1, metadata: { ecc_offer_id: ID } } },
+      { id: `ecc-offer-${ID}-pkg`, params: { id: `ecc-offer-${ID}-pkg`, name: "Descuento del paquete (10 %)", amount_off: 15_000, currency: "eur", duration: "once", metadata: { ecc_offer_id: ID } } },
     ]);
     // Los honorarios de las líneas menos el cupón son el importe congelado de la oferta; los suplidos no están en ninguna parte.
     const gross = (params.line_items ?? []).reduce((n, l) => n + (l.quantity ?? 0) * (l.price_data?.unit_amount ?? 0), 0);
@@ -170,7 +170,7 @@ describe("Checkout de una cuota con precio de entrada", () => {
     expect(params.mode).toBe("subscription");
     expect(params.line_items?.[0]?.price_data).toMatchObject({ unit_amount: 12_000, recurring: { interval: "month", interval_count: 1 } });
     expect(params.discounts).toEqual([{ coupon: `ecc-offer-${ID}-intro` }]);
-    expect(coupons[0]!.params).toMatchObject({ amount_off: 5_000, currency: "eur", duration: "repeating", duration_in_months: 3, max_redemptions: 1 });
+    expect(coupons[0]!.params).toMatchObject({ amount_off: 5_000, currency: "eur", duration: "repeating", duration_in_months: 3 });
   });
   it("trimestral: cada periodo son tres meses", () => {
     const { coupons } = buildOfferCheckoutWithPortal(input(rec("quarter", 2)), true);
@@ -227,6 +227,19 @@ describe("ensureOfferCoupons (con un doble de Stripe)", () => {
     };
     await expect(ensureOfferCoupons(api, [spec])).resolves.toBeUndefined();
   });
+  it("los cupones se crean SIN max_redemptions (un Checkout que falla de forma asíncrona gastaría el cupón y la oferta no podría cobrarse)", () => {
+    expect(spec.params).not.toHaveProperty("max_redemptions");
+    const intro = offerCouponSpecs(offer({ billing_interval: "month", items: items([{ description: "Precio reducido de entrada", quantity: 1, unit_amount_cents: 5_000, kind: "discount", periods: 3 }]), amount_cents: 10_000 }))[0]!;
+    expect(intro.params).not.toHaveProperty("max_redemptions");
+  });
+  it("un cupón existente con otra moneda no se usa; con el mismo importe, moneda y duración sí (aunque lleve max_redemptions)", async () => {
+    const other = new Map([[spec.id, { id: spec.id, amount_off: 15_000, currency: "usd", duration: "once", duration_in_months: null, valid: true }]]);
+    await expect(ensureOfferCoupons(fake(other), [spec])).rejects.toMatchObject({ code: "coupon" });
+    const same = new Map([[spec.id, { id: spec.id, amount_off: 15_000, currency: "eur", duration: "once", duration_in_months: null, valid: true }]]);
+    const api = fake(same);
+    await ensureOfferCoupons(api, [spec]);
+    expect(api.creates).toBe(0);
+  });
   it("un cupón existente con otro importe o duración no se usa", async () => {
     const store = new Map([[spec.id, { id: spec.id, amount_off: 1, currency: "eur", duration: "once", duration_in_months: null, valid: true }]]);
     await expect(ensureOfferCoupons(fake(store), [spec])).rejects.toMatchObject({ code: "coupon" });
@@ -253,6 +266,10 @@ describe("correo con suplidos, descuento y precio de entrada", () => {
     expect(m.text).toMatch(/Se facturan aparte, al coste/);
     expect(m.html).toMatch(/Suplidos/);
   });
+  it("la tarjeta de suplidos dice que no llevan IVA de ECC", () => {
+    expect(renderOfferEmail({ ...base, items: withItems }, { lang: "es" }).text).toMatch(/sin IVA de ECC/);
+    expect(renderOfferEmail({ ...base, items: withItems }, { lang: "en" }).text).toMatch(/no ECC VAT/);
+  });
   it("inglés natural", () => {
     const m = renderOfferEmail({ ...base, items: withItems }, { lang: "en" });
     expect(m.text).toMatch(/Discount included/);
@@ -273,5 +290,37 @@ describe("correo con suplidos, descuento y precio de entrada", () => {
     const plain = renderOfferEmail({ ...base, items: [{ description: "Alta", quantity: 1, unit_amount_cents: 135_000 }] }, { lang: "es" });
     expect(plain.text).not.toMatch(/Suplidos|Descuento incluido|Precio de entrada/);
     expect(renderOfferEmail(base, { lang: "es" }).text).not.toMatch(/Suplidos/);
+  });
+});
+
+describe("parseOfferForm: huecos sin rellenar y tope de líneas", () => {
+  it("rechaza condiciones, título o descripciones con un hueco {{nombre}} sin rellenar", () => {
+    expect(err({ conditions: "Hola {{client_name}}, gracias." })).toBe("huecos");
+    expect(err({ conditions: "Hola {{ocr_x}}" })).toBe("huecos");
+    expect(err({ title: "Paquete {{pais}}" })).toBe("huecos");
+    expect(err({ items: [{ description: "Alta en {{pais}}", quantity: "1", price: "900", kind: "fee" }] })).toBe("huecos");
+    expect(OFFER_FORM_ERRORS.huecos).toMatch(/Completa los huecos \{\{…\}\} antes de guardar/);
+  });
+  it("las llaves normales o con mayúsculas no son un hueco; los huecos rellenados dejan guardar", () => {
+    expect(err({ conditions: "Pago {a la firma} y {{Mayus}} y {{}}" })).toBe("ok");
+    expect(err({ conditions: "Hola Ana, gracias." })).toBe("ok");
+  });
+  it("con 20 partidas y un descuento (21 líneas) devuelve su clave propia, con texto", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => ({ description: `Honorario ${i}`, quantity: "1", price: "100", kind: "fee" as const }));
+    expect(err({ items: rows, discount_mode: "percent", discount_value: "10" })).toBe("demasiadas-partidas");
+    expect(err({ items: rows })).toBe("ok");
+    expect(err({ items: rows.slice(0, 19), discount_mode: "percent", discount_value: "10" })).toBe("ok");
+    expect(OFFER_FORM_ERRORS["demasiadas-partidas"]).toMatch(/20 líneas/);
+  });
+});
+
+describe("aviso de un envío rechazado por huecos sin rellenar", () => {
+  it("offer_invalid_data con hint placeholders es «huecos-sin-completar» y tiene texto; otro invalid sigue siendo «error»", async () => {
+    const { noticeForOfferError } = await import("@/server/offers/staff-ops");
+    const { OfferError } = await import("@/server/offers/errors");
+    const { OFFER_NOTICES } = await import("@/server/offers/labels");
+    expect(noticeForOfferError(new OfferError("invalid", "placeholders"))).toBe("huecos-sin-completar");
+    expect(noticeForOfferError(new OfferError("invalid"))).toBe("error");
+    expect(OFFER_NOTICES["huecos-sin-completar"]?.text).toMatch(/\{\{…\}\}/);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Cuentas de una oferta (docs/OFFERS.md, D-088). Módulo PURO (sin Next ni E/S): lo usan el formulario del backoffice, la ficha, el correo,
+ * Cuentas de una oferta (docs/OFFERS.md, D-089). Módulo PURO (sin Next ni E/S): lo usan el formulario del backoffice, la ficha, el correo,
  * el Checkout y las pruebas, de modo que haya UNA sola aritmética. Todo en céntimos enteros, sin coma flotante.
  *
  * Tipos de partida (`kind`; sin tipo = honorario):
@@ -47,13 +47,18 @@ export interface OfferTotals {
   /** Honorarios menos el descuento: lo que cobra la oferta sin IVA (= `amount_cents`). */
   netFeesCents: number;
   vatRateBp: number;
-  /** IVA orientativo sobre `netFeesCents` (nunca sobre los suplidos). */
+  /** Honorarios del primer cobro sin IVA: `netFeesCents`, o la cuota reducida si hay precio de entrada. */
+  firstFeesCents: number;
+  /** IVA orientativo sobre `firstFeesCents` (nunca sobre los suplidos). */
   vatCents: number;
-  /** Honorarios netos más IVA orientativo: lo que se paga al aceptar. */
+  /** Primer cobro con IVA orientativo: lo que se paga al aceptar (con precio de entrada, la cuota REDUCIDA). */
   dueNowCents: number;
   /** Suma de los suplidos (estimación, se facturan aparte). */
   suplidosCents: number;
-  /** Honorarios netos más IVA orientativo más suplidos: el coste total estimado para el cliente. */
+  /**
+   * Primer cobro con IVA más suplidos: el coste estimado del primer pago. Solo tiene sentido en un pago único (en una cuota mezclaría un
+   * importe periódico con gastos que se pagan una vez): las pantallas no lo enseñan en cuotas.
+   */
   grandTotalCents: number;
   /** Precio reducido de entrada de una cuota; null si no hay. */
   intro: IntroPricing | null;
@@ -87,16 +92,18 @@ export function computeOfferTotals(items: readonly TotalsItem[]): OfferTotals {
     }
   }
   const net = fees - discount;
-  const vat = indicativeVatCents(net);
+  const first = introPeriods > 0 ? net - introReduction : net;
+  const vat = indicativeVatCents(first);
   return {
     feesCents: fees,
     discountCents: discount,
     netFeesCents: net,
+    firstFeesCents: first,
     vatRateBp: OFFER_INDICATIVE_VAT_BP,
     vatCents: vat,
-    dueNowCents: net + vat,
+    dueNowCents: first + vat,
     suplidosCents: suplidos,
-    grandTotalCents: net + vat + suplidos,
+    grandTotalCents: first + vat + suplidos,
     intro: introPeriods > 0 ? { periods: introPeriods, regularCents: net, reducedCents: net - introReduction, reductionCents: introReduction } : null,
   };
 }

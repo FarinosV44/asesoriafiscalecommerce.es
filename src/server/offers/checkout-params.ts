@@ -16,7 +16,7 @@ import { OFFER_MAX_AMOUNT_CENTS, OFFER_MAX_UNIT_CENTS, offerItemsRules, offerTot
  *  - `metadata.ecc_offer_id` en la sesión, en el PaymentIntent y en la suscripción: el webhook enruta por ella. Pagar NO activa el
  *    encargo ni el plan; el personal lo hace al aceptar el encargo, y si no lo acepta se devuelve íntegro (D-045). Las cuotas
  *    recurrentes de una oferta solo se cancelan a través de ECC (el portal de Stripe no lo permite).
- *  - Tipos de partida (D-088): a Stripe solo van los HONORARIOS (`fee`). Los suplidos son informativos (se facturan aparte, al coste: no
+ *  - Tipos de partida (D-089): a Stripe solo van los HONORARIOS (`fee`). Los suplidos son informativos (se facturan aparte, al coste: no
  *    se cobran aquí ni llevan el IVA de ECC). Un descuento no es una línea (Checkout no admite importes negativos): es un cupón de
  *    importe fijo con id determinista (`offerCouponSpecs`) que quien abre la sesión crea antes (`ensureOfferCoupons`) y que entra en
  *    `discounts`. Descuento de paquete (pago único) = cupón `once`; precio de entrada de una cuota = cupón `repeating` de N meses (un
@@ -73,7 +73,9 @@ export interface OfferCouponSpec {
 }
 
 /**
- * Cupón que materializa el descuento de la oferta (a lo sumo uno). Importe fijo en euros, `max_redemptions: 1` (uno por oferta).
+ * Cupón que materializa el descuento de la oferta (a lo sumo uno). Importe fijo en euros, uno por oferta (el id lleva el de la oferta). SIN
+ * `max_redemptions`: Stripe gasta la canjeada de un cupón con la sesión, y una sesión que falla de forma asíncrona (SEPA, transferencia) dejaría
+ * la oferta sin poder cobrarse con su descuento.
  *  - Descuento de paquete (sin `periods`, pago único): `duration: once`.
  *  - Precio de entrada (con `periods`, cuota mensual o trimestral): `duration: repeating` con `duration_in_months` = periodos (mes) o
  *    periodos × 3 (trimestre), y `amount_off` = lo que se resta de CADA cuota. Stripe cuenta meses, no cuotas: el límite exacto de la
@@ -88,12 +90,12 @@ export function offerCouponSpecs(offer: Pick<OfferForCheckout, "id" | "items" | 
   if (d.periods === undefined) {
     if (offer.billing_interval !== "one_off") throw new OfferCheckoutError("items");
     const id = `ecc-offer-${offer.id}-pkg`;
-    return [{ id, params: { id, name, amount_off: d.unit_amount_cents, currency: "eur", duration: "once", max_redemptions: 1, metadata } }];
+    return [{ id, params: { id, name, amount_off: d.unit_amount_cents, currency: "eur", duration: "once", metadata } }];
   }
   const months = introDurationMonths(offer.billing_interval, d.periods);
   if (months === null) throw new OfferCheckoutError("items");
   const id = `ecc-offer-${offer.id}-intro`;
-  return [{ id, params: { id, name, amount_off: d.unit_amount_cents, currency: "eur", duration: "repeating", duration_in_months: months, max_redemptions: 1, metadata } }];
+  return [{ id, params: { id, name, amount_off: d.unit_amount_cents, currency: "eur", duration: "repeating", duration_in_months: months, metadata } }];
 }
 
 const TEXT = {

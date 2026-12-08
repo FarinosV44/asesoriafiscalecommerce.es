@@ -130,7 +130,7 @@ describe("fichero y reversión", () => {
 
     const t2 = await createTestDb();
     // Las reversiones se aplican en orden inverso: primero las de las migraciones posteriores que ampliaron ofertas (O2 añadió una
-    // función y una sobrecarga de admin_offer_send que la reversión de O1 no conoce; D-088 cambió las funciones de partidas y añadió una
+    // función y una sobrecarga de admin_offer_send que la reversión de O1 no conoce; D-089 cambió las funciones de partidas y añadió una
     // restricción), después la de O1.
     for (const later of ["20261208120000_offers_suplidos_discounts", "20261206167000_offers_o2", "20261206166000_offers_mark_paid_strict"]) await t2.db.exec(readSql(path.join(rollbackDir, `${later}.down.sql`)));
     await t2.db.exec(down);

@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { catalogFormItem, type OfferCatalogEntry, type OfferLang } from "@/lib/offers/catalog";
-import { introLine, SUPLIDOS_NOTE, VAT_NOTE, minusCents } from "@/lib/offers/copy";
+import { introLine, minusCents, perPeriod, SUPLIDOS_NOTE, VAT_NOTE } from "@/lib/offers/copy";
 import { emptyOfferItem, OFFER_LIMIT_FIELDS, type OfferFormState, type OfferFormValues } from "@/lib/offers/form-values";
 import { formatCents, parseEuros } from "@/lib/offers/money";
 import { previewOffer } from "@/lib/offers/preview";
 import { OFFER_FORM_ERRORS } from "@/server/offers/labels";
 import { PremiumSelect } from "@/components/app/ui";
 import { FilterField, inputClass } from "./list";
+import { ReplyTemplatePicker } from "./reply-template-picker";
 import { SubmitButton } from "./submit-button";
 import { buttonPrimary, buttonSecondary, Disclosure, Panel } from "./ui";
 
@@ -19,7 +20,7 @@ import { buttonPrimary, buttonSecondary, Disclosure, Panel } from "./ui";
  * resumen que se ven aquí son las mismas cuentas, `previewOffer`, sin coma flotante). Con la puerta de las cuotas cerrada, las
  * periodicidades recurrentes se ven pero no se pueden elegir: el destinatario no podría pagarlas.
  *
- * Partidas (D-088): honorarios de ECC (se cobran al pagar y llevan IVA) y suplidos (gastos de terceros: informativos, se facturan aparte,
+ * Partidas (D-089): honorarios de ECC (se cobran al pagar y llevan IVA) y suplidos (gastos de terceros: informativos, se facturan aparte,
  * sin el IVA de ECC). «Añadir del catálogo» precarga un honorario con el precio vigente de la fuente única de honorarios; el importe sigue
  * siendo editable. El descuento de paquete solo toca honorarios; el precio reducido de entrada solo existe en cuotas mensuales o trimestrales.
  */
@@ -232,7 +233,7 @@ export function OfferForm({
             const invalid = (f: ItemField) => (bad === f ? true : undefined);
             const suplido = (it.kind ?? "fee") === "suplido";
             return (
-              <li key={i} className="border-sand-300 grid grid-cols-[9.5rem_minmax(0,1fr)_5.5rem_11.5rem_auto] items-end gap-2 border-b pb-3 max-lg:grid-cols-[5.5rem_minmax(0,1fr)_auto] last:border-b-0 last:pb-0">
+              <li key={i} className="border-sand-300 grid grid-cols-[11rem_minmax(0,1fr)_5.5rem_11.5rem_auto] items-end gap-2 border-b pb-3 max-lg:grid-cols-[5.5rem_minmax(0,1fr)_auto] last:border-b-0 last:pb-0">
                 <PremiumSelect
                   name="item_kind"
                   label={`Tipo de la partida ${i + 1}`}
@@ -312,7 +313,7 @@ export function OfferForm({
               <input name="discount_label" maxLength={200} autoComplete="off" disabled={v.discount_mode === ""} placeholder={lang === "es" ? "Descuento del paquete" : "Package discount"} value={v.discount_label} onChange={(e) => set("discount_label", e.target.value)} className={inputClass} />
             </FilterField>
             {preview.discountInvalid ? (
-              <p role="alert" className="text-danger-700 text-xs font-semibold sm:col-span-full">
+              <p aria-live="polite" className="text-danger-700 text-xs font-semibold sm:col-span-full">
                 El descuento no es válido todavía: debe ser mayor que cero y menor que los honorarios.
               </p>
             ) : null}
@@ -327,7 +328,7 @@ export function OfferForm({
             </FilterField>
             <p className="text-ink-500 text-xs sm:col-span-full">La cuota normal es la suma de los honorarios de arriba. Se aplica con un cupón de Stripe que dura esos meses (un trimestre cuenta como tres) y no se muestra en ninguna página pública.</p>
             {preview.introInvalid ? (
-              <p role="alert" className="text-danger-700 text-xs font-semibold sm:col-span-full">
+              <p aria-live="polite" className="text-danger-700 text-xs font-semibold sm:col-span-full">
                 El precio de entrada no es válido todavía: indica un importe menor que la cuota normal y un número de periodos dentro del límite.
               </p>
             ) : null}
@@ -336,14 +337,26 @@ export function OfferForm({
       </Panel>
 
       <Panel title="Resumen de importes" description="Lo que verá el cliente, calculado con las partidas de arriba (euros, sin coma flotante).">
+        {/* Pago único y cuota se cuentan por separado: una cuota es un importe periódico y los suplidos se pagan una sola vez, así que no se suman. */}
         <dl className="grid max-w-xl gap-y-1.5 text-sm" aria-live="polite">
-          <Row label="Honorarios de ECC" value={formatCents(t.feesCents)} />
-          {t.discountCents > 0 ? <Row label="Descuento del paquete" value={minusCents(t.discountCents, "es")} /> : null}
-          {t.discountCents > 0 ? <Row label="Honorarios con descuento (base)" value={formatCents(t.netFeesCents)} strong /> : null}
-          <Row label="IVA 21 % sobre los honorarios (orientativo)" value={formatCents(t.vatCents)} />
-          <Row label="A pagar al aceptar (honorarios + IVA)" value={formatCents(t.dueNowCents)} strong />
-          {t.suplidosCents > 0 ? <Row label="Suplidos estimados (aparte, sin IVA de ECC)" value={formatCents(t.suplidosCents)} /> : null}
-          {t.suplidosCents > 0 ? <Row label="Coste total estimado para el cliente" value={formatCents(t.grandTotalCents)} strong /> : null}
+          {recurringInterval ? (
+            <>
+              <Row label={`Cuota normal ${perPeriod(v.billing_interval, "es")} (honorarios, sin IVA)`} value={formatCents(t.netFeesCents)} />
+              {t.intro ? <Row label={`Cuota reducida de entrada ${perPeriod(v.billing_interval, "es")} (sin IVA)`} value={formatCents(t.firstFeesCents)} /> : null}
+              <Row label={`IVA 21 % orientativo sobre la primera cuota`} value={formatCents(t.vatCents)} />
+              <Row label="A pagar al aceptar (primera cuota con IVA)" value={formatCents(t.dueNowCents)} strong />
+            </>
+          ) : (
+            <>
+              <Row label="Honorarios de ECC" value={formatCents(t.feesCents)} />
+              {t.discountCents > 0 ? <Row label="Descuento del paquete" value={minusCents(t.discountCents, "es")} /> : null}
+              {t.discountCents > 0 ? <Row label="Honorarios con descuento (base)" value={formatCents(t.netFeesCents)} strong /> : null}
+              <Row label="IVA 21 % sobre los honorarios (orientativo)" value={formatCents(t.vatCents)} />
+              <Row label="A pagar al aceptar (honorarios + IVA)" value={formatCents(t.dueNowCents)} strong />
+            </>
+          )}
+          {t.suplidosCents > 0 ? <Row label="Suplidos estimados (una sola vez, aparte, sin IVA de ECC)" value={formatCents(t.suplidosCents)} /> : null}
+          {t.suplidosCents > 0 && !recurringInterval ? <Row label="Coste total estimado para el cliente" value={formatCents(t.grandTotalCents)} strong /> : null}
         </dl>
         {t.intro ? (
           <p className="mt-3 text-sm">
@@ -396,6 +409,7 @@ export function OfferForm({
           <FilterField label="Condiciones (opcional, hasta 8.000 caracteres; las ve el destinatario)">
             <textarea name="conditions" maxLength={8000} rows={7} value={v.conditions} onChange={(e) => set("conditions", e.target.value)} className="border-sand-500 w-full border bg-white p-2 text-sm" />
           </FilterField>
+          <ReplyTemplatePicker value={v.conditions} max={8000} onChange={(t) => set("conditions", t)} clientName={v.recipient_name} />
         </div>
       </Panel>
 

@@ -43,6 +43,7 @@ export const AUDIT_ACTIONS = [
   "companies.search",
   "content.view",
   "seo.view",
+  "replies.view",
   "settings.view",
   "plans.view",
   "system.view",

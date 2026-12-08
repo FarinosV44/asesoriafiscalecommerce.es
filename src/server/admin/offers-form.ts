@@ -2,6 +2,7 @@ import { OFFER_LIMIT_FIELDS, type OfferFormValues } from "@/lib/offers/form-valu
 import { defaultDiscountLabel, defaultIntroLabel } from "@/lib/offers/copy";
 import { resolveDiscountCents } from "@/lib/offers/discount";
 import { parseEuros } from "@/lib/offers/money";
+import { hasUnfilledPlaceholder } from "@/lib/offers/placeholders";
 import { computeOfferTotals, introDurationMonths, lineCents } from "@/lib/offers/totals";
 import type { LimitKey } from "@/content/plan-limits";
 import { OFFER_INTERVALS, OFFER_MAX_AMOUNT_CENTS, OFFER_MAX_ITEMS, OFFER_MAX_UNIT_CENTS, createOfferSchema, type CreateOfferInput } from "@/server/offers/schema";
@@ -113,6 +114,10 @@ export function parseOfferForm(v: OfferFormValues, opts: { recurringOpen: boolea
   }
   // Lo que cobra la oferta (honorarios menos el descuento de paquete) cabe en el tope.
   if (computeOfferTotals(items).netFeesCents > OFFER_MAX_AMOUNT_CENTS) return fail("total");
+  // El descuento y el precio de entrada son una línea más: con 20 partidas ya no caben (el tope de la oferta cuenta todas las líneas).
+  if (items.length > OFFER_MAX_ITEMS) return fail("demasiadas-partidas");
+  // Huecos «{{nombre}}» sin rellenar (los deja el selector de respuestas tipo): el destinatario vería el texto a medias.
+  if (hasUnfilledPlaceholder(title, name, v.conditions, ...items.map((i) => i.description))) return fail("huecos");
 
   if (v.grants_plan !== "" && v.grants_plan !== "empresa") return fail("plan");
   const grants = v.grants_plan === "empresa" ? ("empresa" as const) : null;

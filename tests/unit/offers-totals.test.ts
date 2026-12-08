@@ -1,5 +1,5 @@
 /**
- * Cuentas de una oferta (D-088): honorarios, descuento de paquete, IVA orientativo, suplidos y precio de entrada. Todo en céntimos enteros;
+ * Cuentas de una oferta (D-089): honorarios, descuento de paquete, IVA orientativo, suplidos y precio de entrada. Todo en céntimos enteros;
  * el descuento NUNCA toca los suplidos y el IVA orientativo solo cuenta sobre los honorarios.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -178,13 +178,66 @@ describe("vista previa del formulario y formulario guardado", () => {
     if (!r.ok) throw new Error("no ok");
     const back = itemsToFormValues(r.input.items!);
     expect(back.items.map((i) => [i.description, i.price, i.kind])).toEqual([["NIF y alta en IVA", "900,00", "fee"], ["Alta en el ROI", "600,00", "fee"], ["Certificado de la FNMT", "30,00", "suplido"]]);
-    expect(back).toMatchObject({ discount_mode: "fixed", discount_value: "150,00", discount_label: "Descuento del paquete (10 %)", intro_price: "", intro_periods: "" });
+    // Un porcentaje vuelve como porcentaje (no como importe fijo con un «(10 %)» que se quedaría desfasado al cambiar los honorarios).
+    expect(back).toMatchObject({ lang: "es", discount_mode: "percent", discount_value: "10", discount_label: "", intro_price: "", intro_periods: "" });
     const again = parseOfferForm({ ...v, ...back, billing_interval: "one_off" }, { recurringOpen: false });
     expect(again.ok && again.input.items).toEqual(r.input.items);
+    // Cambiar un honorario tras reabrir recalcula el descuento y su texto sigue diciendo el porcentaje real.
+    const edited = parseOfferForm({ ...v, ...back, billing_interval: "one_off", items: back.items.map((i, n) => (n === 0 ? { ...i, price: "1.000" } : i)) }, { recurringOpen: false });
+    expect(edited.ok && edited.input.items!.at(-1)).toMatchObject({ description: "Descuento del paquete (10 %)", unit_amount_cents: 16_000 });
 
     const month = parseOfferForm({ ...form(), billing_interval: "month", intro_price: "50", intro_periods: "3", items: [{ description: "Cuota", quantity: "1", price: "100", kind: "fee" }] }, { recurringOpen: true });
     if (!month.ok) throw new Error("no ok");
     expect(month.input.items![1]).toMatchObject({ kind: "discount", unit_amount_cents: 5_000, periods: 3 });
     expect(itemsToFormValues(month.input.items!)).toMatchObject({ intro_price: "50,00", intro_periods: "3", discount_mode: "" });
+  });
+});
+
+describe("editar una oferta guardada: porcentaje e idioma", () => {
+  const stored = (description: string, cents: number) => [
+    { description: "Alta", quantity: 1, unit_amount_cents: 100_000 },
+    { description, quantity: 1, unit_amount_cents: cents, kind: "discount" as const },
+  ];
+  it("un descuento con texto por defecto y el importe exacto de ese porcentaje vuelve como porcentaje (y en inglés, en inglés)", () => {
+    expect(itemsToFormValues(stored("Descuento del paquete (12,5 %)", 12_500))).toMatchObject({ lang: "es", discount_mode: "percent", discount_value: "12,5", discount_label: "" });
+    expect(itemsToFormValues(stored("Package discount (10%)", 10_000))).toMatchObject({ lang: "en", discount_mode: "percent", discount_value: "10", discount_label: "" });
+  });
+  it("si el importe no es ese porcentaje, o el texto es propio, vuelve como importe fijo con su texto", () => {
+    expect(itemsToFormValues(stored("Descuento del paquete (10 %)", 9_000))).toMatchObject({ discount_mode: "fixed", discount_value: "90,00", discount_label: "Descuento del paquete (10 %)" });
+    expect(itemsToFormValues(stored("Cliente recurrente", 10_000))).toMatchObject({ lang: "es", discount_mode: "fixed", discount_label: "Cliente recurrente" });
+  });
+  it("el idioma se infiere del precio de entrada y no se reescribe en español al editar y guardar", () => {
+    const month = parseOfferForm({ ...emptyOfferForm(), recipient_email: "ana@acme.test", title: "Plan", lang: "en", billing_interval: "month", intro_price: "50", intro_periods: "3", items: [{ description: "Fee", quantity: "1", price: "100", kind: "fee" }] }, { recurringOpen: true });
+    if (!month.ok) throw new Error("no ok");
+    const back = itemsToFormValues(month.input.items!);
+    expect(back.lang).toBe("en");
+    const again = parseOfferForm({ ...emptyOfferForm(), recipient_email: "ana@acme.test", title: "Plan", billing_interval: "month", ...back }, { recurringOpen: true });
+    expect(again.ok && again.input.items).toEqual(month.input.items);
+  });
+  it("sin descuento ni precio de entrada el idioma por defecto es español", () => {
+    expect(itemsToFormValues([{ description: "Alta", quantity: 1, unit_amount_cents: 100 }]).lang).toBe("es");
+  });
+});
+
+describe("primer cobro con precio de entrada", () => {
+  it("lo que se paga al aceptar es la cuota REDUCIDA con su IVA; el total con suplidos no mezcla cuota periódica y suplidos pagados una vez", () => {
+    const t = computeOfferTotals([fee(10_000), { kind: "discount" as const, quantity: 1, unit_amount_cents: 5_000, periods: 3 }, suplido(2_000)]);
+    expect(t).toMatchObject({ netFeesCents: 10_000, firstFeesCents: 5_000, vatCents: 1_050, dueNowCents: 6_050, suplidosCents: 2_000 });
+  });
+  it("sin precio de entrada el primer cobro es la cuota normal", () => {
+    expect(computeOfferTotals([fee(10_000)])).toMatchObject({ firstFeesCents: 10_000, dueNowCents: 12_100 });
+  });
+});
+
+describe("tope de los honorarios BRUTOS (antes del descuento)", () => {
+  it("offerItemsRules rechaza honorarios brutos por encima del tope aunque el descuento deje el cobrado dentro", () => {
+    const items = [
+      { description: "A", quantity: 1, unit_amount_cents: 99_999_999 },
+      { description: "B", quantity: 1, unit_amount_cents: 99_999_999 },
+      { description: "Descuento", quantity: 1, unit_amount_cents: 99_999_999, kind: "discount" as const },
+    ];
+    expect(offerTotalCents(items)).toBe(99_999_999);
+    expect(offerItemsRules(items, "one_off")).toBe("fees_too_large");
+    expect(offerItemsRules([items[0]!, { ...items[2]!, unit_amount_cents: 1_000 }], "one_off")).toBeNull();
   });
 });
