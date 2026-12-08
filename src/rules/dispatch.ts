@@ -44,6 +44,7 @@ export const evalKindByTool: Record<ToolKind, EvalKind> = {
   "fiscal-rep": "integral",
   margin: "integral",
   labelling: "integral",
+  roadmap: "integral",
 };
 
 /** Exhaustivo: si se añade un `ToolKind` y no se asigna aquí, no compila. */
