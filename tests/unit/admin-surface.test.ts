@@ -200,6 +200,11 @@ const USE_SERVER_REVIEWED = [
   // limitador propio, rol owner o admin sobre un entityId explícito y derecho `productos` del plan leído en el servidor ANTES de llamar a
   // los servicios de productos; la escritura va con la sesión de la persona bajo RLS (products-ui-actions.test.ts, products-ui-guards.test.ts).
   "app/(plataforma)/app/product-actions.ts",
+  // Vigilancia VIES (D-093): mismo contrato que EPR. Origen (assertSameOrigin), sesión verificada con 2FA y condiciones, limitador del titular
+  // ANTES de leer pertenencias, rol owner o admin sobre un entityId explícito (requireEntityAccessLimited), derecho `vigilancia_vies` del plan
+  // leído en el servidor y validación de la forma del número; escribe con la sesión de la persona (funciones vies_watch_add / _remove, que la
+  // base vuelve a comprobar); sin administración ni service_role (vies-watch-service.test.ts).
+  "app/(plataforma)/app/(shell)/vies/actions.ts",
   // Cobro (U7): Checkout de Control, de servicios y portal; usuario de la sesión, puerta de lanzamiento antes de tocar Stripe.
   "server/billing/actions.ts",
   // Usuarios de la empresa (TEAM UI): cada acción comprueba el origen (assertSameOrigin), la sesión verificada, el limitador ANTES de leer

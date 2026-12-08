@@ -2,8 +2,9 @@ import { S } from "./pages/review";
 import { sisterLive } from "@/lib/sister";
 import { ROADMAP_SOURCES } from "@/rules/roadmap";
 import { roadmapEs } from "./roadmap-es";
+import { viesEs } from "./vies-es";
 
-export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat" | "dac7" | "fiscal-rep" | "margin" | "labelling" | "roadmap";
+export type ToolKind = "integral" | "oss" | "epr" | "gpsr" | "audit" | "fiscal" | "amazon" | "expansion" | "calendar" | "vat" | "dac7" | "fiscal-rep" | "margin" | "labelling" | "roadmap" | "vies";
 
 export type Tool = {
   slug: string;
@@ -373,6 +374,42 @@ export const tools: Tool[] = [
       },
     ],
     sources: (Object.keys(ROADMAP_SOURCES) as (keyof typeof ROADMAP_SOURCES)[]).map((id) => ({ label: roadmapEs.sources[id], url: ROADMAP_SOURCES[id] })),
+  },
+  {
+    slug: "comprobar-nif-iva-vies",
+    kind: "vies",
+    name: "Comprobar NIF-IVA en el VIES",
+    metaTitle: "Comprobar NIF-IVA en el VIES: ¿está activo el número?",
+    metaDescription:
+      "Comprueba gratis si un número de IVA intracomunitario está activo en el VIES de la Comisión Europea y qué mirar en el ROI si un NIF español sale no válido.",
+    h1: "Comprobar un número de IVA en el VIES",
+    intro:
+      "Elige el país, escribe el número de IVA y lo consultamos en el VIES, el sistema oficial de la Comisión Europea. Verás si está activo, y el nombre y la dirección cuando el país los facilita. Útil antes de facturar sin IVA a una empresa de otro país o para saber si la tuya ya consta.",
+    minutes: 1,
+    steps: [],
+    faqs: [
+      {
+        q: "¿Qué significa «no válido» en el VIES?",
+        a: "Que el VIES no tiene ese número como activo en ese momento. Puede estar mal escrito, que la empresa no esté dada de alta para operar con IVA intracomunitario o que el alta aún se esté tramitando. No dice por qué.",
+      },
+      {
+        q: "¿Por qué mi NIF español sale no válido si tengo la empresa de alta?",
+        a: "Para constar en el VIES hace falta estar en el Registro de Operadores Intracomunitarios (ROI), no basta con el NIF ni con el alta en el IVA. La Agencia Tributaria tiene un plazo máximo de tres meses para resolver el alta; si no contesta, puede considerarse denegada.",
+      },
+      {
+        q: "¿Qué pasa si sale «servicio no disponible»?",
+        a: "Que el VIES o el país consultado no ha podido responder. No quiere decir que el número sea inválido. Vuelve a intentarlo más tarde: los países ceden sus datos con horarios y caídas propios.",
+      },
+      {
+        q: "¿Guardáis los números que compruebo?",
+        a: "No. El número va solo al VIES de la Comisión Europea a través de nuestro servidor, no lo guardamos ni lo registramos. Si entras en el área privada, puedes guardar tus propios números para vigilarlos.",
+      },
+    ],
+    sources: [
+      { label: "Comisión Europea, comprobación de números de IVA (VIES)", url: "https://ec.europa.eu/taxation_customs/vies/" },
+      { label: "Agencia Tributaria, guía del modelo 036: Registro de operadores intracomunitarios", url: viesEs.roi.sourceHref },
+      S.ivaDirective,
+    ],
   },
 ];
 

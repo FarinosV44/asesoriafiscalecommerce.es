@@ -1,6 +1,7 @@
 import { CalendarTool } from "@/components/tools/calendar-tool";
 import { Dac7Tool, FiscalRepTool, LabellingTool, MarginTool } from "@/components/tools/quick-tools";
 import { RoadmapTool } from "@/components/tools/roadmap-tool";
+import { ViesTool } from "@/components/tools/vies-tool";
 import { ToolRunner } from "@/components/tools/tool-runner";
 import { VatTool } from "@/components/tools/vat-tool";
 import type { IntentNeed } from "@/content/intl/tool-links";
@@ -25,6 +26,8 @@ export function ToolSwitch({ tool, need, withPlan }: { tool: Tool; need?: Intent
       return <MarginTool />;
     case "labelling":
       return <LabellingTool />;
+    case "vies":
+      return <ViesTool />;
     case "roadmap":
       return <RoadmapTool />;
     default:

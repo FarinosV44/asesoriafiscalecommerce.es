@@ -115,6 +115,11 @@ export function allowEprWrite(userId: string, now = Date.now()): boolean {
   return allow(`epr-write:${userId}`, 60, 60_000, now);
 }
 
+/** Altas y bajas de números de la Vigilancia VIES (`/app/vies/`, D-093): 30 por minuto y titular; la base de datos limita a 5 números por empresa. */
+export function allowViesWatchWrite(userId: string, now = Date.now()): boolean {
+  return allow(`vies-watch-write:${userId}`, 30, 60_000, now);
+}
+
 /** Cambios de empresa activa (selector y lista): 60 por minuto y titular; protege las lecturas de pertenencia de quien repite la acción. */
 export function allowEntitySwitch(userId: string, now = Date.now()): boolean {
   return allow(`entity-switch:${userId}`, 60, 60_000, now);

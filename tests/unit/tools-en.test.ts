@@ -16,7 +16,7 @@ import { evaluateFiscal } from "@/rules/engine";
 const SPANISH = /[áéíóúñ¿¡]/;
 
 describe("herramientas en inglés (U2)", () => {
-  it("cubren las nueve herramientas de captación internacional y ninguna doméstica", () => {
+  it("cubren las diez herramientas de captación internacional y ninguna doméstica", () => {
     expect(toolsEn.map((t) => t.esSlug).sort()).toEqual(
       [
         "calendario-fiscal-ecommerce",
@@ -28,6 +28,7 @@ describe("herramientas en inglés (U2)", () => {
         "evaluador-oss-ioss",
         "evaluador-representante-fiscal",
         "hoja-ruta-vender-europa",
+        "comprobar-nif-iva-vies",
       ].sort(),
     );
     for (const dom of ["evaluador-dac7", "calculadora-iva-paises-ue", "calculadora-margen-marketplace", "auditoria-juridica-tienda-online"]) expect(toolEnForEsSlug(dom)).toBeUndefined();
@@ -148,7 +149,7 @@ describe("herramientas en inglés (U2)", () => {
     expect(es).toContain("Modelo 349");
   });
 
-  it("las herramientas españolas son las 14 de siempre más la hoja de ruta", () => {
-    expect(tools).toHaveLength(15);
+  it("las herramientas españolas son las 14 de siempre más la hoja de ruta y el comprobador de VIES", () => {
+    expect(tools).toHaveLength(16);
   });
 });
