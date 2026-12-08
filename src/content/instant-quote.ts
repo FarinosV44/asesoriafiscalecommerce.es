@@ -413,7 +413,7 @@ export const INSTANT_QUOTE_COPY: Record<QuoteLang, InstantQuoteCopy> = {
       eyebrow: "Presupuesto al instante",
       h1: "Cuánto cuesta vender legalmente en España: presupuesto desglosado",
       intro:
-        "Elige el tipo de empresa, el canal y lo que necesitas. Te enseñamos al momento una tabla con el alta, el primer año y la renovación, qué es obligatorio y qué opcional, y los costes de terceros por separado. Los importes son nuestros honorarios tal como los publicamos, y los costes de terceros se enseñan aparte; lo que no tiene precio publicado sale «a medida».",
+        "Elige el tipo de empresa, el canal y lo que necesitas. Te enseñamos al momento una tabla con el alta, el primer año y la renovación, qué es obligatorio y qué opcional, y los costes de terceros por separado. Los importes son nuestros honorarios publicados; lo que no tiene precio publicado sale «a medida».",
     },
     form: {
       company: {
@@ -504,7 +504,7 @@ export const INSTANT_QUOTE_COPY: Record<QuoteLang, InstantQuoteCopy> = {
       eyebrow: "Instant quote",
       h1: "What it costs to sell legally in Spain: an itemised quote",
       intro:
-        "Pick your company type, your sales channel and what you need. You get a table straight away with the set-up, the first year and the renewal, what is mandatory and what is optional, and third-party costs listed apart. The amounts are our fees as published, with third-party costs listed apart; anything without a published price shows as tailored.",
+        "Pick your company type, your sales channel and what you need. You get a table straight away with the set-up, the first year and the renewal, what is mandatory and what is optional, and third-party costs listed apart. The amounts are our published fees; anything without a published price shows as tailored.",
     },
     form: {
       company: {
