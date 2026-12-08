@@ -308,6 +308,21 @@ Datos del propietario: Search Console, últimos 28 días (148 consultas), y Dino
 
 Seguimiento: añadir estas consultas al tracking de DinoRANK y revisar a las cuatro semanas (07/01/2027) con `canibalizaciones`. Si /marketplaces/amazon-paneuropeo/ o el blog de stock aparecen para «iva amazon fba», se ajusta el de menor intención, no el objetivo.
 
+## 12. Ola A del blog en inglés (08/12/2026)
+Las ocho guías nuevas son inglés primero, sin gemelo español ni hreflang. Cada una tiene una sola intención y enlaza a la página dueña de su palabra principal en vez de competir con ella (D-091). Los volúmenes en inglés no se han verificado (DinoRANK no estaba disponible en esta unidad): son hipótesis de intención, no cifras.
+
+| Guía (`/en/blog/<slug>/`) | Palabra principal | Intención | Enlaza a la página dueña de |
+|---|---|---|---|
+| spanish-nif-foreign-company | spanish nif for foreign company | Informativa, cómo obtener el NIF | vat registration spain, fiscal representative spain |
+| amazon-pan-eu-spanish-vat | amazon pan eu vat spain | Informativa, IVA con stock en España | selling on amazon spain (dueña de «how to sell on amazon spain»), amazon pan-european fba |
+| oss-vs-spanish-vat-registration | oss vs vat registration | Comparativa, decisión | vat registration spain, herramienta OSS/IOSS |
+| sell-to-spain-from-outside-eu | sell to spain from uk, sell to spain from usa | Informativa, vendedor de fuera de la UE | vat registration spain, countries/spain |
+| spain-vat-rates-ecommerce | spain vat rate | Informativa, tipos de IVA | vat registration spain, countries/spain |
+| gpsr-label-checklist-online-sellers | gpsr label requirements | Lista práctica | gpsr compliance spain |
+| spanish-warehouse-3pl-vat-intrastat-epr | ship from spanish warehouse vat | Informativa, almacén o 3PL | vat registration spain, packaging registration spain |
+| epr-spain-foreign-sellers | epr spain | Informativa, EPR por régimen | epr authorised representative spain, packaging registration spain |
+
+Reglas: ninguna guía usa «fiscal representative spain» ni «how to sell on amazon spain» en title, H1 o slug (la prueba `blog-en-wave-a` lo comprueba); nada de autónomo, IRPF ni cuota en title, H1 o slug (frontera con AFD, D-044/D-046). Titles de 60 caracteres como máximo y meta de 120 a 160. Seguimiento: añadir estas consultas a DinoRANK y revisar canibalizaciones con las páginas dueñas tras el primer mes de indexación.
 ## 12. Presupuesto al instante (08/12/2026, D-096)
 
 | Consulta objetivo | URL | Notas |
