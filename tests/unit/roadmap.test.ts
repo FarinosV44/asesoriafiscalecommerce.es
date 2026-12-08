@@ -6,10 +6,12 @@ import { intlPages } from "@/content/intl";
 import { pageByPath } from "@/content/registry";
 import { getTool } from "@/content/tools";
 import { toolEnForEsSlug } from "@/content/intl/tools-en";
+import { needOfFinding } from "@/content/intl/tool-links";
 import { en } from "@/rules/i18n/en";
 import { buildCalendar, toIcs } from "@/rules/calendar";
 import { evalKindForTool } from "@/rules/dispatch";
 import {
+  deadlineNoteKind,
   emptyRoadmapInput,
   evaluateRoadmap,
   laterIds,
@@ -28,6 +30,7 @@ const SPANISH = /[áéíóúñ¿¡]/;
 /** Caso tipo de las consultas: S.L. española recién creada, web propia a consumidores y B2B a comercios alemanes, envía desde España. */
 const spanishSl: RoadmapInput = {
   establishment: "ES",
+  homeCountry: "DE",
   product: "general",
   supply: "own-eu",
   eudr: false,
@@ -39,6 +42,7 @@ const spanishSl: RoadmapInput = {
 /** Empresa de fuera de la UE que entra en España por TikTok Shop con stock en un 3PL español. */
 const tiktok: RoadmapInput = {
   establishment: "NON_EU",
+  homeCountry: "DE",
   product: "general",
   supply: "import",
   eudr: false,
@@ -56,7 +60,7 @@ describe("hoja de ruta: caso de una S.L. española que vende a Alemania", () => 
   it("incluye los pasos de España y de Alemania que le tocan, y no los que no le tocan", () => {
     for (const id of ["fnmt", "roi-vies", "vat-b2c-regime", "sme-scheme", "oss-register", "b2b-supply", "form-349", "intrastat", "pack-de-b2c", "pack-de-rep", "pack-de-b2b", "pack-es-na", "gpsr"])
       expect(ids(spanishSl), id).toContain(id);
-    for (const id of ["vat-es-registration", "nonEu-import", "nonEu-marketplace", "vat-foreign-registration", "pack-es", "amazon-paneu", "weee", "eudr"]) expect(ids(spanishSl), id).not.toContain(id);
+    for (const id of ["vat-es-registration", "import-goods", "nonEu-marketplace", "vat-foreign-registration", "pack-es", "amazon-paneu", "weee", "eudr"]) expect(ids(spanishSl), id).not.toContain(id);
   });
   it("sin saber si supera 10.000 €, el régimen es «unknown» y la OSS queda en revisión", () => {
     expect(r.ctx.regime).toBe("unknown");
@@ -76,9 +80,18 @@ describe("hoja de ruta: caso de una S.L. española que vende a Alemania", () => 
     expect(roadmapEs.steps["pack-de-rep"](r.ctx).why).toContain("Diario Oficial");
   });
   it("derivación única a la firma hermana solo para quien se establece en España", () => {
-    expect(r.domesticReferral).toBe(true);
+    expect(evaluateRoadmap({ ...spanishSl, distance: "lt10k" }, TODAY).domesticReferral).toBe(true);
     expect(evaluateRoadmap(tiktok, TODAY).domesticReferral).toBe(false);
     expect(evaluateRoadmap({ ...spanishSl, establishment: "EU" }, TODAY).domesticReferral).toBe(false);
+  });
+  it("y solo si encaja con `needsDomesticReferral`: no con más de 10.000 €, con importe sin saber ni con Amazon paneuropeo", () => {
+    const base = { ...spanishSl, channels: ["own_b2c"] as RoadmapInput["channels"] };
+    expect(evaluateRoadmap({ ...base, distance: "lt10k" }, TODAY).domesticReferral).toBe(true);
+    expect(evaluateRoadmap({ ...base, distance: "none" }, TODAY).domesticReferral).toBe(true);
+    expect(evaluateRoadmap({ ...base, distance: "gt10k" }, TODAY).domesticReferral).toBe(false);
+    expect(evaluateRoadmap({ ...base, distance: "unknown" }, TODAY).domesticReferral).toBe(false);
+    expect(evaluateRoadmap({ ...base, distance: "lt10k", channels: ["own_b2c", "amazon_paneu"] }, TODAY).domesticReferral).toBe(false);
+    expect(evaluateRoadmap({ ...base, targets: ["ES"], distance: "unknown" }, TODAY).domesticReferral).toBe(true);
   });
   it("lleva el aviso de qué hay que añadir si llega Amazon y no lo repite con Pan-EU", () => {
     expect(r.later).toEqual([...laterIds]);
@@ -89,20 +102,20 @@ describe("hoja de ruta: caso de una S.L. española que vende a Alemania", () => 
 describe("hoja de ruta: empresa de fuera de la UE que entra en España con TikTok Shop y stock en un 3PL español", () => {
   it("pide alta de IVA con representante, importación, rol del marketplace y envases en España", () => {
     const got = ids(tiktok);
-    for (const id of ["vat-es-registration", "nonEu-import", "nonEu-marketplace", "pack-es", "gpsr"]) expect(got, id).toContain(id);
+    for (const id of ["vat-es-registration", "import-goods", "nonEu-marketplace", "pack-es", "gpsr"]) expect(got, id).toContain(id);
     for (const id of ["fnmt", "roi-vies", "sme-scheme", "vat-b2c-regime", "oss-register", "pack-es-na", "pack-de-b2c"]) expect(got, id).not.toContain(id);
     expect(step(tiktok, "vat-es-registration")?.level).toBe("identified");
     expect(step(tiktok, "vat-es-registration")?.services).toContain("fiscal-rep");
     expect(step(tiktok, "nonEu-marketplace")?.level).toBe("review");
   });
   it("si además vende a otros países desde ese stock, aparece la OSS de la Unión sin el umbral de 10.000 €", () => {
-    const i = { ...tiktok, targets: ["ES", "FR"] as RoadmapInput["targets"] };
+    const i = { ...tiktok, channels: ["own_b2c"] as RoadmapInput["channels"], targets: ["ES", "FR"] as RoadmapInput["targets"] };
     expect(step(i, "oss-register")?.level).toBe("review");
     expect(roadmapEs.steps["oss-register"](roadmapContext(i)).why).toContain("no tienen el umbral");
     expect(step(i, "oss-return")?.level).toBe("review");
   });
   it("sin stock en la UE y con stock fuera, la importación queda en revisión", () => {
-    expect(step({ ...tiktok, stock: ["OUTSIDE_EU"], targets: ["DE"] }, "nonEu-import")?.level).toBe("review");
+    expect(step({ ...tiktok, stock: ["OUTSIDE_EU"], targets: ["DE"] }, "import-goods")?.level).toBe("review");
   });
 });
 
@@ -282,6 +295,8 @@ describe("hoja de ruta: plazos con fecha", () => {
 
 describe("hoja de ruta: textos, enlaces y registro de la herramienta", () => {
   const inputs: RoadmapInput[] = [];
+  // El país de establecimiento rota entre las combinaciones para no multiplicar la matriz.
+  const homes: RoadmapInput["homeCountry"][] = ["DE", "FR", "OTHER_EU", "ES", "PL"];
   for (const establishment of ["ES", "EU", "NON_EU"] as const)
     for (const product of ["general", "electronics", "batteries", "textiles", "specialist"] as const)
       for (const supply of ["own-eu", "import", "resell"] as const)
@@ -289,7 +304,7 @@ describe("hoja de ruta: textos, enlaces y registro de la herramienta", () => {
           for (const targets of [["ES"], ["DE"], ["ES", "DE", "FR"], ["IT", "OTHER_EU"], []] as RoadmapInput["targets"][])
             for (const distance of ["none", "lt10k", "gt10k", "unknown"] as const)
               for (const stock of [["ES"], ["DE"], ["ES", "DE"], ["OUTSIDE_EU"], []] as RoadmapInput["stock"][])
-                inputs.push({ establishment, product, supply, eudr: product === "textiles", channels, targets, distance, stock });
+                inputs.push({ establishment, homeCountry: homes[Math.floor(inputs.length / 5) % homes.length], product, supply, eudr: product === "textiles", channels, targets, distance, stock });
 
   it("la matriz completa produce pasos con texto en los dos idiomas, sin excepciones y sin duplicados", () => {
     expect(inputs.length).toBeGreaterThan(5000);
@@ -371,5 +386,274 @@ describe("hoja de ruta: textos, enlaces y registro de la herramienta", () => {
     const costs = r.steps.map((s) => roadmapEs.steps[s.id](r.ctx).cost).filter(Boolean);
     expect(costs).toHaveLength(2);
     expect(emptyRoadmapInput.establishment).toBe("ES");
+  });
+});
+
+/* ---------- correcciones de la revisión independiente (H1-H3, M1-M4, L1-L7) ---------- */
+
+/** Empresa alemana con stock en Alemania que vende a consumidores de España. */
+const german: RoadmapInput = {
+  establishment: "EU",
+  homeCountry: "DE",
+  product: "general",
+  supply: "own-eu",
+  eudr: false,
+  channels: ["own_b2c"],
+  targets: ["ES"],
+  distance: "lt10k",
+  stock: ["DE"],
+};
+/** Empresa de fuera de la UE con tienda propia y stock en un almacén alemán. */
+const usSeller: RoadmapInput = {
+  establishment: "NON_EU",
+  homeCountry: "DE",
+  product: "general",
+  supply: "import",
+  eudr: false,
+  channels: ["own_b2c"],
+  targets: ["DE", "FR"],
+  distance: "none",
+  stock: ["DE"],
+};
+
+describe("hoja de ruta (H1): el país de establecimiento de una empresa de la UE no es «el extranjero»", () => {
+  it("alemana, stock en Alemania, vende a España por debajo de 10.000 €: régimen de su país, sin alta de IVA alemana ni OSS ni representante alemán", () => {
+    const r = evaluateRoadmap(german, TODAY);
+    expect(r.ctx.homeCode).toBe("DE");
+    expect(r.ctx.stockAbroad).toEqual([]);
+    expect(r.ctx.foreignTargets).toEqual(["ES"]);
+    expect(r.ctx.regime).toBe("home");
+    const got = r.steps.map((s) => s.id);
+    for (const id of ["vat-foreign-registration", "oss-register", "oss-return", "pack-de-rep", "pack-de-b2c", "form-349", "sme-scheme", "fnmt"]) expect(got, id).not.toContain(id);
+    for (const id of ["vat-b2c-regime", "pack-es", "gpsr"]) expect(got, id).toContain(id);
+  });
+  it("con Alemania también entre los destinos sigue sin haber representante alemán, porque es su país", () => {
+    const got = ids({ ...german, targets: ["ES", "DE"] });
+    expect(got).not.toContain("pack-de-rep");
+    expect(got).toContain("pack-de-b2c");
+  });
+  it("con stock en España sí necesita alta de IVA española y el régimen del stock", () => {
+    const i = { ...german, stock: ["DE", "ES"] as RoadmapInput["stock"] };
+    const r = evaluateRoadmap(i, TODAY);
+    expect(r.ctx.stockAbroad).toEqual(["ES"]);
+    expect(r.steps.map((s) => s.id)).toContain("vat-foreign-registration");
+    expect(roadmapEs.steps["vat-foreign-registration"](r.ctx).title).toContain("España");
+    expect(r.ctx.regime).toBe("stock");
+  });
+  it("el país elegido manda: un destino igual al de establecimiento no es una venta a otro Estado, y «España» no vale como país de otra empresa de la UE", () => {
+    expect(roadmapContext({ ...german, targets: ["DE"] }).foreignTargets).toEqual([]);
+    expect(roadmapContext({ ...german, homeCountry: "ES" }).homeCode).toBe("OTHER_EU");
+    expect(roadmapContext(spanishSl).homeCode).toBe("ES");
+    expect(roadmapContext(usSeller).homeCode).toBeNull();
+  });
+  it("el aviso de representante autorizado de envases en España llega a las empresas de otro Estado de la UE (M1)", () => {
+    const r = evaluateRoadmap(german, TODAY);
+    expect(step(german, "pack-es")?.services).toContain("epr-rep");
+    expect(roadmapEs.steps["pack-es"](r.ctx).note).toMatch(/representante autorizado/);
+    expect(roadmapEn.steps["pack-es"](r.ctx).note).toMatch(/authorised representative/);
+    expect(step(spanishSl, "pack-es")).toBeUndefined();
+    const home = { ...spanishSl, targets: ["ES"] as RoadmapInput["targets"] };
+    expect(step(home, "pack-es")?.services).not.toContain("epr-rep");
+    expect(roadmapEs.steps["pack-es"](roadmapContext(home)).note).toBeUndefined();
+  });
+});
+
+describe("hoja de ruta (H2): vendedor de fuera de la UE con stock en un Estado que no es España", () => {
+  it("necesita alta de IVA donde está el stock y no el alta española con representante", () => {
+    const got = ids(usSeller);
+    expect(got).toContain("vat-foreign-registration");
+    expect(got).toContain("import-goods");
+    expect(got).not.toContain("vat-es-registration");
+    const ctx = roadmapContext(usSeller);
+    expect(ctx.vatStock).toEqual(["DE"]);
+    expect(roadmapEs.steps["vat-foreign-registration"](ctx).title).toContain("Alemania");
+    expect(roadmapEn.steps["vat-foreign-registration"](ctx).title).toContain("Germany");
+  });
+  it("con stock en España y en Alemania salen las dos altas, y la española lleva representante", () => {
+    const i = { ...usSeller, stock: ["ES", "DE"] as RoadmapInput["stock"] };
+    expect(ids(i)).toEqual(expect.arrayContaining(["vat-es-registration", "vat-foreign-registration"]));
+    expect(roadmapContext(i).vatStock).toEqual(["DE"]);
+  });
+  it("la OSS se redacta con el Estado desde el que salen los bienes, no con España", () => {
+    const de = roadmapContext(usSeller);
+    expect(step(usSeller, "oss-register")?.level).toBe("review");
+    const es = roadmapEs.steps["oss-register"](de);
+    expect(es.title).toContain("Alemania");
+    expect(es.form).not.toContain("035");
+    expect(roadmapEn.steps["oss-register"](de).title).toContain("Germany");
+    expect(roadmapEs.steps["oss-return"](de).form).not.toContain("369");
+    const spain = roadmapContext({ ...usSeller, stock: ["ES"] });
+    expect(roadmapEs.steps["oss-register"](spain).form).toContain("035");
+    expect(roadmapEs.steps["oss-return"](spain).form).toContain("369");
+  });
+  it("si el único canal de venta a consumidores es un marketplace, no hay alta en la OSS: la plataforma figura como proveedora", () => {
+    const m = { ...usSeller, channels: ["marketplace"] as RoadmapInput["channels"] };
+    const got = ids(m);
+    expect(got).not.toContain("oss-register");
+    expect(got).not.toContain("oss-return");
+    expect(got).toContain("nonEu-marketplace");
+    expect(ids({ ...m, channels: ["marketplace", "own_b2c"] })).toContain("oss-register");
+  });
+  it("el papel del marketplace (art. 14 bis) vale para cualquier stock de la UE y su texto no está atado a España", () => {
+    const ctx = roadmapContext({ ...usSeller, channels: ["marketplace"] });
+    expect(roadmapEs.steps["nonEu-marketplace"](ctx).why).toContain("Alemania");
+    expect(roadmapEn.steps["nonEu-marketplace"](ctx).why).toContain("Germany");
+    expect(ids({ ...usSeller, channels: ["amazon_paneu"], stock: ["FR"] })).toContain("nonEu-marketplace");
+    expect(ids({ ...usSeller, channels: ["marketplace"], stock: ["OUTSIDE_EU"] })).not.toContain("nonEu-marketplace");
+  });
+});
+
+describe("hoja de ruta (H3): régimen de ventas a distancia solo con stock de la UE; importaciones e IOSS", () => {
+  const imp = (o: Partial<RoadmapInput>): RoadmapInput => ({ ...spanishSl, channels: ["own_b2c"], stock: ["OUTSIDE_EU"], distance: "lt10k", ...o });
+  it("mercancía solo fuera de la UE: es importación, no hay umbral de 10.000 € ni OSS de ventas a distancia", () => {
+    for (const i of [imp({}), imp({ establishment: "EU", homeCountry: "DE", targets: ["ES"] }), imp({ distance: "gt10k" })]) {
+      const r = evaluateRoadmap(i, TODAY);
+      expect(r.ctx.regime, JSON.stringify(i)).toBe("import");
+      const got = r.steps.map((s) => s.id);
+      expect(got).toContain("import-goods");
+      for (const id of ["vat-b2c-regime", "oss-register", "oss-return", "sme-scheme", "vat-foreign-registration"]) expect(got, id).not.toContain(id);
+    }
+  });
+  it("el paso de importación habla de IVA de importación, IOSS (hasta 150 €), EORI y aduana, también para quien está establecido en la UE", () => {
+    const ctx = roadmapContext(imp({}));
+    for (const T of [roadmapEs, roadmapEn]) {
+      const t = T.steps["import-goods"](ctx);
+      expect(`${t.title} ${t.why} ${t.form}`, T.lang).toContain("IOSS");
+      expect(t.why, T.lang).toContain("150");
+      expect(t.form, T.lang).toContain("EORI");
+    }
+    const eu = roadmapEs.steps["import-goods"](roadmapContext(imp({ establishment: "EU", homeCountry: "DE" })));
+    expect(eu.why).not.toMatch(/intermediario/);
+    const non = roadmapEs.steps["import-goods"](roadmapContext({ ...usSeller, stock: ["OUTSIDE_EU"] }));
+    expect(non.why).toMatch(/intermediario/);
+    expect(step(imp({}), "import-goods")?.level).toBe("identified");
+  });
+  it("con stock en la UE además del de fuera, el régimen sale solo del stock de la UE", () => {
+    expect(roadmapContext(imp({ stock: ["ES", "OUTSIDE_EU"] })).regime).toBe("home");
+    expect(roadmapContext(imp({ stock: ["ES", "OUTSIDE_EU"], distance: "gt10k" })).regime).toBe("destination");
+    expect(ids(imp({ stock: ["ES", "OUTSIDE_EU"] }))).toContain("import-goods");
+  });
+  it("sin stock indicado no se inventa una importación", () => {
+    expect(ids(imp({ stock: [] }))).not.toContain("import-goods");
+    expect(roadmapContext(imp({ stock: [] })).regime).toBe("home");
+  });
+  it("(b) el alta española con representante no es una obligación solo porque España sea destino", () => {
+    expect(ids({ ...usSeller, targets: ["ES"], stock: ["DE"] })).not.toContain("vat-es-registration");
+    expect(ids({ ...usSeller, targets: ["ES"], stock: ["OUTSIDE_EU"] })).not.toContain("vat-es-registration");
+    expect(ids({ ...usSeller, targets: ["ES"], stock: ["OUTSIDE_EU"] })).toContain("import-goods");
+    expect(ids({ ...usSeller, targets: ["ES"], stock: ["ES"] })).toContain("vat-es-registration");
+    expect(ids(tiktok)).toContain("vat-es-registration");
+  });
+});
+
+describe("hoja de ruta (M2): Amazon paneuropeo", () => {
+  it("el modelo 349 y la vigilancia de Intrastat salen con Amazon paneuropeo aunque el stock marcado sea solo el de España", () => {
+    const i = { ...spanishSl, channels: ["amazon_paneu"] as RoadmapInput["channels"], stock: ["ES"] as RoadmapInput["stock"] };
+    expect(ids(i)).toEqual(expect.arrayContaining(["form-349", "intrastat"]));
+    expect(ids({ ...i, channels: ["own_b2c"] })).not.toContain("form-349");
+    expect(ids({ ...german, channels: ["amazon_paneu"] })).toContain("form-349");
+    expect(ids({ ...german, channels: ["amazon_paneu"] })).not.toContain("intrastat");
+  });
+});
+
+describe("hoja de ruta (M3): plazos sin fuente verificada", () => {
+  const r = evaluateRoadmap({ ...spanishSl, eudr: true, targets: ["ES", "DE"], channels: ["own_b2c"] }, TODAY);
+  const by = (k: string) => r.deadlines.find((d) => d.key.startsWith(k))!;
+  it("1 de junio de LUCID, 31 de marzo del registro de envases y el 30/06/2027 de la EUDR salen «por confirmar»", () => {
+    for (const k of ["rm-lucid", "rm-rpp", "rm-eudr-small"]) expect(by(k).confirmed, k).toBe(false);
+    expect(by("rm-eudr-large").confirmed).toBe(true);
+  });
+  it("las fechas de la EUDR son de inicio de aplicación, no un último día", () => {
+    expect(by("rm-eudr-large").start).toBe(true);
+    expect(by("rm-eudr-small").start).toBe(true);
+    expect(by("rm-lucid").start).toBeUndefined();
+  });
+  it("solo los plazos del calendario fiscal llevan la nota de festivos de la AEAT", () => {
+    const g = evaluateRoadmap({ ...spanishSl, distance: "gt10k" }, TODAY).deadlines;
+    for (const d of g.filter((x) => !x.key.startsWith("rm-"))) expect(d.tax, d.key).toBe(true);
+    for (const d of r.deadlines.filter((x) => x.key.startsWith("rm-"))) expect(d.tax, d.key).toBe(false);
+    expect(deadlineNoteKind(by("rm-lucid"))).toBe("unconfirmed");
+    expect(deadlineNoteKind(by("rm-eudr-large"))).toBe("start");
+    expect(deadlineNoteKind(by("rm-eudr-small"))).toBe("unconfirmed");
+    expect(deadlineNoteKind(g.find((x) => x.key === "oss-2026-4")!)).toBe("tax");
+  });
+  it("el .ics usa la nota de cada evento y, sin nota, la de la AEAT", () => {
+    const fiscal = evaluateRoadmap(spanishSl, TODAY).deadlines.find((d) => d.key === "349-2026-4")!;
+    const ics = toIcs([{ ...by("rm-lucid"), note: "FECHA POR CONFIRMAR" }, fiscal], "2026-12-08T00:00:00.000Z");
+    expect(ics).toContain("DESCRIPTION:FECHA POR CONFIRMAR");
+    expect(ics.match(/Último día orientativo/g)).toHaveLength(1);
+  });
+  it("los textos de cada nota existen en los dos idiomas y no repiten la de festivos", () => {
+    for (const T of [roadmapEs, roadmapEn]) {
+      expect(T.ui.icsNoteUnconfirmed).toBeTruthy();
+      expect(T.ui.icsNoteStart).toBeTruthy();
+      expect(T.ui.toConfirm).toBeTruthy();
+      expect(T.ui.icsNoteUnconfirmed).not.toBe(T.ui.icsNote);
+      expect(T.deadline("rm-eudr-large").title).toMatch(/EUDR/);
+    }
+    expect(roadmapEs.ui.icsNoteStart).toMatch(/inicio/);
+    expect(roadmapEn.ui.icsNoteStart).toMatch(/start/i);
+  });
+});
+
+describe("hoja de ruta (M4): fuentes de cada paso", () => {
+  const all = evaluateRoadmap({ ...spanishSl, product: "electronics", eudr: true, targets: ["ES", "DE"], stock: ["ES"] }, TODAY);
+  const src = (id: string) => all.steps.find((s) => s.id === id)!.sources.map((s) => ROADMAP_SOURCES[s]);
+  it("RAEE cita la Directiva 2012/19/UE y no el reglamento de envases", () => {
+    expect(src("weee").join(" ")).toContain("CELEX:32012L0019");
+    expect(src("weee").join(" ")).not.toContain("32025R0040");
+  });
+  it("las baterías citan el Reglamento (UE) 2023/1542", () => {
+    expect(src("batt").join(" ")).toContain("CELEX:32023R1542");
+  });
+  it("el marcado CE cita las directivas de armonización (baja tensión, CEM, radio, RoHS) y no el GPSR", () => {
+    const urls = src("ce-electronics").join(" ");
+    for (const c of ["32014L0035", "32014L0030", "32014L0053", "32011L0065"]) expect(urls, c).toContain(`CELEX:${c}`);
+    expect(urls).not.toContain("32023R0988");
+  });
+  it("el alta en el ROI cita la página de la Agencia Tributaria sobre el ROI", () => {
+    expect(src("roi-vies").join(" ")).toContain("identificacion-realizar-operaciones-otros-empresarios-ue");
+    expect(src("b2b-supply").join(" ")).toContain("identificacion-realizar-operaciones-otros-empresarios-ue");
+  });
+  it("cada fuente nueva tiene etiqueta en español y en inglés y se traduce con el catálogo inglés", () => {
+    for (const k of ["aeatRoi", "weeeDirective", "batteriesReg", "ceLvd", "ceEmc", "ceRed", "ceRohs"] as const) {
+      expect(roadmapEs.sources[k], k).toBeTruthy();
+      expect(roadmapEn.sources[k], k).toBeTruthy();
+      expect(en.source(ROADMAP_SOURCES[k]), k).toBeDefined();
+    }
+  });
+});
+
+describe("hoja de ruta (L3-L7): versión, textos y enlaces", () => {
+  it("L3: inglés claro sobre los administradores y sin «census registration»", () => {
+    const fnmt = JSON.stringify(roadmapEn.steps.fnmt(roadmapContext(spanishSl)));
+    expect(fnmt).toContain("a sole director or directors who can each act alone");
+    expect(JSON.stringify(roadmapEn)).not.toMatch(/census registration|census declaration/i);
+    expect(JSON.stringify(roadmapEn.steps["vat-es-registration"](roadmapContext(tiktok)))).toContain("form 036");
+  });
+  it("L4: «Amazon paneuropeo» y «Stiftung EAR» en español", () => {
+    expect(roadmapEs.services.amazon).toContain("paneuropeo");
+    expect(roadmapEs.options.channels.find((o) => o.code === "amazon_paneu")!.label).toContain("paneuropeo");
+    expect(roadmapEs.steps["amazon-paneu"](roadmapContext(spanishSl)).title).toContain("paneuropeo");
+    expect(roadmapEs.steps.weee(roadmapContext(spanishSl)).form).toContain("Stiftung EAR");
+    expect(JSON.stringify(roadmapEs)).not.toMatch(/stiftung ear/);
+  });
+  it("L5: la descripción no promete costes que no siempre están confirmados", () => {
+    const t = getTool("hoja-ruta-vender-europa")!;
+    expect(t.metaDescription).toContain("costes de terceros cuando están confirmados");
+    expect(t.metaDescription.length).toBeLessThanOrEqual(160);
+    expect(toolEnForEsSlug(t.slug)!.metaDescription).toContain("where confirmed");
+    expect(toolEnForEsSlug(t.slug)!.metaDescription.length).toBeLessThanOrEqual(160);
+  });
+  it("L7: el alta del IVA español con representante enlaza con el representante fiscal en el presupuesto inglés, y los pasos de otros países no enlazan", () => {
+    expect(needOfFinding({ id: "vat-es-registration", service: "rep" })).toBe("fiscal-rep");
+    expect(needOfFinding({ id: "vat-foreign-registration", service: "vat" })).toBeUndefined();
+    expect(needOfFinding({ id: "vat-b2c-regime", service: "oss" })).toBeUndefined();
+    expect(needOfFinding({ id: "vat-ES", service: "vat" })).toBe("vat");
+    expect(needOfFinding({ id: "vat-es-registration", service: "rep" }, { spain: false })).toBeUndefined();
+  });
+  it("el motor ya no usa el id «nonEu-import» y todos los ids tienen texto en los dos idiomas", () => {
+    for (const id of stepIds) for (const T of [roadmapEs, roadmapEn]) expect(T.steps[id], `${T.lang} ${id}`).toBeTypeOf("function");
+    expect(stepIds).not.toContain("nonEu-import");
   });
 });

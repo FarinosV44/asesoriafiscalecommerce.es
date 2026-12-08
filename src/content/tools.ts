@@ -348,7 +348,7 @@ export const tools: Tool[] = [
     name: "Hoja de ruta para vender online en Europa desde España",
     metaTitle: "Hoja de ruta para vender online en Europa desde España",
     metaDescription:
-      "Pasos ordenados para lanzar tu tienda online en la UE: IVA y OSS, alta en el ROI, envases (LUCID) y GPSR, con formulario, plazo y coste. Gratis y sin registro.",
+      "Pasos ordenados para vender online en la UE: IVA, OSS, ROI, envases (LUCID) y GPSR, con formulario, plazo y costes de terceros cuando están confirmados. Gratis.",
     h1: "Hoja de ruta para vender online en Europa desde España",
     intro:
       "Dinos dónde está tu empresa, qué vendes, cómo y a qué países. Te damos los pasos en orden, con el porqué, el formulario o registro oficial, el plazo y el coste de terceros cuando está comprobado, y qué cambia si añades Amazon más adelante.",

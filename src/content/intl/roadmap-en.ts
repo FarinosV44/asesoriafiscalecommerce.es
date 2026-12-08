@@ -5,7 +5,7 @@
  */
 import { sister } from "@/content/site";
 import type { RoadmapContext, RoadmapCountry, RoadmapText } from "@/rules/roadmap";
-import { DISTANCE_SALES_THRESHOLD, FORM_349_QUARTERLY_LIMIT } from "@/rules/roadmap";
+import { DISTANCE_SALES_THRESHOLD, dispatchOnlySpain, FORM_349_QUARTERLY_LIMIT } from "@/rules/roadmap";
 
 const nf = new Intl.NumberFormat("en-GB");
 const eur = (n: number) => `EUR ${nf.format(n)}`;
@@ -67,6 +67,7 @@ export const roadmapEn: RoadmapText = {
     vatDirective: "Council Directive 2006/112/EC on VAT (EUR-Lex)",
     aeatOss: "Spanish Tax Agency, special one-stop-shop schemes (in Spanish)",
     aeat369: "Spanish Tax Agency, Form 369, Union scheme (in Spanish)",
+    aeatRoi: "Spanish Tax Agency, identification for intra-EU trade: ROI, VIES and VAT number (in Spanish)",
     aeat349: "Spanish Tax Agency, VAT practical manual 2025: Form 349 filing deadline (in Spanish)",
     aeatIntrastat: "Spanish Tax Agency, Intrastat declaration (in Spanish)",
     hacienda041: "Spanish Ministry of Finance, draft order for Forms 041 and 350, 13 November 2025 (in Spanish)",
@@ -79,6 +80,12 @@ export const roadmapEn: RoadmapText = {
     rd1055: "Royal Decree 1055/2022 on packaging (BOE, in Spanish)",
     mitecoRpp: "MITECO, Register of Product Producers, packaging section (in Spanish)",
     gpsr: "Regulation (EU) 2023/988 on general product safety (EUR-Lex)",
+    weeeDirective: "Directive 2012/19/EU on waste electrical and electronic equipment, WEEE (EUR-Lex)",
+    batteriesReg: "Regulation (EU) 2023/1542 on batteries (EUR-Lex)",
+    ceLvd: "Directive 2014/35/EU, low voltage (EUR-Lex)",
+    ceEmc: "Directive 2014/30/EU, electromagnetic compatibility (EUR-Lex)",
+    ceRed: "Directive 2014/53/EU, radio equipment (EUR-Lex)",
+    ceRohs: "Directive 2011/65/EU, restriction of hazardous substances, RoHS (EUR-Lex)",
     eudr: "Regulation (EU) 2025/2650 amending the deforestation regulation (EUR-Lex)",
     fnmt: "FNMT, price list of the company representative certificate (in Spanish)",
   },
@@ -87,6 +94,17 @@ export const roadmapEn: RoadmapText = {
       { code: "ES", label: "Spain" },
       { code: "EU", label: "Another EU country" },
       { code: "NON_EU", label: "Outside the EU" },
+    ],
+    homeCountry: [
+      { code: "DE", label: "Germany" },
+      { code: "FR", label: "France" },
+      { code: "IT", label: "Italy" },
+      { code: "NL", label: "Netherlands" },
+      { code: "PT", label: "Portugal" },
+      { code: "PL", label: "Poland" },
+      { code: "BE", label: "Belgium" },
+      { code: "AT", label: "Austria" },
+      { code: "OTHER_EU", label: "Another EU country" },
     ],
     product: [
       { code: "general", label: "General physical product" },
@@ -151,44 +169,49 @@ export const roadmapEn: RoadmapText = {
   steps: {
     fnmt: () => ({
       title: "Digital certificate for the company representative (FNMT)",
-      why: "Tax registrations, the ROI, the OSS and returns are signed electronically. With a sole or joint administrator the certificate is requested online, with no visit to an office.",
-      form: "FNMT certificate for a sole or joint administrator. Online application with an electronic ID card or a personal certificate.",
+      why: "Tax registrations, the ROI, the OSS and returns are signed electronically. If the company has a sole director or directors who can each act alone, the certificate is requested online, with no visit to an office.",
+      form: "FNMT certificate for a sole director or directors who can each act alone. Online application with an electronic ID card or a personal certificate.",
       deadline: "Before your first filing with the Spanish Tax Agency.",
       cost: "EUR 24 + VAT, valid for 2 years (FNMT price list, checked on 8 December 2026).",
-      note: "If the administrators act jointly the certificate is a different one: check on the FNMT website.",
+      note: "If the directors can only act together, the certificate is a different one: check on the FNMT website.",
     }),
     "vat-es-registration": () => ({
       title: "Spanish VAT registration with a tax representative",
-      why: "A company established outside the EU that sells from stock in Spain or to Spanish consumers is liable to Spanish VAT. It has to register with the Tax Agency and, unless an equivalent mutual-assistance agreement exists, appoint a tax representative who answers for the tax.",
-      form: "Form 036 (census registration) through the representative. Then Form 303 quarterly and Form 390 annually.",
+      why: "A company established outside the EU that sells from stock in Spain is liable to Spanish VAT on those sales. It has to register with the Tax Agency and, unless an equivalent mutual-assistance agreement exists, appoint a tax representative who answers for the tax.",
+      form: "Tax registration (form 036) through the representative. Then Form 303 quarterly and Form 390 annually.",
       deadline: "Before the first sale subject to Spanish VAT.",
       note: "If your country has a mutual-assistance agreement with Spain, a representative may not be needed: it is checked country by country.",
     }),
-    "nonEu-import": (c) => ({
+    "import-goods": (c) => ({
       title: "EORI and importing the goods",
-      why: c.stockEu.length
-        ? "If the stock arrives from outside the EU, each arrival is an import: it needs an EORI number, a customs declaration and import VAT. Settle in writing who is the importer of record."
-        : "If you sell to EU consumers from outside the EU, each parcel is an import. For consignments of up to EUR 150 the IOSS lets you collect VAT at the point of sale; a company outside the EU needs an intermediary established in the Union for that.",
-      form: "EORI registration with the customs authority of the country you import through (in Spain, the Tax Agency) and an import declaration.",
+      why: c.euEstablished
+        ? `Goods that arrive from outside the EU are imported: they need an EORI number, a customs declaration and import VAT. For consignments to consumers of up to EUR 150 the IOSS lets you collect the VAT of the customer's country at the point of sale; as you are established in the EU, you register for it in your own State. An import is not a distance sale within the EU: the ${eur(DISTANCE_SALES_THRESHOLD)} threshold and the distance-sales OSS do not apply to those goods.`
+        : c.stockEu.length
+          ? "If the stock arrives from outside the EU, each arrival is an import: it needs an EORI number, a customs declaration and import VAT. Settle in writing who is the importer of record."
+          : "If you sell to EU consumers from outside the EU, each parcel is an import. For consignments of up to EUR 150 the IOSS lets you collect VAT at the point of sale; a company outside the EU needs an intermediary established in the Union for that.",
+      form: c.euEstablished
+        ? "EORI registration with the customs authority of your country, an import declaration and, if you use the IOSS, registration for that scheme with the tax authority of your State."
+        : "EORI registration with the customs authority of the country you import through (in Spain, the Tax Agency) and an import declaration.",
       deadline: "Before the first shipment into the EU.",
     }),
-    "nonEu-marketplace": () => ({
+    "nonEu-marketplace": (c) => ({
       title: "The marketplace may be the one accounting for the VAT on your sales",
-      why: "When a company outside the EU sells through a marketplace from stock in the EU, the VAT Directive (art. 14a) treats the platform as if it had bought and sold the goods. Your sale to the platform is still a supply that has to be documented, and your VAT registration and representative are still needed.",
-      form: "Marketplace contract, invoicing to the platform and Form 303.",
+      why: `When a company outside the EU sells through a marketplace from stock in the EU (${list(c.stockEu)}), the VAT Directive (art. 14a) treats the platform as if it had bought and sold the goods. Your sale to the platform is still a supply that has to be documented, and your VAT registration in each State with stock${c.stockEu.includes("ES") ? " and your tax representative in Spain" : ""} are still needed.`,
+      form: "Marketplace contract, invoicing to the platform and the VAT return of each State with stock (in Spain, Form 303).",
       deadline: "Before the first sale; confirm it with the platform and with your adviser.",
       note: "The exact split depends on each transaction and each platform.",
     }),
     "vat-foreign-registration": (c) => ({
-      title: `VAT registration where you hold stock: ${list(c.stockAbroad)}`,
+      title: `VAT registration where you hold stock: ${list(c.vatStock)}`,
       why: "Selling from a warehouse in another Member State is a domestic supply of that State, not a distance sale. You need a VAT number there and periodic returns; sales from that warehouse to customers in the same country are not covered by the OSS.",
       form: "VAT registration with the tax authority of each country. Moving your own goods there is also declared as a stock transfer.",
       deadline: "Before the goods enter the warehouse.",
+      note: c.euEstablished ? undefined : "Some States require companies established outside the EU to appoint a tax representative: check each country.",
     }),
     "roi-vies": () => ({
       title: "Registration in the intra-EU operators register (ROI)",
       why: "To sell without VAT to businesses in other Member States you have to be in the ROI: that is how your VAT number is validated in the VIES system and your customers can check it.",
-      form: "Form 036 (census declaration: registration in the ROI).",
+      form: "Tax registration (form 036): registration in the ROI, ticking the intra-EU operator box.",
       deadline: "Before your first intra-EU invoice.",
       note: "Also check each buyer's VAT number in VIES before invoicing.",
     }),
@@ -241,14 +264,18 @@ export const roadmapEn: RoadmapText = {
       };
     },
     "oss-register": (c) => {
-      if (!c.euEstablished)
+      if (!c.euEstablished) {
+        const from = list(c.stockEu);
         return {
-          title: "Union OSS from your stock in Spain",
-          why: "If you also sell from your stock in Spain to consumers in other EU States, those distance sales are declared through the OSS. Companies not established in the EU have no EUR 10,000 threshold: destination VAT applies from the first sale.",
-          form: "Form 035 (registration in the Union scheme) in Spain, the State the goods are dispatched from.",
-          deadline: "Before the first sale to another State. When the registration takes effect: to be confirmed with the Spanish Tax Agency.",
+          title: `Union OSS from your stock in ${from}`,
+          why: `If you also sell from your stock in ${from} to consumers in other EU States, those distance sales are declared through the OSS. Companies not established in the EU have no ${eur(DISTANCE_SALES_THRESHOLD)} threshold: destination VAT applies from the first sale.`,
+          form: dispatchOnlySpain(c)
+            ? "Form 035 (registration in the Union scheme) in Spain, the State the goods are dispatched from."
+            : `Registration in the Union scheme of the OSS of the State the goods are dispatched from (${from}). If they ship from several, you choose one: confirm the procedure with that State's tax authority.`,
+          deadline: "Before the first sale to another State. When the registration takes effect: to be confirmed with the tax authority of that State.",
           note: "For a company outside the EU the registration is usually done through a representative: confirm it with an adviser.",
         };
+      }
       return {
         title: c.regime === "unknown" ? "OSS registration if you exceed the threshold" : "One-Stop Shop registration (Union scheme)",
         why: "It lets you declare the VAT of all your EU customers in a single quarterly return, without registering in each country.",
@@ -259,7 +286,7 @@ export const roadmapEn: RoadmapText = {
     "oss-return": (c) => ({
       title: c.home ? "Quarterly OSS return (Form 369)" : "Quarterly OSS return",
       why: "You declare and pay the VAT of all EU countries at once, broken down by destination country and rate.",
-      form: c.home || !c.euEstablished ? "Form 369, Union scheme." : "The OSS return of your State.",
+      form: c.home || (!c.euEstablished && dispatchOnlySpain(c)) ? "Form 369, Union scheme." : c.euEstablished ? "The OSS return of your State." : "The OSS return of the State the goods are dispatched from.",
       deadline: "Last day of the month after the quarter: 30 April, 31 July, 31 October and 31 January. It does not move if it falls on a weekend or holiday. Indicative: confirm it with the Spanish Tax Agency.",
     }),
     "b2b-supply": (c) => ({
@@ -325,7 +352,7 @@ export const roadmapEn: RoadmapText = {
       why: "The obligation covers only packaging you place on the Spanish market: if you sell to customers in Spain, you must register and file every year (Royal Decree 1055/2022).",
       form: "Register of Product Producers, packaging section (MITECO) and the annual declaration. Below 15 t of packaging, a simplified declaration from 1 January to 31 March.",
       deadline: "Registration before placing packaging on the Spanish market; annual declaration from 1 January to 31 March.",
-      note: c.euEstablished ? undefined : "If you are not established in Spain, check whether you must appoint an authorised representative.",
+      note: c.home ? undefined : "If you are not established in Spain, check whether you must appoint an authorised representative for packaging.",
     }),
     "pack-es-na": () => ({
       title: "Spain: the packaging register does not affect you if you do not sell in Spain",
@@ -341,7 +368,7 @@ export const roadmapEn: RoadmapText = {
     weee: () => ({
       title: "Electrical and electronic equipment: WEEE registration in each country",
       why: "Anyone selling equipment to consumers in another country usually has to register there as a producer, sometimes through an authorised representative, and finance the waste management.",
-      form: "The producer register for equipment in each country (for example stiftung ear in Germany).",
+      form: "The producer register for equipment in each country (for example Stiftung EAR in Germany).",
       deadline: "Before the first shipment to each country.",
     }),
     batt: (c) => ({
@@ -410,6 +437,7 @@ export const roadmapEn: RoadmapText = {
   ui: {
     legends: {
       establishment: "Where is your company established?",
+      homeCountry: "In which EU country?",
       product: "What do you sell?",
       supply: "Who makes the product?",
       channels: "How will you sell?",
@@ -438,7 +466,10 @@ export const roadmapEn: RoadmapText = {
     print: "Save or print as PDF",
     ics: "Add the deadlines to my calendar",
     icsFile: "launch-roadmap.ics",
-    icsNote: "Deadlines from your launch roadmap. Indicative last day: confirm it with the relevant authority.",
+    icsNote: "Deadline from your launch roadmap. Indicative date: confirm it with the relevant authority.",
+    icsNoteUnconfirmed: "Date to be confirmed: we could not check it against an official source. Verify it with the relevant authority before relying on it.",
+    icsNoteStart: "Date from which the rule starts to apply, not a last day. Confirm it in the regulation or with the relevant authority.",
+    toConfirm: "to be confirmed",
     icsEmpty: "With your answers there are no fixed-date deadlines to add.",
     quoteCta: "Request a quote with these answers",
     nextDeadlines: "Dated deadlines",

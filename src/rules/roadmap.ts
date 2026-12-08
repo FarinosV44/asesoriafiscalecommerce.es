@@ -13,8 +13,9 @@
  */
 import { buildCalendar, type Deadline } from "./calendar";
 import type { Level } from "./engine";
+import { needsDomesticReferral } from "@/lib/sister";
 
-export const ROADMAP_RULES_VERSION = "2026.12-l1";
+export const ROADMAP_RULES_VERSION = "2026.12-l2";
 export const ROADMAP_REVIEW_STATUS: "pending" | "approved" = "pending";
 /** Fecha en que se consultaron las fuentes de los pasos (se enseña en el bloque de fuentes). */
 export const ROADMAP_CHECKED_AT = "2026-12-08";
@@ -65,6 +66,9 @@ export type RoadmapChannel = (typeof channelCodes)[number];
 export const countries = ["ES", "DE", "FR", "IT", "NL", "PT", "PL", "BE", "AT", "OTHER_EU"] as const;
 export type RoadmapCountry = (typeof countries)[number];
 
+/** Estados en que puede estar establecida una empresa «de otro país de la UE» (España tiene su propia opción). */
+export const euHomeCountries = countries.filter((c) => c !== "ES");
+
 export const stockCodes = [...countries, "OUTSIDE_EU"] as const;
 export type RoadmapStock = (typeof stockCodes)[number];
 
@@ -73,6 +77,8 @@ export type RoadmapDistance = (typeof distances)[number];
 
 export type RoadmapInput = {
   establishment: RoadmapEstablishment;
+  /** Estado de establecimiento de una empresa «de otro país de la UE». Se ignora si está en España o fuera de la UE. */
+  homeCountry: RoadmapCountry;
   product: RoadmapProduct;
   supply: RoadmapSupply;
   /** El producto contiene madera, papel, cartón, cuero, caucho, cacao, café, soja o aceite de palma, o es alguno de ellos. */
@@ -86,6 +92,7 @@ export type RoadmapInput = {
 
 export const emptyRoadmapInput: RoadmapInput = {
   establishment: "ES",
+  homeCountry: "DE",
   product: "general",
   supply: "own-eu",
   eudr: false,
@@ -105,7 +112,7 @@ export const stepIds = [
   "vat-es-registration",
   "roi-vies",
   "vat-foreign-registration",
-  "nonEu-import",
+  "import-goods",
   "nonEu-marketplace",
   "vat-b2c-regime",
   "sme-scheme",
@@ -159,6 +166,7 @@ export const ROADMAP_SOURCES = {
   vatDirective: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32006L0112",
   aeatOss: "https://sede.agenciatributaria.gob.es/Sede/iva/regimenes-especiales-ventanilla-unica.html",
   aeat369: "https://sede.agenciatributaria.gob.es/Sede/iva/iva-comercio-electronico/presentacion-autoliquidaciones-periodicas-modelo-369/regimen-union.html",
+  aeatRoi: "https://sede.agenciatributaria.gob.es/Sede/iva/iva-operaciones-comercio-exterior/identificacion-realizar-operaciones-otros-empresarios-ue.html",
   aeat349: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/manual-iva-2025/capitulo-09-declaraciones-informativas-iva-379/declaracion-recapitulativa-operac-intracomunitarias-modelo-349/plazo-presentacion.html",
   aeatIntrastat: "https://sede.agenciatributaria.gob.es/Sede/aduanas/gestiones-aduaneras/intrastat.html",
   hacienda041: "https://www.hacienda.gob.es/sgt/normativadoctrina/proyectos/12112025-proyecto-om-modelos-041-350.pdf",
@@ -171,6 +179,12 @@ export const ROADMAP_SOURCES = {
   rd1055: "https://www.boe.es/buscar/act.php?id=BOE-A-2022-22690",
   mitecoRpp: "https://www.miteco.gob.es/es/calidad-y-evaluacion-ambiental/temas/prevencion-y-gestion-residuos/prevencion-y-gestion-residuos/registro-productores-producto-seccion-envases.html",
   gpsr: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32023R0988",
+  weeeDirective: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32012L0019",
+  batteriesReg: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32023R1542",
+  ceLvd: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32014L0035",
+  ceEmc: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32014L0030",
+  ceRed: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32014L0053",
+  ceRohs: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32011L0065",
   eudr: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32025R2650",
   fnmt: "https://www.sede.fnmt.gob.es/es/certificados/certificado-de-representante/lista-de-precios-politica-de-devolucion",
 } as const;
@@ -195,28 +209,51 @@ export type RoadmapContext = {
   input: RoadmapInput;
   euEstablished: boolean;
   home: boolean;
+  /** Estado de establecimiento si es de la UE (España, o el elegido); `null` fuera de la UE. «Otro país de la UE» es un Estado sin concretar. */
+  homeCode: RoadmapCountry | null;
   b2c: boolean;
   b2b: boolean;
   amazonPaneu: boolean;
   /** Estados de la UE con stock (sin «fuera de la UE»). */
   stockEu: RoadmapStock[];
-  /** Estados de la UE con stock distintos del de establecimiento (España si estás en España). */
+  /** Estados de la UE con stock distintos del de establecimiento (con establecimiento fuera de la UE, todos). */
   stockAbroad: RoadmapStock[];
+  /** Estados donde hace falta alta de IVA por el stock. Fuera de la UE, sin España: allí el alta es el paso `vat-es-registration`, con representante. */
+  vatStock: RoadmapStock[];
   outsideStock: boolean;
-  /** Destinos de la UE distintos del país de establecimiento. */
+  /** Destinos de la UE distintos del Estado de establecimiento. */
   foreignTargets: RoadmapCountry[];
-  /** Régimen del IVA de las ventas B2C a otros Estados. */
-  regime: "none" | "home" | "destination" | "stock" | "unknown";
+  /**
+   * Régimen del IVA de las ventas B2C a otros Estados, calculado solo con el stock de la UE. `import`: toda la mercancía sale de fuera de
+   * la UE, así que son importaciones y no ventas a distancia intracomunitarias: no hay umbral de 10.000 € ni OSS de ventas a distancia.
+   */
+  regime: "none" | "home" | "destination" | "stock" | "unknown" | "import";
   intrastat: readonly { year: number; amount: number; status: "in-force" | "draft" }[];
   flags: typeof ROADMAP_FLAGS;
 };
 
+/** ¿Los bienes salen solo de España? Decide si la OSS de un vendedor de fuera de la UE se tramita en España (modelos 035 y 369). */
+export const dispatchOnlySpain = (c: Pick<RoadmapContext, "stockEu">): boolean => c.stockEu.length > 0 && c.stockEu.every((s) => s === "ES");
+
+/**
+ * Plazo con fecha. `tax`: obligación fiscal del calendario (lleva la nota de festivos de la AEAT). `confirmed`: la fecha tiene fuente
+ * verificada; si no, se enseña «por confirmar». `start`: es un inicio de aplicación, no un último día. `note`: nota propia del .ics.
+ */
+export type RoadmapDeadline = Deadline & { tax: boolean; confirmed: boolean; start?: boolean; note?: string };
+
+/** Qué nota lleva el evento del .ics: la de festivos de la AEAT solo en las obligaciones fiscales; antes, que la fecha no está confirmada. */
+export function deadlineNoteKind(d: Pick<RoadmapDeadline, "tax" | "confirmed" | "start">): "tax" | "unconfirmed" | "start" | "plain" {
+  if (d.tax) return "tax";
+  if (!d.confirmed) return "unconfirmed";
+  return d.start ? "start" : "plain";
+}
+
 export type RoadmapResult = {
   steps: RoadmapStep[];
   later: LaterId[];
-  /** Plazos con fecha (formato del calendario fiscal): los periódicos salen de `buildCalendar`. */
-  deadlines: Deadline[];
-  /** Fuera del alcance de ECC (alta de autónomo, cuota, contabilidad…): una sola línea de derivación para quien se establece en España. */
+  /** Plazos con fecha: los periódicos salen de `buildCalendar`. */
+  deadlines: RoadmapDeadline[];
+  /** Fuera del alcance de ECC (alta de autónomo, cuota, contabilidad…): una sola línea de derivación para quien se establece en España y encaja con `needsDomesticReferral`. */
   domesticReferral: boolean;
   ctx: RoadmapContext;
 };
@@ -226,25 +263,29 @@ const uniq = <T>(a: readonly T[]): T[] => [...new Set(a)];
 export function roadmapContext(input: RoadmapInput): RoadmapContext {
   const home = input.establishment === "ES";
   const euEstablished = input.establishment !== "NON_EU";
+  // Una empresa «de otro país de la UE» no puede estar establecida en España: si llega ES se trata como un Estado sin concretar.
+  const homeCode: RoadmapCountry | null = home ? "ES" : input.establishment === "EU" ? (input.homeCountry === "ES" ? "OTHER_EU" : input.homeCountry) : null;
   const b2c = input.channels.includes("own_b2c") || input.channels.includes("marketplace") || input.channels.includes("amazon_paneu");
   const b2b = input.channels.includes("b2b_eu");
   const amazonPaneu = input.channels.includes("amazon_paneu");
   const stockEu = uniq(input.stock.filter((s) => s !== "OUTSIDE_EU"));
-  // Establecido en otro Estado de la UE: «Otro país de la UE» como stock es el suyo; solo los países concretos cuentan como stock en el extranjero.
-  const stockAbroad = home ? stockEu.filter((s) => s !== "ES") : input.establishment === "EU" ? stockEu.filter((s) => s !== "OTHER_EU") : stockEu;
-  const foreignTargets = uniq(input.targets.filter((t) => !(home && t === "ES")));
+  const stockAbroad = stockEu.filter((s) => s !== homeCode);
+  const vatStock = euEstablished ? stockAbroad : stockAbroad.filter((s) => s !== "ES");
+  // «Otro país de la UE» como destino es siempre otro Estado distinto del de establecimiento; los demás destinos son extranjeros si no son el propio.
+  const foreignTargets = uniq(input.targets.filter((t) => t === "OTHER_EU" || t !== homeCode));
   const outsideStock = input.stock.includes("OUTSIDE_EU");
   let regime: RoadmapContext["regime"] = "none";
   if (euEstablished && b2c && foreignTargets.length) {
-    if (amazonPaneu || stockAbroad.length > 0) regime = "stock";
+    if (stockEu.length === 0 && outsideStock) regime = "import";
+    else if (amazonPaneu || stockAbroad.length > 0) regime = "stock";
     else if (input.distance === "gt10k") regime = "destination";
     else if (input.distance === "unknown") regime = "unknown";
     else regime = "home";
   }
-  return { input, euEstablished, home, b2c, b2b, amazonPaneu, stockEu, stockAbroad, outsideStock, foreignTargets, regime, intrastat: INTRASTAT_ES, flags: ROADMAP_FLAGS };
+  return { input, euEstablished, home, homeCode, b2c, b2b, amazonPaneu, stockEu, stockAbroad, vatStock, outsideStock, foreignTargets, regime, intrastat: INTRASTAT_ES, flags: ROADMAP_FLAGS };
 }
 
-/** Siguiente 1 de junio (o la fecha anual dada) en o después de `today`. */
+/** Siguiente fecha anual (mes, día) en o después de `today`. */
 function nextAnnual(today: string, month: number, day: number): string {
   const y = Number(today.slice(0, 4));
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -266,35 +307,48 @@ const step = (
  */
 export function evaluateRoadmap(input: RoadmapInput, today: string): RoadmapResult {
   const ctx = roadmapContext(input);
-  const { home, euEstablished, b2c, b2b, regime, stockAbroad, foreignTargets, amazonPaneu } = ctx;
+  const { home, homeCode, euEstablished, b2c, b2b, regime, stockAbroad, stockEu, vatStock, foreignTargets, amazonPaneu, outsideStock } = ctx;
   const t = (c: RoadmapCountry) => input.targets.includes(c);
+  const ownShop = input.channels.includes("own_b2c");
+  const marketplace = input.channels.includes("marketplace") || amazonPaneu;
   const out: RoadmapStep[] = [];
 
   /* Antes de vender */
   if (home) out.push(step("fnmt", "setup", "identified", "fiscal", { sources: ["fnmt"] }));
-  if (!euEstablished && (ctx.stockEu.includes("ES") || t("ES")))
-    out.push(step("vat-es-registration", "setup", "identified", "fiscal", { quote: "rep", services: ["fiscal-rep"], sources: ["vatDirective"] }));
-  if (!euEstablished && (ctx.stockEu.length > 0 || ctx.outsideStock)) out.push(step("nonEu-import", "setup", ctx.stockEu.length > 0 ? "identified" : "review", "fiscal", { quote: "tax", services: ["eori"], sources: ["vatDirective"] }));
-  if (!euEstablished && input.channels.some((c) => c === "marketplace" || c === "amazon_paneu") && (ctx.stockEu.includes("ES") || t("ES")))
-    out.push(step("nonEu-marketplace", "setup", "review", "fiscal", { quote: "rep", services: ["fiscal-rep"], sources: ["vatDirective"] }));
-  if (euEstablished && stockAbroad.length > 0) out.push(step("vat-foreign-registration", "setup", "identified", "fiscal", { quote: "vat", services: ["vat"], sources: ["vatDirective"] }));
-  if (home && b2b) out.push(step("roi-vies", "setup", "identified", "fiscal", { quote: "tax", services: ["roi"], sources: ["aeat349"] }));
-  if (euEstablished && b2c && foreignTargets.length > 0) out.push(step("vat-b2c-regime", "setup", regime === "unknown" ? "review" : "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["vatDirective", "aeatOss"] }));
-  if (home && b2c && foreignTargets.length > 0) {
+  // Fuera de la UE, el IVA español con representante es una obligación solo si hay stock en España; sin él, lo que toca es la importación.
+  if (!euEstablished && stockEu.includes("ES")) out.push(step("vat-es-registration", "setup", "identified", "fiscal", { quote: "rep", services: ["fiscal-rep"], sources: ["vatDirective"] }));
+  if (euEstablished ? outsideStock : stockEu.length > 0 || outsideStock) {
+    const withIoss = euEstablished && b2c;
+    out.push(
+      step("import-goods", "setup", euEstablished || stockEu.length > 0 ? "identified" : "review", "fiscal", {
+        quote: withIoss ? "oss" : "tax",
+        services: withIoss ? ["eori", "oss"] : ["eori"],
+        sources: ["vatDirective", "aeatOss"],
+      }),
+    );
+  }
+  if (!euEstablished && marketplace && stockEu.length > 0) out.push(step("nonEu-marketplace", "setup", "review", "fiscal", { quote: "rep", services: ["fiscal-rep"], sources: ["vatDirective"] }));
+  if (vatStock.length > 0) out.push(step("vat-foreign-registration", "setup", "identified", "fiscal", { quote: "vat", services: ["vat"], sources: ["vatDirective"] }));
+  if (home && b2b) out.push(step("roi-vies", "setup", "identified", "fiscal", { quote: "tax", services: ["roi"], sources: ["aeatRoi", "aeat349"] }));
+  if (euEstablished && b2c && foreignTargets.length > 0 && regime !== "import")
+    out.push(step("vat-b2c-regime", "setup", regime === "unknown" ? "review" : "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["vatDirective", "aeatOss"] }));
+  if (home && b2c && foreignTargets.length > 0 && regime !== "import") {
     const f = ROADMAP_FLAGS.spainSmeCrossBorder;
     out.push(step("sme-scheme", "watch", "review", "fiscal", { sources: ["hacienda041", "ihkSme"], flags: f.available ? [] : ["not-available"] }));
   }
 
   /* Antes del primer envío o venta */
-  if (!euEstablished && b2c && ctx.stockEu.length > 0 && input.targets.some((c) => !ctx.stockEu.includes(c)))
-    out.push(step("oss-register", "first", "review", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeatOss", "vatDirective"] }));
-  else if (euEstablished && b2c && foreignTargets.length > 0 && regime !== "home")
-    out.push(step("oss-register", "first", regime === "unknown" ? "review" : "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeatOss", "aeat369"] }));
-  if (euEstablished && b2b && foreignTargets.length > 0) out.push(step("b2b-supply", "first", "identified", "fiscal", { quote: "tax", services: ["roi"], sources: ["vatDirective", "aeat349"] }));
+  // Fuera de la UE la OSS solo cuenta con tienda propia: en un marketplace, la plataforma figura como proveedora de las ventas desde stock en la UE.
+  const nonEuOss = !euEstablished && ownShop && stockEu.length > 0 && input.targets.some((c) => !stockEu.includes(c));
+  const euOss = euEstablished && b2c && foreignTargets.length > 0 && (regime === "destination" || regime === "stock" || regime === "unknown");
+  if (nonEuOss) out.push(step("oss-register", "first", "review", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeatOss", "vatDirective"] }));
+  else if (euOss) out.push(step("oss-register", "first", regime === "unknown" ? "review" : "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeatOss", "aeat369"] }));
+  if (euEstablished && b2b && foreignTargets.length > 0) out.push(step("b2b-supply", "first", "identified", "fiscal", { quote: "tax", services: ["roi"], sources: ["vatDirective", "aeatRoi", "aeat349"] }));
   if (amazonPaneu) out.push(step("amazon-paneu", "first", "identified", "fiscal", { quote: "vat", services: ["amazon", "vat"], sources: ["vatDirective"] }));
 
   if (t("DE") && b2c) out.push(step("pack-de-b2c", "first", "identified", "epr", { quote: "epr", services: ["lucid", "germany"], sources: ["lucid", "lucidMailOrder", "ppwr"], flags: ["pending-review"] }));
-  if (t("DE") && b2c) {
+  // Un productor establecido en Alemania no necesita representante alemán: lo exige quien vende allí sin estar establecido.
+  if (t("DE") && b2c && homeCode !== "DE") {
     const susp = ROADMAP_FLAGS.ppwrRepSuspension;
     out.push(
       step("pack-de-rep", "first", euEstablished ? "review" : "identified", "epr", {
@@ -306,33 +360,33 @@ export function evaluateRoadmap(input: RoadmapInput, today: string): RoadmapResu
     );
   }
   if (t("DE") && b2b) out.push(step("pack-de-b2b", "first", "possible", "epr", { quote: "epr", services: ["lucid"], sources: ["lucidMailOrder", "lucid"], flags: ["pending-review"] }));
-  if (t("ES")) out.push(step("pack-es", "first", "identified", "epr", { quote: "epr", services: ["packaging"], sources: ["rd1055", "mitecoRpp"] }));
+  if (t("ES")) out.push(step("pack-es", "first", "identified", "epr", { quote: "epr", services: home ? ["packaging"] : ["packaging", "epr-rep"], sources: ["rd1055", "mitecoRpp"] }));
   else if (home) out.push(step("pack-es-na", "watch", "not_applicable", "epr", { sources: ["rd1055", "mitecoRpp"] }));
   const other = input.targets.filter((c) => c !== "ES" && c !== "DE");
   if (other.length > 0) out.push(step("pack-other", "first", "review", "epr", { quote: "epr", services: ["packaging"], sources: ["ppwr"] }));
-  if (input.product === "electronics") out.push(step("weee", "first", "identified", "epr", { quote: "epr", services: ["weee"], sources: ["ppwr"], flags: ["pending-review"] }));
-  if (input.product === "batteries" || input.product === "electronics") out.push(step("batt", "first", input.product === "batteries" ? "identified" : "possible", "epr", { quote: "epr", services: ["batteries"], flags: ["pending-review"] }));
+  if (input.product === "electronics") out.push(step("weee", "first", "identified", "epr", { quote: "epr", services: ["weee"], sources: ["weeeDirective"], flags: ["pending-review"] }));
+  if (input.product === "batteries" || input.product === "electronics")
+    out.push(step("batt", "first", input.product === "batteries" ? "identified" : "possible", "epr", { quote: "epr", services: ["batteries"], sources: ["batteriesReg"], flags: ["pending-review"] }));
   if (input.product === "textiles") out.push(step("textile", "first", "review", "epr", { quote: "epr", services: ["textiles"], flags: ["pending-review"] }));
   if (input.product === "specialist") out.push(step("specialist", "setup", "review", "producto", { quote: "gpsr", services: ["gpsr"], flags: ["pending-review"] }));
   out.push(step("gpsr", "first", "identified", "producto", { quote: "gpsr", services: ["gpsr", "labelling"], sources: ["gpsr"], flags: ["pending-review"] }));
-  if (input.product === "electronics") out.push(step("ce-electronics", "first", "possible", "producto", { quote: "gpsr", services: ["labelling"], sources: ["gpsr"], flags: ["pending-review"] }));
+  if (input.product === "electronics") out.push(step("ce-electronics", "first", "possible", "producto", { quote: "gpsr", services: ["labelling"], sources: ["ceLvd", "ceEmc", "ceRed", "ceRohs"], flags: ["pending-review"] }));
   if (input.eudr) out.push(step("eudr", "first", "review", "producto", { sources: ["eudr"], flags: ["pending-review"] }));
 
   /* Cada periodo */
-  if (euEstablished && b2c && foreignTargets.length > 0 && (regime === "destination" || regime === "stock"))
-    out.push(step("oss-return", "recurring", "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeat369"] }));
-  else if (!euEstablished && out.some((s) => s.id === "oss-register")) out.push(step("oss-return", "recurring", "review", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeat369"] }));
-  if (euEstablished && (b2b || stockAbroad.length > 0)) out.push(step("form-349", "recurring", home ? "identified" : "review", "fiscal", { quote: "tax", services: ["roi"], sources: ["aeat349"] }));
+  if (euOss && (regime === "destination" || regime === "stock")) out.push(step("oss-return", "recurring", "identified", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeat369"] }));
+  else if (nonEuOss) out.push(step("oss-return", "recurring", "review", "fiscal", { quote: "oss", services: ["oss"], sources: ["aeat369"] }));
+  if (euEstablished && (b2b || stockAbroad.length > 0 || amazonPaneu)) out.push(step("form-349", "recurring", home ? "identified" : "review", "fiscal", { quote: "tax", services: ["roi"], sources: ["aeat349"] }));
 
   /* Vigilar */
-  if (home && (b2b || stockAbroad.length > 0)) out.push(step("intrastat", "watch", "possible", "fiscal", { sources: ["aeatIntrastat"], flags: INTRASTAT_ES.some((x) => x.status === "draft") ? ["draft"] : [] }));
+  if (home && (b2b || stockAbroad.length > 0 || amazonPaneu)) out.push(step("intrastat", "watch", "possible", "fiscal", { sources: ["aeatIntrastat"], flags: INTRASTAT_ES.some((x) => x.status === "draft") ? ["draft"] : [] }));
 
   const steps = phaseOrder.flatMap((p) => out.filter((s) => s.phase === p));
 
   /* Plazos con fecha */
-  const deadlines: Deadline[] = [];
-  const end = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
-  const years = [Number(today.slice(0, 4)), Number(today.slice(0, 4)) + 1];
+  const deadlines: RoadmapDeadline[] = [];
+  const year = Number(today.slice(0, 4));
+  const end = `${year + 1}${today.slice(4)}`;
   const periodic = {
     esVatNonResident: false,
     oss: home && steps.some((s) => s.id === "oss-return"),
@@ -340,16 +394,34 @@ export function evaluateRoadmap(input: RoadmapInput, today: string): RoadmapResu
     intraEu: home && steps.some((s) => s.id === "form-349"),
     intrastat: false,
   };
-  if (periodic.oss || periodic.intraEu) for (const y of years) deadlines.push(...buildCalendar(y, periodic).filter((d) => d.date >= today && d.date <= end));
-  if (steps.some((s) => s.id === "pack-de-b2c")) deadlines.push({ key: `rm-lucid-${nextAnnual(today, 6, 1).slice(0, 4)}`, date: nextAnnual(today, 6, 1), model: "LUCID", title: "Informe anual de envases (Alemania)", period: "" });
-  if (steps.some((s) => s.id === "pack-es")) deadlines.push({ key: `rm-rpp-${nextAnnual(today, 3, 31).slice(0, 4)}`, date: nextAnnual(today, 3, 31), model: "RPP", title: "Declaración anual de envases simplificada", period: "" });
+  if (periodic.oss || periodic.intraEu)
+    for (const y of [year, year + 1]) deadlines.push(...buildCalendar(y, periodic).filter((d) => d.date >= today && d.date <= end).map((d) => ({ ...d, tax: true, confirmed: true })));
+  // Fechas sin fuente propia verificada (dato del propietario o fuente secundaria): se enseñan y se exportan «por confirmar».
+  if (steps.some((s) => s.id === "pack-de-b2c")) {
+    const d = nextAnnual(today, 6, 1);
+    deadlines.push({ key: `rm-lucid-${d.slice(0, 4)}`, date: d, model: "LUCID", title: "Informe anual de envases (Alemania)", period: "", tax: false, confirmed: false });
+  }
+  if (steps.some((s) => s.id === "pack-es")) {
+    const d = nextAnnual(today, 3, 31);
+    deadlines.push({ key: `rm-rpp-${d.slice(0, 4)}`, date: d, model: "RPP", title: "Declaración anual de envases simplificada", period: "", tax: false, confirmed: false });
+  }
   if (input.eudr) {
-    for (const [key, d] of [["rm-eudr-large", "2026-12-30"], ["rm-eudr-small", "2027-06-30"]] as const) if (d >= today) deadlines.push({ key, date: d, model: "EUDR", title: "Inicio de aplicación", period: "" });
+    // Inicio de aplicación, no último día. La de grandes y medianos operadores sale del Reglamento (UE) 2025/2650; la de micro y pequeñas, sin verificar.
+    for (const [key, d, confirmed] of [["rm-eudr-large", "2026-12-30", true], ["rm-eudr-small", "2027-06-30", false]] as const)
+      if (d >= today) deadlines.push({ key, date: d, model: "EUDR", title: "Inicio de aplicación", period: "", tax: false, confirmed, start: true });
   }
   deadlines.sort((a, b) => a.date.localeCompare(b.date) || a.model.localeCompare(b.model));
 
   const later: LaterId[] = amazonPaneu ? [] : [...laterIds];
-  return { steps, later, deadlines, domesticReferral: home, ctx };
+  const domesticReferral =
+    home &&
+    needsDomesticReferral({
+      establishment: ["ES"],
+      markets: input.targets,
+      channels: input.channels,
+      volume: input.distance === "none" ? "lt10k" : input.distance,
+    });
+  return { steps, later, deadlines, domesticReferral, ctx };
 }
 
 /* ---------- tipos de los textos (los implementan roadmap-es.ts y roadmap-en.ts) ---------- */
@@ -379,6 +451,7 @@ export type RoadmapText = {
   flags: Record<StepFlag, string>;
   options: {
     establishment: { code: RoadmapEstablishment; label: string }[];
+    homeCountry: { code: RoadmapCountry; label: string }[];
     product: { code: RoadmapProduct; label: string }[];
     supply: { code: RoadmapSupply; label: string }[];
     channels: { code: RoadmapChannel; label: string }[];
@@ -388,7 +461,7 @@ export type RoadmapText = {
     eudr: { code: "no" | "yes"; label: string }[];
   };
   ui: {
-    legends: { establishment: string; product: string; supply: string; channels: string; targets: string; distance: string; stock: string; eudr: string };
+    legends: { establishment: string; homeCountry: string; product: string; supply: string; channels: string; targets: string; distance: string; stock: string; eudr: string };
     multipleHint: string;
     choose: string;
     resultTitle: (n: number) => string;
@@ -409,7 +482,14 @@ export type RoadmapText = {
     print: string;
     ics: string;
     icsFile: string;
+    /** Nota del evento .ics de una fecha con fuente que no es un plazo fiscal. */
     icsNote: string;
+    /** Nota del evento .ics de una fecha sin fuente verificada. */
+    icsNoteUnconfirmed: string;
+    /** Nota del evento .ics de un inicio de aplicación (no es un último día). */
+    icsNoteStart: string;
+    /** Etiqueta junto a una fecha sin fuente verificada. */
+    toConfirm: string;
     icsEmpty: string;
     quoteCta: string;
     nextDeadlines: string;

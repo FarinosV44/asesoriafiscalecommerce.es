@@ -9,6 +9,7 @@ import type { StoredLead } from "@/lib/leads/store";
 import type { LeadsDbState } from "@/lib/leads/db-probe";
 import { CALENDAR_VERSION } from "@/rules/calendar";
 import { RULES_REVIEW_STATUS, RULES_VERSION } from "@/rules/engine";
+import { ROADMAP_REVIEW_STATUS, ROADMAP_RULES_VERSION } from "@/rules/roadmap";
 import { VAT_RATES_CHECKED, VAT_RATES_REVIEW } from "@/rules/vat-rates";
 
 /**
@@ -61,6 +62,7 @@ export function contentReview() {
   const extra = [
     { label: "Reglas de las herramientas", version: RULES_VERSION, status: RULES_REVIEW_STATUS },
     { label: "Calendario fiscal", version: CALENDAR_VERSION, status: RULES_REVIEW_STATUS },
+    { label: "Hoja de ruta de lanzamiento", version: ROADMAP_RULES_VERSION, status: ROADMAP_REVIEW_STATUS },
     { label: `Tipos de IVA (revisados el ${VAT_RATES_CHECKED})`, version: VAT_RATES_CHECKED, status: VAT_RATES_REVIEW },
     { label: "Novedades normativas", version: legalWatchReview.updatedAt, status: legalWatchReview.status },
   ];

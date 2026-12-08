@@ -4,7 +4,7 @@
  * (umbrales y banderas); aquí no se escribe ningún importe de honorarios.
  */
 import type { RoadmapContext, RoadmapCountry, RoadmapText } from "@/rules/roadmap";
-import { DISTANCE_SALES_THRESHOLD, FORM_349_QUARTERLY_LIMIT } from "@/rules/roadmap";
+import { DISTANCE_SALES_THRESHOLD, dispatchOnlySpain, FORM_349_QUARTERLY_LIMIT } from "@/rules/roadmap";
 import { levelLabel } from "@/rules/engine";
 import { sister } from "./site";
 
@@ -60,6 +60,7 @@ export const roadmapEs: RoadmapText = {
     vatDirective: "Directiva 2006/112/CE del IVA (EUR-Lex)",
     aeatOss: "Agencia Tributaria, regímenes especiales de ventanilla única",
     aeat369: "Agencia Tributaria, modelo 369, régimen de la Unión",
+    aeatRoi: "Agencia Tributaria, identificación para operar con empresarios de la UE: ROI, VIES y NIF-IVA",
     aeat349: "Agencia Tributaria, Manual práctico del IVA 2025: modelo 349, plazo de presentación",
     aeatIntrastat: "Agencia Tributaria, declaración Intrastat",
     hacienda041: "Ministerio de Hacienda, proyecto de orden de los modelos 041 y 350 (13/11/2025)",
@@ -72,6 +73,12 @@ export const roadmapEs: RoadmapText = {
     rd1055: "Real Decreto 1055/2022 de envases (BOE)",
     mitecoRpp: "MITECO, Registro de Productores de Producto, sección envases",
     gpsr: "Reglamento (UE) 2023/988 de seguridad general de los productos (EUR-Lex)",
+    weeeDirective: "Directiva 2012/19/UE sobre residuos de aparatos eléctricos y electrónicos, RAEE (EUR-Lex)",
+    batteriesReg: "Reglamento (UE) 2023/1542 sobre pilas y baterías (EUR-Lex)",
+    ceLvd: "Directiva 2014/35/UE de baja tensión (EUR-Lex)",
+    ceEmc: "Directiva 2014/30/UE de compatibilidad electromagnética (EUR-Lex)",
+    ceRed: "Directiva 2014/53/UE de equipos radioeléctricos (EUR-Lex)",
+    ceRohs: "Directiva 2011/65/UE sobre sustancias peligrosas, RoHS (EUR-Lex)",
     eudr: "Reglamento (UE) 2025/2650, modificación del reglamento antideforestación (EUR-Lex)",
     fnmt: "FNMT, lista de precios del certificado de representante",
   },
@@ -80,6 +87,17 @@ export const roadmapEs: RoadmapText = {
       { code: "ES", label: "España" },
       { code: "EU", label: "Otro país de la UE" },
       { code: "NON_EU", label: "Fuera de la UE" },
+    ],
+    homeCountry: [
+      { code: "DE", label: "Alemania" },
+      { code: "FR", label: "Francia" },
+      { code: "IT", label: "Italia" },
+      { code: "NL", label: "Países Bajos" },
+      { code: "PT", label: "Portugal" },
+      { code: "PL", label: "Polonia" },
+      { code: "BE", label: "Bélgica" },
+      { code: "AT", label: "Austria" },
+      { code: "OTHER_EU", label: "Otro país de la UE" },
     ],
     product: [
       { code: "general", label: "Producto físico en general" },
@@ -97,7 +115,7 @@ export const roadmapEs: RoadmapText = {
       { code: "own_b2c", label: "Tienda propia a consumidores" },
       { code: "b2b_eu", label: "Venta a comercios de otros países de la UE (B2B)" },
       { code: "marketplace", label: "Marketplaces (Amazon FBM, TikTok Shop, eBay…)" },
-      { code: "amazon_paneu", label: "Amazon FBA con stock en varios países (Pan-EU)" },
+      { code: "amazon_paneu", label: "Amazon FBA paneuropeo, con stock en varios países" },
     ],
     targets: [
       { code: "ES", label: "España" },
@@ -152,31 +170,36 @@ export const roadmapEs: RoadmapText = {
     }),
     "vat-es-registration": () => ({
       title: "Alta en el IVA español con representante fiscal",
-      why: "Una empresa no establecida en la UE que vende desde stock en España o a consumidores españoles tributa por el IVA español. Hay que identificarse ante la Agencia Tributaria y, salvo que haya asistencia mutua equivalente, nombrar un representante fiscal que responda del impuesto.",
+      why: "Una empresa no establecida en la UE que vende desde stock en España tributa por el IVA español. Hay que identificarse ante la Agencia Tributaria y, salvo que haya asistencia mutua equivalente, nombrar un representante fiscal que responda del impuesto.",
       form: "Modelo 036 (alta censal) a través del representante. Después, modelo 303 trimestral y modelo 390 anual.",
       deadline: "Antes de la primera venta sujeta al IVA español.",
       note: "Si tu país tiene un acuerdo de asistencia mutua con España puede no hacer falta representante: se revisa país por país.",
     }),
-    "nonEu-import": (c) => ({
+    "import-goods": (c) => ({
       title: "EORI e importación de la mercancía",
-      why: c.stockEu.length
-        ? "Si el stock llega de fuera de la UE, cada entrada es una importación: necesita número EORI, declaración de aduanas y pago del IVA de importación. Conviene fijar por escrito quién figura como importador."
-        : "Si vendes a consumidores de la UE desde fuera, cada paquete es una importación. Para envíos de hasta 150 € el IOSS permite cobrar el IVA en la venta; una empresa de fuera de la UE necesita para ello un intermediario establecido en la Unión.",
-      form: "Registro EORI en la aduana del país por el que importas (en España, la Agencia Tributaria) y declaración de importación.",
+      why: c.euEstablished
+        ? `La mercancía que llega de fuera de la UE se importa: necesita número EORI, declaración de aduanas y pago del IVA de importación. Para envíos a consumidores de hasta 150 € el IOSS permite cobrar el IVA del país del cliente en la venta; al estar establecido en la UE, te registras en tu propio Estado. Una importación no es una venta a distancia dentro de la UE: el umbral de ${eur(DISTANCE_SALES_THRESHOLD)} y la OSS de ventas a distancia no se aplican a esa mercancía.`
+        : c.stockEu.length
+          ? "Si el stock llega de fuera de la UE, cada entrada es una importación: necesita número EORI, declaración de aduanas y pago del IVA de importación. Conviene fijar por escrito quién figura como importador."
+          : "Si vendes a consumidores de la UE desde fuera, cada paquete es una importación. Para envíos de hasta 150 € el IOSS permite cobrar el IVA en la venta; una empresa de fuera de la UE necesita para ello un intermediario establecido en la Unión.",
+      form: c.euEstablished
+        ? "Registro EORI en la aduana de tu país, declaración de importación y, si usas el IOSS, el alta en ese régimen en la administración tributaria de tu Estado."
+        : "Registro EORI en la aduana del país por el que importas (en España, la Agencia Tributaria) y declaración de importación.",
       deadline: "Antes del primer envío a la UE.",
     }),
-    "nonEu-marketplace": () => ({
+    "nonEu-marketplace": (c) => ({
       title: "El marketplace puede ser quien liquide el IVA de tus ventas",
-      why: "Cuando una empresa de fuera de la UE vende por un marketplace desde stock en la UE, la Directiva del IVA (art. 14 bis) considera que la plataforma compra y vende los bienes. Tu venta a la plataforma sigue siendo una entrega que hay que documentar, y tu alta de IVA y tu representante siguen haciendo falta.",
-      form: "Contrato con el marketplace, facturación a la plataforma y modelo 303.",
+      why: `Cuando una empresa de fuera de la UE vende por un marketplace desde stock en la UE (${list(c.stockEu)}), la Directiva del IVA (art. 14 bis) considera que la plataforma compra y vende los bienes. Tu venta a la plataforma sigue siendo una entrega que hay que documentar, y tu alta de IVA en cada Estado con stock${c.stockEu.includes("ES") ? " y tu representante fiscal en España" : ""} siguen haciendo falta.`,
+      form: "Contrato con el marketplace, facturación a la plataforma y declaración de IVA de cada Estado con stock (en España, el modelo 303).",
       deadline: "Antes de la primera venta; confírmalo con la plataforma y con tu asesor.",
       note: "El reparto exacto depende de cada operación y de cada plataforma.",
     }),
     "vat-foreign-registration": (c) => ({
-      title: `Alta de IVA donde tienes stock: ${list(c.stockAbroad)}`,
+      title: `Alta de IVA donde tienes stock: ${list(c.vatStock)}`,
       why: "Vender desde un almacén de otro Estado es una entrega interior de ese Estado, no una venta a distancia. Hace falta número de IVA allí y declaraciones periódicas; las ventas desde ese almacén a clientes del mismo país no entran en la OSS.",
       form: "Alta de IVA ante la administración tributaria de cada país. Mover tu propia mercancía a ese país se declara además como transferencia de stock.",
       deadline: "Antes de que la mercancía entre en el almacén.",
+      note: c.euEstablished ? undefined : "Algunos Estados exigen a las empresas de fuera de la UE un representante fiscal: compruébalo en cada país.",
     }),
     "roi-vies": () => ({
       title: "Alta en el ROI (registro de operadores intracomunitarios)",
@@ -234,14 +257,18 @@ export const roadmapEs: RoadmapText = {
       };
     },
     "oss-register": (c) => {
-      if (!c.euEstablished)
+      if (!c.euEstablished) {
+        const from = list(c.stockEu);
         return {
-          title: "OSS de la Unión desde tu stock en España",
-          why: "Si desde tu stock en España vendes también a consumidores de otros Estados de la UE, esas ventas a distancia se declaran por la OSS. Las empresas no establecidas en la UE no tienen el umbral de 10.000 €: el IVA de destino se aplica desde la primera venta.",
-          form: "Modelo 035 (alta en el régimen de la Unión) en España, que es el Estado desde el que salen los bienes.",
-          deadline: "Antes de la primera venta a otro Estado. Plazo de efectos del alta: por confirmar en la AEAT.",
+          title: `OSS de la Unión desde tu stock en ${from}`,
+          why: `Si desde tu stock en ${from} vendes también a consumidores de otros Estados de la UE, esas ventas a distancia se declaran por la OSS. Las empresas no establecidas en la UE no tienen el umbral de ${eur(DISTANCE_SALES_THRESHOLD)}: el IVA de destino se aplica desde la primera venta.`,
+          form: dispatchOnlySpain(c)
+            ? "Modelo 035 (alta en el régimen de la Unión) en España, que es el Estado desde el que salen los bienes."
+            : `Alta en el régimen de la Unión de la OSS del Estado desde el que salen los bienes (${from}). Si salen de varios, se elige uno: confirma el procedimiento con su administración tributaria.`,
+          deadline: "Antes de la primera venta a otro Estado. Plazo de efectos del alta: por confirmar en la administración tributaria del Estado.",
           note: "Para una empresa de fuera de la UE el alta suele hacerse con representante: confírmalo con un asesor.",
         };
+      }
       return {
         title: c.regime === "unknown" ? "Alta en la OSS si superas el umbral" : "Alta en la ventanilla única (OSS, régimen de la Unión)",
         why: "Te permite declarar en una sola declaración trimestral el IVA de todos tus clientes de la UE, sin registrarte en cada país.",
@@ -252,7 +279,7 @@ export const roadmapEs: RoadmapText = {
     "oss-return": (c) => ({
       title: c.home ? "Declaración trimestral de la OSS (modelo 369)" : "Declaración trimestral de la OSS",
       why: "Declaras y pagas el IVA de todos los países de la UE a la vez, con un desglose por país de destino y tipo.",
-      form: c.home || !c.euEstablished ? "Modelo 369, régimen de la Unión." : "Declaración de la OSS de tu Estado.",
+      form: c.home || (!c.euEstablished && dispatchOnlySpain(c)) ? "Modelo 369, régimen de la Unión." : c.euEstablished ? "Declaración de la OSS de tu Estado." : "Declaración de la OSS del Estado desde el que salen los bienes.",
       deadline: "Último día del mes siguiente al trimestre: 30 de abril, 31 de julio, 31 de octubre y 31 de enero. No se traslada si cae en fin de semana o festivo. Orientativo: confírmalo en la AEAT.",
     }),
     "b2b-supply": (c) => ({
@@ -279,7 +306,7 @@ export const roadmapEs: RoadmapText = {
       };
     },
     "amazon-paneu": () => ({
-      title: "Pan-European FBA: IVA en cada país donde Amazon guarda tu stock",
+      title: "Amazon FBA paneuropeo: IVA en cada país donde Amazon guarda tu stock",
       why: "Amazon decide en qué almacenes de qué países coloca tu stock. Cada Estado con stock exige número de IVA, y llevar mercancía de un país a otro es una transferencia de stock que se declara.",
       form: "Alta de IVA en cada país con stock y modelo 349 en España por los traslados.",
       deadline: "Antes de activar el programa.",
@@ -318,7 +345,7 @@ export const roadmapEs: RoadmapText = {
       why: "La obligación se refiere solo a los envases que pones en el mercado español: si vendes a clientes en España, debes inscribirte y declarar cada año (Real Decreto 1055/2022).",
       form: "Registro de Productores de Producto, sección envases (MITECO) y declaración anual. Con menos de 15 t de envases, declaración simplificada del 1 de enero al 31 de marzo.",
       deadline: "Inscripción antes de poner envases en el mercado español; declaración anual del 1 de enero al 31 de marzo.",
-      note: c.euEstablished ? undefined : "Si no estás establecido en España, revisa si debes nombrar un representante autorizado.",
+      note: c.home ? undefined : "Si no estás establecido en España, revisa si debes nombrar un representante autorizado de envases.",
     }),
     "pack-es-na": () => ({
       title: "España: el registro de envases no te afecta si no vendes en España",
@@ -334,7 +361,7 @@ export const roadmapEs: RoadmapText = {
     weee: () => ({
       title: "Aparatos eléctricos y electrónicos: registro RAEE en cada país",
       why: "Quien vende aparatos a consumidores de otro país suele deber registrarse allí como productor, a veces con representante autorizado, y financiar la gestión de los residuos.",
-      form: "Registro de productores de aparatos de cada país (por ejemplo, stiftung ear en Alemania).",
+      form: "Registro de productores de aparatos de cada país (por ejemplo, Stiftung EAR en Alemania).",
       deadline: "Antes del primer envío a cada país.",
     }),
     batt: (c) => ({
@@ -403,6 +430,7 @@ export const roadmapEs: RoadmapText = {
   ui: {
     legends: {
       establishment: "¿Dónde está establecida tu empresa?",
+      homeCountry: "¿En qué país de la UE?",
       product: "¿Qué vendes?",
       supply: "¿Quién fabrica el producto?",
       channels: "¿Cómo vas a vender?",
@@ -421,7 +449,7 @@ export const roadmapEs: RoadmapText = {
     cost: "Coste de terceros",
     service: "Cómo te ayudamos",
     seeService: "Ver servicio",
-    laterTitle: "Qué cambia si añades Amazon FBA o Pan-EU más adelante",
+    laterTitle: "Qué cambia si añades Amazon FBA paneuropeo más adelante",
     laterIntro: "Hoy no los has marcado. Si los activas después, esto se suma a tu hoja de ruta.",
     sourcesTitle: "Fuentes",
     sourcesIntro: (date) => `Consultadas el ${date}.`,
@@ -431,7 +459,10 @@ export const roadmapEs: RoadmapText = {
     print: "Guardar o imprimir en PDF",
     ics: "Añadir los plazos a mi calendario",
     icsFile: "hoja-de-ruta-lanzamiento.ics",
-    icsNote: "Plazos de tu hoja de ruta de lanzamiento. Último día orientativo: confírmalo en el organismo correspondiente.",
+    icsNote: "Plazo de tu hoja de ruta de lanzamiento. Fecha orientativa: confírmala en el organismo correspondiente.",
+    icsNoteUnconfirmed: "Fecha por confirmar: no hemos podido comprobarla en una fuente oficial. Verifícala en el organismo correspondiente antes de fiarte de ella.",
+    icsNoteStart: "Fecha de inicio de aplicación de la norma, no un último día. Confírmala en el reglamento o en el organismo correspondiente.",
+    toConfirm: "por confirmar",
     icsEmpty: "Con tus respuestas no hay plazos con fecha fija que añadir.",
     quoteCta: "Pedir presupuesto con estos datos",
     nextDeadlines: "Plazos con fecha",

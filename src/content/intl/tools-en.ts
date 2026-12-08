@@ -298,7 +298,7 @@ const raw: z.input<typeof toolEnSchema>[] = [
     name: "Launch roadmap for selling online across the EU",
     keyword: "sell online europe from spain launch roadmap",
     metaTitle: "Launch roadmap: selling online across the EU",
-    metaDescription: "An ordered checklist to start selling online across the EU: VAT and OSS, ROI registration, packaging (LUCID) and GPSR, with forms, deadlines and costs. Free.",
+    metaDescription: "Ordered steps to sell online across the EU: VAT, OSS, ROI, packaging (LUCID) and GPSR, with forms, deadlines and third-party costs where confirmed. Free.",
     h1: "Launch roadmap for selling online across the EU",
     intro:
       "Tell us where your company is established, what you sell, how and to which countries. You get the steps in order, with the reason, the official form or register, the deadline, the third-party cost where it has been checked, and what changes if you add Amazon later.",

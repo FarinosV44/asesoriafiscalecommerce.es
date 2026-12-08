@@ -14,6 +14,7 @@ import { toIcs } from "@/rules/calendar";
 import type { Finding } from "@/rules/engine";
 import { localiseDeadline } from "@/rules/i18n/core";
 import {
+  deadlineNoteKind,
   emptyRoadmapInput,
   evaluateRoadmap,
   phaseOrder,
@@ -26,9 +27,9 @@ import {
   type RoadmapCountry,
   type RoadmapDistance,
   type RoadmapEstablishment,
+  type RoadmapDeadline,
   type RoadmapInput,
   type RoadmapProduct,
-  type RoadmapStep,
   type RoadmapStock,
   type RoadmapText,
   type RoadmapSupply,
@@ -36,14 +37,11 @@ import {
 } from "@/rules/roadmap";
 import { useEmbedded } from "./embed-context";
 import { useToolI18n } from "./tool-i18n";
+import { toneCls } from "./tone";
 
 const box = "border-sand-300 bg-cream-50 grid gap-6 rounded-[1.75rem] border p-6 sm:p-8";
-const tone: Record<RoadmapStep["level"], string> = {
-  identified: "bg-coral-600 text-cream-50",
-  possible: "bg-ink-900 text-cream-50",
-  review: "bg-sand-300 text-ink-900",
-  not_applicable: "bg-cream-200 text-ink-700",
-};
+/** Día con el que se calculan los pasos antes de montar: no afecta a los pasos, solo a los plazos, que no se enseñan hasta conocer el día real. */
+const FALLBACK_DAY = "2026-12-08";
 /** Solo se enseñan al visitante las banderas que son un hecho sobre la norma; la revisión jurídica pendiente no (D-039). */
 const visibleFlags: StepFlag[] = ["not-available", "pending-publication", "draft"];
 
@@ -66,26 +64,32 @@ export function RoadmapTool() {
     void _e;
     return r;
   });
-  // La fecha se lee al montar: la página se genera al compilar y el día puede ser otro.
-  const [today, setToday] = useState("2026-12-08");
+  // La fecha se lee al montar: la página se genera al compilar y el día puede ser otro. Hasta entonces no se enseña ningún plazo con fecha.
+  const [today, setToday] = useState<string | null>(null);
   useEffect(() => setToday(new Date().toISOString().slice(0, 10)), []);
+  const datesReady = today !== null;
 
   const set = <K extends keyof typeof rest>(k: K, v: (typeof rest)[K]) => setRest((s) => ({ ...s, [k]: v }));
   const input: RoadmapInput | null = est ? { establishment: est, ...rest } : null;
-  const result = useMemo(() => (input ? evaluateRoadmap(input, today) : null), [input, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const result = useMemo(() => (input ? evaluateRoadmap(input, today ?? FALLBACK_DAY) : null), [input, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const deadlines = useMemo(
+  const deadlines = useMemo<RoadmapDeadline[]>(
     () =>
-      (result?.deadlines ?? []).map((d) => {
-        if (!d.key.startsWith("rm-")) {
-          const { fallback: _f, ...x } = localiseDeadline(d, locale, catalog);
-          void _f;
-          return x;
-        }
-        const x = T.deadline(d.key);
-        return { ...d, title: x.title, period: x.period };
-      }),
-    [result, locale, catalog, T],
+      !datesReady
+        ? []
+        : (result?.deadlines ?? []).map((d) => {
+            // Los plazos fiscales llevan la nota de festivos de la AEAT (la de `toIcs` por defecto); los demás, la suya.
+            if (d.tax) {
+              const { fallback: _f, ...x } = localiseDeadline(d, locale, catalog);
+              void _f;
+              return { ...d, ...x };
+            }
+            const x = T.deadline(d.key);
+            const kind = deadlineNoteKind(d);
+            const note = kind === "unconfirmed" ? T.ui.icsNoteUnconfirmed : kind === "start" ? T.ui.icsNoteStart : T.ui.icsNote;
+            return { ...d, title: x.title, period: d.confirmed ? x.period : `${x.period} · ${T.ui.toConfirm}`, note };
+          }),
+    [result, locale, catalog, T, datesReady],
   );
 
   const hint = en ? T.ui.multipleHint : undefined;
@@ -133,6 +137,7 @@ export function RoadmapTool() {
     <div className="tool-result min-w-0">
       <div className={`${box} print:hidden`}>
         <Chips legend={T.ui.legends.establishment} options={T.options.establishment} value={est ? [est] : []} onChange={(v) => setEst(v[0] as RoadmapEstablishment)} />
+        {est === "EU" ? <Chips legend={T.ui.legends.homeCountry} options={T.options.homeCountry} value={[rest.homeCountry]} onChange={(v) => set("homeCountry", v[0] as RoadmapCountry)} /> : null}
         <Chips legend={T.ui.legends.product} options={T.options.product} value={[rest.product]} onChange={(v) => set("product", v[0] as RoadmapProduct)} />
         <Chips legend={T.ui.legends.supply} options={T.options.supply} value={[rest.supply]} onChange={(v) => set("supply", v[0] as RoadmapSupply)} />
         <Chips legend={T.ui.legends.channels} multiple multipleHint={hint} options={T.options.channels} value={rest.channels} onChange={(v) => multi("channels", v as RoadmapChannel[])} />
@@ -147,7 +152,7 @@ export function RoadmapTool() {
           {T.ui.choose}
         </p>
       ) : (
-        <Result T={T} result={result} deadlines={deadlines} embedded={embedded} en={en} checked={checked} onIcs={download} onQuote={toQuote} />
+        <Result T={T} result={result} deadlines={deadlines} datesReady={datesReady} embedded={embedded} en={en} checked={checked} onIcs={download} onQuote={toQuote} />
       )}
     </div>
   );
@@ -157,6 +162,7 @@ function Result({
   T,
   result,
   deadlines,
+  datesReady,
   embedded,
   en,
   checked,
@@ -165,7 +171,8 @@ function Result({
 }: {
   T: RoadmapText;
   result: NonNullable<ReturnType<typeof evaluateRoadmap>>;
-  deadlines: ReturnType<typeof evaluateRoadmap>["deadlines"];
+  deadlines: RoadmapDeadline[];
+  datesReady: boolean;
   embedded: boolean;
   en: boolean;
   checked: string;
@@ -195,7 +202,7 @@ function Result({
             </Button>
           )}
         </div>
-        {deadlines.length === 0 ? <p className="text-cream-200 mt-4 text-sm print:hidden">{T.ui.icsEmpty}</p> : null}
+        {datesReady && deadlines.length === 0 ? <p className="text-cream-200 mt-4 text-sm print:hidden">{T.ui.icsEmpty}</p> : null}
       </div>
 
       {steps.length === 0 ? <p className="text-ink-700 mt-6">{T.ui.noSteps}</p> : null}
@@ -224,7 +231,7 @@ function Result({
                     <li key={s.id} className="border-sand-300 min-w-0 rounded-[1.25rem] border bg-white/60 p-5 sm:p-6" data-testid="roadmap-step" data-step={s.id}>
                       <div className="flex flex-wrap items-center gap-2">
                         {num ? <span className="bg-ink-900 text-cream-50 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums">{num}</span> : null}
-                        <span className={`rounded-pill inline-block px-3 py-1 text-xs font-semibold ${tone[s.level]}`}>{T.levels[s.level]}</span>
+                        <span className={`rounded-pill inline-block px-3 py-1 text-xs font-semibold ${toneCls[s.level]}`}>{T.levels[s.level]}</span>
                         {flags.map((f) => (
                           <span key={f} className="rounded-pill border-ink-900 text-ink-900 inline-block border px-3 py-1 text-xs font-semibold">
                             {T.flags[f]}

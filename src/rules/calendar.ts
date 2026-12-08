@@ -126,9 +126,10 @@ const icsText = {
 /**
  * Calendario .ics con un evento de día completo por plazo. `stamp` fijo para que sea reproducible.
  * `lang` solo cambia los textos del archivo (no es criterio: no sube CALENDAR_VERSION); para inglés, pasa los plazos ya
- * traducidos con `localiseDeadline`.
+ * traducidos con `localiseDeadline`. `note` (opcional) sustituye la nota de festivos de la Agencia Tributaria en ese evento: la usan
+ * los plazos que no son obligaciones fiscales (hoja de ruta de lanzamiento).
  */
-export function toIcs(list: Deadline[], stamp: string, lang: "es" | "en" = "es"): string {
+export function toIcs(list: (Deadline & { note?: string })[], stamp: string, lang: "es" | "en" = "es"): string {
   const dtstamp = stamp.replace(/[-:]/g, "").replace(/\.\d+/, "");
   const x = icsText[lang];
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:-//European Commerce Compliance//${x.prodid}`, "CALSCALE:GREGORIAN", `X-WR-CALNAME:${x.name}`];
@@ -142,7 +143,7 @@ export function toIcs(list: Deadline[], stamp: string, lang: "es" | "en" = "es")
       `DTSTART;VALUE=DATE:${d.date.replace(/-/g, "")}`,
       `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, "")}`,
       fold(`SUMMARY:${icsEscape(`${/^\d/.test(d.model) ? x.form : ""}${d.model} · ${d.title} (${d.period})`)}`),
-      fold(`DESCRIPTION:${icsEscape(x.note)}`),
+      fold(`DESCRIPTION:${icsEscape(d.note ?? x.note)}`),
       "END:VEVENT",
     );
   }

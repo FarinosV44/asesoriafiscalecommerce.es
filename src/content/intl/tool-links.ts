@@ -36,7 +36,8 @@ export type LinkableFinding = { id: string; service?: string; link?: string };
  * Hallazgos sobre otros países (IVA, aduanas o envases fuera de España, traslados de stock): las páginas inglesas de servicio son
  * de España, así que no se enlazan. `vat-ES` y `pack-es` sí son de España.
  */
-const otherCountry = (id: string): boolean => /^vat-(?!ES$)/.test(id) || /^pack-(?!es$)/.test(id) || id === "eori" || id === "stock-transfers";
+// `vat-es-registration` (alta española del vendedor de fuera de la UE) sí es de España y conserva su enlace al representante fiscal.
+const otherCountry = (id: string): boolean => /^vat-(?!(?:ES|es-registration)$)/.test(id) || /^pack-(?!es$)/.test(id) || id === "eori" || id === "stock-transfers";
 
 /**
  * Contexto del resultado. `spain: false` = ningún destino ni stock en España: las páginas de servicio son de España, así que no se
