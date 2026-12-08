@@ -1,5 +1,5 @@
 /**
- * Textos en español de la hoja de ruta de lanzamiento (D-088). Redacción técnica pendiente de revisión jurídica
+ * Textos en español de la hoja de ruta de lanzamiento (D-090). Redacción técnica pendiente de revisión jurídica
  * (docs/LEGAL-REVIEW.md); el estado de revisión no se enseña al visitante (D-039). Las cifras salen de `src/rules/roadmap.ts`
  * (umbrales y banderas); aquí no se escribe ningún importe de honorarios.
  */

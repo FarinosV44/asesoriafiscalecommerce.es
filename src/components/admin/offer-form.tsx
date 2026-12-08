@@ -7,6 +7,7 @@ import { formatCents, parseEuros } from "@/lib/offers/money";
 import { OFFER_FORM_ERRORS } from "@/server/offers/labels";
 import { PremiumSelect } from "@/components/app/ui";
 import { FilterField, inputClass } from "./list";
+import { ReplyTemplatePicker } from "./reply-template-picker";
 import { SubmitButton } from "./submit-button";
 import { buttonPrimary, buttonSecondary, Disclosure, Panel } from "./ui";
 
@@ -231,6 +232,7 @@ export function OfferForm({
           <FilterField label="Condiciones (opcional, hasta 8.000 caracteres; las ve el destinatario)">
             <textarea name="conditions" maxLength={8000} rows={7} value={v.conditions} onChange={(e) => set("conditions", e.target.value)} className="border-sand-500 w-full border bg-white p-2 text-sm" />
           </FilterField>
+          <ReplyTemplatePicker value={v.conditions} max={8000} onChange={(t) => set("conditions", t)} clientName={v.recipient_name} />
         </div>
       </Panel>
 

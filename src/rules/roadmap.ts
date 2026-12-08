@@ -1,5 +1,5 @@
 /**
- * Hoja de ruta de lanzamiento de la venta online transfronteriza (herramienta gratuita, D-088). Reglas puras y versionadas:
+ * Hoja de ruta de lanzamiento de la venta online transfronteriza (herramienta gratuita, D-090). Reglas puras y versionadas:
  * ninguna interfaz, ningún texto visible (los textos viven en `src/content/roadmap-es.ts` y `src/content/intl/roadmap-en.ts`, que
  * se piden por `StepId`). Este módulo decide QUÉ pasos tiene una empresa y en qué orden; los textos dicen por qué, qué formulario,
  * qué plazo y, si está verificado, cuánto cuesta.

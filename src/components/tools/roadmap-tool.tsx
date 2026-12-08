@@ -50,7 +50,7 @@ const visibleFlags: StepFlag[] = ["not-available", "pending-publication", "draft
 const longDate = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 /**
- * Hoja de ruta de lanzamiento (D-088). Todo se calcula en el navegador con `evaluateRoadmap`; no se envía nada. El idioma lo da
+ * Hoja de ruta de lanzamiento (D-090). Todo se calcula en el navegador con `evaluateRoadmap`; no se envía nada. El idioma lo da
  * el contexto de las herramientas: sin proveedor es español, `ToolSwitchEn` aporta los textos ingleses.
  */
 export function RoadmapTool() {

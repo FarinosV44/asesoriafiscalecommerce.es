@@ -1,5 +1,5 @@
 /**
- * English texts of the launch roadmap (D-088), the twin of `src/content/roadmap-es.ts`: same rules, same steps, same flags.
+ * English texts of the launch roadmap (D-090), the twin of `src/content/roadmap-es.ts`: same rules, same steps, same flags.
  * Machine-assisted drafting; legal and linguistic review is tracked in docs/LEGAL-REVIEW.md and is not shown to visitors (D-039).
  * Only `ToolSwitchEn` imports this module, so the Spanish pages never load it (tests/unit/import-graph.test.ts).
  */
