@@ -10,7 +10,7 @@ import type { EmailKind, RenderedEmail } from "./templates";
 export const EMAIL_LOG_MAX_ATTEMPTS = 3;
 
 /** Tipos de correo con plantilla propia fuera de templates.ts (los admite email_log.kind): cada unidad añade el suyo aquí. */
-export type ExternalEmailKind = "entity_invite" | "offer_sent" | "case_opened" | "offer_accepted" | "offer_paid" | "registration_phase";
+export type ExternalEmailKind = "entity_invite" | "offer_sent" | "case_opened" | "offer_accepted" | "offer_paid" | "registration_phase" | "vies_status";
 
 /**
  * Orquestación de un envío con registro (email_log): reservar (idempotencia y límite, atómico en SQL) → enviar → anotar el

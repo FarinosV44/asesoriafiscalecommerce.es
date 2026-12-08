@@ -45,6 +45,7 @@ export const evalKindByTool: Record<ToolKind, EvalKind> = {
   margin: "integral",
   labelling: "integral",
   roadmap: "integral",
+  vies: "integral",
 };
 
 /** Exhaustivo: si se añade un `ToolKind` y no se asigna aquí, no compila. */

@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { LegalPage } from "@/components/layout/legal-page";
 import { legalPaths } from "@/content/legal/paths";
-import { privacyPlatform } from "@/content/legal/privacy-platform";
+import { privacyPlatform, privacyViesFree } from "@/content/legal/privacy-platform";
 import { legalDocsPublished } from "@/content/legal/visibility";
 import { site } from "@/content/site";
 import { meta } from "@/lib/seo";
@@ -44,7 +44,10 @@ export default function Page() {
       <h2>Tus derechos</h2>
       <p>Acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a {site.email}. También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
       <h2>Herramientas gratuitas</h2>
-      <p>Las respuestas de las herramientas se procesan en tu navegador y no se envían a ningún servidor salvo que decidas adjuntarlas a una solicitud.</p>
+      <p>Las respuestas de las herramientas de cálculo y diagnóstico se procesan en tu navegador y no se envían a ningún servidor salvo que decidas adjuntarlas a una solicitud.</p>
+      <p>
+        {privacyViesFree.es}
+      </p>
     </LegalPage>
   );
 }

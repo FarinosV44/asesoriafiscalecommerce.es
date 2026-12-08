@@ -40,7 +40,7 @@ export default function IntegratePage() {
           <h1 className="text-display-lg font-bold">Pon nuestras herramientas en tu web</h1>
           <p className="text-ink-700 mt-5 text-lg leading-relaxed">
             Copia el código y pégalo donde quieras que aparezca. Es gratis y no hace falta registrarse. Las respuestas de tus visitantes se quedan en su navegador: no las vemos ni las
-            guardamos, y no se carga ninguna cookie de analítica.
+            guardamos, y no se carga ninguna cookie de analítica. El comprobador de números de IVA (VIES) no se ofrece para insertar, porque envía el número a nuestro servidor y al VIES de la Comisión Europea.
           </p>
         </div>
       </section>
@@ -61,13 +61,15 @@ export default function IntegratePage() {
           <p className="text-ink-700 mt-3 leading-relaxed">Cada una lleva un enlace a esta web al pie. Te pedimos que no lo quites.</p>
         </div>
         <ul className="grid gap-8 lg:col-span-8">
-          {tools.map((t) => (
+          {tools
+            .filter((t) => t.kind !== "vies")
+            .map((t) => (
             <li key={t.slug}>
               <p className="font-display text-xl font-semibold">{t.name}</p>
               <p className="text-ink-700 mt-1 mb-3 text-[0.95rem]">{t.metaDescription}</p>
               <CopySnippet label="Código del recuadro" code={iframe(t.slug, t.name)} />
             </li>
-          ))}
+            ))}
         </ul>
       </section>
 
