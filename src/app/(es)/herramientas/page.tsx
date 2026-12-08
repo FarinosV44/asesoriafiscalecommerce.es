@@ -7,7 +7,7 @@ import { esHubToolsAlternates } from "@/lib/tools-en-seo";
 
 export const metadata = meta({
   title: "Herramientas gratuitas para vendedores online | ECC",
-  description: "Evaluadores gratuitos de obligaciones ecommerce, OSS/IOSS, EPR y envases, GPSR y auditoría jurídica de tienda online. Resultado inmediato, sin registro.",
+  description: "Evaluadores gratuitos de obligaciones ecommerce, OSS/IOSS, EPR, GPSR, hoja de ruta, comprobador de NIF-IVA (VIES) y calendario. Sin registro.",
   path: "/herramientas/",
   languages: esHubToolsAlternates(),
 });

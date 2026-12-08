@@ -7,7 +7,10 @@ import { site } from "@/content/site";
 import { getToolEn, quotePathEn, TOOLS_EN_HUB, type ToolEn } from "@/content/intl/tools-en";
 import { getTool, type Tool } from "@/content/tools";
 import { sisterLive, sisterUrl } from "@/lib/sister";
-import { agentCatalog, hubChildren, toolsIndexable } from "./catalog";
+import { intlPages, intlPath } from "@/content/intl";
+import type { IntlPage } from "@/content/intl/types";
+import { enPages, enPathOf } from "@/content/intl/en-content";
+import { agentCatalog, hubChildren, toolsIndexable, type AgentPage } from "./catalog";
 
 /**
  * Versión Markdown de cada página para agentes de IA (portado de Mobility, #186). Se genera desde
@@ -90,6 +93,29 @@ function toolEnMd(t: ToolEn, path: string): string[] {
   ];
 }
 
+/** Markdown de una página de servicio de un idioma extranjero (src/content/intl). Las etiquetas fijas van en inglés; el cuerpo, en el idioma de la página. */
+function intlMd(p: IntlPage, path: string): string[] {
+  const out = [`# ${p.h1}`, "", `> ${p.intro}`, ""];
+  if (p.highlights.length) out.push(...p.highlights.map((h) => `- ${h}`), "");
+  out.push("## Who it is for", "", ...p.forWhom.map((x) => `- ${x}`), "");
+  for (const s of p.sections) {
+    out.push(`## ${s.h2}`, "", ...s.body.flatMap((b) => [b, ""]));
+    if (s.bullets) out.push(...s.bullets.map((b) => `- ${b}`), "");
+  }
+  out.push("## Scope", "", ...p.scope.map((x) => `- ${x}`), "");
+  out.push("## Process", "", ...p.process.map((s, i) => `${i + 1}. **${s.title}** ${s.text}`), "");
+  if (p.modalities?.length) out.push("## Ways to engage us", "", ...p.modalities.map((m) => `- **${m.name}** ${m.text}`), "");
+  if (p.outcomes?.length) out.push("## What you get", "", ...p.outcomes.map((x) => `- ${x}`), "");
+  out.push("## Documents usually requested", "", ...p.documents.map((x) => `- ${x}`), "");
+  out.push("## What this service is not", "", p.notThis, "", p.provider, "");
+  out.push("## FAQ", "");
+  for (const f of p.faqs) out.push(`### ${f.q}`, "", f.a, "");
+  out.push("## Sources", "", ...p.sources.map((s) => `- [${s.label}](${s.url})`), "");
+  const reviewed = p.review.status === "approved" && p.review.legal === "approved" && p.review.linguistic === "approved";
+  out.push(`Last updated: ${formatBlogDate(p.review.updatedAt, "en")} · Status: ${reviewed ? "reviewed by a lawyer" : "pending legal review"}`, "", `URL: ${site.url}${path}`, "");
+  return out;
+}
+
 /** Markdown de una ruta del catálogo, o null si no está publicada para agentes. */
 export function pageMarkdown(rawPath: string): string | null {
   const path = rawPath.endsWith("/") ? rawPath : `${rawPath}/`;
@@ -101,8 +127,12 @@ export function pageMarkdown(rawPath: string): string | null {
   const tool = path.startsWith("/herramientas/") ? getTool(path.split("/")[2] ?? "") : undefined;
   const toolEn = path.startsWith(`${TOOLS_EN_HUB}`) ? getToolEn(path.split("/")[3] ?? "") : undefined;
   const postEn = path.startsWith(EN_BLOG_HUB) && path !== EN_BLOG_HUB ? getEnPost(path.split("/")[3] ?? "") : undefined;
+  const pageEn = enPages.find((p) => enPathOf(p) === path);
+  const pageIntl = intlPages.find((p) => intlPath(p) === path);
   if (content) body = contentMd(content, path);
   else if (postEn) body = contentMd(postEn, path, "en");
+  else if (pageEn) body = contentMd(pageEn, path, "en");
+  else if (pageIntl) body = intlMd(pageIntl, path);
   else if (tool) body = toolMd(tool, path);
   else if (toolEn) body = toolEnMd(toolEn, path);
   else if (entry.kind === "novedades")
@@ -119,39 +149,67 @@ export function pageMarkdown(rawPath: string): string | null {
     if (children.length) body.push(...children.map((c) => `- [${c.title}](${c.url}): ${c.description}`), "");
     body.push(`URL: ${entry.url}`, "");
   }
-  // Las páginas inglesas de herramientas llevan el pie en inglés y el formulario inglés, no /presupuesto/.
-  const foot = path.startsWith(TOOLS_EN_HUB) || path.startsWith("/en/plans/") || path.startsWith("/en/quote/") || path.startsWith(EN_BLOG_HUB) ? footerEn(toolEn ? quotePathEn(toolEn) : path.startsWith("/en/quote/") || path.startsWith(EN_BLOG_HUB) ? "/en/quote/" : "/en/") : footer;
+  // Las páginas que no están en español llevan el pie en inglés y el formulario inglés, no /presupuesto/.
+  const quoteEn = toolEn ? quotePathEn(toolEn) : path === TOOLS_EN_HUB || path.startsWith("/en/plans/") ? "/en/" : "/en/quote/";
+  const foot = entry.lang === "es" ? footer : footerEn(quoteEn);
   return [...body, ...foot, ""].join("\n");
 }
 
-/** llms.txt (propuesta llmstxt.org): índice de lo publicado, con enlace a la versión Markdown. */
+/** Grupos de llms.txt: primero lo inglés (D-066, el inglés es el primer idioma), después otros idiomas y el español. */
+const EN_GROUPS: { title: string; match: (path: string) => boolean }[] = [
+  { title: "Countries, marketplaces and solutions (English)", match: (p) => /^\/en\/(countries|marketplaces|solutions)\//.test(p) },
+  { title: "Free tools (English)", match: (p) => p.startsWith(TOOLS_EN_HUB) },
+  { title: "Blog (English)", match: (p) => p.startsWith(EN_BLOG_HUB) },
+  { title: "Plans, quotes and contact (English)", match: (p) => /^\/en\/(plans|quote|about|contact)\//.test(p) },
+];
+const ES_GROUPS: { title: string; kinds: string[] }[] = [
+  { title: "Secciones", kinds: ["inicio", "seccion"] },
+  { title: "Páginas", kinds: ["pagina", "novedades"] },
+  { title: "Blog", kinds: ["articulo"] },
+  { title: "Herramientas", kinds: ["herramienta"] },
+  { title: "Contacto", kinds: ["contacto"] },
+];
+
+/**
+ * llms.txt (propuesta llmstxt.org): índice de lo publicado, con enlace a la versión Markdown. Un solo archivo en la raíz, como pide la
+ * propuesta (no define variantes por idioma): resumen en inglés primero, luego la parte en español. Las URL salen del mismo
+ * catálogo que el sitemap, así que ninguna aparece en uno y falte en el otro.
+ */
 export function llmsTxt(): string {
   const cat = agentCatalog();
   const md = (p: { path: string; title: string; description: string }) => `- [${p.title}](${site.url}/api/md${p.path}): ${p.description}`;
-  const group = (title: string, kinds: string[], only?: (p: { path: string }) => boolean) => {
-    const items = cat.filter((p) => kinds.includes(p.kind) && (only ? only(p) : true));
-    return items.length ? [`## ${title}`, "", ...items.map(md), ""] : [];
-  };
+  const section = (title: string, items: AgentPage[]) => (items.length ? [`## ${title}`, "", ...items.map(md), ""] : []);
+  const english = cat.filter((p) => p.lang === "en");
+  const grouped = new Set<string>();
+  const englishSections = EN_GROUPS.flatMap((g) => {
+    const items = english.filter((p) => g.match(p.path));
+    for (const p of items) grouped.add(p.path);
+    return section(g.title, items);
+  });
+  // Todo lo inglés que no cae en otro grupo (el índice /en/ y las páginas de servicio) va primero.
+  const englishServices = section("Services (English, start at the home page)", english.filter((p) => !grouped.has(p.path)));
+  const others = section("Other languages (Français, Deutsch, Italiano, Nederlands)", cat.filter((p) => p.lang !== "es" && p.lang !== "en"));
+  const spanish = cat.filter((p) => p.lang === "es");
   return [
     `# ${site.name}`,
     "",
-    `> Servicios fiscales, de EPR, cumplimiento de productos y jurídicos para empresas de comercio electrónico en España y Europa. Respaldo jurídico de ${site.legalBacking}. Contacto: ${site.phone}, ${site.email}.`,
+    `> European Commerce Compliance (ECC) advises foreign and EU e-commerce companies, sellers and brands on selling legally in Spain and Europe: Spanish VAT registration and fiscal representation, OSS and IOSS, Amazon FBA, packaging, WEEE and battery EPR, the GPSR responsible person, product compliance and e-commerce legal services. B2B, quote-based. Legal backing: ${site.legalBacking}. Contact: ${site.phone}, ${site.email}.`,
     "",
-    "Cada enlace apunta a la versión Markdown de la página. También responde en Markdown cualquier URL del sitio pedida con `Accept: text/markdown`.",
-    `Servidor MCP de solo lectura: ${site.url}/api/mcp/ (ficha en ${site.url}/.well-known/mcp/server-card.json).` +
+    "English is the first language of this site. The main entry points are listed under the English sections below: the home page (/en/), the service pages (VAT registration, fiscal representative, EPR, GPSR, Amazon), countries, marketplaces, solutions, the free tools, the blog, plans, the quote form and contact. Pages in French, German, Italian and Dutch and the Spanish originals are listed after them.",
+    "Every link points to the Markdown version of a page. Any page of the site also answers in Markdown when requested with `Accept: text/markdown`.",
+    `Read-only MCP server: ${site.url}/api/mcp/ (server card at ${site.url}/.well-known/mcp/server-card.json).` +
       // Las comprobaciones de cumplimiento solo se anuncian cuando están publicadas (D-021).
-      (toolsIndexable() ? " Además de las páginas, ofrece comprobaciones de cumplimiento para vendedores internacionales (EPR, GPSR, IVA español, representación fiscal, envases, Amazon FBA, OSS/IOSS, entrada en mercados, calendario) y enlaces de presupuesto prellenados; ninguna herramienta envía solicitudes." : ""),
+      (toolsIndexable() ? " Besides the pages it offers compliance checks for international sellers (EPR, GPSR, Spanish VAT, fiscal representation, packaging, Amazon FBA, OSS/IOSS, market entry, calendar) and pre-filled quote links; no tool sends requests." : ""),
     "",
-    ...group("Secciones", ["inicio", "seccion"], (p) => p.path !== EN_BLOG_HUB),
-    ...group("Páginas", ["pagina", "novedades"]),
-    ...group("Blog", ["articulo"], (p) => !p.path.startsWith(EN_BLOG_HUB)),
-    // Blog en inglés (D-098): solo con artículos ingleses indexables.
-    ...group("Blog (English)", ["seccion", "articulo"], (p) => p.path.startsWith(EN_BLOG_HUB)),
-    ...group("Herramientas", ["herramienta"]),
-    ...group("Contacto", ["contacto"]),
+    "Resumen en español: servicios fiscales, de EPR, cumplimiento de productos y jurídicos para empresas de comercio electrónico, sobre todo extranjeras, que venden en España y Europa. Respaldo jurídico de " + site.legalBacking + ". Las páginas españolas están al final, en las secciones en español. También responde en Markdown cualquier URL del sitio pedida con `Accept: text/markdown`.",
+    "",
+    ...englishServices,
+    ...englishSections,
+    ...others,
+    ...ES_GROUPS.flatMap((g) => section(g.title, spanish.filter((p) => g.kinds.includes(p.kind)))),
     "## Optional",
     "",
-    `- [Todo el contenido en un archivo](${site.url}/llms-full.txt)`,
+    `- [All the content in one file / Todo el contenido en un archivo](${site.url}/llms-full.txt)`,
     "",
   ].join("\n");
 }

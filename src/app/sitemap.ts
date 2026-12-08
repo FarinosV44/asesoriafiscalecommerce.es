@@ -10,6 +10,7 @@ import { intentPriority, intlLocales } from "@/content/intl/types";
 import { legalSitemapEntries } from "@/content/legal/visibility";
 import { indexUnreviewed, site } from "@/content/site";
 import { agentCatalog } from "@/lib/agent/catalog";
+import { intlSectionPaths } from "@/lib/agent/intl-catalog";
 import { esHubToolsAlternates, esToolAlternates, hubToolsAlternates, toolAlternates } from "@/lib/tools-en-seo";
 
 /**
@@ -55,8 +56,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   }
   const catalog = agentCatalog();
   const enBlogPaths = new Set<string>([EN_BLOG_HUB, ...enBlogPosts().map(enPostPath)]);
+  // Las páginas extranjeras del catálogo (índices por idioma, servicios, países, marketplaces, soluciones) salen por sus propias secciones, con su hreflang.
+  const intlOwn = intlSectionPaths();
   const es = catalog
-    .filter((p) => !enToolPaths.has(p.path) && !enBlogPaths.has(p.path))
+    .filter((p) => !enToolPaths.has(p.path) && !enBlogPaths.has(p.path) && !intlOwn.has(p.path))
     .map((p) => {
       const content = pageByPath(p.path);
       const alternates = esAlternatesByPath.get(p.path);

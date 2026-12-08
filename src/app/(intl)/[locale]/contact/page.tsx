@@ -20,8 +20,8 @@ const page = enStaticByKey("contact");
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if ((await params).locale !== "en") return {};
   return meta({
-    title: "Contact | European Commerce Compliance",
-    description: `Speak to an e-commerce tax and legal specialist: phone ${site.phone}, email ${site.email} or the express contact form.`,
+    title: page.meta!.title,
+    description: page.meta!.description,
     path: page.en,
     languages: enStaticAlternates(page),
     ogLocale: ogLocale.en,
