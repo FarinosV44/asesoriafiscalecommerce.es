@@ -5,7 +5,7 @@ import { reachable, rel } from "./import-graph";
  * El catálogo inglés de reglas y los textos de interfaz ingleses no deben llegar a las páginas españolas ni a /embed/.
  * La separación viene de partir los módulos: solo `tool-switch-en.tsx` importa `en.ts`, y solo lo importan las páginas /en/tools/.
  */
-const ENGLISH_ONLY = ["rules/i18n/en.ts", "rules/i18n/index.ts", "content/intl/tool-labels-en.ts", "components/tools/tool-switch-en.tsx"];
+const ENGLISH_ONLY = ["rules/i18n/en.ts", "rules/i18n/index.ts", "content/intl/tool-labels-en.ts", "content/intl/roadmap-en.ts", "components/tools/tool-switch-en.tsx"];
 
 describe("grafo de importaciones: lo inglés no llega al código español", () => {
   it("el rastreador alcanza lo que debe (controles positivos)", () => {

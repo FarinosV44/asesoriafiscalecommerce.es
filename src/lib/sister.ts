@@ -14,7 +14,7 @@ export function parseSisterLive(value: string | undefined): boolean {
 }
 export const sisterLive = parseSisterLive(process.env.NEXT_PUBLIC_SISTER_LIVE);
 
-export const sisterPlaces = ["presupuesto", "asesoria-fiscal-ecommerce", "calendario"] as const;
+export const sisterPlaces = ["presupuesto", "asesoria-fiscal-ecommerce", "calendario", "hoja-de-ruta"] as const;
 export type SisterPlace = (typeof sisterPlaces)[number];
 
 export function sisterUrl(place: SisterPlace, path = "/"): string {

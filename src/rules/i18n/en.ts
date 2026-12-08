@@ -495,6 +495,7 @@ const celex: Record<string, string> = {
   "32008L0009": "Directive 2008/9/EC, VAT refund to non-established businesses (EUR-Lex)",
   "32023R0988": "Regulation (EU) 2023/988 on general product safety (EUR-Lex)",
   "32019R1020": "Regulation (EU) 2019/1020 on market surveillance (EUR-Lex)",
+  "32025R2650": "Regulation (EU) 2025/2650 amending the deforestation regulation (EUR-Lex)",
   "32025R0040": "Regulation (EU) 2025/40 on packaging and packaging waste (EUR-Lex)",
   "32019R1150": "Regulation (EU) 2019/1150 (P2B) on online platforms (EUR-Lex)",
   "32022R2065": "Regulation (EU) 2022/2065, Digital Services Act (EUR-Lex)",
@@ -548,6 +549,16 @@ const sources: Record<string, { label: string; url: string }> = {
     label: "Spanish Tax Agency, Intrastat declaration (in Spanish)",
     url: "https://sede.agenciatributaria.gob.es/Sede/aduanas/gestiones-aduaneras/intrastat.html",
   },
+  "https://sede.agenciatributaria.gob.es/Sede/iva/iva-comercio-electronico/presentacion-autoliquidaciones-periodicas-modelo-369/regimen-union.html": { label: "Spanish Tax Agency, Form 369, Union scheme (in Spanish)", url: "https://sede.agenciatributaria.gob.es/Sede/iva/iva-comercio-electronico/presentacion-autoliquidaciones-periodicas-modelo-369/regimen-union.html" },
+  "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/manual-iva-2025/capitulo-09-declaraciones-informativas-iva-379/declaracion-recapitulativa-operac-intracomunitarias-modelo-349/plazo-presentacion.html": { label: "Spanish Tax Agency, VAT practical manual 2025: Form 349 filing deadline (in Spanish)", url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/manual-iva-2025/capitulo-09-declaraciones-informativas-iva-379/declaracion-recapitulativa-operac-intracomunitarias-modelo-349/plazo-presentacion.html" },
+  "https://www.hacienda.gob.es/sgt/normativadoctrina/proyectos/12112025-proyecto-om-modelos-041-350.pdf": { label: "Spanish Ministry of Finance, draft order for Forms 041 and 350, 13 November 2025 (in Spanish)", url: "https://www.hacienda.gob.es/sgt/normativadoctrina/proyectos/12112025-proyecto-om-modelos-041-350.pdf" },
+  "https://www.ihk.de/rhein-neckar/recht/steuerrecht/umsatzsteuer-international/eu-kleinunternehmerregelung-6676918": { label: "IHK Rhein-Neckar, EU small-business VAT scheme (in German)", url: "https://www.ihk.de/rhein-neckar/recht/steuerrecht/umsatzsteuer-international/eu-kleinunternehmerregelung-6676918" },
+  "https://verpackungsregister.org/fileadmin/files/Themenpapiere/nicht_eingebunden/Themenpapier_Information-fuer-Versand-und-Onlinehandel.pdf": { label: "Verpackungsregister, information for mail-order and online sellers (in German)", url: "https://verpackungsregister.org/fileadmin/files/Themenpapiere/nicht_eingebunden/Themenpapier_Information-fuer-Versand-und-Onlinehandel.pdf" },
+  "https://www.verpackungsregister.org/ppwr/bevollmaechtigung": { label: "Verpackungsregister, authorised representative (in German)", url: "https://www.verpackungsregister.org/ppwr/bevollmaechtigung" },
+  "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/": { label: "Packaging Europe, provisional deal of 1 December 2026 on the authorised representative", url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/" },
+  "https://www.miteco.gob.es/es/calidad-y-evaluacion-ambiental/temas/prevencion-y-gestion-residuos/prevencion-y-gestion-residuos/registro-productores-producto-seccion-envases.html": { label: "MITECO, Register of Product Producers, packaging section (in Spanish)", url: "https://www.miteco.gob.es/es/calidad-y-evaluacion-ambiental/temas/prevencion-y-gestion-residuos/prevencion-y-gestion-residuos/registro-productores-producto-seccion-envases.html" },
+  "https://sede.agenciatributaria.gob.es/Sede/iva/iva-operaciones-comercio-exterior/identificacion-realizar-operaciones-otros-empresarios-ue.html": { label: "Spanish Tax Agency, identification for intra-EU trade: ROI, VIES and VAT number (in Spanish)", url: "https://sede.agenciatributaria.gob.es/Sede/iva/iva-operaciones-comercio-exterior/identificacion-realizar-operaciones-otros-empresarios-ue.html" },
+  "https://www.sede.fnmt.gob.es/es/certificados/certificado-de-representante/lista-de-precios-politica-de-devolucion": { label: "FNMT, price list of the company representative certificate (in Spanish)", url: "https://www.sede.fnmt.gob.es/es/certificados/certificado-de-representante/lista-de-precios-politica-de-devolucion" },
 };
 
 function source(url: string): { label: string; url: string } | undefined {

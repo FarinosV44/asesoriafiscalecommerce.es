@@ -134,6 +134,7 @@ cuenta-amazon-suspendida, fondos-retenidos-amazon, registro-lucid-alemania, insp
 | evaluador-amazon-fba | Evaluador Amazon FBA: IVA, EPR y GPSR según tu programa | I | No |
 | calculadora-costes-expansion | Calculadora de expansión ecommerce: trámites por país al año | I | No |
 | calendario-fiscal-ecommerce | Calendario de OSS, IOSS, 349 e Intrastat para vender en la UE | I, E | Resuelto en el árbol de trabajo (c2) |
+| hoja-ruta-vender-europa | Hoja de ruta para vender online en Europa desde España (D-090) | I, E | Bajo: sin «autónomo» ni «franquicia de IVA» en title, H1, slug ni meta. «alta en el ROI» (320/mes en DinoRANK, 08/12/2026) vive dentro del paso del ROI, no en el título; «registro LUCID» se queda en la solución de Alemania. El paso de franquicia transfronteriza explica que no está disponible: no se apunta a «franquicia iva» |
 | calculadora-iva-paises-ue | Calculadora de IVA de los 27 países de la UE | I | **Medio** |
 | evaluador-dac7 | ¿Informa Amazon, Etsy o eBay de mis ventas? Evaluador DAC7 | D, I, particulares | Bajo |
 | evaluador-representante-fiscal | ¿Necesito representante fiscal para el IVA? Evaluador gratis | E | No |

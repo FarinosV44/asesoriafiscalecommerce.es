@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
  * Marca separada: se presenta como despacho del mismo grupo, no como un servicio nuestro.
  * Medición: un evento agregado con el lugar, solo con consentimiento de analítica.
  */
-export function SisterReferral({ place, title, text, linkLabel, path, className }: { place: SisterPlace; title?: string; text: string; linkLabel: string; path?: string; className?: string }) {
+export function SisterReferral({ place, title, text, linkLabel, path, className, newTabLabel = "se abre en una pestaña nueva" }: { place: SisterPlace; title?: string; text: string; linkLabel: string; path?: string; className?: string; newTabLabel?: string }) {
   if (!sisterLive) return null;
   return (
     <aside className={cn("border-sand-300 bg-cream-100 rounded-xl border p-4 sm:p-5", className)} data-testid="sister-referral" aria-label={title ?? sister.name}>
@@ -26,7 +26,7 @@ export function SisterReferral({ place, title, text, linkLabel, path, className 
       >
         {linkLabel}
         <Icon name="arrowRight" className="size-4 shrink-0" />
-        <span className="sr-only"> (se abre en una pestaña nueva)</span>
+        <span className="sr-only"> ({newTabLabel})</span>
       </a>
     </aside>
   );

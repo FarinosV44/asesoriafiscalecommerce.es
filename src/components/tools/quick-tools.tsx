@@ -22,18 +22,12 @@ import { vatRates, type VatCountry } from "@/rules/vat-rates";
 import { localiseLabellingRule, localiseOption, localiseQuick, type OptionList, type RulesCatalog } from "@/rules/i18n/core";
 import { buttonClasses } from "@/components/ui/button";
 import { useToolI18n } from "./tool-i18n";
+import { toneCls } from "./tone";
 import { findingPathEn, needsOfFindings, quoteHrefEn, type IntentNeed } from "@/content/intl/tool-links";
 
 const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
 const box = "border-sand-300 bg-cream-50 grid gap-6 rounded-[1.75rem] border p-6 sm:p-8";
-
-const toneCls: Record<QuickFinding["level"], string> = {
-  identified: "bg-coral-600 text-cream-50",
-  possible: "bg-ink-900 text-cream-50",
-  review: "bg-sand-300 text-ink-900",
-  not_applicable: "bg-cream-200 text-ink-700",
-};
 
 /** En inglés (contexto), `need` es la necesidad del formulario inglés a la que lleva el resultado (en español se usa `quote`, el código de servicio). */
 function Findings({ items, quote, need = "vat", spain }: { items: QuickFinding[]; quote: string; need?: IntentNeed; spain?: boolean }) {
