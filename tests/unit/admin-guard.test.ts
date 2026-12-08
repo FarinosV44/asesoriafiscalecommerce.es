@@ -32,6 +32,7 @@ const requestActions = await import("@/app/admin/(panel)/encargos/actions");
 const planActions = await import("@/app/admin/(panel)/planes/actions");
 const offerActions = await import("@/app/admin/(panel)/ofertas/actions");
 const engagementActions = await import("@/app/admin/(panel)/gestion/actions");
+const replyActions = await import("@/app/admin/(panel)/respuestas/actions");
 const exportRoute = await import("@/app/admin/(panel)/usuarios/export/route");
 const { saveLead } = await import("@/lib/leads/store");
 
@@ -93,6 +94,7 @@ const ENTRY_POINTS: [string, () => Promise<unknown>][] = [
   ["declineOfferAction", () => offerActions.declineOfferAction(form({ id: ID, reason: "motivo" }))],
   ["cancelOfferSubscriptionAction", () => offerActions.cancelOfferSubscriptionAction(form({ id: ID }))],
   ["anonymiseOfferAction", () => offerActions.anonymiseOfferAction(form({ id: ID }))],
+  ["loadReplyLibraryAction", () => replyActions.loadReplyLibraryAction()],
   ["GET /admin/usuarios/export/", async () => exportRoute.GET(new Request("https://ecc.test/admin/usuarios/export/", { headers: { "sec-fetch-site": "same-origin" } }))],
 ];
 
