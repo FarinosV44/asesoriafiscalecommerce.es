@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { PremiumSelect } from "@/components/app/ui";
 import type { ReplyLang, ReplyTemplate } from "@/content/admin/reply-templates";
-import { fillReply, frameReply, pendingVariables, splitPending, type ReplyLibrary } from "@/lib/reply-fill";
+import { fillReply, foldText, frameReply, pendingVariables, REPLY_LANG_LABEL, splitPending, type ReplyLibrary } from "@/lib/reply-fill";
 import { FilterField, inputClass } from "./list";
 import { buttonPrimary, buttonSecondary, EmptyState, Panel, Pill } from "./ui";
 
@@ -13,10 +13,6 @@ import { buttonPrimary, buttonSecondary, EmptyState, Panel, Pill } from "./ui";
  * (solo tipos). Las variables sin rellenar se resaltan y se avisa antes de copiar: la respuesta no es definitiva hasta que el personal las
  * cierra. Ninguna respuesta está revisada (docs/LEGAL-REVIEW.md): la insignia «Pendiente de revisión» va siempre a la vista.
  */
-const LANG_LABEL: Record<ReplyLang, string> = { es: "Español", en: "English" };
-
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
 export function ReviewBadge({ review }: { review: ReplyTemplate["review"] }) {
   return review.status === "pending" ? <Pill tone="warning">Pendiente de revisión</Pill> : <Pill tone="success">Revisada</Pill>;
 }
@@ -32,8 +28,8 @@ export function ReplyLibraryBrowser({ library }: { library: ReplyLibrary }) {
   const previewRef = useRef<HTMLDivElement>(null);
 
   const shown = useMemo(() => {
-    const q = fold(query.trim());
-    return library.templates.filter((t) => (!category || t.category === category) && (!q || fold(`${t.title[lang]} ${t.body[lang]}`).includes(q)));
+    const q = foldText(query.trim());
+    return library.templates.filter((t) => (!category || t.category === category) && (!q || foldText(`${t.title[lang]} ${t.body[lang]}`).includes(q)));
   }, [library.templates, category, query, lang]);
 
   // La selección se deriva: si la respuesta elegida queda fuera del filtro, se enseña la primera que cumple.
@@ -74,7 +70,7 @@ export function ReplyLibraryBrowser({ library }: { library: ReplyLibrary }) {
           <div role="group" aria-label="Idioma de la respuesta" className="flex gap-2">
             {(["es", "en"] as const).map((l) => (
               <button key={l} type="button" aria-pressed={lang === l} onClick={() => { setLang(l); setCopyState("idle"); }} className={lang === l ? buttonPrimary : buttonSecondary}>
-                {LANG_LABEL[l]}
+                {REPLY_LANG_LABEL[l]}
               </button>
             ))}
           </div>

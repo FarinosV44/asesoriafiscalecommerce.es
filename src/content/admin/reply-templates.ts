@@ -48,7 +48,6 @@ export const REPLY_VARIABLES = {
   pais: { es: "País afectado", en: "Country concerned" },
   plazo: { es: "Plazo o fecha que confirma el personal", en: "Deadline or date confirmed by staff" },
   referencia: { es: "Referencia o justificante", en: "Reference or filing receipt" },
-  oferta: { es: "Referencia de la oferta", en: "Offer reference" },
   documentos: { es: "Documentos que se piden", en: "Documents requested" },
   via: { es: "Vía recomendada para este caso", en: "Route recommended for this case" },
   modelo: { es: "Modelo o procedimiento que confirma la AEAT", en: "Form or procedure confirmed by the tax authority" },
@@ -141,14 +140,14 @@ The documents depend on the company and its country, and we will confirm them be
       es: `Sí, la mayor parte del proceso puede hacerse a distancia: la AEAT admite la presentación electrónica y la firma y el envío de documentos pueden hacerse por vía digital, sin que usted tenga que viajar a España. Hay puntos que dependen del caso y que le confirmaremos antes de empezar:
 
 - Documentos de identidad o de la sociedad que haya que presentar con apostilla o legalización y, si no están en castellano, con traducción jurada.
-- Poderes de representación: según el trámite puede bastar un documento de representación sencillo o hacer falta un poder notarial, que se puede otorgar en su país (normalmente con apostilla) o ante un consulado de España.
+- Poderes de representación: según el trámite puede bastar un documento de representación sencillo o un apoderamiento registrado en la AEAT, o hacer falta un poder notarial, que se puede otorgar en su país (normalmente con apostilla) o ante un consulado de España.
 - Certificados electrónicos, como el de representante de la FNMT, cuya emisión exige acreditar la identidad según el procedimiento que fije la FNMT.
 
 Para {{empresa}} necesitaríamos: {{documentos}}.`,
       en: `Yes, most of the process can be done remotely: the tax authority (AEAT) accepts electronic filing, and signing and sending documents can be done digitally, so you do not have to travel to Spain. Some points depend on the case and we will confirm them before starting:
 
 - Identity or company documents that have to be filed with an apostille or legalisation and, if they are not in Spanish, with a sworn translation.
-- Powers of representation: depending on the procedure, a simple representation form may be enough or a notarial power of attorney may be needed, which can be granted in your country (normally with an apostille) or before a Spanish consulate.
+- Powers of representation: depending on the procedure, a simple representation form or an authorisation recorded with the AEAT may be enough, or a notarial power of attorney may be needed, which can be granted in your country (normally with an apostille) or before a Spanish consulate.
 - Electronic certificates, such as the FNMT company-representative certificate, where issuing requires proving your identity under the procedure the FNMT sets.
 
 For {{empresa}} we would need: {{documentos}}.`,
@@ -174,24 +173,24 @@ The access stays yours. The certificate is issued in the name of {{empresa}} and
   {
     id: "representacion-aeat",
     category: "tramites",
-    title: { es: "Cómo actuamos ante la AEAT: colaboración social, modelo de representación o poder notarial", en: "How we act before the AEAT: social collaboration, representation form or notarial power" },
+    title: { es: "Cómo actuamos ante la AEAT: colaboración social, modelo de representación o apoderamiento", en: "How we act before the AEAT: the \"social collaboration\" filing scheme, a representation form or a power of attorney" },
     body: {
       es: `Hay tres vías habituales para que actuemos ante la AEAT en nombre de {{empresa}}, y la adecuada depende del trámite:
 
 1. Colaboración social (art. 92 de la Ley General Tributaria): presentamos por vía electrónica determinadas declaraciones y trámites en su nombre, con su autorización. Solo sirve para los modelos y trámites que la normativa y la AEAT incluyen en esa vía.
 2. Documento de representación de la AEAT para un trámite concreto: vale para presentar ese trámite y nada más. Lo usamos cuando la gestión es puntual y no hace falta una representación continuada.
-3. Poder notarial: es necesario cuando el trámite exige un poder especial o cuando se quiere una representación amplia y continuada. Si se otorga fuera de España suele necesitar apostilla o legalización y, si no está en castellano, traducción.
+3. Apoderamiento amplio y continuado: puede ser un apoderamiento registrado en el Registro de apoderamientos de la sede electrónica de la AEAT, que permite una autorización general sin pasar por notario, o un poder notarial. El poder notarial es necesario cuando el trámite exige un poder especial o la AEAT no admite la otra vía. Si el poder se otorga fuera de España suele necesitar apostilla o legalización y, si no está en castellano, traducción.
 
 Una representación limitada a un trámite no nos permite presentar después otros distintos, como las declaraciones periódicas. Para su caso le recomendamos: {{via}}.`,
       en: `There are three usual ways for us to act before the AEAT on behalf of {{empresa}}, and the right one depends on the procedure:
 
-1. Social collaboration (art. 92 of the General Tax Act): we file certain returns and procedures electronically on your behalf, with your authorisation. It only works for the forms and procedures that the rules and the AEAT include in that route.
+1. The AEAT's "social collaboration" scheme for authorised filers (colaboración social, art. 92 of the General Tax Act): we file certain returns and procedures electronically on your behalf, with your authorisation. It only works for the forms and procedures that the rules and the AEAT include in that route.
 2. AEAT representation form for one specific procedure: it is valid for filing that procedure and nothing else. We use it when the task is a one-off and no continuing representation is needed.
-3. Notarial power of attorney: needed when the procedure requires a special power or when you want broad, continuing representation. If it is granted outside Spain it usually needs an apostille or legalisation and, if it is not in Spanish, a translation.
+3. Broad, continuing authorisation: this can be an authorisation recorded in the AEAT electronic office's register of powers (Registro de apoderamientos), which allows a general authorisation without a notary, or a notarial power of attorney. A notarial power is needed when the procedure requires a special power or the AEAT does not accept the other route. If the power is granted outside Spain it usually needs an apostille or legalisation and, if it is not in Spanish, a translation.
 
 A representation limited to one procedure does not allow us to file different ones later, such as periodic returns. For your case we recommend: {{via}}.`,
     },
-    sources: ["BOE: Ley 58/2003 General Tributaria, arts. 46 (representación) y 92 (colaboración social)", "AEAT, sede electrónica: representación, apoderamientos y modelos de representación por trámite; a verificar cuáles admiten un trámite concreto"],
+    sources: ["BOE: Ley 58/2003 General Tributaria, arts. 46 (representación) y 92 (colaboración social)", "AEAT, sede electrónica: representación, Registro de apoderamientos y modelos de representación por trámite; a verificar cuáles admiten un trámite concreto y cuáles exigen poder notarial"],
     review: pending,
   },
   {
@@ -226,10 +225,10 @@ With what we know about your case, our view is: {{conclusion}}.`,
     body: {
       es: `En general, mientras {{empresa}} siga dada de alta en IVA, la AEAT espera las autoliquidaciones periódicas aunque no haya habido operaciones: se presentan sin actividad o con resultado cero. No presentarlas puede acarrear requerimientos y sanciones aunque el importe sea cero. Si no se prevé actividad, se puede estudiar la baja censal o un cambio de situación, pero lo valoramos antes de recomendarlo porque tiene consecuencias, por ejemplo volver a darse de alta más adelante.
 
-¿Puede presentarlas usted? Sí. Las declaraciones son suyas y puede presentarlas con su certificado electrónico o con Cl@ve en la sede electrónica de la AEAT. Si las presenta usted y también las presentamos nosotros, se duplican: indíquenos quién las presenta en cada periodo. Si las lleva usted, tenga en cuenta las fechas: {{plazo}}. Si nos las encarga, constarán en la oferta {{oferta}}.`,
+¿Puede presentarlas usted? Sí. Las declaraciones son suyas y puede presentarlas en la sede electrónica de la AEAT con el certificado electrónico de representante de la sociedad o a través de un representante autorizado. Si las presenta usted y también las presentamos nosotros, se duplican: indíquenos quién las presenta en cada periodo. Si las lleva usted, tenga en cuenta las fechas: {{plazo}}. Si nos las encarga, constarán en la oferta.`,
       en: `In general, while {{empresa}} remains registered for VAT, the tax authority (AEAT) expects the periodic returns even when there has been no activity: they are filed as inactive or with a zero result. Not filing them can lead to requests and penalties even if the amount is zero. If no activity is expected, we can look at deregistration or a change of status, but we assess it before recommending it because it has consequences, for example having to register again later.
 
-Can you file them yourself? Yes. The returns are yours and you can file them with your electronic certificate or Cl@ve on the AEAT's electronic office. If you file them and we also file them, they are duplicated: tell us who files them for each period. If you handle them, mind the dates: {{plazo}}. If you hire us to do it, it will be set out in offer {{oferta}}.`,
+Can you file them yourself? Yes. The returns are yours and you can file them on the AEAT's electronic office with the company's representative electronic certificate or through an authorised representative. If you file them and we also file them, they are duplicated: tell us who files them for each period. If you handle them, mind the dates: {{plazo}}. If you hire us to do it, it will be set out in the offer.`,
     },
     sources: ["AEAT, sede electrónica: modelo 303 (declaración sin actividad) y calendario del contribuyente", "BOE: Real Decreto 1624/1992 (reglamento del IVA), art. 71; a verificar el contenido exacto sobre la obligación sin operaciones antes de citarlo"],
     review: pending,
@@ -237,22 +236,22 @@ Can you file them yourself? Yes. The returns are yours and you can file them wit
   {
     id: "modelos-303-349-390",
     category: "declaraciones",
-    title: { es: "Declaraciones trimestrales: 303, 349 y 390", en: "Quarterly returns: forms 303, 349 and 390" },
+    title: { es: "Declaraciones trimestrales y anual: 303, 349 y 390", en: "Quarterly and annual returns: forms 303, 349 and 390" },
     body: {
       es: `Estas son las tres declaraciones que suelen aparecer en una empresa no establecida con IVA en España:
 
-- Modelo 303: autoliquidación del IVA. En general es trimestral; mensual solo para quien esté obligado a ello.
+- Modelo 303: autoliquidación del IVA. En general es trimestral; es mensual para quien esté obligado a ello, entre otros las grandes empresas y quienes estén inscritos en el REDEME.
 - Modelo 349: declaración recapitulativa de operaciones intracomunitarias. Su periodicidad (mensual, trimestral o anual) depende de los importes de las operaciones y se determina según la normativa; para {{empresa}} la periodicidad es: {{periodicidad}}.
 - Modelo 390: resumen anual del IVA, que se presenta en enero. Hay supuestos en los que no hay que presentarlo; lo comprobamos.
 
-Las presentaciones trimestrales se hacen durante el mes siguiente al cierre del periodo (para el cuarto trimestre y el resumen anual, en enero). El día límite exacto lo marca el calendario del contribuyente de la AEAT, que le enviamos con las fechas de {{empresa}}. Nosotros presentamos con los datos que usted aporta y en los plazos acordados: las cifras son responsabilidad del cliente.`,
+Las presentaciones trimestrales del 303 y del 349 se hacen, en general, en los primeros veinte días del mes siguiente al cierre del periodo; el cuarto trimestre y el resumen anual, en enero. El día límite exacto lo marca el calendario del contribuyente de la AEAT, que le enviamos con las fechas de {{empresa}}. Nosotros presentamos con los datos que usted aporta y en los plazos acordados: las cifras son responsabilidad del cliente.`,
       en: `These are the three returns that usually come up for a non-established company with VAT in Spain:
 
-- Form 303: the VAT self-assessment. In general it is quarterly; monthly only for those required to do so.
+- Form 303: the VAT self-assessment. In general it is quarterly; it is monthly for those required to do so, among others large companies and businesses enrolled in the REDEME monthly VAT refund register.
 - Form 349: the recapitulative statement of intra-EU transactions. Its frequency (monthly, quarterly or annual) depends on the amounts of the transactions and is set by the rules; for {{empresa}} the frequency is: {{periodicidad}}.
 - Form 390: the annual VAT summary, filed in January. In some cases it does not have to be filed; we check.
 
-Quarterly filings are made during the month after the end of the period (for the fourth quarter and the annual summary, in January). The exact last day is set by the AEAT's taxpayer calendar, and we will send you the dates for {{empresa}}. We file using the data you provide and within the agreed deadlines: the figures are the client's responsibility.`,
+Quarterly 303 and 349 filings are generally made within the first twenty days of the month after the period ends; the fourth quarter and the annual summary, in January. The exact last day is set by the AEAT's taxpayer calendar, and we will send you the dates for {{empresa}}. We file using the data you provide and within the agreed deadlines: the figures are the client's responsibility.`,
     },
     sources: ["AEAT, sede electrónica: modelos 303, 349 y 390 y calendario del contribuyente (plazos del ejercicio en curso)", "BOE: Real Decreto 1624/1992 (reglamento del IVA), arts. 71 y 78 a 81; Orden HAC que regula el 390 y exoneraciones; a verificar", "docs/LEGAL-MATRIX.md, fila 2"],
     review: pending,
@@ -308,14 +307,14 @@ To tell you whether they apply and to what extent we need: type of packaging and
     category: "honorarios",
     title: { es: "Qué incluyen los honorarios y qué son gastos de terceros", en: "What the fee includes and what third-party expenses are" },
     body: {
-      es: `Los honorarios de la oferta {{oferta}} cubren el trabajo descrito en ella y nada más: lo que no aparezca en la oferta no está incluido, y se lo planteamos antes de hacerlo. Los importes son los de la oferta; no los repetimos aquí para evitar discrepancias.
+      es: `Los honorarios de la oferta cubren el trabajo descrito en ella y nada más: lo que no aparezca en la oferta no está incluido, y se lo planteamos antes de hacerlo. Los importes son los de la oferta; no los repetimos aquí para evitar discrepancias.
 
-Los honorarios no incluyen el IVA, las tasas y los impuestos oficiales, las contribuciones a sistemas colectivos (SCRAP) ni los costes de terceros. Los costes de terceros más habituales son apostillas y legalizaciones, traducciones juradas, notaría, mensajería y, si interviene un colaborador local en otro país, sus honorarios. Los que ya conocemos figuran por separado en la oferta como suplidos. Si surge otro, se lo comunicamos antes de incurrir en él.`,
-      en: `The fees in offer {{oferta}} cover the work described in it and nothing else: anything not in the offer is not included, and we will raise it with you before doing it. The amounts are the ones in the offer; we do not repeat them here to avoid discrepancies.
+Los honorarios no incluyen el IVA, las tasas y los impuestos oficiales, las contribuciones a sistemas colectivos (SCRAP) ni los costes de terceros. Los costes de terceros más habituales son apostillas y legalizaciones, traducciones juradas, notaría, mensajería y, si interviene un colaborador local en otro país, sus honorarios. Solo son suplidos los gastos que se pagan en su nombre y por su cuenta (art. 78.Tres.3.º de la Ley del IVA): los de un colaborador local lo son únicamente si se pagan así, y no si el colaborador factura a nuestra firma. Los que ya conocemos figuran por separado en la oferta. Si surge otro, se lo comunicamos antes de incurrir en él.`,
+      en: `The fees in the offer cover the work described in it and nothing else: anything not in the offer is not included, and we will raise it with you before doing it. The amounts are the ones in the offer; we do not repeat them here to avoid discrepancies.
 
-The fees do not include VAT, official fees and taxes, contributions to collective schemes (SCRAP) or third-party costs. The most common third-party costs are apostilles and legalisations, sworn translations, notary fees, courier costs and, if a local partner in another country is involved, their fees. The ones we already know about are listed separately in the offer as disbursements. If another one comes up, we will tell you before incurring it.`,
+The fees do not include VAT, official fees and taxes, contributions to collective schemes (SCRAP) or third-party costs. The most common third-party costs are apostilles and legalisations, sworn translations, notary fees, courier costs and, if a local partner in another country is involved, their fees. Only expenses paid in your name and on your behalf are disbursements (suplidos, art. 78.Tres.3.º of the Spanish VAT Act): a local partner's fees are disbursements only if paid that way, and not if the partner invoices our firm. The ones we already know about are listed separately in the offer. If another one comes up, we will tell you before incurring it.`,
     },
-    sources: ["src/content/fees.ts y src/content/prices.ts (qué excluyen los honorarios publicados)", "src/content/service-catalog.ts (alcance de cada servicio)"],
+    sources: ["src/content/fees.ts y src/content/prices.ts (qué excluyen los honorarios publicados)", "src/content/service-catalog.ts (alcance de cada servicio)", "BOE: Ley 37/1992 del IVA, art. 78.Tres.3.º (suplidos: gastos pagados en nombre y por cuenta del cliente); a verificar el artículo"],
     review: pending,
   },
   {
@@ -326,7 +325,7 @@ The fees do not include VAT, official fees and taxes, contributions to collectiv
       es: `Gracias por su consulta. Esto queda fuera de lo que hacemos en European Commerce Compliance, que se centra en empresas de ecommerce que venden en España y en Europa (IVA de no establecidos, OSS e IOSS, envases, GPSR y similares). Lo que plantea, como la cuota de autónomos, el alta como autónomo societario, la pluriactividad o los gastos anteriores a la constitución de la sociedad, lo lleva Asesoría Fiscal Digital, otro despacho de nuestro grupo especializado en autónomos y pymes de España.
 
 Si le interesa, puede contactar con ellos aquí: {{enlace_afd}}. Es solo una recomendación: no hemos compartido sus datos con ese despacho ni lo haremos sin su consentimiento, y el enlace no lleva datos personales. Si más adelante necesita algo de nuestro ámbito, aquí estamos.`,
-      en: `Thank you for your enquiry. This is outside what we do at European Commerce Compliance, which focuses on ecommerce businesses selling in Spain and Europe (VAT for non-established businesses, OSS and IOSS, packaging, GPSR and similar). What you raise, such as self-employed contributions, registering as a self-employed company owner, holding more than one activity or expenses incurred before a company is incorporated, is handled by Asesoría Fiscal Digital, another firm in our group that specialises in self-employed people and small businesses in Spain.
+      en: `Thank you for your enquiry. This is outside what we do at European Commerce Compliance, which focuses on ecommerce businesses selling in Spain and Europe (VAT for non-established businesses, OSS and IOSS, packaging, GPSR and similar). What you raise, such as self-employed contributions, registering as a self-employed company owner, being employed and self-employed at the same time or expenses incurred before a company is incorporated, is handled by Asesoría Fiscal Digital, another firm in our group that specialises in self-employed people and small businesses in Spain.
 
 If you are interested, you can contact them here: {{enlace_afd}}. It is only a recommendation: we have not shared your data with that firm and will not do so without your consent, and the link carries no personal data. If you later need something within our field, we are here.`,
     },
@@ -334,9 +333,3 @@ If you are interested, you can contact them here: {{enlace_afd}}. It is only a r
     review: pending,
   },
 ];
-
-/** Una sola pasada: nombres de variable de un texto, sin repetir y por orden de aparición. */
-export const VARIABLE_PATTERN = /\{\{([a-z_]+)\}\}/g;
-export function variablesOf(text: string): string[] {
-  return [...new Set([...text.matchAll(VARIABLE_PATTERN)].map((m) => m[1]))];
-}

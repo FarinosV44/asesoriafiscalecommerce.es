@@ -23,6 +23,17 @@ export interface ReplyLibrary {
 
 const VAR = /\{\{([a-z_]+)\}\}/g;
 
+/** Nombre de cada idioma en la interfaz (una sola copia para la biblioteca y el selector de la oferta). */
+export const REPLY_LANG_LABEL: Record<ReplyLang, string> = { es: "Español", en: "English" };
+
+/** Minúsculas y sin tildes: para buscar «nomina» y encontrar «nómina». */
+export const foldText = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Un Enter en un campo de búsqueda dentro de un formulario lo enviaría: se descarta (la búsqueda ya filtra al escribir). */
+export function preventEnterSubmit(e: { key: string; preventDefault(): void }): void {
+  if (e.key === "Enter") e.preventDefault();
+}
+
 /** Sustituye las variables con valor (no vacío, sin espacios sobrantes); las demás se dejan tal cual para que se vean. */
 export function fillReply(text: string, values: Partial<Record<string, string>>): string {
   return text.replace(VAR, (whole, name: string) => {
@@ -31,7 +42,7 @@ export function fillReply(text: string, values: Partial<Record<string, string>>)
   });
 }
 
-/** Nombres de las variables que siguen sin rellenar en un texto, sin repetir. */
+/** Nombres de las variables que hay en un texto (las que siguen sin rellenar, si ya se ha rellenado), sin repetir y por orden. */
 export function pendingVariables(text: string): string[] {
   return [...new Set([...text.matchAll(VAR)].map((m) => m[1]))];
 }
@@ -51,12 +62,15 @@ export function splitPending(text: string): { text: string; pending: boolean }[]
 
 export const frameReply = (body: string, frame: { open: string; close: string }): string => `${frame.open}\n\n${body}\n\n${frame.close}`;
 
+/** Largo con el que cuenta el servidor: el navegador envía los saltos de línea como CRLF, así que cada \n pesa 2. */
+export const submittedLength = (s: string): number => s.replace(/\r?\n/g, "\r\n").length;
+
 /**
  * Añade un texto al final de un campo con tope de caracteres, separado por una línea en blanco. Si no cabe devuelve null (no se corta una
- * respuesta a medias: quien escribe decide qué quitar).
+ * respuesta a medias: quien escribe decide qué quitar). El tope se mide como lo mide el servidor (cada salto de línea cuenta 2).
  */
 export function appendReplyText(current: string, text: string, max: number): string | null {
   const base = current.trimEnd();
   const next = base === "" ? text : `${base}\n\n${text}`;
-  return next.length <= max ? next : null;
+  return submittedLength(next) <= max ? next : null;
 }

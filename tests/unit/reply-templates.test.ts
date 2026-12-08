@@ -8,8 +8,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { feesByEsSlug, feesByIntent } from "@/content/fees";
 import { pricesByEsSlug } from "@/content/prices";
-import { AUTO_VARIABLES, CATEGORY_LABEL, REPLY_CATEGORIES, REPLY_FRAME, REPLY_LANGS, REPLY_TEMPLATES, REPLY_VARIABLES, variablesOf } from "@/content/admin/reply-templates";
-import { appendReplyText, fillReply, frameReply, pendingVariables, splitPending } from "@/lib/reply-fill";
+import { AUTO_VARIABLES, CATEGORY_LABEL, REPLY_CATEGORIES, REPLY_FRAME, REPLY_LANGS, REPLY_TEMPLATES, REPLY_VARIABLES } from "@/content/admin/reply-templates";
+import { appendReplyText, fillReply, foldText, frameReply, pendingVariables, preventEnterSubmit, splitPending, submittedLength } from "@/lib/reply-fill";
+
+const variablesOf = pendingVariables;
 
 const REFERRAL = "derivacion-asesoria-fiscal-digital";
 const allText = (t: (typeof REPLY_TEMPLATES)[number]) => REPLY_LANGS.flatMap((l) => [t.title[l], t.body[l]]).join("\n");
@@ -91,9 +93,33 @@ describe("contenido de las respuestas tipo", () => {
 
   it("la de honorarios remite a la oferta y no cita ningún importe", () => {
     const t = REPLY_TEMPLATES.find((x) => x.id === "honorarios-y-suplidos")!;
-    expect(variablesOf(t.body.es)).toContain("oferta");
+    // La referencia de la oferta no existe cuando se inserta el texto: ninguna respuesta la lleva como variable.
+    expect(Object.keys(REPLY_VARIABLES)).not.toContain("oferta");
+    for (const x of REPLY_TEMPLATES) for (const l of REPLY_LANGS) expect(x.body[l], x.id).not.toContain("{{oferta}}");
     expect(t.body.es).toMatch(/suplidos/);
     expect(t.body.en).toMatch(/disbursements/);
+    // Solo son suplidos los gastos pagados en nombre y por cuenta del cliente (art. 78.Tres.3.º LIVA), también en inglés.
+    expect(t.body.es).toMatch(/en su nombre y por su cuenta \(art\. 78\.Tres\.3\.º/);
+    expect(t.body.en).toMatch(/in your name and on your behalf are disbursements \(suplidos, art\. 78\.Tres\.3\.º/);
+  });
+
+  it("revisión de redacción: plazos del 303/349, Cl@ve, REDEME, apoderamientos y glosas en inglés", () => {
+    const by = (id: string) => REPLY_TEMPLATES.find((x) => x.id === id)!;
+    const q = by("modelos-303-349-390");
+    expect(q.body.es).toMatch(/primeros veinte días del mes siguiente/);
+    expect(q.body.es).not.toMatch(/durante el mes siguiente/);
+    expect(q.body.en).toMatch(/first twenty days of the month after/);
+    expect(q.body.es).toMatch(/REDEME/);
+    expect(q.body.en).toMatch(/REDEME/);
+    expect(q.title.es).toMatch(/anual/);
+    expect(q.title.en).toMatch(/annual/);
+    for (const x of REPLY_TEMPLATES) for (const l of REPLY_LANGS) expect(x.body[l], `${x.id} ${l}: Cl@ve no es para sociedades`).not.toMatch(/Cl@ve/);
+    const rep = by("representacion-aeat");
+    expect(rep.body.es).toMatch(/Registro de apoderamientos/);
+    expect(rep.body.en).toMatch(/register of powers/);
+    expect(rep.body.es).toMatch(/sin pasar por notario/);
+    expect(rep.body.en).toMatch(/"social collaboration" scheme for authorised filers/);
+    expect(by(REFERRAL).body.en).toMatch(/being employed and self-employed at the same time/);
   });
 
   it("los temas de Asesoría Fiscal Digital (D-044, D-046) solo aparecen en la respuesta de derivación, que es la única de su categoría", () => {
@@ -179,6 +205,32 @@ describe("sustitución de variables", () => {
     expect(appendReplyText("", "x".repeat(100), 100)).toHaveLength(100);
   });
 
+  it("el tope se mide como el servidor: cada salto de línea cuenta 2 (CRLF del navegador)", () => {
+    expect(submittedLength("a\nb")).toBe(4);
+    expect(submittedLength("a\r\nb")).toBe(4);
+    // 4 + 2 (línea en blanco, dos saltos = 4) + 4 = 12 con CRLF; con LF solo serían 10.
+    expect(appendReplyText("abcd", "efgh", 10)).toBeNull();
+    expect(appendReplyText("abcd", "efgh", 12)).toBe("abcd\n\nefgh");
+    expect(appendReplyText("", "a\nb\nc", 7)).toBe("a\nb\nc");
+    expect(appendReplyText("", "a\nb\nc", 6)).toBeNull();
+  });
+
+  it("Enter en el buscador del selector no envía el formulario de la oferta; otras teclas no se tocan", () => {
+    let prevented = 0;
+    const ev = (key: string) => ({ key, preventDefault: () => void prevented++ });
+    preventEnterSubmit(ev("Enter"));
+    expect(prevented).toBe(1);
+    for (const k of ["a", "Escape", "Tab", " "]) preventEnterSubmit(ev(k));
+    expect(prevented).toBe(1);
+    // El buscador del selector (el único campo de texto que vive dentro del formulario de ofertas) lo usa de verdad.
+    const picker = readFileSync(path.resolve(import.meta.dirname, "../../src/components/admin/reply-template-picker.tsx"), "utf8");
+    expect(picker).toMatch(/<input type="search"[^\n]*onKeyDown=\{preventEnterSubmit\}/);
+  });
+
+  it("buscar ignora tildes y mayúsculas", () => {
+    expect(foldText("Nómina ÁÉÍ")).toBe("nomina aei");
+  });
+
   it("todas las respuestas cabrían, de una en una, en el campo de condiciones de la oferta (8.000 caracteres)", () => {
     for (const t of REPLY_TEMPLATES) for (const l of REPLY_LANGS) expect(appendReplyText("", t.body[l], 8000), `${t.id} ${l}`).not.toBeNull();
   });
@@ -195,6 +247,21 @@ describe("el contenido no llega al navegador", () => {
     expect(value, "el contenido de las respuestas solo se lee en src/server/admin/reply-library.ts (tras requireAdmin())").toEqual(["server/admin/reply-library.ts"]);
     const typeOnly = files.filter((f) => importsContent(f).includes("type")).sort();
     expect(typeOnly).toEqual(["components/admin/reply-library.tsx", "components/admin/reply-template-picker.tsx", "lib/reply-fill.ts"]);
+  });
+
+  it("el selector de la oferta: nota fija de revisión, aria-controls solo con el panel abierto, dos regiones vivas fijas y el nombre del destinatario en {{empresa}}", () => {
+    const picker = readFileSync(path.join(SRC, "components/admin/reply-template-picker.tsx"), "utf8");
+    expect(picker).toContain("Textos pendientes de revisión jurídica: revisa y completa los huecos");
+    expect(picker).toMatch(/aria-controls=\{open \? panelId : undefined\}/);
+    expect(picker.match(/role="alert"/g)).toHaveLength(1);
+    expect(picker.match(/role="status"/g)).toHaveLength(1);
+    expect(picker).not.toMatch(/role=\{/);
+    expect(picker).toMatch(/empresa: name, cliente: name/);
+    // Una sola copia de la utilería: ni VAR, ni fold, ni etiquetas de idioma propias.
+    for (const f of ["components/admin/reply-library.tsx", "components/admin/reply-template-picker.tsx", "content/admin/reply-templates.ts"]) {
+      const src = readFileSync(path.join(SRC, f), "utf8");
+      expect(src, f).not.toMatch(/const fold\b|normalize\("NFD"\)|const LANG_LABEL|VARIABLE_PATTERN|function variablesOf/);
+    }
   });
 
   it("ningún componente del navegador del panel importa el módulo de servidor ni el contenido por otra ruta", () => {
