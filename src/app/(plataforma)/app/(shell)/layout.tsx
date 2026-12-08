@@ -76,17 +76,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </section>
       )}
       {/* Barra lateral: marca y selector de empresa fijos arriba, menú con su propio desplazamiento y cuenta fija al pie (siempre a la vista, también con 13 entradas en 720 px de alto). */}
-      <aside className="border-sand-300 bg-cream-50 hidden border-r lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col print:hidden">
+      <aside className="border-sand-300 bg-cream-50 hidden border-r lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto print:hidden">
         <div className="flex h-[4.5rem] shrink-0 items-center px-6">
           <a href={home} aria-label={shell.homeLink} className="focus-visible:outline-coral-600 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4">
             <Logo className="h-9" />
           </a>
         </div>
         {switcher && <div className="shrink-0 px-3 pb-3">{switcher}</div>}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-7 [mask-image:linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-1.5rem),transparent)] [scrollbar-color:var(--color-sand-300)_transparent] [scrollbar-width:thin]">
+        <div className="flex-1 px-3 pt-2 pb-6">
           <AppNav lang={lang} ctx={navCtx} />
         </div>
-        <div className="border-sand-300 grid shrink-0 gap-3 border-t p-3">
+        <div className="grid gap-3 p-3">
           <AdminBackLink lang={lang} />
           <AccountCard {...accountProps} />
         </div>

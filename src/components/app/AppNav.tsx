@@ -21,9 +21,10 @@ function NavList({ items, pathname, lang, labelledBy, ctx }: { items: readonly A
               href={n.href}
               aria-current={active ? "page" : undefined}
               data-nav={n.id}
-              className={`group focus-visible:outline-coral-600 relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[0.9375rem] leading-snug font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 ${active ? "bg-ink-900 text-cream-50 shadow-soft" : "text-ink-700 hover:bg-cream-200 hover:text-ink-900"}`}
+              className={`group focus-visible:outline-coral-600 relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${active ? "bg-coral-50 text-ink-900" : "text-ink-700 hover:bg-cream-100 hover:text-ink-900"}`}
             >
-              <AppIcon name={n.icon} className={`size-[1.125rem] transition-colors ${active ? "text-coral-500" : "text-ink-500 group-hover:text-ink-900"}`} strokeWidth={active ? 2 : 1.75} />
+              {active && <span aria-hidden className="bg-coral-500 absolute top-2 bottom-2 -left-3 w-1 rounded-r-full" />}
+              <AppIcon name={n.icon} className={`size-5 transition-colors ${active ? "text-coral-600" : "text-ink-500 group-hover:text-ink-700"}`} strokeWidth={active ? 2.1 : 1.8} />
               <span className="min-w-0">{n.label[lang]}</span>
             </AppLink>
           </li>
