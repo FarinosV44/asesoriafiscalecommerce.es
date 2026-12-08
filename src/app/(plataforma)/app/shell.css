@@ -1,0 +1,15 @@
+/*
+ * Acabado del área privada (/app/ y su incorporación). `.app-shell` va en el contenedor del marco; los tokens de color y de forma
+ * son los de siempre (tinta, coral, crema, arena), solo cambia la tipografía: Archivo (next/font, ver app-font.ts) en texto y titulares.
+ * Va sin capa a propósito: debe ganar a la regla base `body { font-feature-settings: "cv11", "ss01" }`, que es de Inter.
+ */
+.app-shell {
+  --font-sans: var(--font-archivo), "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: normal;
+  -webkit-font-smoothing: antialiased;
+}
+.app-shell :where(h1, h2, h3, h4) {
+  letter-spacing: -0.015em;
+}

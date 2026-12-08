@@ -65,6 +65,26 @@ describe("AccountCard", () => {
   });
 });
 
+describe("AccountCard, píldora de plan y variantes", () => {
+  it("con plan, la píldora lleva a Plan y facturas con nombre accesible que contiene el texto visible; sin plan no hay píldora", () => {
+    const withPlan = render(createElement(AccountCard, { lang: "en", email: "ana@acme.example", company: "Acme Co.", plan: { label: "Control", title: "Your plan", free: false } }));
+    expect(withPlan).toMatch(/data-testid="plan-pill"/);
+    expect(withPlan).toMatch(/href="[/]app[/]plan[/]?"/);
+    expect(withPlan).toContain('aria-label="Your plan: Control"');
+    expect(withPlan).toContain(">Control<");
+    const without = render(createElement(AccountCard, { lang: "en", email: "ana@acme.example", company: "Acme Co." }));
+    expect(without).not.toContain("plan-pill");
+  });
+  it("la barra lateral (por defecto) deja «Cerrar sesión» solo con icono y nombre accesible; el panel móvil lo muestra con texto", () => {
+    const side = render(createElement(AccountCard, { lang: "es", email: "ana@acme.example", company: "Acme Co." }));
+    expect(side).toMatch(/data-testid="sign-out"[\s\S]*<span class="sr-only">Cerrar sesión<[/]span>/);
+    expect(side).toContain('title="Cerrar sesión"');
+    const drawer = render(createElement(AccountCard, { lang: "es", email: "ana@acme.example", company: "Acme Co.", variant: "drawer" }));
+    expect(drawer).toMatch(/data-testid="sign-out"[\s\S]*<span>Cerrar sesión<[/]span>/);
+    expect(drawer).not.toContain('title="Cerrar sesión"');
+  });
+});
+
 describe("AppNav, dos instancias en la misma página (barra lateral y panel móvil)", () => {
   it("los ids de los títulos de grupo y los aria-labelledby son únicos y apuntan a su propio título", () => {
     nav.path = "/app/";

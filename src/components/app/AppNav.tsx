@@ -12,7 +12,7 @@ import { AppIcon } from "./ui/icons";
 function NavList({ items, pathname, lang, labelledBy, ctx }: { items: readonly AppNavItem[]; pathname: string; lang: PlatformLang; labelledBy?: string; ctx?: NavContext }) {
   const all = visibleNav(APP_NAV, ctx);
   return (
-    <ul className="space-y-1" aria-labelledby={labelledBy}>
+    <ul className="space-y-0.5" aria-labelledby={labelledBy}>
       {items.map((n) => {
         const active = isNavActive(n, pathname, all);
         return (
@@ -21,10 +21,9 @@ function NavList({ items, pathname, lang, labelledBy, ctx }: { items: readonly A
               href={n.href}
               aria-current={active ? "page" : undefined}
               data-nav={n.id}
-              className={`group focus-visible:outline-coral-600 relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 leading-snug font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${active ? "bg-coral-50 text-ink-900" : "text-ink-700 hover:bg-cream-200 hover:text-ink-900"}`}
+              className={`group focus-visible:outline-coral-600 relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[0.9375rem] leading-snug font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 ${active ? "bg-ink-900 text-cream-50 shadow-soft" : "text-ink-700 hover:bg-cream-200 hover:text-ink-900"}`}
             >
-              {active && <span aria-hidden className="bg-coral-500 absolute top-2 bottom-2 -left-3 w-1 rounded-r-full" />}
-              <AppIcon name={n.icon} className={`size-5 ${active ? "text-coral-600" : "text-ink-700 group-hover:text-ink-900"}`} strokeWidth={active ? 2 : 1.75} />
+              <AppIcon name={n.icon} className={`size-[1.125rem] transition-colors ${active ? "text-coral-500" : "text-ink-500 group-hover:text-ink-900"}`} strokeWidth={active ? 2 : 1.75} />
               <span className="min-w-0">{n.label[lang]}</span>
             </AppLink>
           </li>
@@ -41,12 +40,23 @@ export function AppNav({ lang, ctx }: { lang: PlatformLang; ctx?: NavContext }) 
   const groups = navByGroup(APP_NAV, ctx);
   // AppNav se pinta dos veces (barra lateral y panel móvil): los ids de los títulos de grupo no pueden repetirse.
   const uid = useId();
+  // El menú de la barra lateral tiene su propio desplazamiento (la cuenta queda fija al pie): con poca altura, la entrada activa no
+  // puede quedarse fuera de la vista. Se centra en su caja al montar y al cambiar de ruta; si ya se ve, no se mueve nada.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const active = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    const box = active?.closest<HTMLElement>(".overflow-y-auto");
+    if (!active || !box) return;
+    const a = active.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (b.height > 0 && (a.bottom > b.bottom - 32 || a.top < b.top)) box.scrollTop += a.top - b.top - (b.height - a.height) / 2;
+  }, [pathname]);
   return (
-    <nav aria-label={copy.mainNav} className="space-y-5">
-      {groups.map(({ group, items }, i) => (
-        <div key={group.id} className={i > 0 ? "border-sand-300 border-t pt-5" : undefined}>
+    <nav ref={nav} aria-label={copy.mainNav} className="space-y-6">
+      {groups.map(({ group, items }) => (
+        <div key={group.id}>
           {group.label && (
-            <p className="text-ink-700 mb-2 px-3 text-xs font-semibold tracking-[0.12em] uppercase" id={`${uid}-group-${group.id}`}>
+            <p className="text-ink-500 mb-1.5 px-3 text-xs font-semibold tracking-[0.1em] uppercase" id={`${uid}-group-${group.id}`}>
               {group.label[lang]}
             </p>
           )}

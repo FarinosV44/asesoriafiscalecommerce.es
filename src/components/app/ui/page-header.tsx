@@ -15,9 +15,9 @@ export function PageHeader({ title, description, eyebrow, actions, back }: { tit
             </AppLink>
           </p>
         )}
-        {eyebrow && <p className="text-coral-600 mb-1 text-sm font-semibold">{eyebrow}</p>}
-        <h1 className="wrap-anywhere text-[1.875rem] leading-tight font-semibold tracking-tight sm:text-[2.25rem]">{title}</h1>
-        {description && <p className="text-ink-700 mt-1.5 max-w-2xl">{description}</p>}
+        {eyebrow && <p className="text-coral-600 mb-1.5 text-sm font-semibold">{eyebrow}</p>}
+        <h1 className="wrap-anywhere text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.025em] sm:text-[2rem]">{title}</h1>
+        {description && <p className="text-ink-500 mt-2 max-w-2xl leading-relaxed">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-3 sm:shrink-0">{actions}</div>}
     </header>
