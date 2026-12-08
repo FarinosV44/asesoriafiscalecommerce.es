@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArticleView } from "@/components/blog/article-view";
 import { ContentPageView } from "@/components/content/content-page";
-import { getBlogPost } from "@/content/blog";
+import { getBlogPost, modifiedOf } from "@/content/blog";
 import { Breadcrumbs, CtaBand, Eyebrow } from "@/components/sections/blocks";
 import { Icon } from "@/components/ui/icon";
 import { getPage, isIndexable, pagesOf, pathOf } from "@/content/registry";
@@ -20,7 +20,7 @@ export function contentRoute(kind: PageKind) {
       const p = getPage(kind, (await params).slug);
       if (!p) return {};
       // Artículos (D-098): imagen Open Graph propia y og:type article con sus fechas.
-      const article = p.article ? { image: `/og/blog/es/${p.slug}.png`, article: { publishedTime: p.article.publishedAt, modifiedTime: p.review.updatedAt } } : {};
+      const article = p.article ? { image: `/og/blog/es/${p.slug}.png`, article: { publishedTime: p.article.publishedAt, modifiedTime: modifiedOf(p) } } : {};
       return meta({ title: p.metaTitle, description: p.metaDescription, path: pathOf(p), index: isIndexable(p), languages: alternatesForEsPath(pathOf(p)), ...article });
     },
     Page: async function Page({ params }: Params) {

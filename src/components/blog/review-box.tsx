@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
-import type { BlogLang } from "@/content/blog";
+import { isReviewed, type BlogLang } from "@/content/blog";
 import type { ContentPage } from "@/content/schema";
 import { cn } from "@/lib/cn";
 import { blogCopy, formatBlogDate } from "./copy";
@@ -14,8 +14,9 @@ import { blogCopy, formatBlogDate } from "./copy";
 export function ReviewBox({ lang, review, twin, className }: { lang: BlogLang; review: ContentPage["review"]; twin?: ContentPage; className?: string }) {
   const t = blogCopy[lang];
   const r = t.review;
-  const approved = review.status === "approved";
-  const twinApproved = !approved && twin?.review.status === "approved" && twin.review.reviewer;
+  // «Revisado» exige estado aprobado y revisor con nombre: sin uno de los dos no se afirma una revisión que no consta.
+  const approved = review.status === "approved" && Boolean(review.reviewer);
+  const twinApproved = !approved && twin ? isReviewed(twin) : false;
   return (
     <section aria-labelledby="review-box-h" className={cn("border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6", className)}>
       <div className="flex items-start gap-3">
@@ -39,7 +40,7 @@ export function ReviewBox({ lang, review, twin, className }: { lang: BlogLang; r
       </div>
       <div className="text-ink-700 mt-4 grid gap-2 text-[0.93rem] leading-relaxed">
         {approved ? (
-          review.reviewer ? <p>{r.approvedLine(review.reviewer, formatBlogDate(review.updatedAt, lang))}</p> : null
+          <p>{r.approvedLine(review.reviewer!, formatBlogDate(review.updatedAt, lang))}</p>
         ) : (
           <p>{r.pendingText}</p>
         )}

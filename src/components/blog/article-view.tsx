@@ -3,9 +3,11 @@ import { CtaBand, FaqList } from "@/components/sections/blocks";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ButtonLink } from "@/components/ui/button";
-import { categoryName, categoryOf, relatedPosts, type BlogPost } from "@/content/blog";
-import { enTools } from "@/content/intl/en-view";
-import type { ContentPage } from "@/content/schema";
+import type { EnView } from "@/components/content/content-page";
+import { categoryName, categoryOf, isReviewed, KEEP_READING, modifiedOf, relatedPosts, type BlogPost } from "@/content/blog";
+import { enRelatedByPath, enTools } from "@/content/intl/en-view";
+import { pageByPath } from "@/content/registry";
+import { kindLabel, type ContentPage } from "@/content/schema";
 import { site } from "@/content/site";
 import { getTool } from "@/content/tools";
 import { sisterLive } from "@/lib/sister";
@@ -89,13 +91,16 @@ function DataTable({ table, hint }: { table: NonNullable<ContentPage["sections"]
   );
 }
 
-function ContactCard({ t, className }: { t: BlogCopy["article"]; className?: string }) {
+/** Tarjeta de contacto con la nota de quién presta el servicio (LEGAL-MATRIX). Una por colocación: cada una con su propio `id`. */
+function ContactCard({ t, id, provider, providerText, className }: { t: BlogCopy["article"]; id: string; provider: ContentPage["provider"]; providerText?: string; className?: string }) {
   return (
-    <section aria-labelledby="contact-card-h" className={cn("bg-cream-100 rounded-[var(--radius-card)] p-6", className)}>
-      <h2 id="contact-card-h" className="font-display font-semibold">
+    <section aria-labelledby={id} className={cn("bg-cream-100 rounded-[var(--radius-card)] p-6", className)}>
+      <h2 id={id} className="font-display font-semibold">
         {t.contactTitle}
       </h2>
       <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{t.contactText}</p>
+      <p className="text-ink-900 mt-4 text-sm font-semibold">{t.providerTitle}</p>
+      <p className="text-ink-700 mt-1 text-sm leading-relaxed">{providerText ?? t.providerNote[provider]}</p>
       <div className="mt-4 grid gap-3">
         <ButtonLink href={t.quoteHref} icon="arrowRight" className="w-full" data-cta="article">
           {t.quote}
@@ -183,10 +188,22 @@ export function ArticleView({ post }: { post: BlogPost }) {
   const ids = sectionIds(page.sections.map((s) => s.h2), ["faq", "sources", "takeaways"]);
   const toc: TocItem[] = [...page.sections.map((s, i) => ({ id: ids[i], label: s.h2 })), { id: "faq", label: a.faq }, { id: "sources", label: a.sources }];
   const tools = lang === "en" ? enTools(page) : page.tools.flatMap((s) => getTool(s) ?? []).map((x) => ({ href: `/herramientas/${x.slug}/`, name: x.name }));
-  const approvedBy = page.review.status === "approved" && page.review.reviewer ? page.review.reviewer.split(",")[0].trim() : null;
-  const updated = page.review.updatedAt !== art.publishedAt;
-  const related = relatedPosts(post, 3);
+  const approvedBy = isReviewed(page) ? page.review.reviewer!.split(",")[0].trim() : null;
+  const modified = modifiedOf(page);
+  // «Actualizado» solo si la revisión es posterior a la publicación (algún artículo se revisó antes de su fecha editorial).
+  const updated = modified > art.publishedAt;
+  // Páginas que el artículo enlaza a propósito (D-057): servicios, países, marketplaces, soluciones y otras guías.
+  const relatedPages: EnView["related"] =
+    lang === "es"
+      ? page.related.flatMap((r) => {
+          const rp = pageByPath(r);
+          return rp ? [{ path: r, label: rp.navLabel, kind: kindLabel[rp.kind] }] : [];
+        })
+      : enRelatedByPath(page.related);
+  const related = relatedPosts(post, KEEP_READING, relatedPages.map((r) => r.path));
   const otherLang = a.otherLanguageLang;
+  // El contacto en línea va tras la segunda sección o, si hay menos, tras la última.
+  const inlineContactAt = Math.min(1, page.sections.length - 1);
 
   return (
     <>
@@ -200,7 +217,7 @@ export function ArticleView({ post }: { post: BlogPost }) {
             headline: page.h1,
             description: page.metaDescription,
             datePublished: art.publishedAt,
-            dateModified: page.review.updatedAt,
+            dateModified: modified,
             articleSection: categoryName(lang, cat),
             inLanguage: lang === "es" ? "es-ES" : "en",
             isAccessibleForFree: true,
@@ -245,7 +262,7 @@ export function ArticleView({ post }: { post: BlogPost }) {
               </span>
               {updated ? (
                 <span>
-                  {a.updated} <time dateTime={page.review.updatedAt}>{formatBlogDate(page.review.updatedAt, lang)}</time>
+                  {a.updated} <time dateTime={modified}>{formatBlogDate(modified, lang)}</time>
                 </span>
               ) : null}
               <span>{a.readMinutes(art.readingMinutes)}</span>
@@ -302,19 +319,19 @@ export function ArticleView({ post }: { post: BlogPost }) {
 
             {page.sections.map((s, i) => (
               <section key={ids[i]} aria-labelledby={ids[i]} className="mt-14 first:mt-0">
-                <h2
-                  id={ids[i]}
-                  className="group font-display scroll-mt-28 text-[clamp(1.5rem,1.2rem+1vw,2rem)] leading-tight font-bold"
-                >
-                  {s.h2}
+                {/* El enlace «#» va fuera del h2: así el encabezado se lee limpio y el enlace tiene nombre propio. */}
+                <div className="group flex items-baseline gap-1">
+                  <h2 id={ids[i]} className="font-display text-[clamp(1.5rem,1.2rem+1vw,2rem)] leading-tight font-bold">
+                    {s.h2}
+                  </h2>
                   <a
                     href={`#${ids[i]}`}
                     aria-label={a.sectionLink(s.h2)}
-                    className="text-coral-600 ml-2 inline-block px-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none max-sm:opacity-100"
+                    className="text-coral-600 inline-block shrink-0 px-2 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none max-sm:opacity-100"
                   >
                     <span aria-hidden="true">#</span>
                   </a>
-                </h2>
+                </div>
                 {s.body.map((p, pi) => (
                   <p key={pi} className="text-ink-700 mt-4 text-[1.0625rem] leading-[1.7]">
                     {p}
@@ -341,7 +358,7 @@ export function ArticleView({ post }: { post: BlogPost }) {
                     </Link>
                   </div>
                 ) : null}
-                {i === 1 ? <ContactCard t={a} className="mt-10 lg:hidden" /> : null}
+                {i === inlineContactAt ? <ContactCard t={a} id="contact-card-inline-h" provider={page.provider} providerText={page.providerText} className="mt-10 lg:hidden" /> : null}
               </section>
             ))}
 
@@ -349,7 +366,7 @@ export function ArticleView({ post }: { post: BlogPost }) {
               <SisterReferral place={page.referral.place} title={page.referral.title} text={page.referral.text} linkLabel={page.referral.linkLabel} className="mt-12" />
             ) : null}
 
-            <section id="faq" aria-labelledby="faq-h" className="mt-14 scroll-mt-28">
+            <section id="faq" aria-labelledby="faq-h" className="mt-14">
               <h2 id="faq-h" className="font-display text-[clamp(1.5rem,1.2rem+1vw,2rem)] leading-tight font-bold">
                 {a.faq}
               </h2>
@@ -358,7 +375,7 @@ export function ArticleView({ post }: { post: BlogPost }) {
               </div>
             </section>
 
-            <section id="sources" aria-labelledby="sources-h" className="mt-14 scroll-mt-28">
+            <section id="sources" aria-labelledby="sources-h" className="mt-14">
               <h2 id="sources-h" className="font-display text-[clamp(1.5rem,1.2rem+1vw,2rem)] leading-tight font-bold">
                 {a.sources}
               </h2>
@@ -384,19 +401,38 @@ export function ArticleView({ post }: { post: BlogPost }) {
           <div className="grid content-start gap-6 lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:pr-1">
             <TocDesktop items={toc} title={a.toc} />
             <ReviewBox lang={lang} review={page.review} twin={post.twin?.page} />
-            <ContactCard t={a} className="max-lg:hidden" />
+            <ContactCard t={a} id="contact-card-h" provider={page.provider} providerText={page.providerText} className="max-lg:hidden" />
             <ToolsCard title={a.toolsTitle} items={tools} />
             <ShareBox t={a} url={url} title={page.h1} />
           </div>
         </aside>
       </div>
 
+      {relatedPages.length ? (
+        <section aria-labelledby="related-pages-h" className="container-page pb-10">
+          <h2 id="related-pages-h" className="font-display text-2xl font-bold">
+            {a.relatedPages}
+          </h2>
+          <ul className={cn("mt-6 grid gap-4 sm:grid-cols-2", relatedPages.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")} data-testid="related-pages">
+            {relatedPages.map((r) => (
+              <li key={r.path}>
+                <Link href={r.path} className="group border-sand-300 bg-cream-50 hover:border-ink-900 flex h-full flex-col justify-between rounded-[var(--radius-card)] border p-6 transition-colors motion-reduce:transition-none">
+                  <span className="text-ink-500 text-xs font-semibold tracking-[0.12em] uppercase">{r.kind}</span>
+                  <span className="font-display mt-2 text-lg font-semibold">{r.label}</span>
+                  <Icon name="arrowRight" className="text-coral-600 mt-4 size-5 transition-transform group-hover:translate-x-1 motion-reduce:transition-none" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {related.length ? (
         <section aria-labelledby="related-h" className="container-page pb-4">
           <h2 id="related-h" className="font-display text-2xl font-bold">
             {a.related}
           </h2>
-          <ul className="mt-6 grid gap-x-7 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className={cn("mt-6 grid gap-x-7 gap-y-9 sm:grid-cols-2", related.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
             {related.map((p, i) => (
               <PostCard key={p.path} post={p} heading="h3" index={i} />
             ))}

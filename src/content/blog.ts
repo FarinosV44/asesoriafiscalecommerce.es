@@ -69,12 +69,24 @@ export function pickFeatured(posts: BlogPost[]): BlogPost | undefined {
   return posts.find((p) => p.page.article?.featured) ?? posts[0];
 }
 
+/** Fecha de última modificación: la mayor de publicación y revisión (algún artículo se revisó antes de la fecha editorial). */
+export const modifiedOf = (p: ContentPage): string => (p.review.updatedAt > p.article!.publishedAt ? p.review.updatedAt : p.article!.publishedAt);
+
+/** «Revisado por un abogado» exige las dos cosas: estado aprobado y revisor con nombre. Sin revisor, no se muestra como revisado. */
+export const isReviewed = (p: ContentPage): boolean => p.review.status === "approved" && Boolean(p.review.reviewer);
+
 /** Texto de la tarjeta: el extracto propio o, sin él, la meta descripción. */
 export const excerptOf = (p: ContentPage): string => p.article?.excerpt ?? p.metaDescription;
 
-/** Hasta `n` artículos para seguir leyendo: primero la misma categoría y la misma serie, luego el resto, sin el propio. */
-export function relatedPosts(post: BlogPost, n = 3): BlogPost[] {
-  const others = blogPosts(post.lang).filter((p) => p.path !== post.path);
+/** Artículos para seguir leyendo por artículo (D-057 enlazaba cuatro; ahora también hay filas de páginas relacionadas). */
+export const KEEP_READING = 4;
+
+/**
+ * Hasta `n` artículos para seguir leyendo: primero la misma categoría y la misma serie, luego el resto, sin el propio ni los de
+ * `exclude` (rutas que el artículo ya enlaza en su fila de páginas relacionadas, para no repetirlos).
+ */
+export function relatedPosts(post: BlogPost, n = KEEP_READING, exclude: string[] = []): BlogPost[] {
+  const others = blogPosts(post.lang).filter((p) => p.path !== post.path && !exclude.includes(p.path));
   const cat = categoryOf(post);
   const series = post.page.article?.series;
   const score = (p: BlogPost) => (series && p.page.article?.series === series ? 2 : 0) + (categoryOf(p) === cat ? 1 : 0);

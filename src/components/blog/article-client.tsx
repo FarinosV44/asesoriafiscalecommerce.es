@@ -127,14 +127,30 @@ export function StickyCta({ href, label, endId, articleId }: { href: string; lab
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     const end = document.getElementById(endId);
-    const io = end && typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([e]) => setAtEnd(e.isIntersecting), { threshold: 0.05 }) : null;
+    // La banda final cuenta como alcanzada también cuando ya quedó por encima de la ventana (salto rápido con Fin o con el ancla):
+    // con `isIntersecting` solo, la barra reaparecería sobre el pie.
+    const io =
+      end && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(([e]) => setAtEnd(e.isIntersecting || e.boundingClientRect.top < 0), { threshold: 0.05 })
+        : null;
     if (end && io) io.observe(end);
     return () => {
       window.removeEventListener("scroll", onScroll);
       io?.disconnect();
     };
   }, [articleId, endId]);
-  if (!past || atEnd) return null;
+  const visible = past && !atEnd;
+  // Mientras la barra tapa el borde inferior, el foco y las anclas no deben quedar detrás de ella.
+  useEffect(() => {
+    if (!visible) return;
+    const root = document.documentElement;
+    const previous = root.style.scrollPaddingBottom;
+    root.style.scrollPaddingBottom = "5rem";
+    return () => {
+      root.style.scrollPaddingBottom = previous;
+    };
+  }, [visible]);
+  if (!visible) return null;
   return (
     <div className="border-sand-300 bg-cream-50/95 fixed inset-x-0 bottom-0 z-40 border-t px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
       <Link href={href} className="bg-coral-500 text-ink-900 hover:bg-coral-600 flex min-h-12 w-full items-center justify-center gap-2 rounded-pill px-5 text-center font-semibold hover:text-white">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
-import { categoryName, categoryOf, excerptOf, type BlogPost } from "@/content/blog";
+import { categoryName, categoryOf, excerptOf, isReviewed, type BlogPost } from "@/content/blog";
 import { cn } from "@/lib/cn";
 import { blogCopy, formatBlogDate } from "./copy";
 import { PostCover } from "./post-cover";
@@ -21,7 +21,7 @@ export function CategoryChip({ children, tone = "light" }: { children: React.Rea
   );
 }
 
-/** «Revisado por un abogado»: solo se pinta con revisión aprobada. Sin revisión no hay marca: el artículo explica su estado. */
+/** «Revisado por un abogado»: solo se pinta con revisión aprobada y revisor con nombre. Sin revisión no hay marca: el artículo explica su estado. */
 export function ReviewedPill({ label }: { label: string }) {
   return (
     <span className="bg-success-50 text-success-700 inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 text-xs font-semibold">
@@ -40,7 +40,7 @@ export function PostCard({ post, heading = "h2", index = 0, filterable = false }
   const t = blogCopy[lang];
   const a = post.page.article!;
   const H = heading;
-  const approved = post.page.review.status === "approved";
+  const approved = isReviewed(post.page);
   return (
     <li
       {...(filterable ? { "data-topic": categoryOf(post) } : {})}
@@ -86,12 +86,12 @@ export function FeaturedCard({ post }: { post: BlogPost }) {
   const lang = post.lang;
   const t = blogCopy[lang];
   const a = post.page.article!;
-  const approved = post.page.review.status === "approved";
+  const approved = isReviewed(post.page);
   return (
     <div data-topic={categoryOf(post)} className="animate-[rise-in_520ms_var(--ease-out-soft)_both]">
       <article className="group border-sand-300 bg-cream-50 has-[a:focus-visible]:outline-ink-900 hover:border-ink-900 relative grid overflow-hidden rounded-[var(--radius-card)] border transition-colors has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 md:grid-cols-12">
         <div className="md:col-span-7">
-          <PostCover category={categoryOf(post)} className="h-full md:aspect-auto md:min-h-80" />
+          <PostCover category={categoryOf(post)} align="right" className="h-full md:aspect-auto md:min-h-80" />
         </div>
         <div className="flex flex-col justify-center p-6 sm:p-8 md:col-span-5 lg:p-10">
           <p className="text-ink-500 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">

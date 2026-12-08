@@ -29,6 +29,8 @@ export function TopicFilter({ topics, total, targetId, copy }: { topics: TopicPi
       el.hidden = !show;
       if (show) n++;
     }
+    // Lo que no es una tarjeta (la banda de la serie) se oculta mientras haya un tema activo: no es de ningún tema.
+    for (const el of root.querySelectorAll<HTMLElement>("[data-hide-on-filter]")) el.hidden = id !== "all";
     setActive(id);
     setVisible(n);
   };

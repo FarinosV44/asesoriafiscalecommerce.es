@@ -1,4 +1,5 @@
 import type { BlogLang } from "@/content/blog";
+import type { ContentPage } from "@/content/schema";
 
 /**
  * Textos de interfaz del blog (D-098), uno por idioma. Lo que escribe quien redacta cada artículo (títulos, párrafos, tablas) no
@@ -19,12 +20,14 @@ export type BlogCopy = {
     metaDescription: string;
     filterLabel: string;
     all: string;
-    status: (n: number) => string;
+    /** Estado del filtro; `many` lleva el marcador `{n}`. */
+    status: { one: string; many: string };
     empty: string;
     showAll: string;
     gridLabel: string;
     featured: string;
-    otherLanguage: { text: string; label: string; href: string } | null;
+    /** Enlace al índice del otro idioma. `leadLang` y `labelLang` marcan el idioma de cada trozo cuando no es el de la página. */
+    otherLanguage: { lead: string; leadLang?: string; label: string; labelLang: string; href: string } | null;
     ctaTitle: string;
     ctaText: string;
   };
@@ -40,7 +43,10 @@ export type BlogCopy = {
     sources: string;
     sourcesUpdated: string;
     opensNewTab: string;
+    /** Seguir leyendo: otros artículos. */
     related: string;
+    /** Fila de páginas relacionadas (servicios, países, marketplaces, guías) que declara el artículo (D-057). */
+    relatedPages: string;
     sectionLink: (h2: string) => string;
     otherLanguage: string;
     otherLanguageLang: string;
@@ -53,6 +59,9 @@ export type BlogCopy = {
     emailSubject: string;
     contactTitle: string;
     contactText: string;
+    /** Título de la nota de quién presta el servicio (docs/LEGAL-MATRIX.md). */
+    providerTitle: string;
+    providerNote: Record<ContentPage["provider"], string>;
     quote: string;
     quoteHref: string;
     toolsTitle: string;
@@ -90,12 +99,12 @@ const es: BlogCopy = {
     metaDescription: "Artículos sobre IVA, OSS, DAC7, envases y obligaciones legales para tiendas online y vendedores de Amazon, con fuentes oficiales y fecha de revisión.",
     filterLabel: "Filtrar por tema",
     all: "Todos",
-    status: (n) => `Mostrando ${n} ${n === 1 ? "artículo" : "artículos"}`,
+    status: { one: "Mostrando 1 artículo", many: "Mostrando {n} artículos" },
     empty: "Todavía no hay artículos de este tema.",
     showAll: "Ver todos",
     gridLabel: "Artículos",
     featured: "Destacado",
-    otherLanguage: { text: "¿Prefieres leerlo en inglés?", label: "Blog en inglés", href: "/en/blog/" },
+    otherLanguage: { lead: "¿Prefieres leerlo en inglés?", label: "English blog", labelLang: "en", href: "/en/blog/" },
     ctaTitle: "¿Tu caso no encaja en ningún artículo?",
     ctaText: "Cuéntanoslo y te decimos qué obligaciones tienes y cuánto cuesta ponerte al día.",
   },
@@ -116,6 +125,7 @@ const es: BlogCopy = {
     sourcesUpdated: "Fuentes comprobadas el",
     opensNewTab: "(se abre en una pestaña nueva)",
     related: "Sigue leyendo",
+    relatedPages: "Te puede interesar",
     sectionLink: (h2) => `Enlace a la sección «${h2}»`,
     otherLanguage: "Read in English",
     otherLanguageLang: "en",
@@ -128,6 +138,12 @@ const es: BlogCopy = {
     emailSubject: "Un artículo que te puede interesar",
     contactTitle: "¿Necesitas ayuda con esto?",
     contactText: "Cuéntanos tu caso y te enviamos un presupuesto cerrado, sin compromiso y sin registro.",
+    providerTitle: "Quién presta el servicio",
+    providerNote: {
+      directo: "Lo presta directamente el equipo de Praetoria Abogados.",
+      colaborador: "Lo coordinamos desde España con profesionales locales del país cuando su normativa lo exige. Te indicamos quién interviene antes de empezar.",
+      mixto: "La parte española la presta Praetoria Abogados; los trámites en otros países, con profesionales locales que te identificamos en el presupuesto.",
+    },
     quote: "Pedir presupuesto",
     quoteHref: "/presupuesto/",
     toolsTitle: "Compruébalo gratis",
@@ -165,12 +181,12 @@ const en: BlogCopy = {
     metaDescription: "Guides for international sellers on Spanish VAT, OSS and IOSS, EPR packaging, GPSR and marketplace rules, with official sources and a clear review status.",
     filterLabel: "Filter by topic",
     all: "All",
-    status: (n) => `Showing ${n} ${n === 1 ? "guide" : "guides"}`,
+    status: { one: "Showing 1 guide", many: "Showing {n} guides" },
     empty: "No articles in this topic yet.",
     showAll: "Show all",
     gridLabel: "Guides",
     featured: "Featured",
-    otherLanguage: { text: "¿Prefieres leerlo en español?", label: "Blog en español", href: "/blog/" },
+    otherLanguage: { lead: "¿Prefieres leerlo en español?", leadLang: "es", label: "Blog en español", labelLang: "es", href: "/blog/" },
     ctaTitle: "Does your case not fit any guide?",
     ctaText: "Tell us what you sell and where. We tell you what you need and what it costs.",
   },
@@ -191,6 +207,7 @@ const en: BlogCopy = {
     sourcesUpdated: "Sources checked on",
     opensNewTab: "(opens in a new tab)",
     related: "Keep reading",
+    relatedPages: "You may also need",
     sectionLink: (h2) => `Link to the section “${h2}”`,
     otherLanguage: "Leer en español",
     otherLanguageLang: "es",
@@ -203,6 +220,12 @@ const en: BlogCopy = {
     emailSubject: "A guide you may find useful",
     contactTitle: "Need help with this?",
     contactText: "Tell us your case and we send you a fixed quote. No obligation and no sign-up.",
+    providerTitle: "Who provides the service",
+    providerNote: {
+      directo: "Provided directly by the Praetoria Abogados team.",
+      colaborador: "We coordinate it from Spain with local professionals in the country when its rules require it. We tell you who is involved before we start.",
+      mixto: "The Spanish part is provided by Praetoria Abogados; procedures in other countries are handled with local professionals whom we name in the quote.",
+    },
     quote: "Request a quote",
     quoteHref: "/en/quote/",
     toolsTitle: "Check it for free",
