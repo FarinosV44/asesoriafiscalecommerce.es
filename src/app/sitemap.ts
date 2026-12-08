@@ -39,7 +39,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
     const alt = enAlternatesForEsPath(esPathOfEn(p));
     if (alt) esAlternatesByPath.set(esPathOfEn(p), alt);
   }
-  for (const p of enStatic) esAlternatesByPath.set(p.es, enStaticAlternates(p));
+  for (const p of enStatic) {
+    esAlternatesByPath.set(p.es, enStaticAlternates(p));
+    esAlternatesByPath.set(p.en, enStaticAlternates(p)); // las inglesas que también están en el catálogo (llms.txt) salen una sola vez, aquí
+  }
   const catalog = agentCatalog();
   const es = catalog
     .filter((p) => !enToolPaths.has(p.path))
@@ -63,7 +66,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...enKinds.filter(isEnHubIndexable).map((k) => ({ url: `${site.url}${enHubPath(k)}`, lastModified: now, alternates: { languages: enHubAlternates(k) } })),
     ...enPages.filter(isEnIndexable).map((p) => ({ url: `${site.url}${enPathOf(p)}`, lastModified: new Date(p.review.updatedAt), alternates: { languages: enAlternates(p) } })),
   ];
-  const enStaticEntries = enStatic.map((p) => ({ url: `${site.url}${p.en}`, lastModified: now, alternates: { languages: enStaticAlternates(p) } }));
+  const inCatalog = new Set(catalog.map((p) => p.path));
+  const enStaticEntries = enStatic.filter((p) => !inCatalog.has(p.en)).map((p) => ({ url: `${site.url}${p.en}`, lastModified: now, alternates: { languages: enStaticAlternates(p) } }));
   const hubs = intlLocales
     .filter((l) => intlPagesOf(l).filter((p) => intentPriority[p.key] === "P0").every(isIntlIndexable))
     .map((l) => ({ url: `${site.url}${hubPath(l)}`, lastModified: now, alternates: { languages: hubAlternates() } }));

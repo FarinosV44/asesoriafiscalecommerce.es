@@ -286,3 +286,13 @@ Textos nuevos para el cliente en `src/content/platform/offer-copy.ts` (español 
 - Mención del plan Empresa incluido en la oferta («que activamos cuando aceptamos el encargo»).
 - Estados finales (pagada, cerrada, devuelta, caducada, cancelada): que no prometen nada distinto de las condiciones.
 - Aviso a una cuenta que no es la que aceptó («ya está aceptada con otra cuenta…»): que no revela quién aceptó.
+
+## Presupuesto al instante público (D-096, 08/12/2026), pendiente
+Textos en `src/content/instant-quote.ts` (español e inglés), en `pending` (sin revisor ni fecha). Qué comprobar:
+- Obligatoriedad que enseña la tabla: representación fiscal «obligatoria» para una empresa de fuera de la UE con la cita del art. 164.Uno.7.º LIVA y sus excepciones (Canarias, Ceuta, Melilla y Estado con asistencia mutua; hoy, según la AEAT, solo Noruega, que la tabla no nombra); «voluntaria» para una empresa de la UE (docs/LEGAL-MATRIX.md, 1b y 1c). Alta de IVA «obligatoria» con stock en España (Amazon FBA o Pan-EU) y «según tu caso» con tienda propia.
+- ROI y VIES «según tu caso» (traslados de stock entre países de la UE o ventas a empresas de la UE sin IVA) u «opcional» con tienda propia; OSS «voluntaria».
+- EPR de envases: «si vendes productos envasados en España desde otro país, la norma de envases exige un representante autorizado (RD 1055/2022)». El texto no recoge la suspensión del acuerdo provisional del 01/12/2026 del Reglamento (UE) 2025/40 (bandera `ppwrRepSuspension` de la hoja de ruta, D-090): decidir si hay que citarla. LUCID «obligatorio si vendes productos envasados a consumidores en Alemania» y «el registro en LUCID es gratuito» (D-090).
+- «Sujeto a aceptación previa del encargo» (estudio del caso, identificación, mandato escrito, seguro): que no promete aceptar y que «si no podemos aceptarla, no se cobra» coincide con D-045.
+- FAQ: «una empresa de la UE con NIF-IVA válido no suele pagar IVA español en honorarios» (inversión del sujeto pasivo, D-065, pendiente del letrado).
+- Suplidos «se facturan al coste y con justificante»; FNMT 24 € + IVA para el administrador único o solidario, con «con otro tipo de representante la tarifa puede ser distinta».
+- «Presupuesto orientativo y sin compromiso»: que no es una oferta vinculante ni una hoja de encargo.

@@ -4,12 +4,13 @@
  */
 import { site } from "@/content/site";
 
-export type EnStaticKey = "about" | "contact" | "quote";
+export type EnStaticKey = "about" | "contact" | "quote" | "quote-instant";
 
 export const enStatic: { key: EnStaticKey; es: string; en: string; label: string }[] = [
   { key: "about", es: "/quienes-somos/", en: "/en/about/", label: "About us" },
   { key: "contact", es: "/contacto/", en: "/en/contact/", label: "Contact" },
   { key: "quote", es: "/presupuesto/", en: "/en/quote/", label: "Request a quote" },
+  { key: "quote-instant", es: "/presupuesto/instantaneo/", en: "/en/quote/instant/", label: "Instant quote" },
 ];
 
 export const enStaticByKey = (key: EnStaticKey) => enStatic.find((p) => p.key === key)!;
