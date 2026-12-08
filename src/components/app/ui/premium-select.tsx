@@ -34,7 +34,7 @@ const MAX_LIST = 280;
  *
  * Los textos por defecto (placeholder, buscador, sin resultados) salen de `FormLabelsProvider`, así que siguen el idioma de la
  * plataforma; el panel de administración (sin proveedor) usa los de español. El menú se pinta dentro del tema del panel
- * (`.adm`) cuando el selector vive en él: un portal a `<body>` lo dejaría fuera de las variables de color y de forma.
+ * (`.adm`) o del marco de /app/ (`.app-shell`, tipografía) cuando el selector vive en uno: un portal a `<body>` lo dejaría fuera de sus variables.
  */
 export function PremiumSelect({
   name,
@@ -125,7 +125,7 @@ export function PremiumSelect({
   const place = () => {
     const r = trigger.current?.getBoundingClientRect();
     if (!r) return;
-    setHost(trigger.current?.closest<HTMLElement>(".adm") ?? document.body);
+    setHost(trigger.current?.closest<HTMLElement>(".adm, .app-shell") ?? document.body);
     const searchH = searchable ? 50 : 0;
     const natural = Math.min(MAX_LIST, shown.length * 42 + 14) + searchH;
     const below = window.innerHeight - r.bottom - GAP - 8;

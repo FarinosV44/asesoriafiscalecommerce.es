@@ -1,0 +1,20 @@
+/*
+ * Acabado del área privada (/app/ y su incorporación). `.app-shell` va en el contenedor del marco; los tokens de color y de forma
+ * son los de siempre (tinta, coral, crema, arena); cambian la tipografía y la superficie elevada: Archivo (next/font, ver app-font.ts) en texto y titulares.
+ * Va sin capa a propósito: debe ganar a la regla base `body { font-feature-settings: "cv11", "ss01" }`, que es de Inter.
+ */
+.app-shell {
+  /* Superficies elevadas (barra lateral, tarjetas, campos) en blanco sobre el fondo crema de la página: se separan del contenido como en los paneles de AFD y DECA. Todo contraste de texto y de borde sobre ellas mejora (más claro). */
+  --color-cream-50: #ffffff;
+  --font-sans: var(--font-archivo), "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: normal;
+  -webkit-font-smoothing: antialiased;
+}
+/* En la capa base: los utilitarios de cada titular (tracking, peso) siguen mandando. */
+@layer base {
+  .app-shell :where(h1, h2, h3, h4) {
+    letter-spacing: -0.02em;
+  }
+}

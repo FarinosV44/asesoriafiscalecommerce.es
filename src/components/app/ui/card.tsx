@@ -25,7 +25,7 @@ export function Card({ title, description, actions, children, surface = "default
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-5 sm:px-6 sm:pt-6">
           <div className="min-w-0">
             {title && (
-              <H id={hid} className="text-lg leading-snug font-semibold sm:text-xl">
+              <H id={hid} className="text-lg leading-snug font-[650] sm:text-xl">
                 {title}
               </H>
             )}
