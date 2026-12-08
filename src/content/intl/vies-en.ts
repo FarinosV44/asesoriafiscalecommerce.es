@@ -53,6 +53,7 @@ export const viesEn: ViesText = {
     },
   },
   data: { number: "Number checked", name: "Name", address: "Address", date: "Date of the check", reference: "Consultation reference", notProvided: "VIES does not provide this" },
+  guideTitle: "How to read the result",
   disclaimer:
     "The result is what VIES returns at the time of the check and does not replace an official communication. Each Member State decides which data it releases: a missing name or address is normal.",
   roi: {

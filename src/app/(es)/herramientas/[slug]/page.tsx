@@ -33,6 +33,8 @@ export default async function ToolPage({ params }: Params) {
   const t = getTool((await params).slug);
   if (!t) notFound();
   const path = `/herramientas/${t.slug}/`;
+  // El comprobador de VIES es un formulario corto: se reparte en 5/7, con «cómo leer el resultado» bajo el formulario y las fuentes abajo.
+  const short = t.kind === "vies";
   const crumbs = [
     { name: "Inicio", path: "/" },
     { name: "Herramientas", path: "/herramientas/" },
@@ -48,7 +50,7 @@ export default async function ToolPage({ params }: Params) {
         ]}
       />
       <section className="container-page grid gap-10 pt-8 pb-16 lg:grid-cols-12 lg:pt-12">
-        <div className="lg:col-span-4">
+        <div className={short ? "lg:col-span-5" : "lg:col-span-4"}>
           <Breadcrumbs items={crumbs} />
           <div className="mt-8">
             <Eyebrow>Herramienta gratuita</Eyebrow>
@@ -58,21 +60,21 @@ export default async function ToolPage({ params }: Params) {
           <div className="mt-6 print:hidden">
             <ShareButton title={t.name} path={path} />
           </div>
-          <div className="mt-8 hidden lg:block print:hidden">
+          <div className={short ? "mt-8 hidden print:hidden" : "mt-8 hidden lg:block print:hidden"}>
             <SourceList sources={t.sources} />
           </div>
         </div>
-        <div className="lg:col-span-8">
+        <div className={short ? "lg:col-span-7" : "lg:col-span-8"}>
           <ToolSwitch tool={t} />
         </div>
       </section>
       <section className="container-page grid gap-10 pb-8 lg:grid-cols-12 print:hidden">
-        <div className="lg:col-span-4">
+        <div className={short ? "lg:col-span-5" : "lg:col-span-4"}>
           <h2 className="text-display-md font-bold">Preguntas frecuentes</h2>
         </div>
-        <div className="lg:col-span-8">
+        <div className={short ? "lg:col-span-7" : "lg:col-span-8"}>
           <FaqList faqs={t.faqs} />
-          <div className="mt-8 lg:hidden">
+          <div className={short ? "mt-8" : "mt-8 lg:hidden"}>
             <SourceList sources={t.sources} />
           </div>
         </div>

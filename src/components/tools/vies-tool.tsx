@@ -10,6 +10,7 @@ import { displayVat, normaliseVat, VIES_COUNTRIES, viesCode } from "@/lib/vies/f
 import type { ViesApiBody } from "@/lib/vies/handler";
 import type { ViesApiError, ViesText } from "@/lib/vies/text";
 import { countryLabel } from "@/rules/countries";
+import { ViesGuide } from "./vies-guide";
 import { useLeaveTarget } from "./embed-context";
 import { useToolI18n } from "./tool-i18n";
 
@@ -144,6 +145,7 @@ export function ViesTool() {
       <div ref={resultRef} tabIndex={-1} className="mt-6 outline-none" aria-live="polite" data-testid="vies-result">
         {view.kind === "result" ? <ResultCard t={t} view={view} leave={leave} /> : null}
       </div>
+      <ViesGuide t={t} />
     </div>
   );
 }
