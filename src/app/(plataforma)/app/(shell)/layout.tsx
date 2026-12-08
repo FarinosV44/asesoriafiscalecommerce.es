@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { AccountCard } from "@/components/app/AccountCard";
 import { AdminBackLink } from "@/components/app/AdminBackLink";
+import { accountAvatarUrl } from "@/components/app/avatar";
 import { AppNav, MobileMenu } from "@/components/app/AppNav";
 import { EntitySwitcher } from "@/components/app/EntitySwitcher";
 import { Logo } from "@/components/brand/logo";
@@ -47,7 +48,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const navCtx = { scopes: [], hasGroup };
   // Con el cobro apagado todo está abierto (`source: "open"`): la píldora diría «Empresa» sin que nadie lo haya contratado, así que no se pinta.
   const plan = ents && ents.source !== "open" ? { label: planCopy(lang).yourPlan[ents.plan], title: planCopy(lang).yourPlan.title, free: ents.plan === "free" } : null;
-  const accountProps = { lang, email: user.email ?? "", company: active?.legalName ?? profile?.company_name ?? null, plan };
+  const accountProps = { lang, email: user.email ?? "", company: active?.legalName ?? profile?.company_name ?? null, plan, avatarUrl: accountAvatarUrl(user.user_metadata) };
   const switcher = entities.length > 1 && active ? <EntitySwitcher lang={lang} entities={entities.map((e) => ({ id: e.id, name: e.legalName }))} activeId={active.id} /> : null;
 
   return (

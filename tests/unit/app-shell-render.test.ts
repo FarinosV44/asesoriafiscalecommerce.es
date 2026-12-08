@@ -85,6 +85,28 @@ describe("AccountCard, píldora de plan y variantes", () => {
   });
 });
 
+describe("AccountCard, avatar e idioma compacto", () => {
+  it("con foto, <img> decorativo sin referrer; sin foto, la inicial", () => {
+    const photo = render(createElement(AccountCard, { lang: "en", email: "ana@acme.example", company: "Acme Co.", avatarUrl: "https://lh3.googleusercontent.com/a/abc" }));
+    expect(photo).toContain('src="https://lh3.googleusercontent.com/a/abc"');
+    expect(photo).toContain('referrerPolicy="no-referrer"');
+    expect(photo).toContain('alt=""');
+    expect(photo).not.toContain(">A<");
+    const none = render(createElement(AccountCard, { lang: "en", email: "ana@acme.example", company: "Acme Co." }));
+    expect(none).not.toContain("<img");
+    expect(none).toContain(">A<");
+  });
+  it("el idioma es un solo botón con el nombre del otro idioma (sin segmentado), junto a «Cerrar sesión»", () => {
+    const en = render(createElement(AccountCard, { lang: "en", email: "ana@acme.example", company: "Acme Co." }));
+    expect(en).toContain('data-testid="lang-switch"');
+    expect(en).toContain('value="es"');
+    expect(en).not.toContain('value="en"');
+    expect(en).not.toContain("aria-pressed");
+    const es = render(createElement(AccountCard, { lang: "es", email: "ana@acme.example", company: "Acme Co." }));
+    expect(es).toContain('value="en"');
+  });
+});
+
 describe("AppNav, dos instancias en la misma página (barra lateral y panel móvil)", () => {
   it("los ids de los títulos de grupo y los aria-labelledby son únicos y apuntan a su propio título", () => {
     nav.path = "/app/";

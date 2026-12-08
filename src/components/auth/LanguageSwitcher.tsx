@@ -2,6 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { setLanguage } from "@/app/(plataforma)/actions";
+import { Icon } from "@/components/ui/icon";
 import { authCopy } from "@/content/platform/auth-copy";
 import type { PlatformLang } from "@/lib/platform-lang";
 
@@ -10,7 +11,7 @@ import type { PlatformLang } from "@/lib/platform-lang";
  * página de origen (ruta y consulta, validadas con safeNext en el servidor). `lang` en cada botón: el nombre del idioma
  * se lee en su propio idioma; `aria-pressed` marca el activo.
  */
-export function LanguageSwitcher({ lang }: { lang: PlatformLang }) {
+export function LanguageSwitcher({ lang, variant = "segmented" }: { lang: PlatformLang; variant?: "segmented" | "compact" }) {
   const copy = authCopy(lang).common;
   const path = usePathname();
   const query = useSearchParams().toString();
@@ -19,6 +20,25 @@ export function LanguageSwitcher({ lang }: { lang: PlatformLang }) {
     { code: "en", label: copy.languageEn },
     { code: "es", label: copy.languageEs },
   ];
+  if (variant === "compact") {
+    // Un solo botón discreto (globo y nombre del OTRO idioma, en su propio idioma) para el pie del menú: con dos idiomas, un menú sobra.
+    const other = items.find((i) => i.code !== lang)!;
+    return (
+      <form action={setLanguage} data-testid="lang-switch" className="shrink-0">
+        <input type="hidden" name="next" value={next} />
+        <button
+          type="submit"
+          name="lang"
+          value={other.code}
+          lang={other.code}
+          className="text-ink-700 hover:bg-cream-200 hover:text-ink-900 focus-visible:outline-coral-600 inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-[0.9375rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
+        >
+          <Icon name="globe" className="text-ink-500 size-[1.125rem] shrink-0" />
+          {other.label}
+        </button>
+      </form>
+    );
+  }
   return (
     <form action={setLanguage} data-testid="lang-switch" className="shrink-0">
       <input type="hidden" name="next" value={next} />
