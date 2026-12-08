@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { feesByEsSlug } from "@/content/fees";
+import { feesByEsSlug, feesByIntent } from "@/content/fees";
 import { pricesByEsSlug } from "@/content/prices";
 import { feeOf, SERVICE_CATALOG } from "@/content/service-catalog";
 import { emptyOfferForm, type OfferFormValues } from "@/lib/offers/form-values";
@@ -35,7 +35,8 @@ describe("el conjunto de plantillas", () => {
       "alta-iva-ue-stock-espana",
       "gestion-iva-espana",
       "oss-alta-declaraciones",
-      "envases-epr-espana",
+      "envases-epr-espana-establecida",
+      "envases-epr-espana-no-establecida",
       "envases-lucid-alemania",
     ]);
   });
@@ -118,11 +119,13 @@ describe("los importes salen de la fuente única", () => {
 
   describe("un cambio de precio en fees.ts o prices.ts llega a la plantilla", () => {
     const repAnnual = feesByEsSlug["representacion-fiscal"]![1]!.from;
-    const census = pricesByEsSlug["asesoria-fiscal-ecommerce"]![2]!.fee!.from;
+    const nifAlta = feesByEsSlug["representacion-fiscal"]![0]!.from;
+    const eprRepAnnual = feesByIntent["epr-rep"]![1]!.from;
     const ossRet = pricesByEsSlug["oss-ioss"]![1]!.fee!.from;
     afterEach(() => {
       feesByEsSlug["representacion-fiscal"]![1]!.from = repAnnual;
-      pricesByEsSlug["asesoria-fiscal-ecommerce"]![2]!.fee!.from = census;
+      feesByEsSlug["representacion-fiscal"]![0]!.from = nifAlta;
+      feesByIntent["epr-rep"]![1]!.from = eprRepAnnual;
       pricesByEsSlug["oss-ioss"]![1]!.fee!.from = ossRet;
     });
 
@@ -132,9 +135,14 @@ describe("los importes salen de la fuente única", () => {
       expect(row.price).toBe("777,00");
     });
 
-    it("prices.ts: el alta censal, y el texto de las condiciones con la tarifa publicada", () => {
-      pricesByEsSlug["asesoria-fiscal-ecommerce"]![2]!.fee!.from = 123;
-      expect(buildOfferTemplate("alta-iva-ue-stock-espana", "es")!.values.items.find((i) => i.description.includes("036"))!.price).toBe("123,00");
+    it("fees.ts: el NIF y alta de la representación fiscal y la representación anual de envases", () => {
+      feesByEsSlug["representacion-fiscal"]![0]!.from = 321;
+      expect(buildOfferTemplate("alta-iva-extracomunitaria", "es")!.values.items[0]!.price).toBe("321,00");
+      feesByIntent["epr-rep"]![1]!.from = 555;
+      expect(buildOfferTemplate("envases-epr-espana-no-establecida", "es")!.values.items[1]!.price).toBe("555,00");
+    });
+
+    it("prices.ts: las declaraciones OSS y el texto de las condiciones con la tarifa publicada", () => {
       pricesByEsSlug["oss-ioss"]![1]!.fee!.from = 99;
       const oss = buildOfferTemplate("oss-alta-declaraciones", "es")!.values;
       expect(oss.items.find((i) => i.quantity === "4")!.price).toBe("99,00");
@@ -165,7 +173,6 @@ describe("lo que no tiene precio publicado sale vacío con «{{precio}}» y no s
 
   it("las partidas que la petición señala llevan marcador y sin importe", () => {
     const pendingOf = (id: string) => buildOfferTemplate(id, "es")!.pending.join(" | ");
-    expect(pendingOf("alta-iva-extracomunitaria")).toMatch(/NIF-N/);
     expect(pendingOf("alta-iva-extracomunitaria")).toMatch(/NIF-M/);
     expect(pendingOf("alta-iva-extracomunitaria")).toMatch(/FNMT/);
     expect(pendingOf("alta-iva-extracomunitaria")).toMatch(/Traducciones juradas/);
@@ -173,17 +180,20 @@ describe("lo que no tiene precio publicado sale vacío con «{{precio}}» y no s
     expect(pendingOf("alta-iva-extracomunitaria")).toMatch(/Apostilla/);
     expect(pendingOf("roi-vies-nif-espanol")).toMatch(/situación censal/);
     expect(pendingOf("alta-iva-ue-stock-espana")).toMatch(/NIF-N/);
+    expect(pendingOf("alta-iva-ue-stock-espana")).toMatch(/Traducciones juradas/);
+    expect(pendingOf("alta-iva-ue-stock-espana")).toMatch(/Notaría/);
     expect(pendingOf("gestion-iva-espana")).toMatch(/a cero/);
     // Con el precio publicado, nada que completar.
     expect(pendingOf("envases-lucid-alemania")).toBe("");
     expect(pendingOf("oss-alta-declaraciones")).toBe("");
-    expect(pendingOf("envases-epr-espana")).toBe("");
+    expect(pendingOf("envases-epr-espana-establecida")).toBe("");
+    expect(pendingOf("envases-epr-espana-no-establecida")).toBe("");
   });
 
   it("la lista del panel cuenta las partidas por completar", () => {
     const list = listOfferTemplates();
     for (const e of list) expect(e.pendingCount, e.id).toBe(buildOfferTemplate(e.id, "es")!.pending.length);
-    expect(list.find((e) => e.id === "alta-iva-extracomunitaria")!.pendingCount).toBe(6);
+    expect(list.find((e) => e.id === "alta-iva-extracomunitaria")!.pendingCount).toBe(5);
   });
 
   const withRecipient = (v: OfferFormValues, extra: Partial<OfferFormValues> = {}): OfferFormValues => ({ ...v, recipient_email: "cliente@example.com", ...extra });
@@ -209,7 +219,7 @@ describe("lo que no tiene precio publicado sale vacío con «{{precio}}» y no s
   });
 
   it("las plantillas de pago único con todo el precio publicado se guardan tal cual", () => {
-    for (const id of ["oss-alta-declaraciones", "envases-epr-espana", "envases-lucid-alemania"]) {
+    for (const id of ["oss-alta-declaraciones", "envases-epr-espana-establecida", "envases-epr-espana-no-establecida", "envases-lucid-alemania"]) {
       for (const lang of LANGS) {
         const r = parseOfferForm(withRecipient(buildOfferTemplate(id, lang)!.values), { recurringOpen: false });
         expect(r.ok, `${id}/${lang}: ${JSON.stringify(r)}`).toBe(true);
@@ -225,6 +235,86 @@ describe("lo que no tiene precio publicado sale vacío con «{{precio}}» y no s
     expect(parseOfferForm(withRecipient(filled), { recurringOpen: false })).toEqual({ ok: false, error: "recurrente-bloqueado" });
     expect(parseOfferForm(withRecipient(filled), { recurringOpen: true }).ok).toBe(true);
     for (const id of ["oss-alta-declaraciones", "alta-iva-extracomunitaria"]) expect(buildOfferTemplate(id, "es")!.recurring).toBe(false);
+  });
+});
+
+describe("revisión independiente de D-092", () => {
+  const descs = (id: string, lang: "es" | "en" = "es") => buildOfferTemplate(id, lang)!.values.items.map((i) => i.description);
+
+  it("M1: LUCID es preparación del registro, que presenta la propia empresa (catálogo, plantilla y condiciones)", () => {
+    const es = catalog.find((c) => c.id === "x-lucid-registration")!;
+    expect(es.label.es).toBe("Preparación del registro en LUCID (lo presenta la propia empresa) y coordinación del sistema dual");
+    expect(es.label.en).toBe("Preparation of the LUCID registration (filed by the company itself) and dual system coordination");
+    for (const lang of LANGS) {
+      const v = buildOfferTemplate("envases-lucid-alemania", lang)!.values;
+      expect(v.items[0]!.description).toBe(es.label[lang]);
+      expect(v.title + v.conditions).not.toMatch(/Registro en LUCID y|LUCID registration and/);
+    }
+    expect(buildOfferTemplate("envases-lucid-alemania", "es")!.values.conditions).toMatch(/lo presenta la propia empresa/);
+  });
+
+  it("M2: el EPR de España no cobra dos veces el registro (variantes establecida y no establecida)", () => {
+    const est = OFFER_TEMPLATE_DEFS.find((d) => d.id === "envases-epr-espana-establecida")!;
+    const non = OFFER_TEMPLATE_DEFS.find((d) => d.id === "envases-epr-espana-no-establecida")!;
+    expect(est.items.map((i) => i.catalogId)).toEqual(["epr-packaging-registration"]);
+    expect(non.items.map((i) => i.catalogId)).toEqual(["epr-authorised-rep", "x-epr-rep-annual"]);
+    expect(non.items.map((i) => i.catalogId)).not.toContain("epr-packaging-registration");
+    // La representación anual sale de fees.ts (epr-rep, índice 1): rango publicado, importe base a confirmar.
+    expect(catalog.find((c) => c.id === "x-epr-rep-annual")!.cents).toBe(feesByIntent["epr-rep"]![1]!.from * 100);
+    expect(buildOfferTemplate("envases-epr-espana-no-establecida", "es")!.approximate.map((a) => a.priceText).join(" ")).toMatch(/420–590/);
+    expect(buildOfferTemplate("envases-epr-espana-no-establecida", "es")!.values.conditions).toMatch(/representación anual/);
+    expect(buildOfferTemplate("envases-epr-espana-no-establecida", "en")!.values.conditions).toMatch(/annual representation/);
+  });
+
+  it("M3: el alta de la empresa de fuera de la UE usa el honorario publicado de «NIF y alta»; la de la UE sale sin precio", () => {
+    const non = OFFER_TEMPLATE_DEFS.find((d) => d.id === "alta-iva-extracomunitaria")!;
+    expect(non.items.map((i) => i.catalogId)).toContain("fiscal-representation");
+    expect(non.items.map((i) => i.catalogId)).not.toContain("x-census-registration");
+    expect(buildOfferTemplate("alta-iva-extracomunitaria", "es")!.values.items[0]!.price).toBe(centsToInput(feesByEsSlug["representacion-fiscal"]![0]!.from * 100));
+    const eu = buildOfferTemplate("alta-iva-ue-stock-espana", "es")!;
+    expect(eu.values.items[0]!.price).toBe("");
+    expect(eu.values.items[0]!.description).toContain("{{precio}}");
+    expect(eu.staffNotes.join(" ")).toMatch(/Precio a decidir por el propietario/);
+  });
+
+  it("M4: el OSS lo dice en las condiciones y en las notas del personal", () => {
+    expect(buildOfferTemplate("oss-alta-declaraciones", "es")!.values.conditions).toContain("empresas establecidas en España o de fuera de la UE que expiden desde España");
+    expect(buildOfferTemplate("oss-alta-declaraciones", "en")!.values.conditions).toMatch(/established in Spain, or outside the EU and shipping from Spain/);
+    expect(buildOfferTemplate("oss-alta-declaraciones", "es")!.staffNotes.join(" ")).toContain("expiden desde España");
+  });
+
+  it("L1, L2, L3, L6: certificado de la FNMT en inglés, UE con apoderamiento y suplidos, y notas del personal", () => {
+    expect(descs("alta-iva-extracomunitaria", "en").join(" ")).toContain("sole director or joint and several director");
+    expect(descs("alta-iva-extracomunitaria", "en").join(" ")).toContain("at FNMT's published rate");
+    const notes = buildOfferTemplate("alta-iva-extracomunitaria", "es")!.staffNotes.join(" ");
+    expect(notes).toMatch(/no incluye el IVA del certificado de la FNMT/);
+    expect(notes).toMatch(/164\.Uno\.7/);
+    expect(notes).toMatch(/Noruega/);
+    expect(notes).toMatch(/notario o la apostilla, borra esas líneas/);
+    const eu = buildOfferTemplate("alta-iva-ue-stock-espana", "es")!;
+    expect(eu.values.conditions).toContain("no está obligada a nombrar representante fiscal a efectos del IVA; presentamos el alta en su nombre con su apoderamiento");
+    expect(eu.values.items.filter((i) => i.kind === "suplido").map((i) => i.description).join(" ")).toMatch(/Traducciones juradas[\s\S]*Notaría/);
+    expect(eu.values.items.filter((i) => i.kind === "suplido").every((i) => i.price === "")).toBe(true);
+  });
+
+  it("L4: los avisos de cuota cerrada solo salen mientras las cuotas sigan cerradas", () => {
+    const closed = buildOfferTemplate("gestion-iva-espana", "es", catalog, { recurringOpen: false })!;
+    const open = buildOfferTemplate("gestion-iva-espana", "es", catalog, { recurringOpen: true })!;
+    expect(closed.recurring && closed.recurringClosed).toBe(true);
+    expect(closed.staffNotes.join(" ")).toMatch(/siguen cerradas/);
+    expect(open.recurring).toBe(true);
+    expect(open.recurringClosed).toBe(false);
+    expect(open.staffNotes.join(" ")).not.toMatch(/siguen cerradas/);
+    expect(buildOfferTemplate("oss-alta-declaraciones", "es", catalog, { recurringOpen: false })!.recurringClosed).toBe(false);
+  });
+
+  it("nits: inglés «they have no NIE», «tax registration status», «fiscal representation»; glosa del NIF-N; condiciones neutras de la gestión", () => {
+    expect(descs("alta-iva-extracomunitaria", "en").join(" ")).toContain("if they have no NIE");
+    expect(descs("alta-iva-extracomunitaria", "en").join(" ")).toContain("Fiscal representation in Spain, first year");
+    expect(descs("roi-vies-nif-espanol", "en").join(" ")).toContain("tax registration status");
+    expect(descs("alta-iva-ue-stock-espana", "es")[0]).toContain("para entidades extranjeras");
+    expect(buildOfferTemplate("gestion-iva-espana", "es")!.values.conditions).not.toMatch(/cuota|trimestral|mensual/i);
+    for (const { built } of builtAll) expect(built.values.title + built.values.conditions + built.values.items.map((i) => i.description).join(" ")).not.toMatch(/\bTax representation\b/);
   });
 });
 

@@ -8,7 +8,7 @@ import { buttonSecondary, Disclosure, Panel, Pill } from "./ui";
  * «Plantilla» de la nueva oferta (D-092) y «Usar plantilla» de la lista. Son componentes de SERVIDOR (sin JavaScript propio): los
  * reciben páginas que ya superaron requireAdmin(), y el texto de las plantillas solo viaja en esa respuesta, nunca en un paquete estático.
  * Elegir una plantilla recarga la página con `?plantilla=` e `?idioma=`: el formulario se vuelve a montar con los importes vigentes de
- * la fuente única. Funciona igual sin scripts (botón «Aplicar plantilla»).
+ * la fuente única. Los selectores son del navegador (PremiumSelect) y el envío es un GET normal con el botón «Aplicar plantilla».
  */
 const INTERVAL_TEXT: Record<OfferTemplateListEntry["billingInterval"], string> = {
   one_off: "Pago único",
@@ -26,16 +26,16 @@ export const templateHref = (id: string, lang: OfferLang): string => `/admin/ofe
 
 export function OfferTemplatePicker({ templates, selected, lang }: { templates: readonly OfferTemplateListEntry[]; selected: string | null; lang: OfferLang }) {
   return (
-    <Panel title="Plantilla" description="Parte de un paquete tipo con los importes vigentes del catálogo y ajústalo. Cambiar de plantilla sustituye lo que ya hayas escrito.">
-      <form method="get" action="/admin/ofertas/nueva/" role="search" aria-label="Elegir plantilla de oferta" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] items-end gap-3">
+    <Panel title="Plantilla de presupuesto" description="Parte de un paquete tipo con los importes vigentes del catálogo y ajústalo. Cambiar de plantilla sustituye lo que ya hayas escrito.">
+      <form method="get" action="/admin/ofertas/nueva/" aria-label="Elegir plantilla de oferta" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] items-end gap-3">
         <PremiumSelect
           name="plantilla"
-          label="Plantilla"
+          label="Plantilla de presupuesto"
           defaultValue={selected ?? ""}
           className="sm:col-span-2"
           options={[{ value: "", label: "Sin plantilla (formulario vacío)" }, ...templates.map((t) => ({ value: t.id, label: t.name.es, description: `${INTERVAL_TEXT[t.billingInterval]} · ${t.summary}` }))]}
         />
-        <PremiumSelect name="idioma" label="Idioma de la oferta" defaultValue={lang} options={LANG_OPTIONS} />
+        <PremiumSelect name="idioma" label="Idioma de la plantilla" defaultValue={lang} options={LANG_OPTIONS} />
         <div>
           <button type="submit" className={buttonSecondary}>Aplicar plantilla</button>
         </div>
@@ -46,7 +46,7 @@ export function OfferTemplatePicker({ templates, selected, lang }: { templates: 
 
 /** Avisos de la plantilla aplicada: qué completar, qué confirmar y las notas internas. Región viva fija para que se anuncie al cargar. */
 export function OfferTemplateNotes({ built }: { built: BuiltOfferTemplate }) {
-  const { pending, approximate, staffNotes, recurring } = built;
+  const { pending, approximate, staffNotes, recurringClosed } = built;
   return (
     <Panel title={`Plantilla aplicada: ${built.name.es}`} description="Estos avisos son internos: no forman parte de la oferta.">
       <div role="status" className="grid gap-3 text-sm">
@@ -76,7 +76,7 @@ export function OfferTemplateNotes({ built }: { built: BuiltOfferTemplate }) {
             </ul>
           </div>
         ) : null}
-        {recurring ? (
+        {recurringClosed ? (
           <p>
             <Pill tone="warning">Cuota recurrente cerrada</Pill> Las cuotas siguen cerradas hasta que el portal de Stripe impida cancelarlas al cliente: esta plantilla no se puede guardar mientras el cobro sea una cuota.
           </p>
@@ -112,10 +112,10 @@ export function OfferTemplateList({ templates, open }: { templates: readonly Off
             </div>
             <p className="flex flex-wrap gap-2 pt-0.5">
               <Link href={templateHref(t.id, "es")} className={buttonSecondary}>
-                Usar en español
+                Usar en español<span className="sr-only">: {t.name.es}</span>
               </Link>
               <Link href={templateHref(t.id, "en")} className={buttonSecondary}>
-                Usar en inglés
+                Usar en inglés<span className="sr-only">: {t.name.es}</span>
               </Link>
             </p>
           </li>

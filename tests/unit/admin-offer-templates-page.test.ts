@@ -45,6 +45,9 @@ describe("/admin/ofertas/nueva/", () => {
   it("sin plantilla: selector «Plantilla», formulario vacío y ningún aviso de plantilla", async () => {
     const out = await renderNew();
     expect(out).toContain("Elegir plantilla de oferta");
+    expect(out).toContain("Plantilla de presupuesto");
+    expect(out).toContain("Idioma de la plantilla");
+    expect(out).not.toContain('role="search"');
     expect(out).toContain("Sin plantilla (formulario vacío)");
     expect(out).toContain("Aplicar plantilla");
     expect(out).not.toContain("Plantilla aplicada");
@@ -56,7 +59,7 @@ describe("/admin/ofertas/nueva/", () => {
     const out = unescape(await renderNew({ plantilla: "alta-iva-extracomunitaria" }));
     expect(out).toContain("Plantilla aplicada: Alta de IVA en España para empresa de fuera de la UE (Amazon FBA / Pan-EU)");
     expect(out).toContain('value="Alta de IVA en España y representación fiscal"');
-    expect(out).toContain("NIF-N de la sociedad");
+    expect(out).toContain("Obtención del NIF (NIF-N, para entidades extranjeras)");
     expect(out).toContain("NIF-M del representante legal");
     expect(out).toContain("{{precio}}");
     expect(out).toContain('value="24,00"');
@@ -116,6 +119,8 @@ describe("«Usar plantilla» en /admin/ofertas/", () => {
       expect(out).toContain(`href="/admin/ofertas/nueva?plantilla=${d.id}&amp;idioma=en"`);
     }
     expect(out).toContain("importes por completar");
+    // Cada enlace dice a qué plantilla se refiere para los lectores de pantalla.
+    expect(out).toContain('Usar en español<span class="sr-only">: Envases: preparación del registro LUCID en Alemania</span>');
   });
 
   it("plegada cuando ya hay ofertas", async () => {
