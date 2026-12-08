@@ -96,6 +96,11 @@ describe("buildCsp laxa (sitio público, next.config)", () => {
     expect(directive(embed, "frame-ancestors")).toBe("frame-ancestors *");
     expect(embed).not.toMatch(/google/);
   });
+  it("la foto de la cuenta de Google solo se abre con avatars (páginas públicas), nunca por defecto ni en /embed/", () => {
+    const on = buildCsp({ dev: false, production: false, avatars: true });
+    expect(directive(on, "img-src")).toBe("img-src 'self' data: blob: https://*.googleusercontent.com");
+    expect(directive(buildCsp({ dev: false, production: false }), "img-src")).toBe("img-src 'self' data: blob:");
+  });
   it("por defecto no se abre ningún origen de Google", () => {
     expect(buildCsp({ nonce: createNonce(), dev: false, production: false })).not.toMatch(/google/);
   });

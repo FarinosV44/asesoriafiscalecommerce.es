@@ -10,6 +10,8 @@ import { site } from "@/content/site";
 import { cn } from "@/lib/cn";
 import type { NavItem, NavMenu } from "./nav-model";
 import { LangSwitch, type LangLink } from "@/components/intl/lang-switch";
+import { esAccountCopy, type AccountCopy } from "./account-copy";
+import { HeaderAccount, MobileHeaderAccount } from "./header-account";
 
 const linkClass =
   "inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-pill px-2 text-[0.93rem] font-medium text-ink-900 transition-colors hover:bg-cream-200";
@@ -31,6 +33,8 @@ export type HeaderCopy = {
   quote: string;
   quoteHref: string;
   call: string;
+  /** Cabecera con sesión: «Ir a mi panel», plan y menú de cuenta (sustituyen a Acceder y Crear cuenta). */
+  account: AccountCopy;
 };
 
 export const esHeaderCopy: HeaderCopy = {
@@ -49,6 +53,7 @@ export const esHeaderCopy: HeaderCopy = {
   quote: "Pedir presupuesto",
   quoteHref: "/presupuesto/",
   call: "Llamar al",
+  account: esAccountCopy,
 };
 
 export function SiteHeader({
@@ -151,19 +156,25 @@ export function SiteHeader({
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {langMap && langLinks ? <LangSwitch current={copy.langCurrent} label={copy.langLabel} map={langMap} fallback={langLinks} /> : null}
           {platformLive ? (
-            <>
-              {/* Con la plataforma abierta, «Acceder» ocupa el hueco de «Blog» (desde 1360 px); por debajo, en el menú móvil. */}
-              <span className="hidden min-[1360px]:block">
-                <Link href={copy.loginHref} className={linkClass}>
-                  {copy.login}
-                </Link>
-              </span>
-              <div className="hidden sm:block">
-                <ButtonLink href={copy.signupHref} className="whitespace-nowrap">
-                  {copy.signup}
-                </ButtonLink>
-              </div>
-            </>
+            // Con sesión (se detecta tras cargar: la página es estática), «Ir a mi panel», el plan y el avatar sustituyen a Acceder y Crear cuenta.
+            <HeaderAccount
+              copy={copy.account}
+              signedOut={
+                <>
+                  {/* Con la plataforma abierta, «Acceder» ocupa el hueco de «Blog» (desde 1360 px); por debajo, en el menú móvil. */}
+                  <span className="hidden min-[1360px]:block">
+                    <Link href={copy.loginHref} className={linkClass}>
+                      {copy.login}
+                    </Link>
+                  </span>
+                  <div className="hidden sm:block">
+                    <ButtonLink href={copy.signupHref} className="whitespace-nowrap">
+                      {copy.signup}
+                    </ButtonLink>
+                  </div>
+                </>
+              }
+            />
           ) : null}
           {/* Abierta: con la barra de menús completa (xl; el contenedor no pasa de 84rem) solo cabe «Crear cuenta gratis»; el presupuesto sigue en tableta, en el menú móvil y en cada página. */}
           <div className={cn("hidden", platformLive ? "lg:max-xl:block" : "sm:block")}>
@@ -252,14 +263,19 @@ export function SiteHeader({
           ))}
           <div className="mt-8 grid gap-3">
             {platformLive ? (
-              <>
-                <ButtonLink href={copy.signupHref} size="lg">
-                  {copy.signup}
-                </ButtonLink>
-                <ButtonLink href={copy.loginHref} size="lg" variant="ghost">
-                  {copy.login}
-                </ButtonLink>
-              </>
+              <MobileHeaderAccount
+                copy={copy.account}
+                signedOut={
+                  <div className="grid gap-3">
+                    <ButtonLink href={copy.signupHref} size="lg">
+                      {copy.signup}
+                    </ButtonLink>
+                    <ButtonLink href={copy.loginHref} size="lg" variant="ghost">
+                      {copy.login}
+                    </ButtonLink>
+                  </div>
+                }
+              />
             ) : null}
             <ButtonLink href={copy.quoteHref} size="lg" variant={platformLive ? "secondary" : "primary"} icon="arrowRight">
               {copy.quote}

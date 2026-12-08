@@ -5,6 +5,7 @@
  * estén vacías o en `null`, el menú y el pie las omiten; en cuanto una unidad registre allí sus rutas /en/…, aparecen solas.
  * Nunca se enlaza a una página española desde un menú inglés.
  */
+import { enAccountCopy } from "@/components/layout/account-copy";
 import type { HeaderCopy } from "@/components/layout/site-header";
 import type { NavItem, NavMenu } from "@/components/layout/nav-model";
 import { EN_BLOG_HUB, isEnBlogNavVisible } from "./en-blog";
@@ -125,4 +126,5 @@ export const enHeaderCopy: HeaderCopy = {
   quote: "Request a quote",
   quoteHref: enQuoteHref(),
   call: "Call",
+  account: enAccountCopy,
 };
