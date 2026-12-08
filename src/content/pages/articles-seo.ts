@@ -44,6 +44,15 @@ const aeat349Plazo = {
   url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/manual-iva-2026/capitulo-09-declaraciones-informativas-iva-379/declaracion-recapitulativa-operac-intracomunitarias-modelo-349/plazo-presentacion.html",
 };
 const rgat = { label: "Real Decreto 1065/2007, Reglamento de gestión e inspección tributaria, arts. 24, 25 y 146 (BOE)", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2007-15984" };
+const aeatNifEntidades = {
+  label: "Agencia Tributaria, composición del NIF de personas jurídicas y entidades",
+  url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/anexos/anexo-01-solicitud-nif-documentacion-aportar/informacion-sobre-numero-identificacion-fiscal/composicion-nif/personas-juridicas-entidades.html",
+};
+const ordenNif = { label: "Orden EHA/451/2008, composición del NIF (BOE), art. 4", url: "https://www.boe.es/buscar/act.php?id=BOE-A-2008-3580" };
+const aeatDocExtranjeras = {
+  label: "Agencia Tributaria, documentación para el NIF de entidades extranjeras",
+  url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/anexos/anexo-01-solicitud-nif-documentacion-aportar/documentacion-solicitud-nif-personas-juridicas-entidades/entidades-extranjeras-sucursales-establecimientos-permanentes-espana.html",
+};
 const aeatCustoms2026 = {
   label: "Agencia Tributaria, novedades del comercio electrónico desde el 1 de julio de 2026",
   url: "https://sede.agenciatributaria.gob.es/Sede/eu_es/aduanas/novedades/2026/abril/30/novedades-comercio-electronico-1-julio.html",
@@ -163,8 +172,9 @@ export const seoArticles = [
       {
         h2: "Cómo se pide: modelo 036 paso a paso",
         body: [
-          "El alta se pide con el modelo 036, el mismo de las altas y modificaciones censales. En el apartado de IVA se marca la casilla 582 (solicitud de alta en el ROI) y en la 584 se escribe la fecha prevista de la primera operación; la guía de la Agencia agrupa ambas bajo la casilla 130. La baja se pide con la 583.",
+          "El alta se pide con el modelo 036, el mismo de las altas y modificaciones censales. La casilla 130 es la del ROI y agrupa la solicitud de alta (casilla 582) y la de baja (583). Para el alta se marca la 582 y en la 584 se escribe la fecha prevista de la primera operación.",
           "Las sociedades anónimas y de responsabilidad limitada tienen que presentar el 036 por vía electrónica. Si quien firma en nombre de la empresa no tiene NIF español, tiene que pedirlo antes con el modelo 030.",
+          "Si la sociedad se está constituyendo y tiene un NIF provisional, tiene que aportar la escritura y la inscripción en el registro público en el plazo de un mes desde que se produzcan (artículo 24.3 del Real Decreto 1065/2007). Si no lo hace, la Agencia puede darla de baja en el ROI (artículo 146.1.b).",
         ],
         bullets: [
           "Comprueba que la empresa tiene NIF definitivo, o que aportas a tiempo lo que falta para pasar de NIF provisional a definitivo",
@@ -178,7 +188,6 @@ export const seoArticles = [
         body: [
           "Una sociedad que no está constituida en España pide primero su NIF de entidad extranjera, que empieza por N, con el modelo 036. La Agencia Tributaria exige acreditar la existencia de la sociedad con un documento de su país, apostillado o legalizado y traducido al castellano cuando no esté en español.",
           "En cuanto al IVA, según la Agencia, las empresas establecidas en la UE que hacen operaciones sujetas en la Península y Baleares no necesitan actuar a través de representante. Las de fuera de la UE sí, salvo que estén establecidas en un país con instrumentos de asistencia mutua análogos a los comunitarios, que hoy es solo Noruega. El 036 de un no residente se presenta en la oficina correspondiente al domicilio fiscal de su representante o, si no lo tiene, a la del lugar donde opere.",
-          "Mientras el NIF es provisional, hay que aportar la documentación pendiente en el plazo del reglamento (un mes desde la inscripción en el registro público o desde la escritura). Si no se aporta, la Agencia puede dar de baja a la empresa en el ROI (artículo 146.1.b del Real Decreto 1065/2007).",
         ],
         cta: {
           text: "¿Tu empresa está fuera de la UE o no sabes si necesita representante?",
@@ -229,8 +238,8 @@ export const seoArticles = [
     provider: "directo",
     faqs: [
       {
-        q: "¿Cuánto tarda el alta en el ROI?",
-        a: "La Agencia Tributaria tiene tres meses para resolver y, si no lo hace en ese plazo, la asignación del número puede considerarse denegada. No existe un plazo medio oficial. Una solicitud que explica bien la actividad y aporta pruebas reduce el riesgo de requerimientos.",
+        q: "¿Qué pasa si la Agencia Tributaria no resuelve en tres meses?",
+        a: "A los tres meses sin respuesta, la asignación del número puede considerarse denegada: el silencio no da el alta. No existe un plazo medio oficial. Una solicitud que explica bien la actividad y aporta pruebas reduce el riesgo de requerimientos.",
       },
       {
         q: "¿Se puede pedir el alta en el ROI con efectos retroactivos?",
@@ -253,7 +262,7 @@ export const seoArticles = [
         a: "Cada trimestre, durante los veinte primeros días del mes siguiente y los treinta primeros de enero en el cuarto trimestre, salvo que en el trimestre o en alguno de los cuatro anteriores se superen 50.000 euros sin IVA: entonces es mensual.",
       },
     ],
-    sources: [aeatRoi, aeatRoiPlazo, aeatIntraConsulta, aeat036, aeatNoEstablecidos, aeat349, aeat349Plazo, rgat, vies, S.liva],
+    sources: [aeatRoi, aeatRoiPlazo, aeatIntraConsulta, aeat036, aeatNoEstablecidos, aeat349, aeat349Plazo, rgat, aeatNifEntidades, ordenNif, aeatDocExtranjeras, vies, S.liva],
     related: ["/servicios/intrastat-roi-vies/", "/blog/numero-iva-intracomunitario/", "/blog/intrastat-que-es-umbral/", "/servicios/representacion-fiscal/"],
     tools: ["calendario-fiscal-ecommerce", "evaluador-fiscalidad-internacional"],
     quote: { services: ["vat"] },

@@ -36,7 +36,7 @@ export function sendOfferEmail(deps: DeliverDeps, sent: SentOffer, ctx: OfferEma
     to: sent.recipientEmail,
     render: () =>
       renderOfferEmail(
-        { reference: sent.reference, title: sent.title, recipientName: sent.recipientName, amountCents: sent.amountCents, billingInterval: sent.billingInterval, expiresAt: new Date(sent.expiresAt), url: sent.url },
+        { reference: sent.reference, title: sent.title, recipientName: sent.recipientName, amountCents: sent.amountCents, billingInterval: sent.billingInterval, items: sent.items, expiresAt: new Date(sent.expiresAt), url: sent.url },
         { lang: ctx.lang },
       ),
   });

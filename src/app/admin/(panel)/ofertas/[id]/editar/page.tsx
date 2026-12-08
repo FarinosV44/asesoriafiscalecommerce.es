@@ -5,10 +5,11 @@ import { AdminShell } from "@/components/admin/shell";
 import { OfferForm } from "@/components/admin/offer-form";
 import { PageHeader } from "@/components/admin/ui";
 import { emptyOfferForm, type OfferFormValues } from "@/lib/offers/form-values";
-import { centsToInput } from "@/lib/offers/money";
+import { itemsToFormValues } from "@/lib/offers/preview";
 import { adminMetadata, requireAdmin } from "@/server/admin/guard";
 import { offerActor, offerDeps } from "@/server/admin/offers";
 import { isUuid } from "@/server/admin/query";
+import { buildOfferCatalog } from "@/server/offers/catalog-data";
 import { OFFER_RECURRING_PORTAL_READY } from "@/server/offers/checkout-params";
 import type { OfferDetail } from "@/server/offers/detail";
 import { OFFER_MAX_ITEMS } from "@/server/offers/schema";
@@ -25,6 +26,7 @@ function valuesOf(d: OfferDetail): OfferFormValues {
   const base = emptyOfferForm();
   const l = d.plan_limits;
   return {
+    ...base,
     recipient_email: d.recipient_email,
     recipient_name: d.recipient_name ?? "",
     title: d.title,
@@ -33,7 +35,8 @@ function valuesOf(d: OfferDetail): OfferFormValues {
     engagement_template: d.engagement_template ?? "",
     conditions: d.conditions ?? "",
     validity_days: String(d.validity_days),
-    items: d.items.map((i) => ({ description: i.description, quantity: String(i.quantity), price: centsToInput(i.unit_amount_cents) })),
+    // Honorarios y suplidos como filas; el descuento de paquete y el precio de entrada, en sus propios campos.
+    ...itemsToFormValues(d.items),
     limits: {
       ...base.limits,
       entities: limitText(l.entities),
@@ -57,7 +60,7 @@ export default async function EditOffer({ params }: Props) {
   return (
     <AdminShell current="offers">
       <PageHeader back={{ href: `/admin/ofertas/${d.id}/`, label: d.reference }} title="Editar el borrador" description={<span className="font-mono text-xs">{d.reference}</span>} />
-      <OfferForm action={updateOfferAction} initial={valuesOf(d)} offerId={d.id} submitLabel="Guardar cambios" cancelHref={`/admin/ofertas/${d.id}/`} recurringOpen={OFFER_RECURRING_PORTAL_READY} maxItems={OFFER_MAX_ITEMS} />
+      <OfferForm action={updateOfferAction} initial={valuesOf(d)} offerId={d.id} submitLabel="Guardar cambios" cancelHref={`/admin/ofertas/${d.id}/`} recurringOpen={OFFER_RECURRING_PORTAL_READY} maxItems={OFFER_MAX_ITEMS} catalog={buildOfferCatalog()} />
     </AdminShell>
   );
 }

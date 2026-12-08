@@ -47,7 +47,7 @@ export const pagesNl: IntlPageInput[] = [
         h2: "Wat anders is dan in Nederland of België",
         body: [
           "Uw bijdrage aan Afvalfonds of Fost Plus geldt voor verpakkingen op de Nederlandse of Belgische markt, niet voor pakketten naar Spanje. In Spanje moet u ingeschreven zijn in de afdeling verpakkingen van het Producentenregister van het ministerie voor Ecologische Transitie, aangesloten zijn bij een collectief systeem voor huishoudelijke verpakkingen en jaarlijks de hoeveelheden per materiaal melden.",
-          "De vertegenwoordiger heeft een Spaans fiscaal nummer nodig en handelt met een digitaal vertegenwoordigerscertificaat of via het elektronische register van volmachten. Op 1 december 2026 bereikten de Raad en het Europees Parlement een voorlopig akkoord om de aanwijzingsplicht op te schorten voor producenten die minder dan één ton verpakkingen per jaar in een lidstaat op de markt brengen, tot 1 januari 2032. Het akkoord moet nog formeel worden aangenomen en is geen geldend recht.",
+          "De vertegenwoordiger heeft een Spaans fiscaal nummer nodig en handelt met een digitaal vertegenwoordigerscertificaat of via het elektronische register van volmachten. Begin december 2026 bereikten de Raad en het Europees Parlement een voorlopig akkoord om de plicht tot het aanwijzen van een gemachtigde op te schorten voor producenten die minder dan één ton verpakkingen per jaar in een lidstaat op de markt brengen. Het akkoord moet nog formeel worden aangenomen en gepubliceerd en is nog geen toepasselijk recht.",
         ],
       },
       {
@@ -115,16 +115,17 @@ export const pagesNl: IntlPageInput[] = [
       { label: "Real Decreto 1055/2022 over verpakkingen (BOE, Spaans)", url: SRC.rd1055 },
       { label: "Verordening (EU) 2025/40 betreffende verpakking en verpakkingsafval (EUR-Lex)", url: eurlex(SRC.ppwr) },
       { label: "Producentenregister, afdeling verpakkingen (MITECO, Spaans)", url: SRC.miteco },
+      { label: "Duits federaal ministerie van Milieu (BMUKN), opschorting van de regel voor de gemachtigde (04/12/2026, Duits)", url: "https://www.bundesumweltministerium.de/ME12010" },
       {
-        label: "Raad van de EU, voorlopig akkoord over kleine verpakkingsproducenten (01/12/2026, Engels)",
-        url: "https://www.consilium.europa.eu/en/press/press-releases/2026/12/01/simplification-council-and-parliament-strike-deal-to-cut-red-tape-for-small-packaging-producers/",
+        label: "Packaging Europe, voorlopig akkoord over de gemachtigde onder de PPWR (02/12/2026, Engels)",
+        url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
       },
     ],
     esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
-    review: pendingIntl("Controleren: art. 17.2 RD 1055/2022, art. 44–45 Verordening 2025/40 en MITECO-nota van 27/07/2026. Nederlandse taalcontrole."),
+    review: { ...pendingIntl("Controleren: art. 17.2 RD 1055/2022, art. 44–45 Verordening 2025/40 en MITECO-nota van 27/07/2026. Nederlandse taalcontrole."), updatedAt: "2026-12-08" },
   },
   {
     key: "packaging",

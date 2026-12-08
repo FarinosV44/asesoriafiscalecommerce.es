@@ -4,7 +4,9 @@ import { oneLine } from "@/server/email/escape";
 import { renderEmailHtml, renderEmailText, type EmailContent, type EmailLang, type RenderOptions } from "@/server/email/layout";
 import { formatMadridDateTime, type RenderedEmail } from "@/server/email/templates";
 import { cleanUserText } from "@/server/team/invite-email";
-import type { OfferInterval } from "./schema";
+import { introLine, minusCents, SUPLIDOS_NOTE } from "@/lib/offers/copy";
+import { computeOfferTotals } from "@/lib/offers/totals";
+import type { OfferInterval, OfferItem } from "./schema";
 
 /**
  * Correo `offer_sent`: la propuesta personalizada con su enlace (docs/OFFERS.md, O2). Español de España e inglés natural (D-066): el
@@ -21,6 +23,8 @@ export interface OfferEmailInput {
   recipientName?: string | null;
   amountCents: number;
   billingInterval: OfferInterval;
+  /** Partidas congeladas de la oferta (las devuelve `admin_offer_send`): de ellas salen el descuento, los suplidos y el precio de entrada. */
+  items?: readonly OfferItem[];
   expiresAt: Date;
   /** Enlace completo `/oferta/<token>/` (offerUrl). */
   url: string;
@@ -30,6 +34,34 @@ const INTERVAL: Record<EmailLang, Record<OfferInterval, string>> = {
   es: { one_off: "Pago único", month: "Cuota mensual", quarter: "Cuota trimestral", year: "Cuota anual" },
   en: { one_off: "One-off payment", month: "Monthly fee", quarter: "Quarterly fee", year: "Annual fee" },
 };
+
+/**
+ * Datos extra de la tarjeta según las partidas (D-089), SIN cambiar el importe de arriba (honorarios con el descuento ya restado): el
+ * descuento de paquete, el precio reducido de entrada de una cuota y los suplidos (informativos: no van en el importe, se facturan aparte
+ * y sin el IVA de ECC). Sin partidas, o sin nada de eso, no añade nada.
+ */
+function extraCard(input: OfferEmailInput, lang: EmailLang): { rows: { label: string; value: string }[]; suplidos: boolean } {
+  const rows: { label: string; value: string }[] = [];
+  if (!input.items || input.items.length === 0) return { rows, suplidos: false };
+  const t = computeOfferTotals(input.items);
+  const es = lang === "es";
+  if (t.discountCents > 0) {
+    rows.push(
+      es
+        ? { label: "Descuento incluido", value: `${minusCents(t.discountCents, lang)} sobre ${formatCents(t.feesCents, lang)} de honorarios` }
+        : { label: "Discount included", value: `${minusCents(t.discountCents, lang)} off ${formatCents(t.feesCents, lang)} of fees` },
+    );
+  }
+  if (t.intro) rows.push({ label: es ? "Precio de entrada" : "Introductory price", value: introLine(t.intro, input.billingInterval, lang) });
+  if (t.suplidosCents > 0) {
+    rows.push(
+      es
+        ? { label: "Suplidos (no incluidos)", value: `${formatCents(t.suplidosCents, lang)} aprox., aparte y sin IVA de ECC` }
+        : { label: "Third-party expenses (not included)", value: `approx. ${formatCents(t.suplidosCents, lang)}, billed separately, no ECC VAT` },
+    );
+  }
+  return { rows, suplidos: t.suplidosCents > 0 };
+}
 
 /** La referencia es nuestra (ECC-O-AAAA-NNNN); aun así solo pasan letras, cifras y guiones al asunto. */
 const safeReference = (r: string) => r.replace(/[^A-Za-z0-9-]/g, "").slice(0, 24);
@@ -43,6 +75,7 @@ export function renderOfferEmail(input: OfferEmailInput, opts: RenderOptions = {
   const amount = formatCents(input.amountCents, lang);
   const expires = formatMadridDateTime(input.expiresAt, lang);
   const interval = INTERVAL[lang][input.billingInterval] ?? INTERVAL[lang].one_off;
+  const extra = extraCard(input, lang);
 
   const content: EmailContent =
     lang === "en"
@@ -58,13 +91,14 @@ export function renderOfferEmail(input: OfferEmailInput, opts: RenderOptions = {
             rows: [
               { label: "Reference", value: ref },
               { label: "Amount (excl. VAT)", value: amount },
+              ...extra.rows,
               { label: "Billing", value: interval },
               { label: "Valid until", value: expires },
             ],
           },
           primary: { label: "View the proposal", href: input.url },
           showFallbackUrl: true,
-          note: "Paying does not start the engagement: it is subject to us accepting it, and if we do not, we refund the full amount. VAT is calculated from your billing details when you pay. The link is personal: please do not forward it. If you were not expecting this proposal, ignore this email.",
+          note: `Paying does not start the engagement: it is subject to us accepting it, and if we do not, we refund the full amount. VAT is calculated from your billing details when you pay. ${extra.suplidos ? `${SUPLIDOS_NOTE.en} ` : ""}The link is personal: please do not forward it. If you were not expecting this proposal, ignore this email.`,
           reason: `You are receiving this email because ${site.name} sent a proposal to this address. It is not marketing, and we will not write to you again about it unless we send you a new link.`,
         }
       : {
@@ -79,13 +113,14 @@ export function renderOfferEmail(input: OfferEmailInput, opts: RenderOptions = {
             rows: [
               { label: "Referencia", value: ref },
               { label: "Importe (sin IVA)", value: amount },
+              ...extra.rows,
               { label: "Cobro", value: interval },
               { label: "Válida hasta", value: expires },
             ],
           },
           primary: { label: "Ver la propuesta", href: input.url },
           showFallbackUrl: true,
-          note: "Pagar no inicia el encargo: queda sujeto a que lo aceptemos y, si no lo aceptamos, te devolvemos el importe íntegro. El IVA se calcula con tus datos de facturación al pagar. El enlace es personal: no lo reenvíes. Si no esperabas esta propuesta, ignora este correo.",
+          note: `Pagar no inicia el encargo: queda sujeto a que lo aceptemos y, si no lo aceptamos, te devolvemos el importe íntegro. El IVA se calcula con tus datos de facturación al pagar. ${extra.suplidos ? `${SUPLIDOS_NOTE.es} ` : ""}El enlace es personal: no lo reenvíes. Si no esperabas esta propuesta, ignora este correo.`,
           reason: `Recibes este correo porque ${site.name} ha enviado una propuesta a esta dirección. No es publicidad y no volveremos a escribirte sobre ella salvo que te enviemos un enlace nuevo.`,
         };
 

@@ -14,6 +14,7 @@ const amazonVat = { label: "Amazon Seller Central, VAT obligations in Europe", u
 export const marketplacesInput: EnInput[] = [
   {
     es: "amazon-fba",
+    updatedAt: "2026-12-08",
     slug: "amazon-fba",
     need: "amazon",
     jurisdiction: "EU",
@@ -57,7 +58,7 @@ export const marketplacesInput: EnInput[] = [
     faqs: [
       {
         q: "What VAT do I pay with Amazon FBA?",
-        a: "It depends on where the stock is held. With stock in Spain, sales to Spanish customers carry Spanish VAT. With stock in another country you need a VAT number there and declare the local sales in that country; the transfer from Spain is declared as an intra-EU operation on form 349. Sales to consumers in other countries from Spanish stock carry Spanish VAT up to 10,000 euros a year and, above that, go through the OSS.",
+        a: "It depends on where the stock is held. With stock in Spain, sales to Spanish customers carry Spanish VAT. With stock in another country you need a VAT number there and declare the local sales in that country; the transfer from Spain is declared as an intra-EU operation on form 349. Sales to consumers in other EU countries are a different case: if you are established only in Spain and ship only from Spain, they carry Spanish VAT up to 10,000 euros a year and, above that, the VAT of the customer's country through the OSS. That threshold does not apply if you are established or hold stock in another country, or if you are based outside the EU, where the marketplace is usually the deemed supplier. Check your case.",
       },
       {
         q: "Does Amazon charge and pay the VAT for me?",

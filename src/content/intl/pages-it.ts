@@ -46,7 +46,7 @@ export const pagesIt: IntlPageInput[] = [
         h2: "Cosa cambia rispetto all'Italia",
         body: [
           "Il contributo ambientale CONAI copre gli imballaggi immessi in Italia, non quelli venduti in Spagna. In Spagna lei deve essere iscritto alla sezione imballaggi del Registro dei produttori del Ministero per la Transizione ecologica, aderire a un sistema collettivo per gli imballaggi domestici e dichiarare ogni anno le quantità per materiale.",
-          "Il rappresentante deve avere un codice fiscale spagnolo e agisce con certificato digitale di rappresentante o tramite il registro elettronico delle procure. Una proposta della Commissione europea per sospendere in parte l'obbligo è ancora in discussione e oggi non è diritto vigente.",
+          "Il rappresentante deve avere un codice fiscale spagnolo e agisce con certificato digitale di rappresentante o tramite il registro elettronico delle procure. All'inizio di dicembre 2026 il Consiglio e il Parlamento europeo hanno raggiunto un accordo provvisorio per sospendere l'obbligo del rappresentante autorizzato per i produttori che immettono meno di una tonnellata di imballaggi all'anno in uno Stato membro. Mancano l'adozione formale e la pubblicazione: oggi non è diritto applicabile.",
         ],
       },
       {
@@ -110,12 +110,17 @@ export const pagesIt: IntlPageInput[] = [
       { label: "Real Decreto 1055/2022 sugli imballaggi (BOE, in spagnolo)", url: SRC.rd1055 },
       { label: "Regolamento (UE) 2025/40 sugli imballaggi e i rifiuti di imballaggio (EUR-Lex)", url: eurlex(SRC.ppwr) },
       { label: "Registro dei produttori, sezione imballaggi (MITECO, in spagnolo)", url: SRC.miteco },
+      { label: "Ministero federale tedesco dell'Ambiente (BMUKN), sospensione della regola sul rappresentante autorizzato (04/12/2026, in tedesco)", url: "https://www.bundesumweltministerium.de/ME12010" },
+      {
+        label: "Packaging Europe, accordo provvisorio sul rappresentante autorizzato del PPWR (02/12/2026, in inglese)",
+        url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
+      },
     ],
     esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
-    review: pendingIntl("Verificare art. 17.2 RD 1055/2022, artt. 44–45 Reg. 2025/40 e nota MITECO 27/07/2026. Revisione linguistica italiana."),
+    review: { ...pendingIntl("Verificare art. 17.2 RD 1055/2022, artt. 44–45 Reg. 2025/40 e nota MITECO 27/07/2026. Revisione linguistica italiana."), updatedAt: "2026-12-08" },
   },
   {
     key: "packaging",
@@ -228,9 +233,9 @@ export const pagesIt: IntlPageInput[] = [
     slug: "partita-iva-spagnola",
     navLabel: "Partita IVA spagnola",
     keyword: "partita IVA spagnola / partita IVA Spagna / partita IVA in Spagna",
-    metaTitle: "Partita IVA spagnola per aziende italiane: come aprirla in Spagna",
+    metaTitle: "Partita IVA spagnola per aziende italiane: guida",
     metaDescription:
-      "Come aprire la partita IVA in Spagna per un'azienda italiana: quando serve il numero IVA spagnolo e quando basta l'OSS, NIF, modello 036, ROI e VIES.",
+      "Come aprire la partita IVA in Spagna per un'azienda italiana: quando serve il numero IVA spagnolo e quando basta l'OSS; NIF, modello 036, ROI e VIES.",
     eyebrow: "Spagna · IVA",
     h1: "Partita IVA spagnola: quando serve e come aprirla in Spagna",
     intro:
@@ -264,7 +269,7 @@ export const pagesIt: IntlPageInput[] = [
           "In Spagna si fa tutto con il modello 036 dell'Agencia Tributaria: serve sia per il codice fiscale sia per l'iscrizione censuale all'IVA e al registro degli operatori intracomunitari (ROI), che dà il numero IVA. I passaggi sono questi:",
         ],
         bullets: [
-          "NIF: la società italiana, in quanto entità straniera, riceve un NIF che inizia con la lettera N. Si chiede con il modello 036 allegando atto costitutivo o visura camerale, apostillati o legalizzati e tradotti in spagnolo.",
+          "NIF: la società italiana, in quanto entità straniera, riceve un NIF che inizia con la lettera N. Si chiede con il modello 036 allegando atto costitutivo o visura camerale, apostillati o legalizzati e, se richiesto, con traduzione ufficiale in spagnolo.",
           "Se il legale rappresentante non ha un codice fiscale spagnolo, deve chiederlo prima con il modello 030.",
           "ROI e numero IVA: nel modello 036 si spunta la casella 582 e nella 584 si indica la data prevista della prima operazione. Il numero IVA spagnolo è il NIF preceduto da ES e da quel momento compare nel VIES.",
           "Rappresentante fiscale: un'impresa stabilita in Italia, come in qualsiasi altro Stato dell'UE, non ha bisogno di agire tramite un rappresentante per l'IVA spagnola. Molte ne nominano comunque uno in Spagna per ricevere le notifiche elettroniche.",
@@ -320,7 +325,7 @@ export const pagesIt: IntlPageInput[] = [
     faqs: [
       {
         q: "Come aprire la partita IVA in Spagna per un'azienda italiana?",
-        a: "Si chiede il NIF spagnolo (per una società estera inizia con N) con il modello 036 e, con lo stesso modello, l'iscrizione al ROI per ottenere il numero IVA, che è il NIF preceduto da ES. Si allegano atto costitutivo o visura camerale con apostille e traduzione in spagnolo. Prima verifichiamo se il numero spagnolo serve davvero: con spedizioni dall'Italia a privati spagnoli di solito basta l'OSS.",
+        a: "Si chiede il NIF spagnolo (per una società estera inizia con N) con il modello 036 e, con lo stesso modello, l'iscrizione al ROI per ottenere il numero IVA, che è il NIF preceduto da ES. Si allegano atto costitutivo o visura camerale con apostille (o legalizzazione) e, se richiesto, traduzione ufficiale in spagnolo. Prima verifichiamo se il numero spagnolo serve davvero: con spedizioni dall'Italia a privati spagnoli di solito basta l'OSS.",
       },
       {
         q: "Che differenza c'è tra NIF, partita IVA spagnola e NIF-IVA?",
@@ -350,6 +355,10 @@ export const pagesIt: IntlPageInput[] = [
       {
         label: "Agencia Tributaria, guida al modello 036: registro degli operatori intracomunitari (in spagnolo)",
         url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/capitulo-06-impuesto-sobre-valor-anadido/registros/registro-operadores-intracomunitarios.html",
+      },
+      {
+        label: "Agencia Tributaria, NIF e documentazione delle entità straniere (in spagnolo)",
+        url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/anexos/anexo-01-solicitud-nif-documentacion-aportar/documentacion-solicitud-nif-personas-juridicas-entidades/entidades-extranjeras-sucursales-establecimientos-permanentes-espana.html",
       },
       {
         label: "Agencia Tributaria, identificazione delle imprese non stabilite ai fini IVA (in spagnolo)",

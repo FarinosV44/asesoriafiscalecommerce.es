@@ -7,7 +7,7 @@ export const marketplaces = [
   mk({
     slug: "amazon-fba",
     navLabel: "Amazon FBA",
-    metaTitle: "IVA en Amazon FBA: asesoría fiscal y gestoría para vendedores",
+    metaTitle: "IVA en Amazon FBA: asesoría y gestoría para vendedores",
     metaDescription:
       "IVA en Amazon FBA para vendedores: registros en cada país con stock, OSS, informes de transacciones, EPR y GPSR, con asesoría fiscal y jurídica.",
     eyebrow: "Marketplace · Amazon FBA",
@@ -48,7 +48,7 @@ export const marketplaces = [
     faqs: [
       {
         q: "¿Qué IVA se paga con Amazon FBA?",
-        a: "Depende de dónde esté el stock. Con stock en España, las ventas a clientes españoles llevan IVA español. Con stock en otro país necesitas número de IVA allí y declaras las ventas locales en ese país; el traslado desde España se declara como operación intracomunitaria en el modelo 349. Las ventas a consumidores de otros países desde stock español van con IVA español hasta 10.000 € al año y, por encima, por la OSS.",
+        a: "Depende de dónde esté el stock. Con stock en España, las ventas a clientes españoles llevan IVA español. Con stock en otro país necesitas número de IVA allí y declaras las ventas locales en ese país; el traslado desde España se declara como operación intracomunitaria en el modelo 349. Las ventas a consumidores de otros países de la UE son otro caso: si estás establecido solo en España y envías solo desde España, llevan IVA español hasta 10.000 € al año y, por encima, el IVA del país del cliente por la OSS. Ese umbral no se aplica a quien está establecido o tiene stock en otro país, ni a vendedores de fuera de la UE, donde el marketplace suele ser el proveedor presunto. Comprueba tu caso.",
       },
       {
         q: "¿Amazon me cobra y paga el IVA?",
@@ -63,7 +63,7 @@ export const marketplaces = [
     related: ["/blog/es-rentable-vender-en-amazon/", "/blog/facturas-amazon-iva/", "/marketplaces/amazon-paneuropeo/", "/soluciones/cuenta-amazon-suspendida/", "/servicios/iva-internacional/"],
     tools: ["calculadora-margen-marketplace", "evaluador-amazon-fba", "evaluador-oss-ioss"],
     quote: { services: ["vat", "tax"], channel: "amazon_fba" },
-    review: pending("UE"),
+    review: { ...pending("UE"), updatedAt: "2026-12-08" },
   }),
   mk({
     slug: "amazon-paneuropeo",

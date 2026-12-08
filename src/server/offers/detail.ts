@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OFFER_ITEM_KINDS, type OfferItemKind } from "@/lib/offers/totals";
 import { OFFER_INTERVALS, OFFER_STATUSES } from "./schema";
 
 /**
@@ -16,7 +17,7 @@ export const offerDetailSchema = z.object({
   recipient_name: ts,
   entity_id: z.string().nullable(),
   title: z.string(),
-  items: z.array(z.object({ description: z.string(), quantity: z.number(), unit_amount_cents: z.number() })),
+  items: z.array(z.object({ description: z.string(), quantity: z.number(), unit_amount_cents: z.number(), kind: z.enum(OFFER_ITEM_KINDS as [OfferItemKind, ...OfferItemKind[]]).optional(), periods: z.number().int().optional() })),
   amount_cents: z.number().int(),
   currency: z.string(),
   billing_interval: z.enum(OFFER_INTERVALS),

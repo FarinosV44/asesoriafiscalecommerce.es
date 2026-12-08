@@ -56,3 +56,14 @@ export function centsToInput(cents: number): string {
   if (!Number.isSafeInteger(cents) || cents < 0) return "";
   return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}`;
 }
+
+/**
+ * Lee un porcentaje escrito por una persona («10», «12,5», «7.25») y lo devuelve en puntos básicos enteros (1000, 1250, 725), o null si no
+ * es claro: de 0,01 a 99,99, como mucho dos decimales, coma o punto, sin signo ni símbolo.
+ */
+export function parsePercentBp(input: string): number | null {
+  const m = /^(\d{1,2})(?:[.,](\d{1,2}))?$/.exec(input.trim());
+  if (!m) return null;
+  const bp = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+  return bp >= 1 && bp <= 9999 ? bp : null;
+}

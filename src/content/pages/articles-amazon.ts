@@ -14,20 +14,21 @@ const zsvrRep = { label: "ZSVR, representante autorizado (PPWR, obligatorio desd
 const zsvrOnline = { label: "ZSVR, Verpackungsgesetz y comercio online", url: "https://www.verpackungsregister.org/en/knowledge-bases/mail-order-companies-and-online-retailers" };
 const zsvrRegistro = { label: "ZSVR, registro en LUCID", url: "https://www.verpackungsregister.org/en/registration/find-out-about-registrations" };
 const zsvrExhaustividad = { label: "ZSVR, declaración de exhaustividad", url: "https://www.verpackungsregister.org/en/system-participation-data-reporting/declaration-of-completeness" };
-const consejoPequenosProductores = {
-  label: "Consejo de la UE, acuerdo provisional sobre pequeños productores de envases (01/12/2026)",
-  url: "https://www.consilium.europa.eu/en/press/press-releases/2026/12/01/simplification-council-and-parliament-strike-deal-to-cut-red-tape-for-small-packaging-producers/",
+const bmukn = { label: "Ministerio federal alemán de Medio Ambiente (BMUKN), suspensión de la regla del representante autorizado (04/12/2026, en alemán)", url: "https://www.bundesumweltministerium.de/ME12010" };
+const packagingEurope = {
+  label: "Packaging Europe, acuerdo provisional sobre el representante autorizado de la PPWR (02/12/2026, en inglés)",
+  url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
 };
 
 export const amazonArticles = [
   art({
     slug: "como-vender-en-amazon",
     navLabel: "Cómo vender tus productos en Amazon desde España",
-    metaTitle: "Cómo vender en Amazon desde España: IVA, envases y venta en la UE",
+    metaTitle: "Cómo vender en Amazon desde España: IVA, envases y UE",
     metaDescription:
       "Cómo vender en Amazon desde España con tu empresa: cuenta en Seller Central, plan, FBA o FBM, costes, IVA y OSS al vender fuera, envases y GPSR, con checklist.",
     eyebrow: "Guía Amazon",
-    h1: "Cómo vender en Amazon desde España: guía paso a paso para vender aquí y en la UE",
+    h1: "Cómo vender en Amazon desde España: guía paso a paso para España y la UE",
     intro:
       "Para vender en Amazon desde España necesitas cuatro cosas: estar dado de alta como empresa o autónomo, una cuenta de vendedor verificada en Seller Central, un producto que puedas vender legalmente en su categoría y un plan logístico (FBA o envío propio). Lo que más problemas da no es el alta, sino lo que viene después, sobre todo si vendes a otros países: IVA y OSS, envases en cada país, seguridad de producto y márgenes mal calculados.",
     highlights: [
@@ -73,7 +74,7 @@ export const amazonArticles = [
           head: ["Situación", "IVA", "Envases (EPR)", "Seguridad de producto"],
           rows: [
             ["Stock en España, clientes en España", "IVA español en tus declaraciones", "Registro de productores en España", "GPSR y normativa sectorial"],
-            ["Stock en España, clientes en otros países UE", "IVA español hasta 10.000 €; después OSS o registro", "EPR en cada país de destino", "GPSR y etiquetado en el idioma del país"],
+            ["Stock en España, clientes en otros países UE", "Si solo estás establecido en España: IVA español hasta 10.000 € y después OSS", "EPR en cada país de destino", "GPSR y etiquetado en el idioma del país"],
             ["Stock en almacenes de otros países", "Número de IVA en cada país con stock", "EPR en cada país", "GPSR y normativa sectorial"],
           ],
         },
@@ -122,7 +123,7 @@ export const amazonArticles = [
       },
       {
         q: "¿Cómo vender en Amazon desde España a otros países de Europa?",
-        a: "Desde Seller Central puedes abrir otros marketplaces europeos. Las ventas a consumidores de otros países de la UE llevan IVA español hasta 10.000 € al año y, por encima, el IVA de cada país por la OSS. Si Amazon guarda tu stock fuera, necesitas número de IVA en ese país. Los envases y el GPSR se cumplen país por país. El detalle está en la guía de requisitos para vender en Amazon en Europa.",
+        a: "Desde Seller Central puedes abrir otros marketplaces europeos. Si estás establecido solo en España y envías solo desde aquí, las ventas a consumidores de otros países de la UE llevan IVA español hasta 10.000 € al año y, por encima, el IVA de cada país por la OSS; ese umbral no se aplica a quien está establecido o tiene stock en otro país, ni a vendedores de fuera de la UE. Si Amazon guarda tu stock fuera, necesitas número de IVA en ese país. Los envases se cumplen país por país; el GPSR es un único reglamento de la UE y solo cambia el idioma exigido. El detalle está en la guía de requisitos para vender en Amazon en Europa.",
       },
     ],
     sources: [S.amazonSell, S.amazonRegister, S.amazonPricing, S.amazonCompliance, S.gpsr, S.rdEnvases],
@@ -708,7 +709,7 @@ export const amazonArticles = [
   art({
     slug: "requisitos-vender-amazon-alemania",
     navLabel: "Requisitos para vender en Amazon Alemania desde España",
-    metaTitle: "Vender en Amazon Alemania desde España: IVA, LUCID y representante",
+    metaTitle: "Vender en Amazon Alemania desde España: IVA y LUCID",
     metaDescription:
       "Qué necesitas para vender en Amazon Alemania desde España: IVA alemán u OSS, LUCID y sistema dual, representante autorizado de envases, RAEE, pilas y GPSR.",
     eyebrow: "Guía Amazon · Alemania",
@@ -731,7 +732,7 @@ export const amazonArticles = [
           caption: "Vender en Amazon.de desde España: obligaciones según el stock",
           head: ["Situación", "IVA", "Envases", "Producto"],
           rows: [
-            ["Envías desde España a consumidores alemanes (FBM o red europea de logística)", "IVA español hasta 10.000 € de ventas a distancia en la UE; por encima, IVA alemán por la OSS", "LUCID, sistema dual y representante autorizado", "Aparatos eléctricos, pilas y GPSR según el producto"],
+            ["Envías desde España a consumidores alemanes (FBM o red europea de logística)", "Si estás establecido solo en España: IVA español hasta 10.000 € de ventas a distancia en la UE y, por encima, IVA alemán por la OSS", "LUCID, sistema dual y representante autorizado", "Aparatos eléctricos, pilas y GPSR según el producto"],
             ["Stock en Alemania (por ejemplo, Pan-europeo)", "Número de IVA alemán y declaraciones en Alemania; la OSS no cubre estas ventas", "LUCID, sistema dual y representante autorizado", "Aparatos eléctricos, pilas y GPSR según el producto"],
           ],
         },
@@ -739,7 +740,7 @@ export const amazonArticles = [
       {
         h2: "IVA: OSS o número de IVA alemán",
         body: [
-          "Si envías desde España a consumidores alemanes, esas ventas suman con las del resto de la UE: hasta 10.000 € al año se aplica el IVA español y, por encima, el IVA alemán, que se declara en España por la OSS con el modelo 369 sin registrarte en Alemania.",
+          "Si estás establecido solo en España y envías solo desde aquí a consumidores alemanes, esas ventas suman con las del resto de la UE: hasta 10.000 € al año se aplica el IVA español y, por encima, el IVA alemán, que se declara en España por la OSS con el modelo 369 sin registrarte en Alemania. Ese umbral no vale para vendedores de fuera de la UE, donde el marketplace suele ser el proveedor presunto, ni para quien tiene establecimientos o stock en otros países.",
           "Si el stock está en Alemania, las ventas a clientes alemanes son operaciones internas alemanas. Necesitas número de IVA alemán, que gestiona una oficina tributaria asignada a las empresas españolas, y declaraciones allí. La OSS no cubre las ventas desde un almacén situado en el país del cliente. Además, cada traslado de tu stock de España a Alemania es una operación intracomunitaria que se declara en España en el modelo 349.",
         ],
         cta: { text: "Para declarar los traslados de stock tienes que estar en el ROI:", label: "Cómo se pide el alta en el ROI", href: "/blog/alta-en-el-roi/" },
@@ -750,8 +751,8 @@ export const amazonArticles = [
           "La ley alemana trata como productor a quien vende envases vacíos o productos envasados a usuarios finales en Alemania, también si envía desde España. El primer paso es el registro en LUCID, el registro de la Zentrale Stelle: es gratuito, lo hace el propio productor y no se puede delegar, y los marketplaces comprueban que existe antes de dejarte vender.",
           "El segundo es el sistema dual. Los envases que acaban en hogares requieren participar en un sistema, y el embalaje de envío siempre está sujeto a esa participación, sin excepciones: cuentan las cajas y los rellenos con los que mandas cada pedido, no solo el envase del producto. El sistema cobra según material y peso.",
           "El tercero es nuevo. Desde el 12 de agosto de 2026, una empresa con sede en el extranjero y sin sucursal en Alemania que vende envases vacíos o productos envasados directamente a usuarios finales alemanes tiene que designar un representante autorizado. Debe tener domicilio o sucursal en Alemania, firmar un contrato escrito en alemán (solo se puede designar uno) y constar en LUCID desde el primer registro; si ya estabas registrado, LUCID te lo pide al entrar. Asume las obligaciones de responsabilidad ampliada del productor, salvo el registro en LUCID, que sigue siendo tuyo.",
-          "El 1 de diciembre de 2026 el Consejo y el Parlamento Europeo alcanzaron un acuerdo provisional que suspendería esa obligación para los productores que pongan menos de una tonelada de envases al año en un Estado miembro, hasta el 1 de enero de 2032 o hasta que se acuerde antes un régimen completo de responsabilidad ampliada en la futura normativa de economía circular. Los Estados podrán eximir además a las microempresas, y la autoridad nacional podrá exigir el representante si detecta incumplimientos o fraccionamiento para aprovechar la exención. El acuerdo todavía tiene que ser refrendado y adoptado formalmente: hasta que se publique no es derecho aplicable, y las páginas de la ZSVR que consultamos el 8 de diciembre de 2026 todavía no prevén excepciones.",
-          "La declaración de exhaustividad (Vollständigkeitserklärung) solo la presentan quienes superan al año 80 toneladas de vidrio, 50 de papel y cartón o 30 de envases ligeros, con fecha límite del 15 de mayo del año siguiente.",
+          "A comienzos de diciembre de 2026, el Consejo y el Parlamento Europeo alcanzaron un acuerdo provisional para suspender la obligación del representante autorizado a los productores que pongan menos de una tonelada de envases al año en un Estado miembro. Está pendiente de adopción formal y publicación: hasta entonces no es derecho aplicable, y las páginas de la ZSVR que consultamos el 8 de diciembre de 2026 todavía no prevén excepciones.",
+          "La declaración de exhaustividad (Vollständigkeitserklärung) la presentan quienes alcanzan o superan al año 80 toneladas de vidrio, 50 de papel y cartón o 30 de envases ligeros, con fecha límite del 15 de mayo del año siguiente. La ZSVR puede exigirla en cualquier momento, aunque no se lleguen a esos umbrales.",
         ],
         cta: { text: "¿Amazon te ha pedido el número de LUCID?", label: "Mira cómo resolverlo", href: "/soluciones/registro-lucid-alemania/" },
       },
@@ -784,11 +785,11 @@ export const amazonArticles = [
     faqs: [
       {
         q: "¿Puedo vender en Amazon Alemania desde España sin número de IVA alemán?",
-        a: "Sí, si el stock sale de España y vendes a consumidores: IVA español hasta 10.000 € de ventas a distancia en toda la UE y, por encima, IVA alemán por la OSS. Si Amazon guarda tu stock en Alemania, necesitas el número de IVA alemán.",
+        a: "Sí, si estás establecido solo en España, el stock sale de aquí y vendes a consumidores: IVA español hasta 10.000 € de ventas a distancia en toda la UE y, por encima, IVA alemán por la OSS. Si Amazon guarda tu stock en Alemania, o tu empresa está fuera de España o de la UE, el caso es otro y necesitas revisar el número de IVA alemán.",
       },
       {
         q: "¿Necesito un representante autorizado en Alemania para vender en Amazon.de?",
-        a: "Si tu empresa tiene sede fuera de Alemania, no tiene sucursal allí y vende envases o productos envasados a usuarios finales alemanes, sí: es obligatorio desde el 12 de agosto de 2026. El acuerdo provisional del 1 de diciembre de 2026 exoneraría a quien ponga menos de una tonelada de envases al año, pero todavía no es derecho vigente.",
+        a: "Si tu empresa tiene sede fuera de Alemania, no tiene sucursal allí y vende envases o productos envasados a usuarios finales alemanes, sí: es obligatorio desde el 12 de agosto de 2026. Un acuerdo provisional de comienzos de diciembre de 2026 suspendería la obligación para quien ponga menos de una tonelada de envases al año en un Estado miembro, pero está pendiente de adopción formal y publicación y todavía no es derecho aplicable.",
       },
       {
         q: "¿Puedo registrarme en LUCID yo mismo?",
@@ -799,13 +800,13 @@ export const amazonArticles = [
         a: "El registro no tiene umbral mínimo. Algunas obligaciones de declaración adicionales dependen de volúmenes.",
       },
     ],
-    sources: [S.lucid, zsvrRegistro, zsvrRep, zsvrOnline, zsvrExhaustividad, consejoPequenosProductores, S.ppwr, S.stiftungEar, S.bzst, S.amazonCompliance, S.gpsr, S.ossPortal],
+    sources: [S.lucid, zsvrRegistro, zsvrRep, zsvrOnline, zsvrExhaustividad, bmukn, packagingEurope, S.ppwr, S.stiftungEar, S.bzst, S.amazonCompliance, S.gpsr, S.ossPortal],
     related: ["/paises/alemania/", "/soluciones/registro-lucid-alemania/", "/blog/requisitos-vender-amazon-europa/", "/blog/stock-amazon-otros-paises-iva/", "/blog/alta-en-el-roi/"],
     tools: ["evaluador-epr-envases", "evaluador-amazon-fba"],
     quote: { services: ["epr", "vat"], markets: ["DE"], channel: "amazon_paneu" },
     review: {
       ...amazonReview(
-        "Comprobar § 9 VerpackG (registro indelegable) y oficina tributaria competente para empresas españolas. Actualizado el 08/12/2026: representante autorizado (ZSVR, desde el 12/08/2026), embalaje de envío siempre sujeto al sistema dual y declaración de exhaustividad (15 de mayo; 80, 50 y 30 toneladas) leídos en verpackungsregister.org. El acuerdo provisional del Consejo y el Parlamento (01/12/2026) se verificó con el resumen de la nota del Consejo y la prensa sectorial: la página del Consejo responde 403 al lector automático. No verificado: que la exención alcance solo a productores establecidos en la UE, ElektroG/EAR y pilas (se mantiene el texto anterior) y la obligación de ficha en alemán.",
+        "Comprobar § 9 VerpackG (registro indelegable) y oficina tributaria competente para empresas españolas. Actualizado el 08/12/2026: representante autorizado (ZSVR, desde el 12/08/2026), embalaje de envío siempre sujeto al sistema dual y declaración de exhaustividad (15 de mayo; 80, 50 y 30 toneladas) leídos en verpackungsregister.org. El acuerdo provisional de diciembre de 2026 se cita solo con lo leído en el comunicado del BMUKN (04/12/2026) y en Packaging Europe (02/12/2026); la nota del Consejo no se pudo abrir (403) y no se cita. No verificado: ElektroG/EAR y pilas (se mantiene el texto anterior) y la obligación de ficha en alemán.",
       ),
       updatedAt: "2026-12-08",
     },

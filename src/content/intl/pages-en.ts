@@ -34,7 +34,7 @@ export const pagesEn: IntlPageInput[] = [
         body: [
           "Royal Decree 1055/2022 defines the producer as whoever first places packaged products on the Spanish market, including sellers established in another country who sell at a distance to Spanish end users. Those producers can meet their obligations through an authorised representative established in Spain.",
           "Regulation (EU) 2025/40, applicable since 12 August 2026, requires producers that make packaging available for the first time in a Member State where they are not established to appoint an authorised representative for EPR there by written mandate (Article 45). The Spanish Ministry's interpretive note of July 2026 confirms that a manufacturer established abroad that sells directly to end users in Spain must appoint one. If you sell to a Spanish importer or distributor, that company is usually the producer instead.",
-          "In practice the representative needs a Spanish tax ID and acts through a representative digital certificate or the electronic register of powers of attorney. A branch is not enough; a Spanish subsidiary avoids the need. A European Commission proposal to suspend part of this obligation is still being discussed and is not law today.",
+          "In practice the representative needs a Spanish tax ID and acts through a representative digital certificate or the electronic register of powers of attorney. A branch is not enough; a Spanish subsidiary avoids the need. In early December 2026 the Council and the European Parliament reached a provisional agreement to suspend the authorised representative obligation for producers that place less than one tonne of packaging per year on the market of a Member State. It still needs formal adoption and publication and is not applicable law today.",
         ],
       },
       {
@@ -99,12 +99,17 @@ export const pagesEn: IntlPageInput[] = [
       { label: "Regulation (EU) 2025/40 on packaging and packaging waste (EUR-Lex)", url: SRC.ppwr },
       { label: "Producer Register, packaging section (MITECO, in Spanish)", url: SRC.miteco },
       { label: "Royal Decree 110/2015 on electrical and electronic equipment (BOE)", url: SRC.raee },
+      { label: "German Federal Environment Ministry (BMUKN), suspension of the authorised representative rule (04/12/2026, in German)", url: "https://www.bundesumweltministerium.de/ME12010" },
+      {
+        label: "Packaging Europe, provisional agreement on the PPWR authorised representative rules (02/12/2026)",
+        url: "https://www.packagingeurope.com/eu-council-and-parliament-simplify-ppwrs-authorized-representative-rules/",
+      },
     ],
     esPath: "/servicios/representante-autorizado-epr/",
     related: ["packaging", "gpsr", "amazon"],
     esTools: ["evaluador-epr-envases"],
     quote: { service: "epr", need: "epr-rep" },
-    review: pendingIntl("Confirm RD 1055/2022 article on representatives of foreign producers and PPWR phase-in dates. Confirm capacity to act as authorised representative."),
+    review: { ...pendingIntl("Confirm RD 1055/2022 article on representatives of foreign producers and PPWR phase-in dates. Confirm capacity to act as authorised representative."), updatedAt: "2026-12-08" },
   },
   {
     key: "packaging",
@@ -311,7 +316,7 @@ export const pagesEn: IntlPageInput[] = [
     slug: "fiscal-representative-spain",
     navLabel: "Fiscal representative",
     keyword: "fiscal representative Spain / fiscal representation Spain",
-    metaTitle: "Fiscal representation in Spain: when you need a VAT representative",
+    metaTitle: "Fiscal representation in Spain: when you need one",
     metaDescription:
       "Fiscal representation in Spain: when a fiscal representative is mandatory for VAT, when it is optional, and how we review your case before taking the role.",
     eyebrow: "Spain · Fiscal representation",
@@ -405,7 +410,7 @@ export const pagesEn: IntlPageInput[] = [
     related: ["vat", "epr-rep", "amazon"],
     esTools: ["evaluador-representante-fiscal", "evaluador-fiscalidad-internacional"],
     quote: { service: "rep", need: "fiscal-rep" },
-    review: pendingIntl("Confirm art. 164.Uno.7.º LIVA wording, UK position after Brexit and guarantee policy. Confirm capacity to act as fiscal representative."),
+    review: { ...pendingIntl("Confirm art. 164.Uno.7.º LIVA wording, UK position after Brexit and guarantee policy. Confirm capacity to act as fiscal representative."), updatedAt: "2026-12-08" },
   },
   {
     key: "gpsr",
@@ -692,6 +697,6 @@ export const pagesEn: IntlPageInput[] = [
     related: ["vat", "packaging", "gpsr"],
     esTools: ["evaluador-amazon-fba", "evaluador-obligaciones-ecommerce"],
     quote: { service: "marketplace", need: "amazon" },
-    review: pendingIntl("Confirm Pan-EU storage countries and Amazon-collected VAT cases."),
+    review: { ...pendingIntl("Confirm Pan-EU storage countries and Amazon-collected VAT cases."), updatedAt: "2026-12-08" },
   },
 ];
