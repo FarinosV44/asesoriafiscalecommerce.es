@@ -16,7 +16,7 @@ const dev = process.env.NODE_ENV === "development";
  * src/proxy.ts una política estricta con nonce que SUSTITUYE a esta cabecera. `analytics: true` abre los orígenes de
  * Google Analytics, que el cargador solo usa tras el consentimiento. upgrade-insecure-requests solo en producción.
  */
-const csp = buildCsp({ dev, production: !isStaging, analytics: true });
+const csp = buildCsp({ dev, production: !isStaging, analytics: true, avatars: true });
 // Los widgets de /embed/ se pueden insertar en cualquier web y no cargan analítica (SiteChrome la quita).
 const embedCsp = buildCsp({ dev, production: !isStaging, frameAncestors: "*" });
 

@@ -41,6 +41,8 @@ export interface CspOptions {
   supabaseUrl?: string;
   /** Orígenes de Google Analytics (gtag). Las rutas de isAnalyticsExcludedPath nunca los llevan. */
   analytics?: boolean;
+  /** Foto de la cuenta de Google en la cabecera pública con sesión (img-src). Solo las páginas públicas; por defecto, cerrado. */
+  avatars?: boolean;
   /** `*` solo para los widgets de /embed/, que se insertan en webs de terceros. */
   frameAncestors?: "'none'" | "*";
 }
@@ -49,6 +51,8 @@ export interface CspOptions {
 const GA_SCRIPT = "https://www.googletagmanager.com";
 const GA_CONNECT = "https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com";
 const GA_IMG = "https://www.googletagmanager.com https://*.google-analytics.com";
+/** Foto de la cuenta de Google en la cabecera pública con sesión (solo la sirve el CDN de avatares de Google). */
+const GOOGLE_AVATAR_IMG = "https://*.googleusercontent.com";
 
 /** Destinos permitidos para formularios: el propio sitio, Stripe Checkout y el portal de facturación. */
 const FORM_ACTION = "'self' https://checkout.stripe.com https://billing.stripe.com";
@@ -70,6 +74,7 @@ export function buildCsp({
   production,
   supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL,
   analytics = false,
+  avatars = false,
   frameAncestors = "'none'",
 }: CspOptions): string {
   if (nonce !== undefined && !/^[A-Za-z0-9+/]+={0,2}$/.test(nonce)) {
@@ -89,7 +94,7 @@ export function buildCsp({
     script,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob:${analytics ? ` ${GA_IMG}` : ""}`,
+    `img-src 'self' data: blob:${avatars ? ` ${GOOGLE_AVATAR_IMG}` : ""}${analytics ? ` ${GA_IMG}` : ""}`,
     "font-src 'self' data:",
     `connect-src 'self'${supabase ? ` ${supabase}` : ""}${analytics ? ` ${GA_CONNECT}` : ""}`,
     `frame-ancestors ${frameAncestors}`,
