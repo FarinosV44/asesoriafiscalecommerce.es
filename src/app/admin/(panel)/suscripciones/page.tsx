@@ -58,7 +58,7 @@ export default async function AdminSubscriptions({ searchParams }: Props) {
         {page.rows.length === 0 ? (
           <EmptyState title="Ninguna suscripción con este filtro">Las cuentas gratuitas sin suscripción no aparecen aquí: están en Usuarios.</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Suscripciones, desplazable">
             <table>
               <thead>
                 <tr>

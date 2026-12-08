@@ -3,10 +3,9 @@
 --
 -- Quita public.offer_record_service_payment, public.offer_record_initiated_refund, public.offer_note_unlinked_session y la tabla
 -- app_private.offer_initiated_refunds; devuelve offer_mark_refunded y offer_lookup_by_stripe a su definición de 20261206110000_offers.sql
--- (copiada tal cual); y rehace email_log_kind_check con la lista EXPLÍCITA de tipos anterior a O3 (la de 20261206167000_offers_o2.sql más
--- case_opened de 20261207160000_services.sql), sin reemplazos de texto. Si después de O3 se añade otro tipo, su migración debe
--- revertirse antes que esta. Se niega si email_log tiene filas de tipos que no estén en esa lista (rollback_blocked): habría que borrarlas
--- o conservarlas antes, a mano. Las filas de service_payments creadas por el webhook se quedan (son cobros reales); las devoluciones
+-- (copiada tal cual); y quita de email_log_kind_check solo sus dos tipos (offer_accepted y offer_paid), sin tocar los de otras unidades.
+-- Se niega si email_log tiene filas de esos dos tipos (rollback_blocked): habría que borrarlas o conservarlas antes, a mano. Las filas de
+-- service_payments creadas por el webhook se quedan (son cobros reales); las devoluciones
 -- iniciadas por el webhook se pierden con su tabla (siguen en Stripe y en app_private.offer_refunds las que ya llegaron).
 -- No está en supabase/migrations a propósito: el CLI nunca la ejecuta; se lanza a mano en el editor SQL y se borra la fila de la migración
 -- de supabase_migrations.schema_migrations si se va a volver a aplicar. Idempotente. Probada en PGlite: tests/unit/offers-o3-flow.test.ts.
@@ -14,16 +13,23 @@
 begin;
 
 do $$
+declare
+  v_def text;
 begin
-  if exists (select 1 from public.email_log where kind not in ('welcome', 'login_alert', 'password_changed', 'mfa_enabled', 'mfa_disabled', 'auth_signup', 'auth_recovery', 'deadline_reminder', 'document_expiry', 'service_payment_received', 'service_payment_refunded', 'entity_invite', 'offer_sent', 'case_opened')) then
-    raise exception 'rollback_blocked: email_log tiene filas de tipos posteriores a O2/D9 (offer_accepted, offer_paid u otros)';
+  if exists (select 1 from public.email_log where kind in ('offer_accepted', 'offer_paid')) then
+    raise exception 'rollback_blocked: email_log tiene filas de offer_accepted u offer_paid; borra o conserva esas filas antes (a mano)';
+  end if;
+  -- Quita SOLO sus dos tipos del check vigente (mismo patrón que 20261207160000_services.down.sql): los tipos de otras unidades que se
+  -- hayan añadido después (por ejemplo registration_phase) se conservan. Idempotente.
+  select pg_get_constraintdef(c.oid) into v_def
+    from pg_constraint c where c.conrelid = 'public.email_log'::regclass and c.conname = 'email_log_kind_check';
+  if v_def is not null and (position('offer_accepted' in v_def) > 0 or position('offer_paid' in v_def) > 0) then
+    v_def := replace(v_def, '''offer_accepted''::text, ', '');
+    v_def := replace(v_def, '''offer_paid''::text, ', '');
+    alter table public.email_log drop constraint email_log_kind_check;
+    execute format('alter table public.email_log add constraint email_log_kind_check %s', v_def);
   end if;
 end $$;
-
-alter table public.email_log drop constraint if exists email_log_kind_check;
-alter table public.email_log add constraint email_log_kind_check check (kind in (
-  'welcome', 'login_alert', 'password_changed', 'mfa_enabled', 'mfa_disabled', 'auth_signup', 'auth_recovery', 'deadline_reminder', 'document_expiry', 'service_payment_received', 'service_payment_refunded', 'entity_invite', 'offer_sent', 'case_opened'
-));
 
 drop function if exists public.offer_record_service_payment(uuid, text, integer);
 drop function if exists public.offer_record_initiated_refund(uuid, text, text, text, text);

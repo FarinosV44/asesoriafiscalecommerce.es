@@ -55,7 +55,7 @@ export default async function AdminRequests({ searchParams }: Props) {
         {page.rows.length === 0 ? (
           <EmptyState title="Ninguna solicitud de encargo con este filtro">Cuando alguien pida un encargo, aparecerá aquí.</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Solicitudes de encargo, desplazable">
             <table>
               <thead>
                 <tr>
