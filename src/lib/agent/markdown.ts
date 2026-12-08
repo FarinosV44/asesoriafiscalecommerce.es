@@ -8,6 +8,7 @@ import { getToolEn, quotePathEn, TOOLS_EN_HUB, type ToolEn } from "@/content/int
 import { getTool, type Tool } from "@/content/tools";
 import { sisterLive, sisterUrl } from "@/lib/sister";
 import { intlPages, intlPath } from "@/content/intl";
+import { ui } from "@/content/intl/ui";
 import type { IntlPage } from "@/content/intl/types";
 import { enPages, enPathOf } from "@/content/intl/en-content";
 import { agentCatalog, hubChildren, toolsIndexable, type AgentPage } from "./catalog";
@@ -95,22 +96,23 @@ function toolEnMd(t: ToolEn, path: string): string[] {
 
 /** Markdown de una página de servicio de un idioma extranjero (src/content/intl). Las etiquetas fijas van en inglés; el cuerpo, en el idioma de la página. */
 function intlMd(p: IntlPage, path: string): string[] {
+  const t = ui[p.locale];
   const out = [`# ${p.h1}`, "", `> ${p.intro}`, ""];
   if (p.highlights.length) out.push(...p.highlights.map((h) => `- ${h}`), "");
-  out.push("## Who it is for", "", ...p.forWhom.map((x) => `- ${x}`), "");
+  out.push(`## ${t.forWhomTitle}`, "", ...p.forWhom.map((x) => `- ${x}`), "");
   for (const s of p.sections) {
     out.push(`## ${s.h2}`, "", ...s.body.flatMap((b) => [b, ""]));
     if (s.bullets) out.push(...s.bullets.map((b) => `- ${b}`), "");
   }
-  out.push("## Scope", "", ...p.scope.map((x) => `- ${x}`), "");
-  out.push("## Process", "", ...p.process.map((s, i) => `${i + 1}. **${s.title}** ${s.text}`), "");
+  out.push(`## ${t.scopeTitle}`, "", ...p.scope.map((x) => `- ${x}`), "");
+  out.push(`## ${t.processTitle}`, "", ...p.process.map((s, i) => `${i + 1}. **${s.title}** ${s.text}`), "");
   if (p.modalities?.length) out.push("## Ways to engage us", "", ...p.modalities.map((m) => `- **${m.name}** ${m.text}`), "");
   if (p.outcomes?.length) out.push("## What you get", "", ...p.outcomes.map((x) => `- ${x}`), "");
-  out.push("## Documents usually requested", "", ...p.documents.map((x) => `- ${x}`), "");
-  out.push("## What this service is not", "", p.notThis, "", p.provider, "");
-  out.push("## FAQ", "");
+  out.push(`## ${t.documentsTitle}`, "", ...p.documents.map((x) => `- ${x}`), "");
+  out.push(`## ${t.notThisTitle}`, "", p.notThis, "", `## ${t.providerTitle}`, "", p.provider, "");
+  out.push(`## ${t.faqTitle}`, "");
   for (const f of p.faqs) out.push(`### ${f.q}`, "", f.a, "");
-  out.push("## Sources", "", ...p.sources.map((s) => `- [${s.label}](${s.url})`), "");
+  out.push(`## ${t.sourcesTitle}`, "", ...p.sources.map((s) => `- [${s.label}](${s.url})`), "");
   const reviewed = p.review.status === "approved" && p.review.legal === "approved" && p.review.linguistic === "approved";
   out.push(`Last updated: ${formatBlogDate(p.review.updatedAt, "en")} · Status: ${reviewed ? "reviewed by a lawyer" : "pending legal review"}`, "", `URL: ${site.url}${path}`, "");
   return out;
@@ -177,7 +179,7 @@ const ES_GROUPS: { title: string; kinds: string[] }[] = [
  */
 export function llmsTxt(): string {
   const cat = agentCatalog();
-  const md = (p: { path: string; title: string; description: string }) => `- [${p.title}](${site.url}/api/md${p.path}): ${p.description}`;
+  const md = (p: { path: string; title: string; description: string }) => `- [${p.title}](${site.url}/api/md${p.path === "/" ? "/index/" : p.path}): ${p.description}`;
   const section = (title: string, items: AgentPage[]) => (items.length ? [`## ${title}`, "", ...items.map(md), ""] : []);
   const english = cat.filter((p) => p.lang === "en");
   const grouped = new Set<string>();
@@ -193,9 +195,9 @@ export function llmsTxt(): string {
   return [
     `# ${site.name}`,
     "",
-    `> European Commerce Compliance (ECC) advises foreign and EU e-commerce companies, sellers and brands on selling legally in Spain and Europe: Spanish VAT registration and fiscal representation, OSS and IOSS, Amazon FBA, packaging, WEEE and battery EPR, the GPSR responsible person, product compliance and e-commerce legal services. B2B, quote-based. Legal backing: ${site.legalBacking}. Contact: ${site.phone}, ${site.email}.`,
+    `> European Commerce Compliance (ECC) advises foreign and EU e-commerce companies, sellers and brands on selling legally in Spain and Europe: Spanish VAT registration and fiscal representation, OSS and IOSS, Amazon FBA, packaging, WEEE and battery EPR, the GPSR responsible person, product compliance and e-commerce legal services. B2B, with published fees and plans and closed quotes for bespoke work. Legal backing: ${site.legalBacking}. Contact: ${site.phone}, ${site.email}.`,
     "",
-    "English is the first language of this site. The main entry points are listed under the English sections below: the home page (/en/), the service pages (VAT registration, fiscal representative, EPR, GPSR, Amazon), countries, marketplaces, solutions, the free tools, the blog, plans, the quote form and contact. Pages in French, German, Italian and Dutch and the Spanish originals are listed after them.",
+    "English is the first language of this site. The English pages are listed first, in the sections below. Pages in French, German, Italian and Dutch and the Spanish originals are listed after them.",
     "Every link points to the Markdown version of a page. Any page of the site also answers in Markdown when requested with `Accept: text/markdown`.",
     `Read-only MCP server: ${site.url}/api/mcp/ (server card at ${site.url}/.well-known/mcp/server-card.json).` +
       // Las comprobaciones de cumplimiento solo se anuncian cuando están publicadas (D-021).

@@ -33,12 +33,12 @@ afterEach(() => {
 });
 
 const pathOf = (url: string) => new URL(url).pathname;
-/** Las rutas que lista llms.txt, deshaciendo el prefijo /api/md/ (la portada es /api/md/). */
+/** Las rutas que lista llms.txt, deshaciendo el prefijo /api/md/ (la portada es /api/md/index/). */
 const llmsPaths = (txt: string) =>
   [...txt.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)]
     .map((m) => pathOf(m[1]))
     .filter((p) => p.startsWith("/api/md/"))
-    .map((p) => p.slice("/api/md".length));
+    .map((p) => (p === "/api/md/index/" ? "/" : p.slice("/api/md".length)));
 
 const modes = [
   { name: "abierto (HOLD_UNREVIEWED=false)", holdUnreviewed: false, rulesApproved: false },
