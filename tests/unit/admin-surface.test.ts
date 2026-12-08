@@ -131,6 +131,10 @@ const SERVER_ADMIN_EXCEPTIONS: { file: string; module: string }[] = [
   { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/facts" },
   // Los textos de la opción viven en un módulo solo de servidor (no en auth-copy, que va al navegador de todos); solo los lee la pantalla del desafío.
   { file: "app/(plataforma)/(acceso)/acceso/mfa/page.tsx", module: "server/admin/backup-copy" },
+  // «Volver al superadmin» del área privada (D-094): componente de SERVIDOR que solo emite el enlace si isAdminViewer() dice que es un
+  // administrador verificado (sesión + la MISMA decisión pura decideAdminAccess; nunca redirige, nunca lanza, sin service_role). A un
+  // no-admin no se le entrega nada (tests/unit/admin-back-link.test.ts). Es el único acceso de la web/plataforma a la administración.
+  { file: "components/app/AdminBackLink.tsx", module: "server/admin/viewer" },
   // La acción de la contraseña de emergencia (revisada en SERVICE_CLIENT_ALLOWED) decide con las mismas piezas puras y compara la contraseña.
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/access" },
   { file: "app/(plataforma)/(acceso)/acceso/mfa/backup-actions.ts", module: "server/admin/backup" },

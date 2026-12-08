@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { AccountCard } from "@/components/app/AccountCard";
+import { AdminBackLink } from "@/components/app/AdminBackLink";
 import { AppNav, MobileMenu } from "@/components/app/AppNav";
 import { EntitySwitcher } from "@/components/app/EntitySwitcher";
 import { Logo } from "@/components/brand/logo";
@@ -55,7 +56,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </a>
         <MobileMenu lang={lang} ctx={navCtx}>
           <AppNav lang={lang} ctx={navCtx} />
-          <div className="mt-6">{account}</div>
+          <div className="mt-6 grid gap-3">
+            <AdminBackLink />
+            {account}
+          </div>
         </MobileMenu>
       </header>
       {switcher && (
@@ -73,7 +77,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="flex-1 px-3 pt-2">
           <AppNav lang={lang} ctx={navCtx} />
         </div>
-        <div className="p-3">{account}</div>
+        <div className="grid gap-3 p-3">
+          <AdminBackLink />
+          {account}
+        </div>
       </aside>
       <main id="contenido" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 px-4 py-6 outline-none sm:px-8 sm:py-8 lg:px-10 lg:py-10 print:max-w-none print:p-0">
         {children}
