@@ -44,3 +44,39 @@ describe("sitemap, llms.txt y catálogo de agentes", () => {
     expect(paths(links).filter(isPlatform)).toEqual([]);
   });
 });
+
+// Lo que el visitante, los buscadores y los asistentes de IA deben poder leer (robots.txt, regla de coincidencia más larga; con empate, gana Allow).
+describe("robots.txt: rutas públicas abiertas", () => {
+  const rules = robotsTxt(true, "https://ecc.test")
+    .split("\n")
+    .map((l) => l.match(/^(Allow|Disallow): (\S+)$/))
+    .filter((m): m is RegExpMatchArray => m !== null)
+    .map((m) => ({ allow: m[1] === "Allow", prefix: m[2] }));
+  const canFetch = (path: string) => {
+    const hits = rules.filter((r) => path.startsWith(r.prefix));
+    const longest = Math.max(...hits.map((r) => r.prefix.length));
+    return hits.filter((r) => r.prefix.length === longest).some((r) => r.allow);
+  };
+  it.each([
+    "/",
+    "/blog/",
+    "/en/",
+    "/en/blog/",
+    "/en/vat-registration-spain/",
+    "/en/tools/vies-vat-number-checker/",
+    "/en/quote/",
+    "/og/en/",
+    "/594a6b0382998c76ad18c37a4f170e5b.txt",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/sitemap.xml",
+    "/api/md/en/vat-registration-spain/",
+    "/api/mcp/",
+    "/.well-known/mcp/server-card.json",
+  ])("permite %s", (p) => {
+    expect(canFetch(p)).toBe(true);
+  });
+  it.each(["/api/cron/housekeeping/", "/interno/solicitudes/", "/embed/x/", "/app/", "/admin/", "/acceso/"])("sigue cerrando %s", (p) => {
+    expect(canFetch(p)).toBe(false);
+  });
+});

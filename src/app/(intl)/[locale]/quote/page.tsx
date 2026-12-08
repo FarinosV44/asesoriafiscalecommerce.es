@@ -21,8 +21,8 @@ const page = enStaticByKey("quote");
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if ((await params).locale !== "en") return {};
   return meta({
-    title: "Request a quote for e-commerce tax and legal support | ECC",
-    description: "Request a quote for international VAT, OSS, EPR, GPSR or legal services for your online shop. Three steps, no sign-up, reply during office hours.",
+    title: page.meta!.title,
+    description: page.meta!.description,
     path: page.en,
     languages: enStaticAlternates(page),
     ogLocale: ogLocale.en,

@@ -20,8 +20,8 @@ const page = enStaticByKey("about");
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if ((await params).locale !== "en") return {};
   return meta({
-    title: "About us | European Commerce Compliance and Praetoria",
-    description: "European Commerce Compliance is Praetoria's service line for e-commerce companies: tax, EPR, product compliance and legal services.",
+    title: page.meta!.title,
+    description: page.meta!.description,
     path: page.en,
     languages: enStaticAlternates(page),
     ogLocale: ogLocale.en,

@@ -21,7 +21,7 @@ export const agentTools = [
     name: "list_pages",
     title: "Listar páginas",
     description:
-      "Lista las páginas públicas de European Commerce Compliance (servicios fiscales, IVA, OSS, EPR, GPSR y jurídicos para ecommerce en España y la UE; países; marketplaces; blog; herramientas gratuitas) con URL, título y resumen.",
+      "Lista las páginas públicas de European Commerce Compliance (servicios fiscales, IVA, OSS, EPR, GPSR y jurídicos para ecommerce en España y la UE; países; marketplaces; blog; herramientas gratuitas) con URL, idioma (lang: es, en, fr, de, it, nl), título y resumen.",
     inputSchema: {
       type: "object",
       properties: { kind: { type: "string", enum: kinds, description: "Tipo de página. Omítelo para todas." } },
@@ -197,7 +197,7 @@ export function complianceToolList(): ListedTool[] {
 }
 
 const instructionsBase =
-  "Read-only access to European Commerce Compliance: public content on e-commerce tax and legal obligations in Spain and the EU (in Spanish). General information, not legal or tax advice. No tool sends requests. / Acceso de solo lectura al contenido público sobre obligaciones fiscales y legales del comercio electrónico en España y la UE. Información general, no asesoramiento; las solicitudes las envía una persona desde la web.";
+  "Read-only access to European Commerce Compliance: public content on e-commerce tax and legal obligations in Spain and the EU (in English and Spanish, with service pages also in French, German, Italian and Dutch; each page has a lang field). General information, not legal or tax advice. No tool sends requests. / Acceso de solo lectura al contenido público sobre obligaciones fiscales y legales del comercio electrónico en España y la UE. Información general, no asesoramiento; las solicitudes las envía una persona desde la web.";
 const instructionsCompliance =
   " Compliance checks for international sellers are also available (English by default, lang=es for Spanish); the request_* tools only return a pre-filled link that a person must open, review and send. Never send names, email addresses or phone numbers. / También hay comprobaciones de cumplimiento para vendedores internacionales.";
 const instructions = (compliance: boolean) => instructionsBase + (compliance ? instructionsCompliance : "");
