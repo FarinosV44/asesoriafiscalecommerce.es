@@ -3,6 +3,8 @@ import { pageByPath } from "@/content/registry";
 import { hubAlternates, hubPath, intlAlternates, intlPages, intlPagesOf, intlPath, isIntlIndexable } from "@/content/intl";
 import { enAlternates, enAlternatesForEsPath, enHubAlternates, enHubPath, enKinds, enPages, enPathOf, esHubPath, esPathOfEn, isEnHubIndexable, isEnIndexable } from "@/content/intl/en-content";
 import { enStatic, enStaticAlternates } from "@/content/intl/en-static";
+import { enBlogAlternatesForEsPath, enBlogHubAlternates, enBlogPosts, enPostAlternates, enPostPath, EN_BLOG_HUB, ES_BLOG_HUB, esPostPath } from "@/content/intl/en-blog";
+import { esPairs } from "@/content/intl/blog-en";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intentPriority, intlLocales } from "@/content/intl/types";
 import { legalSitemapEntries } from "@/content/legal/visibility";
@@ -44,9 +46,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
     esAlternatesByPath.set(p.es, enStaticAlternates(p));
     esAlternatesByPath.set(p.en, enStaticAlternates(p)); // las inglesas que también están en el catálogo (llms.txt) salen una sola vez, aquí
   }
+  // Blog (D-098): el índice español declara el inglés si este se indexa; cada artículo español con gemelo, también.
+  const blogHubAlt = enBlogAlternatesForEsPath(ES_BLOG_HUB);
+  if (blogHubAlt) esAlternatesByPath.set(ES_BLOG_HUB, blogHubAlt);
+  for (const esSlug of Object.values(esPairs)) {
+    const alt = enBlogAlternatesForEsPath(esPostPath(esSlug));
+    if (alt) esAlternatesByPath.set(esPostPath(esSlug), alt);
+  }
   const catalog = agentCatalog();
+  const enBlogPaths = new Set<string>([EN_BLOG_HUB, ...enBlogPosts().map(enPostPath)]);
   const es = catalog
-    .filter((p) => !enToolPaths.has(p.path))
+    .filter((p) => !enToolPaths.has(p.path) && !enBlogPaths.has(p.path))
     .map((p) => {
       const content = pageByPath(p.path);
       const alternates = esAlternatesByPath.get(p.path);
@@ -57,6 +67,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
     .map((p) => {
       const t = toolsEn.find((x) => toolEnPath(x) === p.path);
       return { url: p.url, lastModified: t ? new Date(t.review.updatedAt) : now, alternates: { languages: t ? toolAlternates(t) : hubToolsAlternates() } };
+    });
+  // Blog inglés (D-098): el catálogo ya solo trae lo indexable. El índice declara el par con el español; cada artículo, el suyo
+  // (sin gemelo, ninguno: solo canónica propia).
+  const enBlog = catalog
+    .filter((p) => enBlogPaths.has(p.path))
+    .map((p) => {
+      const post = enBlogPosts().find((x) => enPostPath(x) === p.path);
+      if (!post) return { url: p.url, lastModified: now, alternates: { languages: enBlogHubAlternates() } };
+      const languages = enPostAlternates(post.slug);
+      return { url: p.url, lastModified: new Date(post.review.updatedAt), ...(Object.keys(languages).length ? { alternates: { languages } } : {}) };
     });
   const intl = intlPages.filter(isIntlIndexable).map((p) => ({
     url: `${site.url}${intlPath(p)}`,
@@ -73,5 +93,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     .filter((l) => intlPagesOf(l).filter((p) => intentPriority[p.key] === "P0").every(isIntlIndexable))
     .map((l) => ({ url: `${site.url}${hubPath(l)}`, lastModified: now, alternates: { languages: hubAlternates() } }));
   // Condiciones y encargo de tratamiento: borradores del letrado. Solo con la plataforma abierta o el texto aprobado (B1).
-  return [...es, ...hubs, ...intl, ...enContent, ...enStaticEntries, ...enTools, ...legalSitemapEntries()];
+  return [...es, ...hubs, ...intl, ...enContent, ...enStaticEntries, ...enTools, ...enBlog, ...legalSitemapEntries()];
 }

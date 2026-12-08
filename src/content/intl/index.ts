@@ -1,4 +1,5 @@
 import { indexUnreviewed, site } from "@/content/site";
+import { enBlogAlternatesForEsPath } from "./en-blog";
 import { enAlternatesForEsPath } from "./en-content";
 import { enStaticAlternatesForEsPath } from "./en-static";
 import { pagesDe } from "./pages-de";
@@ -49,7 +50,7 @@ export function intlAlternates(key: IntentKey): Record<string, string> {
 export function alternatesForEsPath(esPath: string): Record<string, string> | undefined {
   const group = intlPages.filter((p) => p.esPath === esPath);
   // Países, marketplaces y soluciones con versión inglesa propia (D-083): su ficha es la de src/content/intl/en-content.ts.
-  if (!group.length) return enAlternatesForEsPath(esPath) ?? enStaticAlternatesForEsPath(esPath);
+  if (!group.length) return enAlternatesForEsPath(esPath) ?? enStaticAlternatesForEsPath(esPath) ?? enBlogAlternatesForEsPath(esPath);
   // Mientras las versiones extranjeras no sean indexables, la página española no apunta a ellas.
   if (!group.every(isIntlIndexable)) return undefined;
   return intlAlternates(group[0].key);

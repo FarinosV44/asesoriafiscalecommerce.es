@@ -8,24 +8,39 @@ export function meta({
   index = true,
   languages,
   ogLocale = "es_ES",
+  image,
+  article,
 }: {
   title: string;
   description: string;
   path: string;
   index?: boolean;
-  /** hreflang: solo equivalentes reales (#40). Sin pasar, la página es solo española. */
+  /** hreflang: solo equivalentes reales (#40). Sin pasar, la página es solo española. Un objeto vacío no declara ninguno. */
   languages?: Record<string, string>;
   ogLocale?: string;
+  /** Ruta de una imagen propia de la página (1200 × 630). Sin ella, la imagen común `/og.png`. */
+  image?: string;
+  /** Artículo del blog: `og:type` = article con sus fechas (D-098). */
+  article?: { publishedTime: string; modifiedTime: string };
 }): Metadata {
   const url = `${site.url}${path}`;
   const allowIndex = isProduction && index;
+  const imageUrl = `${site.url}${image ?? "/og.png"}`;
   return {
     title: { absolute: title },
     description,
     alternates: { canonical: url, languages: languages ?? { "es-ES": url, "x-default": url } },
     robots: allowIndex ? { index: true, follow: true } : { index: false, follow: true },
-    openGraph: { title, description, url, siteName: site.name, locale: ogLocale, type: "website", images: [{ url: `${site.url}/og.png`, width: 1200, height: 630 }] },
-    twitter: { card: "summary_large_image", title, description },
+    openGraph: {
+      title,
+      description,
+      url,
+      siteName: site.name,
+      locale: ogLocale,
+      ...(article ? { type: "article" as const, publishedTime: article.publishedTime, modifiedTime: article.modifiedTime } : { type: "website" as const }),
+      images: [{ url: imageUrl, width: 1200, height: 630 }],
+    },
+    twitter: { card: "summary_large_image", title, description, ...(image ? { images: [imageUrl] } : {}) },
   };
 }
 

@@ -7,6 +7,7 @@
  */
 import type { HeaderCopy } from "@/components/layout/site-header";
 import type { NavItem, NavMenu } from "@/components/layout/nav-model";
+import { EN_BLOG_HUB, isEnBlogNavVisible } from "./en-blog";
 import { enPagesOf, enPathOf, type EnKind } from "./en-content";
 import { enStaticByKey } from "./en-static";
 import { intlByKey, intlPath } from "./index";
@@ -33,7 +34,8 @@ export const enRegistry: EnRegistry = {
   countries: enItems("pais"),
   marketplaces: enItems("marketplace"),
   solutions: enItems("solucion"),
-  blog: null,
+  // Blog inglés (D-098): aparece solo con artículos ingleses (`EN_BLOG_NAV_MIN`); sin ellos, ni enlace ni índice.
+  blog: isEnBlogNavVisible() ? { label: "Blog", href: EN_BLOG_HUB } : null,
   about: { label: enStaticByKey("about").label, href: enStaticByKey("about").en },
   contact: { label: enStaticByKey("contact").label, href: enStaticByKey("contact").en },
   quote: enStaticByKey("quote").en,

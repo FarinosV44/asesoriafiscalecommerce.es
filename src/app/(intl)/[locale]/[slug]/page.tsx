@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { fitWordsStyle } from "@/lib/fit-words";
 import { notFound } from "next/navigation";
+import { GuidesForTopic } from "@/components/blog/guide-strips";
 import { IntlQuote } from "@/components/intl/intl-quote";
 import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components/sections/blocks";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -293,6 +294,8 @@ export default async function IntlLanding({ params }: Props) {
           </ul>
         </section>
       ) : null}
+
+      {locale === "en" ? <GuidesForTopic path={path} /> : null}
 
       <CtaBand title={t.ctaTitle} text={t.ctaText} href="#quote" cta={t.quoteCta} orCall={t.orCall} />
       <JsonLd data={[breadcrumbLd(crumbs), faqLd(p.faqs), serviceLd]} />

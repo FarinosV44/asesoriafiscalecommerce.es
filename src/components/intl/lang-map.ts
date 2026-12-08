@@ -1,6 +1,9 @@
 import { hubPath, intlPages, intlPath, privacySlug } from "@/content/intl";
 import { enHubPath, enKinds, enPages, enPagesOf, enPathOf, esHubPath, esPathOfEn } from "@/content/intl/en-content";
 import { enStatic } from "@/content/intl/en-static";
+import { esPairs } from "@/content/intl/blog-en";
+import { EN_BLOG_HUB, enBlogPosts, enPostPath, ES_BLOG_HUB, esPostPath, isEnBlogLive } from "@/content/intl/en-blog";
+import { articlesByDate } from "@/content/registry";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
 import { intlLocales } from "@/content/intl/types";
 import { legalKeys, legalPaths } from "@/content/legal/paths";
@@ -43,6 +46,20 @@ export function buildLangMap(): Record<string, Record<string, string>> {
     const eq = { ...hubs, en: enPathOf(p), es: esPathOfEn(p) };
     map[enPathOf(p)] = eq;
     map[esPathOfEn(p)] = eq;
+  }
+  // Blog (D-098): el índice y los artículos con gemelo van de uno a otro; un artículo inglés sin gemelo lleva al índice español, y uno
+  // español sin gemelo, al índice inglés. Sin artículos ingleses no se mapea nada (el índice inglés no existe).
+  if (isEnBlogLive()) {
+    const hubEq = { ...hubs, en: EN_BLOG_HUB, es: ES_BLOG_HUB };
+    map[EN_BLOG_HUB] = hubEq;
+    map[ES_BLOG_HUB] = hubEq;
+    for (const p of enBlogPosts()) {
+      const esSlug = esPairs[p.slug];
+      const eq = { ...hubs, en: enPostPath(p), es: esSlug ? esPostPath(esSlug) : ES_BLOG_HUB };
+      map[enPostPath(p)] = eq;
+      if (esSlug) map[esPostPath(esSlug)] = eq;
+    }
+    for (const a of articlesByDate()) if (!map[esPostPath(a.slug)]) map[esPostPath(a.slug)] = { ...hubs, es: esPostPath(a.slug), en: EN_BLOG_HUB };
   }
   // Quiénes somos, contacto y presupuesto (D-083): español e inglés; el resto de idiomas va a su portada.
   for (const p of enStatic) {
