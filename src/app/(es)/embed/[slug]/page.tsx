@@ -7,7 +7,8 @@ import { site } from "@/content/site";
 
 type Params = { params: Promise<{ slug: string }> };
 export const dynamicParams = false;
-export const generateStaticParams = () => tools.map((t) => ({ slug: t.slug }));
+// El comprobador de VIES no se incrusta (D-097): envía el número a nuestro servidor y al VIES, y las páginas de insertar prometen que no.
+export const generateStaticParams = () => tools.filter((t) => t.kind !== "vies").map((t) => ({ slug: t.slug }));
 
 /** /embed/<herramienta>/: la misma herramienta para un iframe en otra web (portado de Mobility). Nunca se indexa. */
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function EmbedPage({ params }: Params) {
   const t = getTool((await params).slug);
-  if (!t) notFound();
+  if (!t || t.kind === "vies") notFound();
   const ref = `utm_source=widget&utm_medium=embed&utm_content=${t.slug}`;
   return (
     <EmbedFrame>

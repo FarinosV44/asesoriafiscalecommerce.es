@@ -1,4 +1,4 @@
-import { privacyPlatform } from "../legal/privacy-platform";
+import { privacyPlatform, privacyViesFree } from "../legal/privacy-platform";
 import type { IntlLocale } from "./types";
 
 /**
@@ -38,6 +38,13 @@ export const privacyCopy: Record<IntlLocale, (p: P) => PrivacyCopy> = {
       },
       { h2: "Your rights", p: [`Access, rectification, erasure, objection, restriction and portability, by writing to ${p.email}. You can also complain to the Spanish Data Protection Agency (aepd.es) or to the authority of your own country.`] },
       { h2: "Analytics", p: ["Analytics cookies are only loaded if you accept them in the banner. Statistics never include your name, email or company."] },
+      {
+        h2: "Free tools",
+        p: [
+          "The answers to the calculation and diagnostic tools are processed in your browser and are not sent to any server unless you decide to attach them to a request.",
+          privacyViesFree.en,
+        ],
+      },
       ...privacyPlatform.en(),
     ],
   }),

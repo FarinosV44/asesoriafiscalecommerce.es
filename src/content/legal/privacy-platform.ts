@@ -12,6 +12,16 @@ import type { LegalLocale } from "./types";
  */
 export type PrivacyPlatformSection = { h2: string; p: string[] };
 
+/**
+ * Excepción a «las herramientas gratuitas se procesan en tu navegador»: el comprobador de números de IVA (VIES). Corrección de exactitud
+ * (D-097): el número sale de tu navegador hacia nuestro servidor y de él al VIES de la Comisión Europea. Pendiente de revisión jurídica
+ * (docs/LEGAL-REVIEW.md, «Vigilancia VIES y comprobador»). La leen la política española y la inglesa.
+ */
+export const privacyViesFree: Record<LegalLocale, string> = {
+  es: "Excepción: el comprobador de números de IVA (VIES). El número que escribes sale de tu navegador hacia nuestro servidor y, desde él, hacia el VIES de la Comisión Europea, que lo consulta a la administración tributaria del Estado miembro correspondiente y nos devuelve el resultado. La Comisión Europea es la destinataria de la consulta y trata los datos según sus propias condiciones. Nosotros no guardamos el número ni la respuesta del VIES, ni los registramos. Para limitar los abusos, mantenemos tu dirección IP solo en la memoria del servidor durante diez minutos, y después se olvida.",
+  en: "Exception: the VAT number checker (VIES). The number you type goes from your browser to our server and from there to VIES, the European Commission system, which queries the tax authority of the relevant member state and returns the result. The European Commission is the recipient of the query and handles the data under its own terms. We do not store or log the number or the answer from VIES. To limit abuse, we keep your IP address only in the server's memory for ten minutes, and then it is forgotten.",
+};
+
 export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]> = {
   es: () => [
     {
@@ -29,6 +39,7 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
       p: [
         "Si creas una cuenta en la plataforma, tratamos como responsables el correo, el nombre, el nombre de la empresa, el país de establecimiento y el NIF-IVA que nos das, tu idioma, tus consentimientos (con la versión y la fecha de lo que aceptas), los datos de acceso y seguridad (por ejemplo, los avisos de inicio de sesión y si has activado el segundo factor) y los datos de tu suscripción y de facturación. No vemos tu contraseña ni la guardamos en claro: la gestiona el sistema de autenticación.",
         "Si inicias sesión con Google, recibimos de Google el identificador de tu cuenta, tu nombre y tu correo. No enviamos a Google ningún dato de ventas ni documentos. Google trata los datos de tu cuenta de Google como responsable, según su propia política.",
+        "Si usas la vigilancia VIES (plan Control), guardamos los números de IVA que nos pides vigilar (los tuyos y, si tienes un motivo legítimo para hacerlo, los de tus clientes y proveedores), el estado que figura en el VIES y la fecha de cada cambio. Una vez al día enviamos cada número al VIES de la Comisión Europea, que lo consulta a la administración tributaria del Estado miembro correspondiente y que es destinataria de la consulta. Cuando cambia el estado de un número, avisamos por correo a los propietarios y administradores de la empresa y también al equipo de ECC, con el número enmascarado, para poder ayudarte si lo necesitas. Si los números son de terceros, los tratamos por cuenta de tu empresa conforme al contrato de encargo de tratamiento. Si quitas un número que ya se había comprobado, conservamos su historial 30 días y después lo borramos; si quitas uno que nunca se comprobó, o borras la empresa o la cuenta, se borra de inmediato.",
         "Los pagos de planes, honorarios y ofertas los procesa Stripe. No guardamos los datos de tu tarjeta. Stripe actúa como encargado nuestro para cobrar y como responsable independiente de una parte de los datos (por ejemplo, para prevenir el fraude y cumplir sus propias obligaciones regulatorias), según su política de privacidad.",
       ],
     },
@@ -51,7 +62,7 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
     {
       h2: "Bases jurídicas en la plataforma",
       p: [
-        "Contrato (art. 6.1.b RGPD): crear y mantener tu cuenta, darte las funciones de tu plan, cobrar y gestionar suscripciones y ofertas, y enviarte los avisos del servicio.",
+        "Contrato (art. 6.1.b RGPD): crear y mantener tu cuenta, darte las funciones de tu plan (incluida la vigilancia VIES), cobrar y gestionar suscripciones y ofertas, y enviarte los avisos del servicio, también al equipo de ECC cuando cambia el estado de un número que vigilas.",
         "Obligación legal (art. 6.1.c RGPD): emitir facturas y cumplir las obligaciones contables y tributarias.",
         "Interés legítimo (art. 6.1.f RGPD): la seguridad de tu cuenta y de la plataforma, la prevención de abusos y del fraude y los registros de auditoría de las operaciones de administración.",
       ],
@@ -61,6 +72,7 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
       p: [
         "Los datos de tu cuenta, mientras la tengas. Cuando la cierres, los eliminamos, salvo lo que la ley nos obligue a conservar.",
         "Los datos de facturación, durante los plazos que fijan las normas tributarias y mercantiles.",
+        "Los números de la vigilancia VIES y su historial de estados, mientras los vigiles; 30 días tras quitar un número que ya se había comprobado, y al instante si borras la empresa o la cuenta.",
         "El registro de correos enviados guarda solo el tipo de correo, a quién corresponde, su estado y las fechas, no el destinatario ni el contenido, y se elimina a los doce meses.",
         "El registro de las operaciones de administración (quién las hizo, cuándo y sobre qué, sin datos fiscales ni contenido) se conserva el tiempo necesario para la seguridad y la auditoría; el plazo concreto se fijará antes de abrir la plataforma.",
       ],
@@ -89,6 +101,7 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
       p: [
         "If you create an account on the platform, we process as controller the email, name, company name, country of establishment and VAT number you give us, your language, your consents (with the version and the date of what you accept), sign-in and security data (for example sign-in alerts and whether you have turned on two-factor authentication) and your subscription and billing data. We do not see your password and we do not store it in plain text: the authentication system manages it.",
         "If you sign in with Google, we receive from Google your account identifier, name and email. We send Google no sales data or documents. Google processes your Google account data as controller, under its own policy.",
+        "If you use VIES monitoring (Control plan), we store the VAT numbers you ask us to watch (your own and, if you have a legitimate reason to do so, those of your customers and suppliers), the status shown in VIES and the date of each change. Once a day we send each number to VIES, the European Commission system, which queries the tax authority of the relevant member state and is the recipient of the query. When the status of a number changes, we email the owners and administrators of the company and also the ECC team, with the number masked, so that we can help you if you need it. If the numbers belong to third parties, we process them on behalf of your company under the data processing agreement. If you remove a number that was already checked, we keep its history for 30 days and then delete it; if you remove one that was never checked, or you delete the company or the account, it is deleted straight away.",
         "Payments for plans, fees and offers are processed by Stripe. We do not store your card details. Stripe acts as our processor to collect payments and as an independent controller for part of the data (for example to prevent fraud and meet its own regulatory duties), under its own privacy policy.",
       ],
     },
@@ -111,7 +124,7 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
     {
       h2: "Legal bases on the platform",
       p: [
-        "Contract (Article 6(1)(b) GDPR): creating and keeping your account, giving you the features of your plan, collecting payment and managing subscriptions and offers, and sending you service notices.",
+        "Contract (Article 6(1)(b) GDPR): creating and keeping your account, giving you the features of your plan (including VIES monitoring), collecting payment and managing subscriptions and offers, and sending you service notices, also to the ECC team when the status of a number you monitor changes.",
         "Legal obligation (Article 6(1)(c) GDPR): issuing invoices and meeting accounting and tax obligations.",
         "Legitimate interest (Article 6(1)(f) GDPR): the security of your account and of the platform, preventing abuse and fraud, and audit logs of administrative operations.",
       ],
@@ -121,6 +134,7 @@ export const privacyPlatform: Record<LegalLocale, () => PrivacyPlatformSection[]
       p: [
         "Your account data, for as long as you have the account. When you close it, we delete the data, except what the law requires us to keep.",
         "Billing data, for the periods set by tax and commercial law.",
+        "VIES monitoring numbers and their status history, while you monitor them; 30 days after you remove a number that was already checked, and immediately if you delete the company or the account.",
         "The log of emails sent keeps only the type of email, whom it belongs to, its status and the dates, not the recipient or the content, and is deleted after twelve months.",
         "The log of administrative operations (who did what, when and on what, with no tax data or content) is kept for as long as security and audit require; the specific period will be set before the platform opens.",
       ],

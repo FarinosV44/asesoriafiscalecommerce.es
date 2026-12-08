@@ -13,7 +13,8 @@ import { DbError, failure, type DomainFailure, type DomainLog, type DomainResult
  *
  * Sin Next ni Supabase concretos en la lógica: recibe el repositorio, y se prueba con dobles.
  */
-export type WatchStatus = "active" | "not_active";
+/** `rejected`: el VIES rechazó la forma del número; no se vuelve a consultar. */
+export type WatchStatus = "active" | "not_active" | "rejected";
 
 export interface WatchRow {
   id: string;
@@ -45,7 +46,7 @@ export interface ViesWatchDeps {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const isStatus = (v: unknown): v is WatchStatus => v === "active" || v === "not_active";
+const isStatus = (v: unknown): v is WatchStatus => v === "active" || v === "not_active" || v === "rejected";
 
 /** Lo que la pantalla enseña de cada número, con sus últimos resultados claros. */
 export async function loadWatches(repo: ViesWatchRepo, entityId: string): Promise<{ rows: WatchRow[]; history: Map<string, WatchCheckRow[]> }> {
@@ -65,8 +66,9 @@ export async function loadWatches(repo: ViesWatchRepo, entityId: string): Promis
 const ISSUE_DETAIL = { empty: "empty", too_long: "format", bad_characters: "format", wrong_country_prefix: "prefix", bad_format: "format" } as const;
 
 /**
- * Añade un número a la vigilancia de la empresa. La forma se valida aquí; la base de datos repite todo (patrón por país, rol, plan, tope).
- * `plan_limit` con la pista `vigilancia_vies`: el plan no incluye la función; `limit`: ya hay 5; `conflict`/`duplicate`: ya está.
+ * Añade un número a la vigilancia de la empresa. La forma por país se valida aquí y la base de datos la repite (`vies_vat_format_ok`), con
+ * rol, plan y topes. `plan_limit` con la pista `vigilancia_vies`: el plan no incluye la función; `limit`: ya hay 5 vigentes
+ * (`vies_watches`) o 20 altas en el día (`vies_watch_adds`); `conflict`/`duplicate`: ya está.
  */
 export async function addWatch(deps: ViesWatchDeps, input: { entityId: string; country: unknown; number: unknown }): Promise<DomainResult<{ id: string }>> {
   if (!UUID.test(input.entityId)) return { ok: false, error: "not_found" };

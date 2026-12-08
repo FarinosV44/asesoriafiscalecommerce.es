@@ -28,18 +28,20 @@ export type UnavailableReason = "member_state" | "timeout" | "busy" | "service" 
 
 export type ViesResult =
   | { state: "valid" | "invalid"; requestDate: string; name?: string; address?: string; reference?: string }
-  | { state: "unavailable"; reason: UnavailableReason }
+  | { state: "unavailable"; reason: UnavailableReason; /** El VIES nos bloquea o se saturó globalmente (IP_BLOCKED, GLOBAL_MAX_*): hay que dejar de preguntar un rato (src/lib/vies/guard.ts). Nunca sale a la respuesta pública. */ blocked?: true }
   | { state: "bad_input" };
 
 const MEMBER_STATE = new Set(["MS_UNAVAILABLE"]);
 const TIMEOUT = new Set(["TIMEOUT"]);
-const BUSY = new Set(["MS_MAX_CONCURRENT_REQ", "MS_MAX_CONCURRENT_REQ_TIME", "GLOBAL_MAX_CONCURRENT_REQ", "GLOBAL_MAX_CONCURRENT_REQ_TIME", "VAT_BLOCKED", "IP_BLOCKED"]);
+const BUSY = new Set(["MS_MAX_CONCURRENT_REQ", "MS_MAX_CONCURRENT_REQ_TIME", "VAT_BLOCKED"]);
+const BLOCKED = new Set(["GLOBAL_MAX_CONCURRENT_REQ", "GLOBAL_MAX_CONCURRENT_REQ_TIME", "IP_BLOCKED"]);
 
 /** Clasifica un código de error del VIES. Los desconocidos son «servicio no disponible». */
 function classifyError(code: string): ViesResult {
   if (code === "INVALID_INPUT") return { state: "bad_input" };
   if (MEMBER_STATE.has(code)) return { state: "unavailable", reason: "member_state" };
   if (TIMEOUT.has(code)) return { state: "unavailable", reason: "timeout" };
+  if (BLOCKED.has(code)) return { state: "unavailable", reason: "busy", blocked: true };
   if (BUSY.has(code)) return { state: "unavailable", reason: "busy" };
   return { state: "unavailable", reason: "service" };
 }

@@ -15,6 +15,7 @@ const ADMIN = "55555555-5555-4555-8555-555555555555"; // administrador: tampoco 
 let t: TestDb;
 let caseId: string;
 let entityA: string; // empresa de A (dominio del área privada, D1)
+let viesWatchA: string; // número vigilado de la empresa de A (Vigilancia VIES, D-097)
 let engagementA: string; // su encargo, ya enviado (el seguimiento del alta no se ve en un borrador)
 
 /** Consulta que, ejecutada por B, devolvería datos de A si la RLS fallara. */
@@ -53,6 +54,9 @@ const OWNED: Record<string, () => [string, unknown[]]> = {
   registration_trackers: () => [`select engagement_id from public.registration_trackers where engagement_id = $1`, [engagementA]],
   registration_phases: () => [`select phase from public.registration_phases where engagement_id = $1`, [engagementA]],
   registration_checklist: () => [`select item from public.registration_checklist where engagement_id = $1`, [engagementA]],
+  // Vigilancia VIES (*_vies_watch.sql): cuelga de la empresa de A; el cliente solo lee (columnas sin added_by ni attempted_at).
+  vies_watches: () => [`select id from public.vies_watches where entity_id = $1`, [entityA]],
+  vies_watch_checks: () => [`select id from public.vies_watch_checks where watch_id = $1`, [viesWatchA]],
 };
 /** Tablas sin acceso de cliente: ni lectura (permission denied), tampoco para su «titular». */
 const SERVER_ONLY = ["stripe_webhook_events", "admin_audit_log", "admin_backup_attempts", "advisory_requests", "provider_capabilities", "plan_config", "billing_config", "billing_reconciliation_runs", "billing_discrepancies", "offers", "entity_invitations", "entity_team_events", "entity_account_managers", "web_leads"];
@@ -117,6 +121,8 @@ beforeAll(async () => {
   // Solicitudes web (*_web_leads.sql): solo servidor; personas que aún no son clientes (tests/unit/web-leads-migration.test.ts).
   await t.db.query(`insert into public.web_leads (reference, received_at, payload) values ('ECC-20261207-0A1B2C', now(), '{"funnel":"quick","name":"Prueba"}')`);
   await t.db.query(`insert into public.calendar_feed_tokens (entity_id, user_id, token_hash) values ($1, $2, $3)`, [entityA, A, "f".repeat(64)]);
+  viesWatchA = (await t.one<{ id: string }>(`insert into public.vies_watches (entity_id, country, vat_number) values ($1, 'ES', 'B12345678') returning id`, [entityA])).id;
+  await t.db.query(`insert into public.vies_watch_checks (watch_id, status) values ($1, 'active')`, [viesWatchA]);
 }, 60_000);
 
 describe("cobertura", () => {

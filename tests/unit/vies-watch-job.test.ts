@@ -168,8 +168,9 @@ describe("vies_watch: comprobación y avisos", () => {
     expect(toClient.every((m) => /VIES: ESB12345678 ahora figura como no activo/.test(m.subject))).toBe(true);
     const team = h.sent.filter((m) => !m.to.startsWith("f8000000"));
     expect(team).toHaveLength(1);
-    expect(team[0]!.text).toContain("ESB1***78"); // enmascarado
+    expect(team[0]!.text).toContain("ES***678"); // enmascarado: país y tres últimos
     expect(team[0]!.text).not.toContain(NUMBER);
+    expect(team[0]!.text).not.toMatch(/oportunidad|ROI/i); // M4: aviso de servicio neutro
     expect(await rowOf(id)).toMatchObject({ status: "not_active", previous_status: "active", alert_pending: false });
     // nada de lo que devolvió el VIES (nombre, dirección) llega a un correo
     for (const m of h.sent) expect(`${m.html}${m.text}`).not.toMatch(/NOMBRE DEL VIES|CALLE DEL VIES/);
@@ -206,11 +207,93 @@ describe("vies_watch: comprobación y avisos", () => {
     expect(hist.rows.map((r) => r.status)).toEqual(["active", "not_active", "active"]);
   });
 
+  it("L3: el VIES rechaza la forma (bad_input): se anota como «rechazado», no avisa y deja de consultarse cada día", async () => {
+    const id = await addWatch();
+    const h = harness({ results: { [`ES${NUMBER}`]: { state: "bad_input" } } });
+    expect(await h.run()).toEqual({ count: 1 });
+    expect(await rowOf(id)).toMatchObject({ status: "rejected", alert_pending: false, previous_status: null });
+    expect(h.attempts).toEqual([]);
+    await ageAll();
+    const again = harness();
+    expect(await again.run()).toEqual({ count: 0 });
+    expect(again.checked).toEqual([]); // ya no se pregunta
+    const hist = await t.db.query<{ status: string }>(`select status from public.vies_watch_checks where watch_id = $1`, [id]);
+    expect(hist.rows.map((r) => r.status)).toEqual(["rejected"]);
+  });
+
+  it("L3: un número que pasa de «activo» a «rechazado» no genera aviso (el estado anterior sigue siendo «activo»)", async () => {
+    const id = await addWatch();
+    await harness().run();
+    await ageAll();
+    const h = harness({ results: { [`ES${NUMBER}`]: { state: "bad_input" } } });
+    await h.run();
+    expect(h.attempts).toEqual([]);
+    expect(await rowOf(id)).toMatchObject({ status: "rejected", alert_pending: false, previous_status: "active" });
+  });
+
+  it("L3: un aviso pendiente no congela el número: se envía y, si toca, se vuelve a comprobar en la misma pasada", async () => {
+    const id = await addWatch();
+    await harness().run();
+    await ageAll();
+    await harness({ results: { [`ES${NUMBER}`]: invalid }, configured: false }).run(); // cambio con Resend apagado: aviso pendiente
+    expect(await rowOf(id)).toMatchObject({ status: "not_active", alert_pending: true });
+    await ageAll();
+    const h = harness({ results: { [`ES${NUMBER}`]: valid } });
+    await h.run();
+    expect(h.checked).toEqual([`ES${NUMBER}`]); // se comprobó aunque tuviera el aviso pendiente
+    expect(h.sent.length).toBeGreaterThan(0);
+    // el aviso que salió es el del cambio antiguo (a «no activo»); el nuevo cambio a «activo» deja otro aviso entregado en la misma pasada
+    expect(await rowOf(id)).toMatchObject({ status: "active", alert_pending: false });
+  });
+
+  it("L3: un aviso pendiente de más de 7 días se descarta sin enviarlo", async () => {
+    const id = await addWatch();
+    await harness().run();
+    await ageAll();
+    await harness({ results: { [`ES${NUMBER}`]: invalid }, configured: false }).run();
+    await t.db.query(`update public.vies_watches set status_changed_at = now() - interval '8 days' where id = $1`, [id]);
+    const h = harness();
+    await h.run();
+    expect(h.attempts).toEqual([]);
+    expect(h.logs.join("\n")).toMatch(/stale_alerts=1/);
+    expect(await rowOf(id)).toMatchObject({ alert_pending: false });
+  });
+
+  it("M1: si el VIES bloquea (IP_BLOCKED o GLOBAL_MAX_*), el trabajo se detiene ese día en lugar de seguir pidiendo", async () => {
+    await addWatch("DE", "111111111");
+    await addWatch("DE", "222222222");
+    await addWatch("DE", "333333333");
+    const blocked = { state: "unavailable", reason: "busy", blocked: true } as ViesResult;
+    const all = { DE111111111: blocked, DE222222222: blocked, DE333333333: blocked };
+    const h = harness({ results: all });
+    await h.run();
+    expect(h.checked).toHaveLength(1);
+    expect(h.logs.join("\n")).toMatch(/blocked=1/);
+    expect(h.logs.join("\n")).toMatch(/stopped_early=true/);
+  });
+
+  it("L2: el aviso al equipo sale aunque la empresa no tenga ningún destinatario, reservado a nombre del titular de la cuenta", async () => {
+    await addWatch();
+    await harness().run();
+    await ageAll();
+    // sin propietarios ni administradores en la empresa: no hay a quién avisar, pero el titular de la cuenta sigue siendo el de la reserva
+    await t.db.exec(`update public.entity_members set role = 'member'`);
+    try {
+      const h = harness({ results: { [`ES${NUMBER}`]: invalid } });
+      await h.run();
+      expect(h.sent).toHaveLength(1);
+      expect(h.sent[0]!.to).toBe(teamRecipient());
+      expect(h.mem.claims.map((c) => c.userId)).toEqual([OWNER]);
+    } finally {
+      await t.db.query(`update public.entity_members set role = case user_id when $1 then 'owner' when $2 then 'admin' else 'member' end`, [OWNER, ADMIN]);
+    }
+  });
+
   it("«no disponible», entrada rechazada y un fallo del doble NO cambian el estado ni avisan, y se reintentan en la siguiente ejecución", async () => {
     const id = await addWatch();
     await harness().run();
     await ageAll();
-    for (const res of [unavailable, { state: "bad_input" } as ViesResult, "throw" as const]) {
+    for (const res of [unavailable, "throw" as const]) {
       const h = harness({ results: { [`ES${NUMBER}`]: res } });
       await h.run();
       expect(h.attempts, JSON.stringify(res)).toEqual([]);
@@ -356,10 +439,12 @@ describe("vies_watch: presupuesto, errores y privacidad", () => {
 });
 
 describe("vies_watch_purge", () => {
-  it("llama a la función de purga y devuelve las filas borradas", async () => {
+  it("llama a la función de purga y devuelve las filas borradas (30 días tras quitar un número que ya tenía estado)", async () => {
     const id = await addWatch();
+    await harness().run(); // ya tiene estado: quitarlo es lógico
     await t.as(OWNER, "aal2", `select public.vies_watch_remove($1, $2)`, [E1, id]);
-    await t.db.query(`update public.vies_watches set removed_at = now() - interval '13 months' where id = $1`, [id]);
+    expect((await rowOf(id)).removed_at).not.toBeNull();
+    await t.db.query(`update public.vies_watches set removed_at = now() - interval '31 days' where id = $1`, [id]);
     const calls: string[] = [];
     const r = await viesWatchPurge.run({ db: dbOver(calls), now: () => Date.now(), signal: new AbortController().signal });
     expect(r).toEqual({ count: 1 });

@@ -65,6 +65,7 @@ const EVICT_SCOPES = new Set([
   // servicio de la Comisión y al equipo; con «deny» una avalancha de IP nuevas lo dejaría sin cupo para las legítimas.
   "vies-check",
   "vies-global",
+  "vies-global-day",
 ]);
 /** Alto valor: fallan cerrado cuando se llenan. Además, todo `auth-*` y todo `*-write` (escrituras de la app por usuario). */
 const DENY_SCOPES = new Set([

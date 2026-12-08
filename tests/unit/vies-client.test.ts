@@ -62,13 +62,20 @@ describe("respuesta del VIES", () => {
       ["TIMEOUT", "timeout"],
       ["SERVICE_UNAVAILABLE", "service"],
       ["MS_MAX_CONCURRENT_REQ_TIME", "busy"],
-      ["GLOBAL_MAX_CONCURRENT_REQ", "busy"],
       ["VAT_BLOCKED", "busy"],
-      ["IP_BLOCKED", "busy"],
       ["ALGO_DESCONOCIDO", "service"],
     ] as const) {
       for (const status of [200, 400, 500]) expect(parse(status, { actionSucceed: false, errorWrappers: [{ error }] }), `${error} ${status}`).toEqual({ state: "unavailable", reason });
     }
+  });
+
+  it("IP_BLOCKED y GLOBAL_MAX_*: «ocupado» y además marcados como bloqueo (D-097: el servidor se pausa y la tarea diaria se detiene)", () => {
+    for (const error of ["IP_BLOCKED", "GLOBAL_MAX_CONCURRENT_REQ", "GLOBAL_MAX_CONCURRENT_REQ_TIME"]) {
+      for (const status of [200, 400, 500]) expect(parse(status, { actionSucceed: false, errorWrappers: [{ error }] }), `${error} ${status}`).toEqual({ state: "unavailable", reason: "busy", blocked: true });
+    }
+    // Los de límite por Estado miembro o por número NO son bloqueo del servidor.
+    expect(parse(200, { valid: false, userError: "MS_MAX_CONCURRENT_REQ" })).not.toHaveProperty("blocked");
+    expect(parse(200, { actionSucceed: false, errorWrappers: [{ error: "VAT_BLOCKED" }] })).not.toHaveProperty("blocked");
   });
 
   it("INVALID_INPUT es forma incorrecta, y con otro error a la vez gana «no disponible»", () => {

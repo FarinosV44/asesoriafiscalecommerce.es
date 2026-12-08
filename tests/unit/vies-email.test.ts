@@ -10,6 +10,7 @@ const alert = (over: Partial<ViesAlert> = {}): ViesAlert => ({
   status_changed_at: "2026-12-08T10:30:00.000Z",
   lang: "es",
   entity_id: "22222222-2222-4222-8222-222222222222",
+  billing_owner_id: "44444444-4444-4444-8444-444444444444",
   entity_name: "Nordlicht GmbH",
   recipients: [{ user_id: "33333333-3333-4333-8333-333333333333", email: "a@example.test", name: "Ana" }],
   ...over,
@@ -34,12 +35,28 @@ describe("correos de la Vigilancia VIES", () => {
     expect(renderViesClientEmail(alert({ country: "GR", number: "123456789" }), null, { lang: "en" }).subject).toBe("VIES: EL123456789 is now not active");
   });
 
-  it("el del equipo va en español, con el número enmascarado y sin el completo", () => {
+  it("el del equipo va en español, con el número muy enmascarado (país y tres últimos) y sin el completo", () => {
     const m = renderViesTeamEmail(alert());
-    expect(m.subject).toBe("VIES: cambio en ESB1***78 (No activo en el VIES)");
-    expect(`${m.html}${m.text}`).not.toContain("B12345678");
+    expect(m.subject).toBe("VIES: cambio de estado de ES***678 (No activo en el VIES)");
+    expect(`${m.html}${m.text}${m.subject}`).not.toContain("B12345678");
+    expect(`${m.html}${m.text}${m.subject}`).not.toContain("B1234");
     expect(m.text).toContain("Nordlicht GmbH");
-    expect(m.html).toContain("/admin/usuarios/33333333-3333-4333-8333-333333333333/");
+    // El enlace va a la ficha del titular de la cuenta (clave estable), no a la primera persona de la lista de destinatarios.
+    expect(m.html).toContain("/admin/usuarios/44444444-4444-4444-8444-444444444444/");
+    expect(m.html).not.toContain("33333333-3333-4333-8333-333333333333");
+  });
+
+  it("M4: el del equipo es un aviso de servicio neutro, sin lenguaje comercial, y no promete un número completo en el panel", () => {
+    const m = renderViesTeamEmail(alert());
+    const all = `${m.subject} ${m.html} ${m.text}`.toLowerCase();
+    for (const word of ["oportunidad", "roi", "representación", "representacion", "venta", "contratar", "presupuesto"]) expect(all, word).not.toContain(word);
+    expect(all).not.toContain("completo está en el panel");
+    expect(all).toContain("aviso de servicio");
+  });
+
+  it("el del cliente dice que el equipo de ECC recibe también el aviso (con el número enmascarado), en los dos idiomas", () => {
+    expect(renderViesClientEmail(alert(), null, { lang: "es" }).text).toMatch(/El equipo de ECC recibe también este aviso, con el número enmascarado/);
+    expect(renderViesClientEmail(alert(), null, { lang: "en" }).text).toMatch(/The ECC team also receives this notice, with the number masked/);
   });
 
   it("el nombre de la empresa (texto del cliente) se escapa y no puede colar enlaces ni HTML", () => {
@@ -52,9 +69,9 @@ describe("correos de la Vigilancia VIES", () => {
     }
   });
 
-  it("maskVat deja el principio y el final", () => {
-    expect(maskVat("ES", "B12345678")).toBe("ESB1***78");
-    expect(maskVat("GR", "123456789")).toBe("EL12***89");
+  it("maskVat deja el prefijo del país y los tres últimos caracteres", () => {
+    expect(maskVat("ES", "B12345678")).toBe("ES***678");
+    expect(maskVat("GR", "123456789")).toBe("EL***789");
     expect(maskVat("ES", "1")).toBe("ES***"); // muy corto: solo el país
   });
 
@@ -71,6 +88,8 @@ describe("correos de la Vigilancia VIES", () => {
     const ok = { ...alert(), recipients: [{ user_id: "u", email: "a@example.test", name: null }, { user_id: 5 }, null] };
     const parsed = parseViesAlert(ok);
     expect(parsed?.recipients).toEqual([{ user_id: "u", email: "a@example.test", name: null }]);
+    expect(parsed?.billing_owner_id).toBe("44444444-4444-4444-8444-444444444444");
+    expect(parseViesAlert({ ...ok, billing_owner_id: undefined })).toBeNull();
     expect(parseViesAlert(null)).toBeNull();
     expect(parseViesAlert({ ...ok, status: "valid" })).toBeNull();
     expect(parseViesAlert({ ...ok, status_changed_at: "ayer" })).toBeNull();

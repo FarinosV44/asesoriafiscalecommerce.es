@@ -63,6 +63,7 @@ export function ViesTool() {
     setView({ kind: "loading" });
     const mine = ++seq.current;
     let next: View;
+    let fieldFromServer = false;
     try {
       const res = await fetch("/api/vies/", {
         method: "POST",
@@ -74,6 +75,7 @@ export function ViesTool() {
       if (body && body.ok) next = { kind: "result", result: body.result, country: n.country, number: n.number };
       else if (body && !body.ok && body.error in t.issues) {
         setFieldError(t.issues[body.error as keyof ViesText["issues"]]);
+        fieldFromServer = true;
         next = { kind: "idle" };
       } else next = { kind: "error", message: t.apiErrors[(body && !body.ok && API_ERRORS.includes(body.error) ? body.error : "network") as ViesApiError] };
     } catch {
@@ -81,8 +83,12 @@ export function ViesTool() {
     }
     if (mine !== seq.current) return;
     setView(next);
-    // El resultado se anuncia (aria-live) y recibe el foco para quien navega con teclado o lector de pantalla.
-    queueMicrotask(() => resultRef.current?.focus());
+    // Un error de campo lleva el foco al campo (su error está enlazado con aria-describedby y aria-invalid: el lector lo lee). Un error de red o
+    // de límite se anuncia como alerta, fuera de la región educada. El resultado se anuncia (aria-live) y recibe el foco.
+    queueMicrotask(() => {
+      if (fieldFromServer) numberRef.current?.focus();
+      else if (next.kind === "result") resultRef.current?.focus();
+    });
   }
 
   const loading = view.kind === "loading";
@@ -129,12 +135,13 @@ export function ViesTool() {
         </div>
       </form>
 
+      {/* La alerta va FUERA de la región educada: una role="alert" dentro de un aria-live="polite" se anuncia dos veces o se pierde. */}
+      {view.kind === "error" ? (
+        <p role="alert" className="border-sand-300 text-danger-700 mt-6 rounded-[1.25rem] border bg-white/60 p-5 font-medium" data-testid="vies-error">
+          {view.message}
+        </p>
+      ) : null}
       <div ref={resultRef} tabIndex={-1} className="mt-6 outline-none" aria-live="polite" data-testid="vies-result">
-        {view.kind === "error" ? (
-          <p role="alert" className="border-sand-300 text-danger-700 rounded-[1.25rem] border bg-white/60 p-5 font-medium">
-            {view.message}
-          </p>
-        ) : null}
         {view.kind === "result" ? <ResultCard t={t} view={view} leave={leave} /> : null}
       </div>
     </div>

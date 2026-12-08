@@ -14,10 +14,11 @@ import { cleanUserText } from "@/server/team/invite-email";
  * Tipo `vies_status` en `email_log` (reserva con clave única por número y cambio: un reintento del trabajo no duplica, un cambio posterior sí
  * genera otro aviso). Nunca lanza.
  *
- * Datos personales: el número de IVA de un autónomo es un dato personal. El correo al cliente lo lleva (es suyo y lo pidió); el del equipo
- * lleva solo el nombre de la empresa, el país y el número ENMASCARADO (primeros y últimos caracteres), con el enlace a la ficha del primer propietario o administrador en el panel
- * para ver el resto. El nombre de la empresa es texto del cliente: va saneado y dentro de frases fijas. Estados cerrados (`active` y
- * `not_active`): ningún texto del VIES (nombre, dirección) llega al correo.
+ * Datos personales: el número de IVA de un autónomo es un dato personal. El correo al cliente lo lleva (lo guardó él y pidió el aviso); el del
+ * equipo es un aviso de servicio neutro con el nombre de la empresa, el estado y el número ENMASCARADO (prefijo del país y los tres últimos
+ * caracteres), con el enlace a la ficha del titular de la cuenta en el panel. El cliente sabe que el equipo recibe el aviso (lo dicen su
+ * pantalla, el correo y la política de privacidad). El nombre de la empresa es texto del cliente: va saneado y dentro de frases fijas.
+ * Estados cerrados (`active` y `not_active`): ningún texto del VIES (nombre, dirección) llega al correo.
  */
 export type ViesWatchStatus = "active" | "not_active";
 
@@ -30,6 +31,8 @@ export interface ViesAlert {
   status_changed_at: string;
   lang: EmailLang;
   entity_id: string;
+  /** Titular de la cuenta de la empresa: clave estable de la reserva del aviso interno (la empresa puede quedarse sin destinatarios). */
+  billing_owner_id: string;
   entity_name: string;
   recipients: { user_id: string; email: string; name: string | null }[];
 }
@@ -46,11 +49,11 @@ const STATUS_LABEL: Record<EmailLang, Record<ViesWatchStatus, string>> = {
   en: { active: "Active in VIES", not_active: "Not active in VIES" },
 };
 
-/** «ES B12***78»: deja la parte útil para reconocerlo y quita el resto. */
+/** «ES***678»: el prefijo del país y los tres últimos caracteres; el resto, fuera (un NIF de autónomo es un dato personal). */
 export function maskVat(country: string, number: string): string {
   const full = displayVat(country, number);
   if (full.length <= 6) return `${full.slice(0, 2)}***`;
-  return `${full.slice(0, 4)}***${full.slice(-2)}`;
+  return `${full.slice(0, 2)}***${full.slice(-3)}`;
 }
 
 function isStatus(v: unknown): v is ViesWatchStatus {
@@ -64,7 +67,7 @@ export function parseViesAlert(raw: unknown): ViesAlert | null {
   if (typeof a.id !== "string" || typeof a.country !== "string" || typeof a.number !== "string") return null;
   if (!isStatus(a.status) || (a.previous_status !== null && !isStatus(a.previous_status))) return null;
   if (typeof a.status_changed_at !== "string" || Number.isNaN(Date.parse(a.status_changed_at))) return null;
-  if (typeof a.entity_id !== "string") return null;
+  if (typeof a.entity_id !== "string" || typeof a.billing_owner_id !== "string") return null;
   const recipients = Array.isArray(a.recipients)
     ? a.recipients.flatMap((r) => {
         if (typeof r !== "object" || r === null) return [];
@@ -81,6 +84,7 @@ export function parseViesAlert(raw: unknown): ViesAlert | null {
     status_changed_at: a.status_changed_at,
     lang: a.lang === "es" ? "es" : "en",
     entity_id: a.entity_id,
+    billing_owner_id: a.billing_owner_id,
     entity_name: typeof a.entity_name === "string" ? a.entity_name : "",
     recipients,
   };
@@ -120,7 +124,7 @@ export function renderViesClientEmail(alert: ViesAlert, recipientName: string | 
           },
           primary: { label: "Ver la vigilancia VIES", href: link },
           showFallbackUrl: true,
-          note: "La comprobación se hace una vez al día. Un resultado «no disponible» del VIES no cuenta como cambio: solo avisamos cuando el VIES contesta con claridad.",
+          note: "La comprobación se hace una vez al día. Un resultado «no disponible» del VIES no cuenta como cambio: solo avisamos cuando el VIES contesta con claridad. El equipo de ECC recibe también este aviso, con el número enmascarado, para poder ayudarte si lo necesitas.",
           reason: `Recibes este correo porque eres propietario o administrador de una empresa con vigilancia VIES en ${site.name}. Es un aviso de servicio, sin publicidad. Puedes dejar de recibirlo quitando el número en el área privada.`,
         }
       : {
@@ -145,7 +149,7 @@ export function renderViesClientEmail(alert: ViesAlert, recipientName: string | 
           },
           primary: { label: "View VIES monitoring", href: link },
           showFallbackUrl: true,
-          note: "The check runs once a day. An \"unavailable\" answer from VIES does not count as a change: we only write when VIES answers clearly.",
+          note: "The check runs once a day. An \"unavailable\" answer from VIES does not count as a change: we only write when VIES answers clearly. The ECC team also receives this notice, with the number masked, so that it can help you if you need it.",
           reason: `You are receiving this because you are an owner or administrator of a company with VIES monitoring at ${site.name}. It is a service notice, not marketing. You can stop it by removing the number in your account.`,
         };
   const subject = lang === "es" ? `VIES: ${vat} ahora figura como ${active ? "activo" : "no activo"}` : `VIES: ${vat} is now ${active ? "active" : "not active"}`;
@@ -162,7 +166,7 @@ export function renderViesTeamEmail(alert: ViesAlert, opts: RenderOptions = {}):
   const content: EmailContent = {
     preheader: `${masked}: ${now.toLowerCase()}`,
     heading: "Cambio de estado en la vigilancia VIES",
-    paragraphs: ["Un número que vigila un cliente ha cambiado de estado en el VIES. El cliente ya ha recibido su aviso. Puede ser una oportunidad de servicio (alta en el ROI, representación) o una incidencia que conviene atender."],
+    paragraphs: ["Un número que vigila un cliente en la plataforma ha cambiado de estado en el VIES. Es un aviso de servicio: el cliente ya ha recibido el suyo."],
     card: {
       rows: [
         { label: "Empresa", value: company },
@@ -172,11 +176,11 @@ export function renderViesTeamEmail(alert: ViesAlert, opts: RenderOptions = {}):
         { label: "Detectado", value: formatMadridDateTime(new Date(alert.status_changed_at), "es") },
       ],
     },
-    primary: { label: "Abrir el cliente en el panel", href: absoluteUrl(`/admin/usuarios/${encodeURIComponent(alert.recipients[0]?.user_id ?? "")}/`, o) },
+    primary: { label: "Abrir el cliente en el panel", href: absoluteUrl(`/admin/usuarios/${encodeURIComponent(alert.billing_owner_id)}/`, o) },
     showFallbackUrl: true,
-    reason: "Aviso interno de la plataforma para el equipo. El número va enmascarado; el completo está en el panel.",
+    reason: "Aviso interno de la plataforma para el equipo. El número va enmascarado.",
   };
-  return { subject: oneLine(`VIES: cambio en ${masked} (${now})`), html: renderEmailHtml(content, o), text: renderEmailText(content, o) };
+  return { subject: oneLine(`VIES: cambio de estado de ${masked} (${now})`), html: renderEmailHtml(content, o), text: renderEmailText(content, o) };
 }
 
 export interface ViesNotifyResult {
@@ -219,9 +223,10 @@ export async function notifyViesChange(deps: DeliverDeps, alert: ViesAlert, base
       result.failed++;
     }
   }
-  // El aviso al equipo se reserva a nombre de la primera persona (la tabla pide un titular); si no hay destinatarios válidos, no se envía.
-  const holder = alert.recipients[0]?.user_id;
-  if (holder) {
+  // El aviso al equipo se reserva a nombre del titular de la cuenta de la empresa (clave estable, la tabla pide un titular) y sale aunque la
+  // empresa no tenga ahora ningún destinatario con correo confirmado.
+  const holder = alert.billing_owner_id;
+  {
     try {
       tally(
         await deliverAccountEmail(deps, {

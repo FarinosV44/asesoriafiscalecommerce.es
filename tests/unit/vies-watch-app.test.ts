@@ -14,6 +14,7 @@ import { addWatch, loadWatches, removeWatch, supabaseViesWatchRepo, type ViesWat
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }), usePathname: () => "/app/vies/" }));
 vi.mock("@/app/(plataforma)/app/(shell)/vies/actions", () => ({ addViesWatch: async () => ({ ok: true }), removeViesWatch: async () => ({ ok: true }) }));
 const { ViesWatchList } = await import("@/components/app/vies/ViesWatchList");
+const { ViesWatchForm } = await import("@/components/app/vies/ViesWatchForm");
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
@@ -70,6 +71,7 @@ describe("addWatch", () => {
     };
     expect((await run(new DbError("P0001", "vies_plan_required"))).r).toEqual({ ok: false, error: "plan_limit", detail: "vigilancia_vies" });
     expect((await run(new DbError("P0001", "hard_limit:vies_watches"))).r).toEqual({ ok: false, error: "limit", detail: "vies_watches" });
+    expect((await run(new DbError("P0001", "hard_limit:vies_watch_adds"))).r).toEqual({ ok: false, error: "limit", detail: "vies_watch_adds" });
     expect((await run(new DbError("23505", "duplicate key value violates vies_watches_live_unique"))).r).toEqual({ ok: false, error: "conflict", detail: "duplicate" });
     expect((await run(new DbError("42501", "permission denied"))).r).toEqual({ ok: false, error: "forbidden" });
     const odd = await run(new DbError("XX000", "secreto B12345678 interno"));
@@ -190,6 +192,42 @@ describe("pantalla", () => {
     expect(es).toContain("No activo en el VIES");
     expect(es).toContain("Antes: Activo en el VIES");
     expect(es).not.toContain("Quitar"); // sin permiso de gestión no se ofrece quitar
+  });
+
+  it("L3: un número que el VIES rechaza por forma se enseña como tal, con su explicación, sin «Antes:» ni cambio", () => {
+    const rejected: WatchRow[] = [{ id: W, country: "ES", number: "B12345678", status: "rejected", checkedAt: "2026-12-08T10:00:00Z", changedAt: "2026-12-08T10:00:00Z", previousStatus: "active" }];
+    const en = renderToStaticMarkup(createElement(ViesWatchList, { lang: "en", entityId: E, rows: rejected, history: new Map(), canManage: true }));
+    expect(en).toContain("VIES rejected the number format");
+    expect(en).toContain("we stopped checking it");
+    expect(en).not.toContain("Before:");
+    const es = renderToStaticMarkup(createElement(ViesWatchList, { lang: "es", entityId: E, rows: rejected, history: new Map(), canManage: true }));
+    expect(es).toContain("El VIES rechaza el formato del número");
+    expect(es).not.toContain("Antes:");
+  });
+
+  it("M4: el formulario dice que hace falta un motivo legítimo para vigilar números de terceros, en inglés y en español", () => {
+    const opts = [{ value: "ES", label: "Spain" }];
+    const en = renderToStaticMarkup(createElement(ViesWatchForm, { lang: "en", entityId: E, countries: opts, full: false }));
+    expect(en).toContain("as long as you have a legitimate reason to do so");
+    expect(en).toContain('data-testid="vies-legit"');
+    const es = renderToStaticMarkup(createElement(ViesWatchForm, { lang: "es", entityId: E, countries: opts, full: false }));
+    expect(es).toContain("siempre que tengas un motivo legítimo para hacerlo");
+    // L7: el contenedor del aviso de éxito existe desde el principio (vacío) para que los lectores de pantalla anuncien el texto al entrar
+    expect(en).toMatch(/<p role="status"[^>]*data-testid="vies-add-done"[^>]*><\/p>/);
+  });
+
+  it("M4: la pantalla y la política dicen que el equipo de ECC recibe también el aviso (con el número enmascarado), en inglés y en español", () => {
+    expect(viesCopy("en").page.team).toBe("When the status of a number changes, the ECC team also receives the notice, with the number masked, so that it can help you if you need it.");
+    expect(viesCopy("es").page.team).toBe("Cuando cambia el estado de un número, el equipo de ECC recibe también el aviso, con el número enmascarado, para poder ayudarte si lo necesitas.");
+    expect(read("src/app/(plataforma)/app/(shell)/vies/page.tsx")).toContain("{c.page.team}");
+  });
+
+  it("M3: los textos hablan de 30 días y de cascada, ya no de 12 meses", () => {
+    for (const lang of ["en", "es"] as const) {
+      const all = JSON.stringify(viesCopy(lang));
+      expect(all, lang).not.toMatch(/12 months|12 meses/);
+      expect(all, lang).toMatch(/30 days|30 días/);
+    }
   });
 
   it("los textos EN y ES tienen la misma forma, sin importes ni promesas de cumplimiento", () => {

@@ -1033,7 +1033,7 @@ describe("reversión", () => {
   // en orden inverso al de aplicación, como en producción. Las demás posteriores siguen aplicadas mientras se revierte esta.
   // IMPORT-UI redefine sales_import_commit y el origen de oss_sales (Amazon y Shopify) y CONTROL-INCLUDED redefine feature_min_plan y las dos
   // funciones de encargos (D-081): se revierten antes, en orden inverso al de aplicación.
-  const LATER_FIRST = ["20261207160000_services", "20261207195000_sales_import_sources", "20261207200000_account_manager", "20261208170000_vies_watch"];
+  const LATER_FIRST = ["20261207160000_services", "20261207195000_sales_import_sources", "20261207200000_account_manager", "20261208153000_offers_o3", "20261208160000_registration_tracker", "20261208170000_vies_watch"];
 
   it("deja el esquema exactamente como sin esta migración y se puede volver a aplicar", async () => {
     const isLater = (f: string) => LATER_FIRST.some((m) => f.includes(m));

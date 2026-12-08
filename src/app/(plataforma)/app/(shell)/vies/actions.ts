@@ -27,7 +27,7 @@ function messageFor(lang: Awaited<ReturnType<typeof platformLang>>, intent: "add
     case "plan_limit":
       return intent === "remove" ? t.planRemove : t.plan;
     case "limit":
-      return t.limit(VIES_WATCH_MAX);
+      return f.detail === "vies_watch_adds" ? t.dailyLimit : t.limit(VIES_WATCH_MAX);
     case "conflict":
       return f.detail === "duplicate" ? t.duplicate : t.failed;
     case "invalid":

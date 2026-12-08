@@ -1,10 +1,11 @@
 -- =====================================================================
 -- Reversión de supabase/migrations/20261208170000_vies_watch.sql (Vigilancia VIES, D-097)
 --
--- Quita las funciones, el disparador y las dos tablas (BORRA los números vigilados y su historial: exporta antes lo que quieras
--- conservar), devuelve `feature_min_plan` a su lista anterior (sin 'vigilancia_vies') y retira 'vies_status' de `email_log.kind`
--- (borrando antes los avisos de ese tipo). No está en supabase/migrations a propósito: el CLI nunca la ejecuta; se lanza a mano en el
--- editor SQL y se borra la fila de la migración de supabase_migrations.schema_migrations si se va a volver a aplicar. Idempotente.
+-- Quita las funciones y las dos tablas (BORRA los números vigilados y su historial: exporta antes lo que quieras conservar), quita SOLO la
+-- entrada 'vigilancia_vies' de `app_private.feature_min_plan` (se reescribe a partir de la definición vigente, de modo que no pierde lo que
+-- hayan añadido migraciones posteriores) y retira 'vies_status' de `email_log.kind` (borrando antes los avisos de ese tipo). No está en
+-- supabase/migrations a propósito: el CLI nunca la ejecuta; se lanza a mano en el editor SQL y se borra la fila de la migración de
+-- supabase_migrations.schema_migrations si se va a volver a aplicar. Idempotente.
 -- =====================================================================
 begin;
 
@@ -14,31 +15,24 @@ drop function if exists public.vies_watch_due(uuid, integer);
 drop function if exists public.vies_watch_record(uuid, text);
 drop function if exists public.vies_watch_ack(uuid);
 drop function if exists public.vies_watch_purge();
-drop trigger if exists vies_watches_entity_gone on public.entities;
-drop function if exists app_private.vies_watches_entity_gone();
 drop function if exists app_private.vies_watch_context(uuid);
 drop table if exists public.vies_watch_checks;
 drop table if exists public.vies_watches;
+drop function if exists app_private.vies_vat_format_ok(text, text);
 
-create or replace function app_private.feature_min_plan(p_feature text) returns text
-language sql immutable set search_path = '' as $$
-  select case p_feature
-    when 'diagnostico' then 'free'
-    when 'registros' then 'free'
-    when 'calendario' then 'free'
-    when 'oss_manual' then 'free'
-    when 'documentos' then 'free'
-    when 'ficha_exportable' then 'control'
-    when 'csv_generico' then 'control'
-    when 'avisos_correo' then 'control'
-    when 'csv_marketplaces' then 'control'
-    when 'estimacion_iva' then 'control'
-    when 'epr' then 'control'
-    when 'productos' then 'control'
-    when 'api_privada' then 'empresa'
-    when 'grupo' then 'empresa'
-  end
-$$;
+-- Solo la línea de 'vigilancia_vies': el resto de la función se queda como está ahora.
+do $$
+declare
+  v_src text;
+begin
+  select p.prosrc into v_src
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'app_private' and p.proname = 'feature_min_plan' and p.pronargs = 1;
+  if v_src is not null and position('vigilancia_vies' in v_src) > 0 then
+    v_src := regexp_replace(v_src, E'\\n[ \\t]*when ''vigilancia_vies'' then ''[a-z]+''', '', 'g');
+    execute format('create or replace function app_private.feature_min_plan(p_feature text) returns text language sql immutable set search_path = '''' as %L', v_src);
+  end if;
+end $$;
 
 do $$
 declare

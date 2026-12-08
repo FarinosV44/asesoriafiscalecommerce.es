@@ -5,7 +5,7 @@ import { displayVat } from "@/lib/vies/format";
 import type { WatchCheckRow, WatchRow, WatchStatus } from "@/server/vies/watch-service";
 import { ViesRemoveButton } from "./ViesRemoveButton";
 
-const TONE: Record<WatchStatus, PillTone> = { active: "ok", not_active: "warn" };
+const TONE: Record<WatchStatus, PillTone> = { active: "ok", not_active: "warn", rejected: "neutral" };
 
 /** Fecha y hora en Madrid, como el resto de la plataforma. */
 function when(iso: string | null, lang: PlatformLang): string | null {
@@ -27,7 +27,7 @@ export function ViesWatchList({ lang, entityId, rows, history, canManage }: { la
       {rows.map((r) => {
         const vat = displayVat(r.country, r.number);
         const checked = when(r.checkedAt, lang);
-        const changed = r.previousStatus ? when(r.changedAt, lang) : null;
+        const changed = r.previousStatus && r.status !== "rejected" ? when(r.changedAt, lang) : null;
         const past = history.get(r.id) ?? [];
         return (
           <li key={r.id} className="border-sand-300 bg-cream-50 min-w-0 rounded-card border p-4 sm:p-5" data-testid="vies-item">
@@ -35,6 +35,7 @@ export function ViesWatchList({ lang, entityId, rows, history, canManage }: { la
               <div className="min-w-0 space-y-2">
                 <p className="font-mono text-base font-semibold wrap-anywhere">{vat}</p>
                 {r.status ? <Pill tone={TONE[r.status]}>{c.status[r.status]}</Pill> : <Pill tone="neutral">{c.notYet}</Pill>}
+                {r.status === "rejected" && <p className="text-ink-700 max-w-prose text-sm">{c.rejectedNote}</p>}
                 <dl className="text-ink-700 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                   <div>
                     <dt className="text-ink-500 text-xs">{c.columns.checked}</dt>

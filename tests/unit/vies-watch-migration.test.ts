@@ -4,12 +4,14 @@
  *  - Altas: rol owner o admin, segundo factor, condiciones aceptadas, plan que incluya la función y 5 números vigentes como máximo.
  *  - Tarea programada (solo service_role): primera comprobación sin aviso, cambio con aviso pendiente y destinatarios, historial de
  *    estado y fecha, «no disponible» sin efecto, plan, reintento a las 20 horas.
- *  - Conservación: 12 meses desde que se quita el número o se borra la empresa, con su historial.
+ *  - Conservación: 30 días desde que se quita un número que ya tenía estado (con su historial); uno nunca comprobado se borra al quitarlo; borrar la
+ *    empresa borra sus números y su historial en cascada. Forma por país y tope de 20 altas al día también en SQL. «Rechazado» (forma) no se consulta más.
  *  - feature_min_plan('vigilancia_vies') = FEATURE_MIN_PLAN, sin perder 'grupo'; email_log admite 'vies_status'; reversión exacta.
  */
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { FEATURE_MIN_PLAN } from "@/content/plan-limits";
+import { VAT_SHAPES, VIES_COUNTRIES } from "@/lib/vies/format";
 import { createTestDb, migrationFiles, readSql, rollbackDir, type TestDb } from "./helpers/pglite";
 
 const MIGRATION = "20261208170000_vies_watch";
@@ -82,15 +84,17 @@ describe("estructura", () => {
       `select p.proname, p.proconfig as cfg, p.prosecdef as secdef, has_function_privilege('anon', p.oid, 'execute') as anon,
               has_function_privilege('authenticated', p.oid, 'execute') as auth, has_function_privilege('service_role', p.oid, 'execute') as svc
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where (n.nspname = 'public' and p.proname like 'vies\\_watch%') or (n.nspname = 'app_private' and p.proname like 'vies\\_watch%') order by 1`,
+        where (n.nspname = 'public' and p.proname like 'vies\\_watch%') or (n.nspname = 'app_private' and p.proname like 'vies\\_%') order by 1`,
     )).rows;
-    expect(rows.map((r) => r.proname)).toEqual(["vies_watch_ack", "vies_watch_add", "vies_watch_context", "vies_watch_due", "vies_watch_purge", "vies_watch_record", "vies_watch_remove", "vies_watches_entity_gone"]);
+    expect(rows.map((r) => r.proname)).toEqual(["vies_vat_format_ok", "vies_watch_ack", "vies_watch_add", "vies_watch_context", "vies_watch_due", "vies_watch_purge", "vies_watch_record", "vies_watch_remove"]);
     for (const r of rows) {
       expect((r.cfg ?? []).join(","), r.proname).toMatch(/search_path=""/);
-      expect(r.secdef, r.proname).toBe(true);
+      // la comprobación de forma es una función pura (INVOKER); las demás son SECURITY DEFINER
+      expect(r.secdef, r.proname).toBe(r.proname !== "vies_vat_format_ok");
       expect(r.anon, r.proname).toBe(false);
     }
     expect(rows.map((r) => [r.proname, r.auth, r.svc])).toEqual([
+      ["vies_vat_format_ok", false, false],
       ["vies_watch_ack", false, true],
       ["vies_watch_add", true, false],
       ["vies_watch_context", false, false],
@@ -98,7 +102,6 @@ describe("estructura", () => {
       ["vies_watch_purge", false, true],
       ["vies_watch_record", false, true],
       ["vies_watch_remove", true, false],
-      ["vies_watches_entity_gone", false, false],
     ]);
   });
 
@@ -156,11 +159,44 @@ describe("altas y bajas del cliente", () => {
   });
 
   it("forma: país fuera de la lista y número con caracteres raros se rechazan", async () => {
-    await expect(add(OWNER, E1, "GB", "123456789")).rejects.toThrow(/check|23514/);
-    await expect(add(OWNER, E1, "EL", "123456789")).rejects.toThrow(/check|23514/);
-    await expect(add(OWNER, E1, "ES", "b12345678")).rejects.toThrow(/check|23514/);
-    await expect(add(OWNER, E1, "ES", "B1; drop")).rejects.toThrow(/check|23514/);
-    await expect(add(OWNER, E1, "ES", "B")).rejects.toThrow(/check|23514/);
+    const bad = /invalid number|22023|check|23514/;
+    await expect(add(OWNER, E1, "GB", "123456789")).rejects.toThrow(bad);
+    await expect(add(OWNER, E1, "EL", "123456789")).rejects.toThrow(bad);
+    await expect(add(OWNER, E1, "ES", "b12345678")).rejects.toThrow(bad);
+    await expect(add(OWNER, E1, "ES", "B1; drop")).rejects.toThrow(bad);
+    await expect(add(OWNER, E1, "ES", "B")).rejects.toThrow(bad);
+  });
+
+  it("L1: la forma POR PAÍS también se comprueba en SQL (misma tabla que src/lib/vies/format.ts)", async () => {
+    // Un ejemplo bueno y varios malos de cada país; la función SQL y el patrón de TypeScript tienen que dar lo mismo en cada caso.
+    const samples = ["B12345678", "12345678", "123456789", "1234567890", "12345678901", "123456789012", "AB123456789", "U12345678", "1234567L", "GD123", "HA999", "123456789B01", "12345678A", "0123456789", "9X99999Y", "1234567AB", "ZZ", "A", "123"];
+    for (const country of VIES_COUNTRIES) {
+      for (const n of samples) {
+        const sql = (await t.one<{ ok: boolean }>(`select app_private.vies_vat_format_ok($1, $2) as ok`, [country, n])).ok;
+        expect(sql, `${country} ${n}`).toBe(VAT_SHAPES[country]!.test(n));
+      }
+    }
+    expect((await t.one<{ ok: boolean }>(`select app_private.vies_vat_format_ok('GB', '123456789') as ok`)).ok).toBe(false);
+    // y la tabla lo exige aunque alguien insertara sin pasar por la función de alta
+    await expect(t.db.query(`insert into public.vies_watches (entity_id, country, vat_number) values ($1, 'DE', '12345')`, [E1])).rejects.toThrow(/vies_watches_format|check/);
+  });
+
+  it("L1: como mucho 20 altas al día por empresa (cuentan también las quitadas); pasado el día, vuelve a admitir", async () => {
+    await t.db.exec(`update public.billing_config set enforce_limits = false`);
+    try {
+      // Solo cuentan las filas que existen: las quitadas con estado se conservan 30 días y cuentan; las nunca comprobadas se borran al quitarlas.
+      for (let i = 0; i < 20; i++) {
+        const id = await add(OWNER, E1, "DE", String(200000000 + i));
+        await record(id, "active");
+        await remove(OWNER, E1, id);
+      }
+      await expect(add(OWNER, E1, "DE", "299999999")).rejects.toThrow(/hard_limit:vies_watch_adds/);
+      await t.db.query(`update public.vies_watches set created_at = now() - interval '25 hours' where entity_id = $1`, [E1]);
+      await expect(add(OWNER, E1, "DE", "299999999")).resolves.toBeTruthy();
+    } finally {
+      await clear();
+      await t.db.exec(`update public.billing_config set enforce_limits = true`);
+    }
   });
 
   it("un número vigente no se repite en la empresa, pero sí en otra, y se puede volver a añadir tras quitarlo", async () => {
@@ -187,9 +223,17 @@ describe("altas y bajas del cliente", () => {
     await expect(remove(OUTSIDER, E1, id)).rejects.toThrow(/permission denied/);
     await expect(remove(OUTSIDER, E2, id)).resolves.toBe(false); // el id no es de su empresa
     expect((await rowOf(id)).removed_at).toBeNull();
+    // L1: nunca comprobado = nada que conservar: se borra de verdad
     expect(await remove(ADMIN, E1, id)).toBe(true);
-    expect((await rowOf(id)).removed_at).not.toBeNull();
+    expect(await t.db.query(`select 1 from public.vies_watches where id = $1`, [id]).then((r) => r.rows.length)).toBe(0);
     expect(await remove(ADMIN, E1, id)).toBe(false);
+    // con estado: se anota la baja y se conserva el historial
+    const checked = await add(OWNER, E1, "DE", "123456789");
+    await record(checked, "active");
+    expect(await remove(ADMIN, E1, checked)).toBe(true);
+    expect((await rowOf(checked)).removed_at).not.toBeNull();
+    expect(await remove(ADMIN, E1, checked)).toBe(false);
+    expect(await history(checked)).toEqual(["active"]);
     await clear();
   });
 });
@@ -354,7 +398,7 @@ describe("tarea programada: comprobación y cambio de estado", () => {
 });
 
 describe("conservación de 12 meses", () => {
-  it("purge borra lo quitado hace más de 12 meses (con su historial) y deja lo vigente y lo reciente", async () => {
+  it("purge borra lo quitado hace más de 30 días (con su historial) y deja lo vigente y lo reciente", async () => {
     const live = await add(OWNER, E1, "ES", "B12345678");
     const recent = await add(OWNER, E1, "DE", "123456789");
     const old = await add(OWNER, E1, "FR", "AB123456789");
@@ -362,8 +406,8 @@ describe("conservación de 12 meses", () => {
     await record(old, "not_active");
     await remove(OWNER, E1, recent);
     await remove(OWNER, E1, old);
-    await t.db.query(`update public.vies_watches set removed_at = now() - interval '11 months 29 days' where id = $1`, [recent]);
-    await t.db.query(`update public.vies_watches set removed_at = now() - interval '12 months 1 day' where id = $1`, [old]);
+    await t.db.query(`update public.vies_watches set removed_at = now() - interval '29 days' where id = $1`, [recent]);
+    await t.db.query(`update public.vies_watches set removed_at = now() - interval '31 days' where id = $1`, [old]);
     expect(await history(old)).toEqual(["active", "not_active"]);
     expect(await t.asService<{ n: number }>(`select public.vies_watch_purge() as n`).then((r) => Number(r[0].n))).toBe(1);
     expect(await t.db.query(`select id from public.vies_watches order by id`).then((r) => (r.rows as { id: string }[]).map((x) => x.id).sort())).toEqual([live, recent].sort());
@@ -373,7 +417,7 @@ describe("conservación de 12 meses", () => {
     await clear();
   });
 
-  it("borrar la empresa conserva el historial 12 meses: la fila queda quitada, sin empresa y sin aviso pendiente", async () => {
+  it("M3: borrar la empresa borra sus números y su historial EN CASCADA (no queda nada que conservar ni disparador)", async () => {
     const owner = "f7000000-0000-4000-8000-0000000000a1";
     await t.users(owner);
     const e = await entityFor(owner, "Efímera SL");
@@ -383,16 +427,39 @@ describe("conservación de 12 meses", () => {
     await record(id, "active"); // aviso pendiente
     expect(await rowOf(id)).toMatchObject({ alert_pending: true });
     await t.as(owner, "aal2", `select public.delete_entity($1)`, [e]);
-    const row = await rowOf(id);
-    expect(row).toMatchObject({ entity_id: null, alert_pending: false });
-    expect(row.removed_at).not.toBeNull();
-    expect(await history(id)).toEqual(["not_active", "active"]);
-    expect((await due()).map((x) => x.id)).not.toContain(id);
-    expect(await t.asService<{ n: number }>(`select public.vies_watch_purge() as n`).then((r) => Number(r[0].n))).toBe(0);
-    await t.db.query(`update public.vies_watches set removed_at = now() - interval '13 months' where id = $1`, [id]);
-    expect(await t.asService<{ n: number }>(`select public.vies_watch_purge() as n`).then((r) => Number(r[0].n))).toBe(1);
+    expect(await t.db.query(`select 1 from public.vies_watches where id = $1`, [id]).then((r) => r.rows.length)).toBe(0);
     expect(await history(id)).toEqual([]);
-    // y la empresa borrada deja volver a añadir el mismo número en otra (el índice único solo cuenta lo vigente)
+    expect((await due()).map((x) => x.id)).not.toContain(id);
+    expect(await t.one<{ n: number }>(`select count(*)::int as n from pg_trigger where tgname = 'vies_watches_entity_gone'`)).toEqual({ n: 0 });
+    expect(await t.one<{ r: string }>(`select confdeltype::text as r from pg_constraint where conrelid = 'public.vies_watches'::regclass and contype = 'f' and confrelid = 'public.entities'::regclass`)).toEqual({ r: "c" });
+    await clear();
+  });
+
+  it("L3: «rechazado» (forma) se anota, no avisa, no guarda «rechazado» como anterior si no había y deja de salir en la lista de lo que comprobar", async () => {
+    const id = await add(OWNER, E1, "ES", "B12345678");
+    expect((await due()).map((x) => x.id)).toContain(id);
+    const first = await record(id, "rejected");
+    expect(first).toMatchObject({ found: true, first: true, changed: false });
+    expect(await rowOf(id)).toMatchObject({ status: "rejected", alert_pending: false, previous_status: null });
+    expect(await history(id)).toEqual(["rejected"]);
+    expect((await due()).map((x) => x.id)).not.toContain(id);
+    // si más tarde fuese concluyente (no ocurre desde la tarea, pero la función lo admite), no avisa por venir de «rechazado»
+    const again = await record(id, "active");
+    expect(again).toMatchObject({ changed: false });
+    expect(await rowOf(id)).toMatchObject({ status: "active", alert_pending: false });
+    await clear();
+  });
+
+  it("L3: un aviso pendiente sale en la lista junto con due_for_check, que dice si TAMBIÉN toca consultar al VIES", async () => {
+    const id = await add(OWNER, E1, "ES", "B12345678");
+    await record(id, "active");
+    const changed = await record(id, "not_active");
+    expect(changed).toMatchObject({ changed: true });
+    const fresh = (await due()).find((x) => x.id === id)!;
+    expect(fresh).toMatchObject({ alert_pending: true, due_for_check: false });
+    expect(fresh.alert).toMatchObject({ billing_owner_id: OWNER, entity_id: E1 });
+    await t.db.query(`update public.vies_watches set attempted_at = now() - interval '2 days' where id = $1`, [id]);
+    expect((await due()).find((x) => x.id === id)).toMatchObject({ alert_pending: true, due_for_check: true });
     await clear();
   });
 });
@@ -414,5 +481,24 @@ describe("reversión", () => {
     // volver a aplicar la migración tras la reversión funciona
     await t2.db.exec(readSql(path.join(path.dirname(rollbackDir), "migrations", `${MIGRATION}.sql`)));
     expect((await t2.one<{ p: string }>(`select app_private.feature_min_plan('vigilancia_vies') as p`)).p).toBe("control");
+  }, 120_000);
+
+  it("L4: la reversión quita SOLO 'vigilancia_vies' de feature_min_plan; lo que una migración posterior añadió se conserva", async () => {
+    const t2 = await createTestDb();
+    await t2.db.exec(`create or replace function app_private.feature_min_plan(p_feature text) returns text
+      language sql immutable set search_path = '' as $$
+      select case p_feature
+        when 'diagnostico' then 'free'
+        when 'vigilancia_vies' then 'control'
+        when 'funcion_posterior' then 'empresa'
+        when 'grupo' then 'empresa'
+      end
+    $$`);
+    await t2.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
+    expect((await t2.one<{ p: string | null }>(`select app_private.feature_min_plan('vigilancia_vies') as p`)).p).toBeNull();
+    expect((await t2.one<{ p: string }>(`select app_private.feature_min_plan('funcion_posterior') as p`)).p).toBe("empresa");
+    expect((await t2.one<{ p: string }>(`select app_private.feature_min_plan('grupo') as p`)).p).toBe("empresa");
+    expect((await t2.one<{ p: string }>(`select app_private.feature_min_plan('diagnostico') as p`)).p).toBe("free");
+    expect(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`))).not.toMatch(/when 'grupo' then/);
   }, 120_000);
 });

@@ -91,3 +91,6 @@ export function normaliseVat(country: unknown, raw: unknown): NormalisedVat {
 
 /** `ES` + `B12345678` → `ESB12345678`, el número con el prefijo del VIES. Solo para mostrar. */
 export const displayVat = (country: string, number: string): string => `${viesCode(country)}${number}`;
+
+/** Las formas por país (para la prueba que las compara con `app_private.vies_vat_format_ok` de la base de datos). */
+export const VAT_SHAPES: Readonly<Record<string, RegExp>> = SHAPES;

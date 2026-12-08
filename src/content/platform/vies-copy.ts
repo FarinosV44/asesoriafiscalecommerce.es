@@ -6,20 +6,21 @@ import type { PlatformLang } from "@/lib/platform-lang";
  *
  * Reglas de redacción: el VIES es un sistema de la Comisión Europea y lo que contesta no es una resolución de ninguna administración
  * tributaria; el texto nunca dice que la empresa «cumple» ni que el número «es válido» a efectos fiscales, solo cómo figura en el VIES en el
- * momento de la comprobación. «No disponible» no es un estado: no se guarda ni se muestra como cambio. Sin importes.
+ * momento de la comprobación (y «el VIES rechaza el formato» es un estado propio, no un «inválido»). «No disponible» no es un estado: no se guarda ni se muestra como cambio. Sin importes.
  */
 const EN = {
   meta: { title: "VIES monitoring" },
   page: {
     title: "VIES monitoring",
-    lead: "Save your company's VAT numbers and we check them in VIES, the European Commission system for validating VAT numbers, once a day. If the status of one changes, we email the owners and administrators of the company.",
+    lead: "Save VAT numbers and we check them in VIES, the European Commission system for validating VAT numbers, once a day. If the status of one changes, we email the owners and administrators of the company.",
     readOnly: "You can read this page. Only owners and administrators of the company can add or remove numbers.",
     howItWorks: "How it works",
     how: [
       "We check each number once a day. The first check only records the starting status.",
       "We write to you only when VIES gives a clear answer that differs from the previous one. If VIES or the member state is unavailable, nothing changes and we try again later.",
-      "We keep the status and the date of each change, nothing else. When you remove a number, or the company, we delete that history after 12 months.",
+      "We keep the status and the date of each change, nothing else. If you remove a number that was already checked, we keep its history for 30 days and then delete it. If you delete the company or your account, we delete the numbers and their history with it.",
     ],
+    team: "When the status of a number changes, the ECC team also receives the notice, with the number masked, so that it can help you if you need it.",
     caveat: "VIES shows what each member state has registered for intra-EU transactions. It is not an opinion on your tax position. If a number shows as not active, confirm it with the tax authority of that country before invoicing without VAT.",
     checkerLink: "Check a number once without saving it",
   },
@@ -38,12 +39,14 @@ const EN = {
     never: "Not checked yet",
     notYet: "Waiting for the first check",
     previous: (s: string) => `Before: ${s}`,
-    status: { active: "Active in VIES", not_active: "Not active in VIES" },
+    status: { active: "Active in VIES", not_active: "Not active in VIES", rejected: "VIES rejected the number format" },
+    rejectedNote: "VIES does not accept this number as written, so we stopped checking it. Remove it and add it again if you correct it.",
     historyTitle: "Status history",
   },
   add: {
     title: "Add a number",
     lead: "Choose the country and enter the number, with or without the country prefix. Spaces and dots are ignored.",
+    legit: "You can monitor your own VAT numbers and those of your customers and suppliers, as long as you have a legitimate reason to do so. We process them on your behalf under the data processing agreement.",
     country: "Country",
     number: "VAT number",
     numberHint: "For example B12345678 or ESB12345678",
@@ -60,7 +63,7 @@ const EN = {
     confirm: "Yes, remove",
     removing: "Removing…",
     cancel: "Keep it",
-    note: "We keep the status history for 12 months and then delete it.",
+    note: "If the number was already checked, we keep its status history for 30 days and then delete it.",
   },
   errors: {
     invalid: "Check the number: it does not match the format of the country you chose.",
@@ -68,6 +71,7 @@ const EN = {
     wrongPrefix: "The prefix of the number does not match the country you chose.",
     duplicate: "You are already monitoring this number.",
     limit: (max: number) => `You can monitor up to ${max} numbers per company. Remove one to add another.`,
+    dailyLimit: "You have added many numbers today. Try again tomorrow.",
     plan: "VIES monitoring is part of the Control plan. Change plan to add numbers.",
     planRemove: "Your plan no longer includes VIES monitoring, but you can still remove numbers.",
     forbidden: "Only owners and administrators of the company can do this.",
@@ -83,14 +87,15 @@ const ES: Copy = {
   meta: { title: "Vigilancia VIES" },
   page: {
     title: "Vigilancia VIES",
-    lead: "Guarda los números de IVA de tu empresa y los comprobamos una vez al día en el VIES, el sistema de la Comisión Europea para validar números de IVA. Si cambia el estado de uno, avisamos por correo a los propietarios y administradores de la empresa.",
+    lead: "Guarda números de IVA y los comprobamos una vez al día en el VIES, el sistema de la Comisión Europea para validar números de IVA. Si cambia el estado de uno, avisamos por correo a los propietarios y administradores de la empresa.",
     readOnly: "Puedes leer esta página. Solo los propietarios y administradores de la empresa pueden añadir o quitar números.",
     howItWorks: "Cómo funciona",
     how: [
       "Comprobamos cada número una vez al día. La primera comprobación solo anota el estado de partida.",
       "Solo te escribimos cuando el VIES da una respuesta clara distinta de la anterior. Si el VIES o el Estado miembro no están disponibles, no cambia nada y volvemos a intentarlo más tarde.",
-      "Guardamos el estado y la fecha de cada cambio, nada más. Cuando quitas un número, o la empresa, borramos ese historial a los 12 meses.",
+      "Guardamos el estado y la fecha de cada cambio, nada más. Si quitas un número que ya se había comprobado, conservamos su historial 30 días y después lo borramos. Si borras la empresa o tu cuenta, borramos con ella los números y su historial.",
     ],
+    team: "Cuando cambia el estado de un número, el equipo de ECC recibe también el aviso, con el número enmascarado, para poder ayudarte si lo necesitas.",
     caveat: "El VIES muestra lo que cada Estado miembro tiene registrado para operaciones intracomunitarias. No es una opinión sobre tu situación fiscal. Si un número figura como no activo, confírmalo con la administración tributaria de ese país antes de facturar sin IVA.",
     checkerLink: "Comprobar un número una vez, sin guardarlo",
   },
@@ -109,12 +114,14 @@ const ES: Copy = {
     never: "Sin comprobar",
     notYet: "A la espera de la primera comprobación",
     previous: (s) => `Antes: ${s}`,
-    status: { active: "Activo en el VIES", not_active: "No activo en el VIES" },
+    status: { active: "Activo en el VIES", not_active: "No activo en el VIES", rejected: "El VIES rechaza el formato del número" },
+    rejectedNote: "El VIES no acepta este número tal como está escrito, así que hemos dejado de comprobarlo. Quítalo y vuelve a añadirlo si lo corriges.",
     historyTitle: "Historial de estados",
   },
   add: {
     title: "Añadir un número",
     lead: "Elige el país y escribe el número, con o sin el prefijo del país. Los espacios y los puntos se ignoran.",
+    legit: "Puedes vigilar tus propios números de IVA y los de tus clientes y proveedores, siempre que tengas un motivo legítimo para hacerlo. Los tratamos por tu cuenta, según el contrato de encargo del tratamiento.",
     country: "País",
     number: "Número de IVA",
     numberHint: "Por ejemplo B12345678 o ESB12345678",
@@ -131,7 +138,7 @@ const ES: Copy = {
     confirm: "Sí, quitar",
     removing: "Quitando…",
     cancel: "Conservar",
-    note: "Conservamos el historial de estados 12 meses y después lo borramos.",
+    note: "Si el número ya se había comprobado, conservamos su historial de estados 30 días y después lo borramos.",
   },
   errors: {
     invalid: "Revisa el número: no tiene el formato del país que has elegido.",
@@ -139,6 +146,7 @@ const ES: Copy = {
     wrongPrefix: "El prefijo del número no coincide con el país que has elegido.",
     duplicate: "Ya estás vigilando este número.",
     limit: (max) => `Puedes vigilar hasta ${max} números por empresa. Quita uno para añadir otro.`,
+    dailyLimit: "Hoy has añadido muchos números. Inténtalo de nuevo mañana.",
     plan: "La vigilancia VIES es una función del plan Control. Cambia de plan para añadir números.",
     planRemove: "Tu plan ya no incluye la vigilancia VIES, pero puedes seguir quitando números.",
     forbidden: "Solo los propietarios y administradores de la empresa pueden hacerlo.",

@@ -16,14 +16,15 @@
 --     migración posterior a esta redefine la función, debe conservar 'vigilancia_vies' (tests/unit/vies-watch-migration.test.ts lo exige).
 --  3. `public.vies_watches`: un número vigilado por fila. El cliente SOLO lee (RLS: miembros de la empresa, sin las ya quitadas);
 --     escribe con `vies_watch_add` y `vies_watch_remove` (SECURITY DEFINER, search_path vacío, rol owner o admin, segundo factor, condiciones
---     aceptadas, plan que incluya la función y 5 números vigentes como máximo). Quitar es lógico (`removed_at`): el historial se conserva
---     12 meses desde ese día. Borrar la empresa NO borra el historial: un disparador anota `removed_at` y la clave foránea pasa a null;
---     el mismo plazo de 12 meses cuenta desde el borrado de la empresa.
+--     aceptadas, plan que incluya la función, la forma del número por país, 5 números vigentes como máximo y 20 altas al día por empresa).
+--     Quitar un número que ya tiene estado es lógico (`removed_at`) y el historial se conserva 30 días desde entonces; quitar uno que nunca se
+--     comprobó lo borra de verdad. Borrar la empresa (o la cuenta) borra sus números y su historial EN CASCADA: no queda nada que conservar.
 --  4. `public.vies_watch_checks`: historial, solo estado y fecha (`status`, `checked_at`), una fila por CAMBIO (y la primera comprobación
---     concluyente). Se borra con su número (cascada) a los 12 meses de quitarlo.
+--     concluyente). Se borra con su número (cascada).
 --  5. Funciones SOLO de service_role para la tarea programada: `vies_watch_due` (qué comprobar y qué avisos quedan pendientes),
 --     `vies_watch_record` (anota un resultado concluyente y dice si cambió, con los destinatarios), `vies_watch_ack` (aviso entregado) y
---     `vies_watch_purge` (conservación de 12 meses). «No disponible» no se anota: no cambia ningún estado.
+--     `vies_watch_purge` (conservación de 30 días tras quitar un número). «No disponible» no se anota: no cambia ningún estado. Un número que el
+--     VIES rechaza por forma se anota como 'rejected' y deja de consultarse cada día.
 --
 -- Mismos principios que 20261207130000_calendar.sql: RLS, política RESTRICTIVA mfa_required, terms_required_*, GRANT por columna, sin
 -- is_admin(). El administrador del despacho no lee estas tablas por RLS.
@@ -68,21 +69,58 @@ language sql immutable set search_path = '' as $$
   end
 $$;
 
+-- Forma del número por país, SIN el prefijo y en mayúsculas: la misma tabla que SHAPES en src/lib/vies/format.ts (una prueba compara las dos).
+create or replace function app_private.vies_vat_format_ok(p_country text, p_number text) returns boolean
+language sql immutable set search_path = '' as $$
+  select case p_country
+    when 'AT' then p_number ~ '^U[0-9]{8}$'
+    when 'BE' then p_number ~ '^[01][0-9]{9}$'
+    when 'BG' then p_number ~ '^[0-9]{9,10}$'
+    when 'CY' then p_number ~ '^[0-9]{8}[A-Z]$'
+    when 'CZ' then p_number ~ '^[0-9]{8,10}$'
+    when 'DE' then p_number ~ '^[0-9]{9}$'
+    when 'DK' then p_number ~ '^[0-9]{8}$'
+    when 'EE' then p_number ~ '^[0-9]{9}$'
+    when 'ES' then p_number ~ '^[A-Z0-9][0-9]{7}[A-Z0-9]$'
+    when 'FI' then p_number ~ '^[0-9]{8}$'
+    when 'FR' then p_number ~ '^[0-9A-Z]{2}[0-9]{9}$'
+    when 'GR' then p_number ~ '^[0-9]{9}$'
+    when 'HR' then p_number ~ '^[0-9]{11}$'
+    when 'HU' then p_number ~ '^[0-9]{8}$'
+    when 'IE' then p_number ~ '^([0-9]{7}[A-Z]{1,2}|[0-9][A-Z+*][0-9]{5}[A-Z])$'
+    when 'IT' then p_number ~ '^[0-9]{11}$'
+    when 'LT' then p_number ~ '^([0-9]{9}|[0-9]{12})$'
+    when 'LU' then p_number ~ '^[0-9]{8}$'
+    when 'LV' then p_number ~ '^[0-9]{11}$'
+    when 'MT' then p_number ~ '^[0-9]{8}$'
+    when 'NL' then p_number ~ '^[0-9]{9}B[0-9]{2}$'
+    when 'PL' then p_number ~ '^[0-9]{10}$'
+    when 'PT' then p_number ~ '^[0-9]{9}$'
+    when 'RO' then p_number ~ '^[0-9]{2,10}$'
+    when 'SE' then p_number ~ '^[0-9]{12}$'
+    when 'SI' then p_number ~ '^[0-9]{8}$'
+    when 'SK' then p_number ~ '^[0-9]{10}$'
+    when 'XI' then p_number ~ '^([0-9]{9}|[0-9]{12}|GD[0-9]{3}|HA[0-9]{3})$'
+    else false
+  end
+$$;
+
 -- 3. Números vigilados
 create table public.vies_watches (
   id uuid primary key default gen_random_uuid(),
-  -- null solo cuando la empresa ya no existe (el disparador de abajo anota `removed_at` antes de que la clave foránea la ponga a null).
-  entity_id uuid references public.entities (id) on delete set null,
+  -- Al borrar la empresa (o la cuenta) se borran sus números y su historial: no hay nada que conservar.
+  entity_id uuid not null references public.entities (id) on delete cascade,
   -- País ISO (Grecia es GR; el prefijo EL solo lo usa el VIES). Los 27 de la UE y Irlanda del Norte.
   country text not null check (country in ('AT','BE','BG','CY','CZ','DE','DK','EE','ES','FI','FR','GR','HR','HU','IE','IT','LT','LU','LV','MT','NL','PL','PT','RO','SE','SI','SK','XI')),
-  -- Sin el prefijo del país, en mayúsculas. La forma exacta por país la valida el servidor (src/lib/vies/format.ts) antes de llamar.
+  -- Sin el prefijo del país, en mayúsculas. La forma exacta por país se comprueba aquí y también en el servidor (src/lib/vies/format.ts).
   vat_number text not null check (vat_number ~ '^[A-Z0-9+*]{2,14}$'),
   -- Idioma de los avisos de este número ('en' | 'es'): el de la plataforma de quien lo añadió.
   lang text not null default 'en' check (lang in ('en', 'es')),
   added_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
-  -- Último estado CONCLUYENTE (null hasta la primera comprobación) y cuándo se comprobó.
-  status text check (status in ('active', 'not_active')),
+  -- Último estado CONCLUYENTE (null hasta la primera comprobación) y cuándo se comprobó. 'rejected': el VIES rechaza la forma del número;
+  -- ya no se consulta cada día (la persona lo quita y lo vuelve a añadir si lo corrige).
+  status text check (status in ('active', 'not_active', 'rejected')),
   checked_at timestamptz,
   -- Cuándo cambió por última vez, el estado anterior y si queda un aviso por enviar (se reintenta cada día hasta entregarlo).
   status_changed_at timestamptz,
@@ -90,34 +128,25 @@ create table public.vies_watches (
   alert_pending boolean not null default false,
   -- Último intento concluyente: el trabajo diario no repite un número antes de 20 horas.
   attempted_at timestamptz,
-  -- Quitado por la persona o por el borrado de la empresa. Desde esta fecha corren los 12 meses de conservación.
+  -- Quitado por la persona. Desde esta fecha corren los 30 días de conservación.
   removed_at timestamptz,
-  constraint vies_watches_owner check (entity_id is not null or removed_at is not null),
+  constraint vies_watches_format check (app_private.vies_vat_format_ok(country, vat_number)),
   constraint vies_watches_status_pair check ((status is null) = (checked_at is null)),
   constraint vies_watches_alert_needs_change check (not alert_pending or (status is not null and previous_status is not null and status_changed_at is not null))
 );
 create unique index vies_watches_live_unique on public.vies_watches (entity_id, country, vat_number) where removed_at is null;
 create index vies_watches_entity_idx on public.vies_watches (entity_id) where removed_at is null;
 create index vies_watches_due_idx on public.vies_watches (id) where removed_at is null;
+create index vies_watches_entity_created_idx on public.vies_watches (entity_id, created_at desc);
 create index vies_watches_purge_idx on public.vies_watches (removed_at) where removed_at is not null;
 
 create table public.vies_watch_checks (
   id bigint generated always as identity primary key,
   watch_id uuid not null references public.vies_watches (id) on delete cascade,
-  status text not null check (status in ('active', 'not_active')),
+  status text not null check (status in ('active', 'not_active', 'rejected')),
   checked_at timestamptz not null default now()
 );
 create index vies_watch_checks_watch_idx on public.vies_watch_checks (watch_id, checked_at desc);
-
--- Borrar la empresa no borra el historial: se anota el borrado y la clave foránea la desvincula. Cuenta como «quitado» para los 12 meses.
-create or replace function app_private.vies_watches_entity_gone() returns trigger
-language plpgsql volatile security definer set search_path = '' as $$
-begin
-  update public.vies_watches w set removed_at = coalesce(w.removed_at, pg_catalog.now()), alert_pending = false where w.entity_id = old.id;
-  return old;
-end $$;
-create trigger vies_watches_entity_gone before delete on public.entities
-  for each row execute function app_private.vies_watches_entity_gone();
 
 -- RLS: el cliente lee lo de sus empresas (sin lo quitado); no escribe en ninguna de las dos tablas.
 alter table public.vies_watches enable row level security;
@@ -178,8 +207,15 @@ begin
   if p_lang is null or p_lang not in ('en', 'es') then
     raise exception 'invalid lang' using errcode = '22023';
   end if;
+  if p_country is null or p_number is null or not app_private.vies_vat_format_ok(p_country, p_number) then
+    raise exception 'invalid number' using errcode = '22023';
+  end if;
   if (select count(*) from public.vies_watches w where w.entity_id = p_entity and w.removed_at is null) >= 5 then
     raise exception 'hard_limit:vies_watches' using errcode = 'P0001';
+  end if;
+  -- Altas por empresa y día (cuentan también las quitadas): frena el sube-y-baja que llenaría la tabla.
+  if (select count(*) from public.vies_watches w where w.entity_id = p_entity and w.created_at > pg_catalog.now() - interval '1 day') >= 20 then
+    raise exception 'hard_limit:vies_watch_adds' using errcode = 'P0001';
   end if;
   insert into public.vies_watches (entity_id, country, vat_number, lang, added_by)
   values (p_entity, p_country, p_number, p_lang, auth.uid())
@@ -201,6 +237,12 @@ begin
   if p_entity is null or p_id is null or not (p_entity = any (array(select app_private.my_entity_ids('admin')))) then
     raise exception 'permission denied' using errcode = '42501';
   end if;
+  -- Nunca comprobado: no hay nada que conservar, se borra de verdad. Con estado: se anota la baja y el historial se conserva 30 días.
+  delete from public.vies_watches w where w.id = p_id and w.entity_id = p_entity and w.removed_at is null and w.status is null;
+  get diagnostics v_n = row_count;
+  if v_n > 0 then
+    return true;
+  end if;
   update public.vies_watches w set removed_at = pg_catalog.now(), alert_pending = false
    where w.id = p_id and w.entity_id = p_entity and w.removed_at is null;
   get diagnostics v_n = row_count;
@@ -215,7 +257,7 @@ create or replace function app_private.vies_watch_context(p_id uuid) returns jso
 language sql stable security definer set search_path = '' as $$
   select pg_catalog.jsonb_build_object(
     'id', w.id, 'country', w.country, 'number', w.vat_number, 'status', w.status, 'previous_status', w.previous_status,
-    'status_changed_at', w.status_changed_at, 'lang', w.lang, 'entity_id', w.entity_id, 'entity_name', e.legal_name,
+    'status_changed_at', w.status_changed_at, 'lang', w.lang, 'entity_id', w.entity_id, 'billing_owner_id', e.billing_owner_id, 'entity_name', e.legal_name,
     'recipients', coalesce((
       select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('user_id', u.id, 'email', u.email, 'name', p.full_name) order by u.id)
         from public.entity_members m
@@ -229,7 +271,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Qué comprobar: números vigentes de empresas cuyo plan incluye la función, no comprobados en las últimas 20 horas o con un aviso pendiente,
--- por orden de id y con cursor. Los pendientes llevan además los datos del aviso.
+-- por orden de id y con cursor. Los pendientes llevan además los datos del aviso, y `due_for_check` dice si TAMBIÉN toca consultar el VIES
+-- (un aviso pendiente no congela el número). Los rechazados por forma (`rejected`) no se consultan más.
 create or replace function public.vies_watch_due(p_after uuid default null, p_limit integer default 25) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -239,6 +282,7 @@ begin
   return coalesce((
     select pg_catalog.jsonb_agg(
              pg_catalog.jsonb_build_object('id', w.id, 'country', w.country, 'number', w.vat_number, 'status', w.status, 'alert_pending', w.alert_pending,
+                                           'due_for_check', (w.attempted_at is null or w.attempted_at < pg_catalog.now() - interval '20 hours'),
                                            'alert', case when w.alert_pending then app_private.vies_watch_context(w.id) end)
              order by w.id)
       from (
@@ -246,6 +290,7 @@ begin
           join public.entities e on e.id = x.entity_id
          where x.removed_at is null
            and (p_after is null or x.id > p_after)
+           and x.status is distinct from 'rejected'
            and (x.alert_pending or x.attempted_at is null or x.attempted_at < pg_catalog.now() - interval '20 hours')
            and coalesce(app_private.plan_allows(e.billing_owner_id, 'vigilancia_vies'), false)
          order by x.id
@@ -254,18 +299,19 @@ begin
   ), '[]'::jsonb);
 end $$;
 
--- Anota un resultado CONCLUYENTE ('active' o 'not_active'; «no disponible» no se anota). La primera comprobación fija el estado sin avisar
--- (no hay estado anterior); un cambio guarda el anterior, deja el aviso pendiente y escribe una fila de historial. La hora es la del
--- servidor de la base de datos.
+-- Anota un resultado CONCLUYENTE: 'active', 'not_active' o 'rejected' (el VIES rechaza la forma del número). «No disponible» no se anota. La
+-- primera comprobación fija el estado sin avisar (no hay estado anterior); un cambio entre 'active' y 'not_active' guarda el anterior, deja el
+-- aviso pendiente y escribe una fila de historial; 'rejected' se anota (con su fila de historial) pero nunca avisa. La hora es la del servidor.
 create or replace function public.vies_watch_record(p_id uuid, p_status text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   w public.vies_watches%rowtype;
   v_changed boolean;
   v_first boolean;
+  v_alert boolean;
 begin
   perform app_private.require_service_role();
-  if p_status is null or p_status not in ('active', 'not_active') then
+  if p_status is null or p_status not in ('active', 'not_active', 'rejected') then
     raise exception 'invalid status' using errcode = '22023';
   end if;
   select * into w from public.vies_watches x where x.id = p_id and x.removed_at is null for update;
@@ -274,19 +320,20 @@ begin
   end if;
   v_first := w.status is null;
   v_changed := not v_first and w.status is distinct from p_status;
+  v_alert := v_changed and p_status in ('active', 'not_active') and w.status in ('active', 'not_active');
   update public.vies_watches x set
     status = p_status,
     checked_at = pg_catalog.now(),
     attempted_at = pg_catalog.now(),
     status_changed_at = case when v_first or v_changed then pg_catalog.now() else x.status_changed_at end,
-    previous_status = case when v_changed then w.status else x.previous_status end,
-    alert_pending = case when v_changed then true else x.alert_pending end
+    previous_status = case when v_changed and w.status in ('active', 'not_active') then w.status else x.previous_status end,
+    alert_pending = case when v_alert then true else x.alert_pending end
   where x.id = p_id;
   if v_first or v_changed then
     insert into public.vies_watch_checks (watch_id, status) values (p_id, p_status);
   end if;
-  return pg_catalog.jsonb_build_object('found', true, 'first', v_first, 'changed', v_changed,
-                                       'alert', case when v_changed then app_private.vies_watch_context(p_id) end);
+  return pg_catalog.jsonb_build_object('found', true, 'first', v_first, 'changed', v_alert,
+                                       'alert', case when v_alert then app_private.vies_watch_context(p_id) end);
 end $$;
 
 -- El aviso ya se entregó (o se descartó por antiguo): se deja de reintentar.
@@ -301,19 +348,20 @@ begin
   return v_n > 0;
 end $$;
 
--- Conservación: 12 meses desde que la persona quitó el número (o desde que se borró la empresa). El historial se va con él (cascada).
+-- Conservación: 30 días desde que la persona quitó un número que ya tenía estado. El historial se va con él (cascada). Borrar la empresa o la
+-- cuenta ya lo borra todo por la clave foránea.
 create or replace function public.vies_watch_purge() returns integer
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   v integer;
 begin
   perform app_private.require_service_role();
-  delete from public.vies_watches w where w.removed_at is not null and w.removed_at < pg_catalog.now() - interval '12 months';
+  delete from public.vies_watches w where w.removed_at is not null and w.removed_at < pg_catalog.now() - interval '30 days';
   get diagnostics v = row_count;
   return v;
 end $$;
 
-revoke all on function app_private.vies_watches_entity_gone(), app_private.vies_watch_context(uuid), app_private.feature_min_plan(text),
+revoke all on function app_private.vies_vat_format_ok(text, text), app_private.vies_watch_context(uuid), app_private.feature_min_plan(text),
   public.vies_watch_add(uuid, text, text, text), public.vies_watch_remove(uuid, uuid),
   public.vies_watch_due(uuid, integer), public.vies_watch_record(uuid, text), public.vies_watch_ack(uuid), public.vies_watch_purge()
   from public, anon, authenticated, service_role;

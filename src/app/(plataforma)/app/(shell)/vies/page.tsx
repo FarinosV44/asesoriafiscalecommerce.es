@@ -83,7 +83,8 @@ export default async function Page() {
             <li key={line}>{line}</li>
           ))}
         </ul>
-        <p className="text-ink-700 mt-4 text-sm">{c.page.caveat}</p>
+        <p className="text-ink-700 mt-4 text-sm" data-testid="vies-team-notice">{c.page.team}</p>
+        <p className="text-ink-700 mt-2 text-sm">{c.page.caveat}</p>
       </Card>
     </div>
   );

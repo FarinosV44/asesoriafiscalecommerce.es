@@ -10,15 +10,21 @@ import { callPurge } from "./purge";
  * Vigilancia VIES (D-097), dos trabajos del mantenimiento diario (`/api/cron/housekeeping/`):
  *  - `vies_watch`: comprueba en el VIES los números que los clientes vigilan (como mucho 5 por empresa), anota el estado y, si ha
  *    CAMBIADO, avisa por correo al cliente y al equipo.
- *  - `vies_watch_purge`: borra a los 12 meses lo que el cliente quitó (o de una empresa borrada), con su historial.
+ *  - `vies_watch_purge`: borra a los 30 días lo que el cliente quitó, con su historial (una empresa o cuenta borrada ya se lo lleva por cascada).
  *
  * Qué hace `vies_watch`: lee por páginas lo que toca comprobar (`vies_watch_due`, solo service_role: números vigentes de empresas con plan que
- * incluye la función, no comprobados en las últimas 20 horas o con un aviso pendiente), consulta el VIES de uno en uno (nunca en paralelo:
+ * incluye la función, no comprobados en las últimas 20 horas o con un aviso pendiente, sin los rechazados por forma), consulta el VIES de uno en uno (nunca en paralelo:
  * el servicio limita las consultas simultáneas) y anota el resultado con `vies_watch_record`, que decide en SQL si hay cambio.
  *
  * Reglas de estado:
- *  - Solo cuentan los resultados concluyentes del VIES (válido o no válido). «No disponible» (Estado miembro caído, tiempo agotado,
- *    saturación), entrada rechazada o respuesta rota NO cambian nada ni avisan: no se sabe nada, y se vuelve a intentar en la siguiente ejecución.
+ *  - Cuentan los resultados concluyentes del VIES (válido o no válido). «No disponible» (Estado miembro caído, tiempo agotado, saturación) o
+ *    respuesta rota NO cambian nada ni avisan: no se sabe nada, y se vuelve a intentar en la siguiente ejecución.
+ *  - Si el VIES rechaza la forma del número (`INVALID_INPUT`), se anota como `rejected`: el cliente lo ve («el VIES rechaza el formato») y
+ *    el trabajo deja de consultarlo cada día. Nunca avisa por correo.
+ *  - Si el VIES responde que nos bloquea o se saturó globalmente (`blocked`), el trabajo SE DETIENE ese día: seguir pidiendo desde la misma IP
+ *    solo alargaría el bloqueo (y el comprobador público se pausa también, src/lib/vies/guard.ts).
+ *  - Un aviso pendiente no congela el número: se envía Y, si toca, se comprueba en la misma pasada. Un aviso de más de 7 días se descarta
+ *    (se da por enviado sin mandarlo): ya no informa de nada útil.
  *  - La primera comprobación fija el estado sin avisar. Después, solo un cambio avisa.
  *  - El aviso es durable: queda «pendiente» en la base y se anota como enviado (`vies_watch_ack`) solo cuando todos los envíos se hicieron
  *    (o ya estaban hechos). Si Resend falla o no está configurado, se reintenta en la siguiente ejecución, sin repetir lo ya enviado
@@ -33,6 +39,8 @@ import { callPurge } from "./purge";
 export const BUDGET_MS = 55_000;
 /** Tope propio del trabajo: la concesión (src/server/cron/lease.ts) suma los topes de todos los trabajos. */
 export const JOB_TIMEOUT_MS = 75_000;
+/** Un aviso pendiente más antiguo que esto se descarta sin enviarlo. */
+export const ALERT_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 /** Tope del trabajo de purga. */
 export const PURGE_TIMEOUT_MS = 30_000;
 const PAGE_SIZE = 10;
@@ -61,7 +69,7 @@ async function liveDeliver(): Promise<DeliverDeps> {
 const liveCheck: ViesWatchJobDeps["check"] = (country, number, signal) =>
   checkVies({ country, number }, { fetch: (url, init) => fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal }) });
 
-type Row = { id: string; country: string; number: string; status: string | null; alertPending: boolean; alert: ViesAlert | null };
+type Row = { id: string; country: string; number: string; status: string | null; alertPending: boolean; dueForCheck: boolean; alert: ViesAlert | null };
 
 function parseRows(data: unknown): { rows: Row[]; received: number; dropped: number; lastId: string | null } | null {
   if (!Array.isArray(data)) return null;
@@ -81,7 +89,7 @@ function parseRows(data: unknown): { rows: Row[]; received: number; dropped: num
       dropped++;
       continue;
     }
-    rows.push({ id: r.id, country: r.country, number: r.number, status: typeof r.status === "string" ? r.status : null, alertPending: pending, alert });
+    rows.push({ id: r.id, country: r.country, number: r.number, status: typeof r.status === "string" ? r.status : null, alertPending: pending, dueForCheck: r.due_for_check !== false, alert });
   }
   return { rows, received: data.length, dropped, lastId };
 }
@@ -104,7 +112,7 @@ export function makeViesWatchJob(deps: Partial<ViesWatchJobDeps> = {}): CronJob 
       let live: DeliverDeps | null = null; // se construye al primer aviso: comprobar no necesita Resend
       let wrapped = false;
       let cursor: string | null = start;
-      const n = { checked: 0, valid: 0, invalid: 0, unavailable: 0, bad: 0, changed: 0, notified: 0, ack: 0, pending: 0, failedMail: 0, dropped: 0, dbErrors: 0 };
+      const n = { checked: 0, valid: 0, invalid: 0, unavailable: 0, bad: 0, blocked: 0, stale: 0, changed: 0, notified: 0, ack: 0, pending: 0, failedMail: 0, dropped: 0, dbErrors: 0 };
       let streak = 0;
       let stoppedEarly = false;
 
@@ -122,7 +130,7 @@ export function makeViesWatchJob(deps: Partial<ViesWatchJobDeps> = {}): CronJob 
         streak = 0;
         return { data, failed: false as const, error: null };
       };
-      const summary = () => `checked=${n.checked} valid=${n.valid} invalid=${n.invalid} unavailable=${n.unavailable} bad_input=${n.bad} changed=${n.changed} notified=${n.notified} acked=${n.ack} pending=${n.pending} mail_failed=${n.failedMail} dropped=${n.dropped} db_errors=${n.dbErrors} stopped_early=${stoppedEarly}`;
+      const summary = () => `checked=${n.checked} valid=${n.valid} invalid=${n.invalid} unavailable=${n.unavailable} bad_input=${n.bad} blocked=${n.blocked} stale_alerts=${n.stale} changed=${n.changed} notified=${n.notified} acked=${n.ack} pending=${n.pending} mail_failed=${n.failedMail} dropped=${n.dropped} db_errors=${n.dbErrors} stopped_early=${stoppedEarly}`;
 
       /** Envía el aviso y, si todo quedó hecho, lo da por enviado en la base. */
       const sendAlert = async (id: string, alert: ViesAlert) => {
@@ -159,8 +167,15 @@ export function makeViesWatchJob(deps: Partial<ViesWatchJobDeps> = {}): CronJob 
             break outer;
           }
           if (row.alertPending && row.alert) {
-            await sendAlert(row.id, row.alert);
-            continue; // lo comprobará la ejecución de mañana
+            const age = started - Date.parse(row.alert.status_changed_at);
+            if (Number.isFinite(age) && age > ALERT_MAX_AGE_MS) {
+              n.stale++;
+              const ack = await rpc("vies_watch_ack", { p_id: row.id }); // se descarta: ya no informa de nada útil
+              if (!ack.failed) n.ack++;
+            } else {
+              await sendAlert(row.id, row.alert);
+            }
+            if (!row.dueForCheck) continue;
           }
           let res: ViesResult;
           try {
@@ -171,15 +186,17 @@ export function makeViesWatchJob(deps: Partial<ViesWatchJobDeps> = {}): CronJob 
           n.checked++;
           if (res.state === "unavailable") {
             n.unavailable++;
-            continue;
-          }
-          if (res.state === "bad_input") {
-            n.bad++;
+            if (res.blocked) {
+              n.blocked++;
+              stoppedEarly = true;
+              break outer; // el VIES nos bloquea: no se sigue pidiendo desde esta IP
+            }
             continue;
           }
           if (res.state === "valid") n.valid++;
-          else n.invalid++;
-          const rec = await rpc("vies_watch_record", { p_id: row.id, p_status: res.state === "valid" ? "active" : "not_active" });
+          else if (res.state === "invalid") n.invalid++;
+          else n.bad++;
+          const rec = await rpc("vies_watch_record", { p_id: row.id, p_status: res.state === "valid" ? "active" : res.state === "invalid" ? "not_active" : "rejected" });
           if (rec.failed) continue;
           const out = typeof rec.data === "object" && rec.data !== null ? (rec.data as Record<string, unknown>) : null;
           if (!out || typeof out.found !== "boolean") throw new CronJobError("bad_result");
@@ -201,7 +218,7 @@ export function makeViesWatchJob(deps: Partial<ViesWatchJobDeps> = {}): CronJob 
         if (wrapped && next > start) break;
         cursor = next;
       }
-      if (n.unavailable > 0 || n.failedMail > 0 || n.pending > 0 || n.dropped > 0 || n.dbErrors > 0 || stoppedEarly) log(`[cron] vies_watch ${summary()}`);
+      if (n.unavailable > 0 || n.failedMail > 0 || n.pending > 0 || n.dropped > 0 || n.dbErrors > 0 || n.stale > 0 || stoppedEarly) log(`[cron] vies_watch ${summary()}`);
       return { count: n.checked };
     },
   };
@@ -209,5 +226,5 @@ export function makeViesWatchJob(deps: Partial<ViesWatchJobDeps> = {}): CronJob 
 
 export const viesWatch: CronJob = makeViesWatchJob();
 
-/** Borra a los 12 meses lo que el cliente quitó (o de una empresa borrada), con su historial. Idempotente. */
+/** Borra a los 30 días lo que el cliente quitó, con su historial. Idempotente. */
 export const viesWatchPurge: CronJob = { name: "vies_watch_purge", timeoutMs: PURGE_TIMEOUT_MS, run: (ctx) => callPurge(ctx, "vies_watch_purge") };
