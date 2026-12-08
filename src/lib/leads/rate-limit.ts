@@ -61,6 +61,15 @@ const EVICT_SCOPES = new Set([
   // IP nuevas llenaba el mapa y dejaba sin consulta a las IP legítimas y a `user:<titular>`, que comparte ámbito precisamente para
   // que una avalancha anónima no impida ver la invitación. El tope global (600/min) sigue en la misma clave `global`.
   "invitation-lookup",
+  // Comprobador público de NIF-IVA en el VIES (D-097): la clave `ip:<IP>` la elige el anónimo. El tope global (`vies-global`) protege el
+  // servicio de la Comisión y al equipo; con «deny» una avalancha de IP nuevas lo dejaría sin cupo para las legítimas.
+  // Enlace público de la oferta (O3, D-093): consulta y marca de «vista» con clave `ip:<IP>` elegida por el anónimo; mismo criterio
+  // que `invitation-lookup` (con «deny» una avalancha de IP nuevas dejaría sin consulta al destinatario). El tope global sigue en `global`.
+  "offer-lookup",
+  "offer-view",
+  "vies-check",
+  "vies-global",
+  "vies-global-day",
 ]);
 /** Alto valor: fallan cerrado cuando se llenan. Además, todo `auth-*` y todo `*-write` (escrituras de la app por usuario). */
 const DENY_SCOPES = new Set([
@@ -79,6 +88,8 @@ const DENY_SCOPES = new Set([
   // Usuarios de la empresa (TEAM): escrituras por titular con sesión.
   "team-action",
   "invitation-accept",
+  // Aceptar o pagar una oferta (O3): por persona con sesión; la clave no la elige un anónimo.
+  "offer-action",
   // Ventas (D7): subida de CSV por titular con sesión verificada (`sales-write` ya entra por `-write`). No cuenta fallos ni la
   // clave la elige un anónimo: falla cerrado.
   "sales-upload",

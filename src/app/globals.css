@@ -381,3 +381,16 @@
     align-content: start;
   }
 }
+
+/*
+ * Presupuesto al instante (D-096): al imprimir o guardar como PDF solo queda el presupuesto (sin cabecera, pie ni aviso de cookies).
+ * La página marca su contenido con data-print-quote; el resto de hijos directos del body se oculta.
+ */
+@media print {
+  body:has([data-print-quote]) > :not(main) {
+    display: none !important;
+  }
+  body:has([data-print-quote]) {
+    background: #fff;
+  }
+}

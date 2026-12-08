@@ -14,7 +14,7 @@ const GRID_ID = "blog-posts";
 export function SeriesBand({ lang, posts }: { lang: BlogLang; posts: BlogPost[] }) {
   const t = blogCopy[lang].series;
   return (
-    <section aria-labelledby="series-heading" className="container-page pb-12">
+    <section aria-labelledby="series-heading" data-hide-on-filter className="container-page pb-12">
       <div className="bg-ink-900 text-cream-50 rounded-[var(--radius-card)] p-8 lg:p-10">
         <Eyebrow tone="dark">{t.eyebrow}</Eyebrow>
         <h2 id="series-heading" className="text-display-md font-bold">
@@ -76,8 +76,8 @@ export function BlogIndex({ lang, posts, showOtherLanguage = true }: { lang: Blo
           <p className="text-ink-700 mt-5 text-lg leading-relaxed">{t.index.lede}</p>
           {other ? (
             <p className="text-ink-500 mt-4 text-[0.95rem]">
-              {other.text}{" "}
-              <Link href={other.href} hrefLang={lang === "es" ? "en" : "es"} lang={lang === "es" ? "en" : "es"} className="text-coral-700 font-semibold underline underline-offset-4">
+              <span {...(other.leadLang ? { lang: other.leadLang } : {})}>{other.lead}</span>{" "}
+              <Link href={other.href} hrefLang={other.labelLang} lang={other.labelLang} className="text-coral-700 font-semibold underline underline-offset-4">
                 {other.label}
               </Link>
             </p>
@@ -94,8 +94,8 @@ export function BlogIndex({ lang, posts, showOtherLanguage = true }: { lang: Blo
             copy={{
               groupLabel: t.index.filterLabel,
               all: t.index.all,
-              statusOne: t.index.status(1),
-              statusMany: t.index.status(0).replace("0", "{n}"),
+              statusOne: t.index.status.one,
+              statusMany: t.index.status.many,
               empty: t.index.empty,
               showAll: t.index.showAll,
             }}

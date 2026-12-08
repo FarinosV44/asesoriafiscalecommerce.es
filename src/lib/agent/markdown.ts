@@ -120,7 +120,7 @@ export function pageMarkdown(rawPath: string): string | null {
     body.push(`URL: ${entry.url}`, "");
   }
   // Las páginas inglesas de herramientas llevan el pie en inglés y el formulario inglés, no /presupuesto/.
-  const foot = path.startsWith(TOOLS_EN_HUB) || path.startsWith("/en/plans/") || path.startsWith(EN_BLOG_HUB) ? footerEn(toolEn ? quotePathEn(toolEn) : path.startsWith(EN_BLOG_HUB) ? "/en/quote/" : "/en/") : footer;
+  const foot = path.startsWith(TOOLS_EN_HUB) || path.startsWith("/en/plans/") || path.startsWith("/en/quote/") || path.startsWith(EN_BLOG_HUB) ? footerEn(toolEn ? quotePathEn(toolEn) : path.startsWith("/en/quote/") || path.startsWith(EN_BLOG_HUB) ? "/en/quote/" : "/en/") : footer;
   return [...body, ...foot, ""].join("\n");
 }
 

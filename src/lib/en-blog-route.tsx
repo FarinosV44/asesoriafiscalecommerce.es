@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArticleView } from "@/components/blog/article-view";
 import { BlogIndex } from "@/components/blog/blog-index";
 import { blogCopy } from "@/components/blog/copy";
-import { blogPosts, getBlogPost } from "@/content/blog";
+import { blogPosts, getBlogPost, modifiedOf } from "@/content/blog";
 import { enBlogHubAlternates, enBlogPosts, enPostAlternates, enPostPath, getEnPost, isEnBlogHubIndexable, isEnBlogLive, EN_BLOG_HUB } from "@/content/intl/en-blog";
 import { isEnIndexable } from "@/content/intl/en-content";
 import { ogLocale } from "@/content/intl/types";
@@ -30,7 +30,7 @@ export const enBlogRoute = {
       languages: enPostAlternates(p.slug),
       ogLocale: ogLocale.en,
       image: `/og/blog/en/${p.slug}.png`,
-      article: { publishedTime: p.article!.publishedAt, modifiedTime: p.review.updatedAt },
+      article: { publishedTime: p.article!.publishedAt, modifiedTime: modifiedOf(p) },
     });
   },
   Page: async function Page({ params }: PostProps) {

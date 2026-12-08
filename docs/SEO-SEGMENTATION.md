@@ -135,6 +135,7 @@ cuenta-amazon-suspendida, fondos-retenidos-amazon, registro-lucid-alemania, insp
 | calculadora-costes-expansion | Calculadora de expansión ecommerce: trámites por país al año | I | No |
 | calendario-fiscal-ecommerce | Calendario de OSS, IOSS, 349 e Intrastat para vender en la UE | I, E | Resuelto en el árbol de trabajo (c2) |
 | hoja-ruta-vender-europa | Hoja de ruta para vender online en Europa desde España (D-090) | I, E | Bajo: sin «autónomo» ni «franquicia de IVA» en title, H1, slug ni meta. «alta en el ROI» (320/mes en DinoRANK, 08/12/2026) vive dentro del paso del ROI, no en el título; «registro LUCID» se queda en la solución de Alemania. El paso de franquicia transfronteriza explica que no está disponible: no se apunta a «franquicia iva» |
+| comprobar-nif-iva-vies | Comprobar NIF-IVA en el VIES: ¿está activo el número? (D-097) | I, E | Medio: «NIF-IVA» y «alta en el ROI» las comparte AFD. ECC la plantea como comprobación de un número de cliente o proveedor de la UE y de su propia empresa que vende bienes en la UE; el caso del NIF español no válido lleva al ROI desde el ángulo de empresa que vende bienes en la UE, no al autónomo con servicios. Sin «autónomo» ni «renta» en title, H1, slug ni meta. Si compite con una URL de AFD, se ajusta la de ECC |
 | calculadora-iva-paises-ue | Calculadora de IVA de los 27 países de la UE | I | **Medio** |
 | evaluador-dac7 | ¿Informa Amazon, Etsy o eBay de mis ventas? Evaluador DAC7 | D, I, particulares | Bajo |
 | evaluador-representante-fiscal | ¿Necesito representante fiscal para el IVA? Evaluador gratis | E | No |
@@ -322,3 +323,11 @@ Las ocho guías nuevas son inglés primero, sin gemelo español ni hreflang. Cad
 | epr-spain-foreign-sellers | epr spain | Informativa, EPR por régimen | epr authorised representative spain, packaging registration spain |
 
 Reglas: ninguna guía usa «fiscal representative spain» ni «how to sell on amazon spain» en title, H1 o slug (la prueba `blog-en-wave-a` lo comprueba); nada de autónomo, IRPF ni cuota en title, H1 o slug (frontera con AFD, D-044/D-046). Titles de 60 caracteres como máximo y meta de 120 a 160. Seguimiento: añadir estas consultas a DinoRANK y revisar canibalizaciones con las páginas dueñas tras el primer mes de indexación.
+## 12. Presupuesto al instante (08/12/2026, D-096)
+
+| Consulta objetivo | URL | Notas |
+|---|---|---|
+| presupuesto representación fiscal España, cuánto cuesta el alta de IVA en España para una empresa extranjera | /presupuesto/instantaneo/ | Cuelga de /presupuesto/ (intención de cotizar). Title «Presupuesto al instante: IVA y representación fiscal en España»; H1 «Cuánto cuesta vender legalmente en España: presupuesto desglosado». Sin «autónomo», «cuota» ni «tarifa plana» (territorio de AFD) |
+| spanish vat registration cost, fiscal representation spain price, spanish vat registration quote | /en/quote/instant/ | Gemela inglesa con x-default inglés. No compite con /en/vat-registration-spain/ ni /en/fiscal-representative-spain/ (explican el trámite; esta enseña el precio y las partidas) |
+
+La página es estática y canónica sin parámetros: los enlaces con `?empresa=`, `?canal=` y `?necesidades=` (o `company`, `channel`, `needs`) no se indexan por separado. No sustituye a /tarifas/ (tabla por servicio): ahí se enseña cada honorario; aquí se arma el presupuesto de un caso.

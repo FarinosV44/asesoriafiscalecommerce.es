@@ -62,6 +62,11 @@ export function agentCatalog(): AgentPage[] {
     list.push({ path: TOOLS_EN_HUB, kind: "seccion", title: hubEn.metaTitle, description: hubEn.metaDescription });
     for (const t of toolsEn) list.push({ path: toolEnPath(t), kind: "herramienta", title: t.name, description: t.metaDescription });
   }
+  // Presupuesto al instante (D-096): sus textos de obligatoriedad están pendientes de revisión jurídica, así que sigue la puerta de D-039 (HOLD_UNREVIEWED).
+  if (indexUnreviewed) {
+    list.push({ path: "/presupuesto/instantaneo/", kind: "herramienta", title: "Presupuesto al instante", description: "Presupuesto desglosado de alta de IVA, representación fiscal, declaraciones, OSS y EPR: alta, primer año y renovación, con los honorarios publicados y los costes de terceros aparte." });
+    list.push({ path: "/en/quote/instant/", kind: "herramienta", title: "Instant quote", description: "Itemised quote for Spanish VAT registration, fiscal representation, filings, OSS and packaging EPR: set-up, first year and renewal, from our published fees, with third-party costs listed apart." });
+  }
   // Blog inglés (D-098): el índice con todos sus artículos indexables y cada artículo indexable. Con cero artículos, nada.
   if (isEnBlogHubIndexable()) list.push({ path: EN_BLOG_HUB, kind: "seccion", title: blogCopy.en.index.h1, description: blogCopy.en.index.metaDescription });
   for (const p of enBlogPosts().filter(isEnIndexable)) list.push({ path: enPostPath(p), kind: "articulo", title: p.h1, description: p.metaDescription });

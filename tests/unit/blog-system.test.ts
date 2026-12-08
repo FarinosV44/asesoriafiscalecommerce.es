@@ -84,6 +84,41 @@ describe("blog inglés con HOLD_UNREVIEWED=true", () => {
   });
 });
 
+describe("hreflang del par de índices /blog/ ↔ /en/blog/ en cada estado", () => {
+  const pending = [fixturePost("alpha-guide"), fixturePost("beta-guide")];
+  const hub = (m: Awaited<ReturnType<typeof load>>) => m.enBlog.enBlogHubAlternates();
+
+  it("sin artículos: no se declara (el índice inglés no existe)", async () => {
+    for (const hold of [false, true]) {
+      const m = await load([], {}, hold);
+      expect(m.enBlog.isEnBlogHubIndexable()).toBe(false);
+      expect(m.index.alternatesForEsPath("/blog/")).toBeUndefined();
+    }
+  });
+  it("artículos pendientes: con HOLD_UNREVIEWED=true no se declara; sin él, sí, con x-default en inglés", async () => {
+    const held = await load(pending, {}, true);
+    expect(held.enBlog.isEnBlogHubIndexable()).toBe(false);
+    expect(held.index.alternatesForEsPath("/blog/")).toBeUndefined();
+    const open = await load(pending, {}, false);
+    expect(open.enBlog.isEnBlogHubIndexable()).toBe(true);
+    expect(open.index.alternatesForEsPath("/blog/")).toEqual(hub(open));
+    expect(hub(open)["x-default"]).toBe("https://asesoriafiscalecommerce.es/en/blog/");
+  });
+  it("mezcla de aprobados y pendientes con HOLD_UNREVIEWED=true: el índice sigue sin indexarse, como el resto de índices ingleses", async () => {
+    const m = await load([fixturePost("alpha-guide", { status: "approved" }), fixturePost("beta-guide")], {}, true);
+    expect(m.enBlog.isEnBlogHubIndexable()).toBe(false);
+    expect(m.index.alternatesForEsPath("/blog/")).toBeUndefined();
+    // El artículo aprobado sí se anuncia: es indexable por sí mismo.
+    expect(m.sitemap().some((e) => e.url.includes("/en/blog/alpha-guide/"))).toBe(true);
+    expect(m.sitemap().some((e) => e.url.includes("/en/blog/beta-guide/"))).toBe(false);
+  });
+  it("todos aprobados con HOLD_UNREVIEWED=true: se declara", async () => {
+    const m = await load([fixturePost("alpha-guide", { status: "approved" })], {}, true);
+    expect(m.enBlog.isEnBlogHubIndexable()).toBe(true);
+    expect(m.index.alternatesForEsPath("/blog/")).toEqual(hub(m));
+  });
+});
+
 describe("blog inglés con artículos", () => {
   const posts = [
     fixturePost("alpha-guide", { category: "fiscalidad", publishedAt: "2026-12-08", featured: true, topics: ["/en/vat-registration-spain/"], tools: ["evaluador-oss-ioss"] }),
@@ -238,6 +273,32 @@ describe("blog inglés con artículos", () => {
     expect(out.match(/href="[^"]*\/en\/blog\/[a-z-]+\/?"/g)!.length).toBeGreaterThanOrEqual(3);
     // Enlaces externos con aviso para lectores de pantalla.
     expect(out).toContain("(opens in a new tab)");
+  });
+
+  it("el índice inglés marca en español la frase y el enlace al blog español", async () => {
+    const m = await load(posts, pairs);
+    const out = html(h(m.BlogIndex, { lang: "en", posts: m.blog.blogPosts("en") }));
+    expect(out).toContain('<span lang="es">¿Prefieres leerlo en español?</span>');
+    expect(out).toMatch(/<a[^>]*lang="es"[^>]*>Blog en español</);
+    expect(out).toContain("Showing 5 guides");
+  });
+
+  it("las páginas relacionadas de una guía inglesa se resuelven por ruta /en/…, omiten las que no existen y no se repiten en «Keep reading»", async () => {
+    const withRelated = { ...fixturePost("alpha-guide", { category: "fiscalidad", publishedAt: "2026-12-08" }), related: ["/en/vat-registration-spain/", "/en/blog/beta-guide/", "/en/no-such-page/"] };
+    const m = await load([withRelated, ...posts.slice(1)], pairs);
+    const out = html(h(m.ArticleView, { post: m.blog.getBlogPost("en", "alpha-guide")! }));
+    const row = out.slice(out.indexOf('aria-labelledby="related-pages-h"'), out.indexOf("</section>", out.indexOf('aria-labelledby="related-pages-h"')));
+    expect(row).toContain("You may also need");
+    expect(row).toMatch(/href="\/en\/vat-registration-spain\/?"/);
+    expect(row).toMatch(/href="\/en\/blog\/beta-guide\/?"/);
+    expect(row).not.toContain("no-such-page");
+    expect(row).not.toMatch(/href="\/(servicios|blog)\//);
+    const keep = out.slice(out.indexOf('aria-labelledby="related-h"'), out.indexOf("</section>", out.indexOf('aria-labelledby="related-h"')));
+    expect(keep).not.toMatch(/href="\/en\/blog\/beta-guide\/?"/);
+    expect(keep.match(/<h3/g)).toHaveLength(3);
+    // Sin `related` no hay fila.
+    const bare = html(h(m.ArticleView, { post: m.blog.getBlogPost("en", "delta-guide")! }));
+    expect(bare).not.toContain("related-pages-h");
   });
 
   it("la ficha de revisión: aprobado muestra a quien firmó; pendiente lo dice; sin gemelo no hay nota", async () => {

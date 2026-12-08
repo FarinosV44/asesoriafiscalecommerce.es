@@ -2,14 +2,14 @@
  * Contrato del blog inglés (D-098) sobre los datos REALES: valen con cero artículos y con los que entregue quien los redacta.
  * Si una ola nueva rompe una de estas reglas, falla aquí y no en producción.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { enPosts, esPairs } from "@/content/intl/blog-en";
 import { waveA } from "@/content/intl/blog-en/posts-wave-a";
 import { enBlogHubAlternates, enBlogPosts, enPostAlternates, enPostPath, enTwinOfEs, esTwinOfEn } from "@/content/intl/en-blog";
 import { enPages, enPathOf } from "@/content/intl/en-content";
 import { intlPages, intlPath, alternatesForEsPath } from "@/content/intl";
 import { TOOLS_EN_HUB, toolEnPath, toolsEn } from "@/content/intl/tools-en";
-import { articlesByDate, pageByPath } from "@/content/registry";
+import { articlesByDate } from "@/content/registry";
 import { articleSchema, pageSchema } from "@/content/schema";
 
 /** Rutas inglesas comerciales que existen hoy, a las que puede servir una guía (`article.topics`). */
@@ -62,14 +62,29 @@ describe("contrato del blog inglés: ContentPage de kind articulo", () => {
   });
 
   it("el índice español y el inglés se declaran el uno al otro con x-default en inglés", () => {
-    const hub = enBlogHubAlternates();
-    expect(hub).toEqual({
+    expect(enBlogHubAlternates()).toEqual({
       "es-ES": "https://asesoriafiscalecommerce.es/blog/",
       en: "https://asesoriafiscalecommerce.es/en/blog/",
       "x-default": "https://asesoriafiscalecommerce.es/en/blog/",
     });
-    // Con artículos indexables el índice español apunta al inglés; sin ellos, conserva el hreflang por defecto.
-    expect(alternatesForEsPath("/blog/")).toEqual(enPosts.length ? hub : undefined);
+  });
+
+  // La declaración del par de índices sigue a la indexación del índice inglés: existe y todos sus artículos son indexables
+  // (aprobados, o pendientes con HOLD_UNREVIEWED distinto de "true"). Se prueban los dos estados del entorno sobre los datos reales.
+  it.each([
+    ["HOLD_UNREVIEWED=true", "true"],
+    ["HOLD_UNREVIEWED=false", "false"],
+  ])("hreflang del índice español con %s: se declara solo si el índice inglés es indexable", async (_label, hold) => {
+    vi.stubEnv("HOLD_UNREVIEWED", hold);
+    vi.resetModules();
+    const real = await import("@/content/intl/blog-en");
+    const index = await import("@/content/intl");
+    const enBlog = await import("@/content/intl/en-blog");
+    const indexable = real.enPosts.length > 0 && real.enPosts.every((p) => p.review.status === "approved" || hold !== "true");
+    expect(enBlog.isEnBlogHubIndexable()).toBe(indexable);
+    expect(index.alternatesForEsPath("/blog/")).toEqual(indexable ? enBlog.enBlogHubAlternates() : undefined);
+    vi.unstubAllEnvs();
+    vi.resetModules();
   });
 
   it("ningún artículo inglés trata como asunto principal lo de Asesoría Fiscal Digital (D-044, SEO-SEGMENTATION)", () => {
@@ -84,7 +99,8 @@ describe("contrato del blog inglés: ContentPage de kind articulo", () => {
   it("el cuerpo del artículo inglés está en inglés: no enlaza a páginas comerciales españolas desde el texto del propio artículo", () => {
     for (const p of enPosts) {
       for (const s of p.sections) if (s.cta) expect(s.cta.href, `${p.slug}: ${s.cta.href}`).toMatch(/^(\/en\/|https:\/\/)/);
-      for (const r of p.related) expect(pageByPath(r) ?? true).toBeTruthy();
+      // `related` de un artículo inglés: rutas inglesas que existen (páginas comerciales o guías); una ruta rota o española se omitiría.
+      for (const r of p.related) expect(commercial.has(r) || enPosts.some((x) => enPostPath(x) === r), `${p.slug}: ${r}`).toBe(true);
     }
   });
 

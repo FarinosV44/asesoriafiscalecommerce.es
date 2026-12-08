@@ -325,6 +325,45 @@ const raw: z.input<typeof toolEnSchema>[] = [
     ],
     review: pendingIntl(NOTE),
   },
+  {
+    esSlug: "comprobar-nif-iva-vies",
+    slug: "vies-vat-number-checker",
+    name: "EU VAT number (VIES) checker",
+    keyword: "vies vat number checker",
+    metaTitle: "EU VAT number (VIES) checker: is the number active?",
+    metaDescription: "Free check of whether an EU VAT number is active in the European Commission's VIES, and what to look at in Spain's ROI if a Spanish tax ID comes back not valid.",
+    h1: "Check an EU VAT number in VIES",
+    intro:
+      "Choose the country, enter the VAT number and we look it up in VIES, the European Commission's official system. You see whether it is active and, where the country releases them, the name and address. Useful before you invoice a business in another country without VAT, or to find out whether your own company is listed yet.",
+    minutes: 1,
+    need: "vat",
+    scope:
+      "VIES only says whether a number is active when you ask. The ROI explanation below is about Spanish numbers; for another country the number is registered under that country's own rules.",
+    faqs: [
+      {
+        q: "What does “not valid” mean in VIES?",
+        a: "That VIES does not hold the number as active at that moment. It may be mistyped, the company may not be registered for intra-EU VAT, or the registration may still be in process. VIES does not say which.",
+      },
+      {
+        q: "Why does my Spanish tax ID come back not valid if my company is registered?",
+        a: "To appear in VIES a company has to be in Spain's register of intra-Community operators (ROI): a tax ID or a VAT registration is not enough. The Spanish Tax Agency has up to three months to decide on the registration, and if it does not answer the request may be treated as refused.",
+      },
+      {
+        q: "What does “service unavailable” mean?",
+        a: "That VIES or the country queried could not answer. It does not mean the number is invalid. Try again later: countries release their data on their own schedules and have their own outages.",
+      },
+      {
+        q: "Do you store the numbers I check?",
+        a: "No. The number goes only to the European Commission's VIES through our server, and we neither store nor log it. If you sign in to the private area you can save your own numbers to be monitored.",
+      },
+    ],
+    sources: [
+      { label: "European Commission, VAT number validation (VIES)", url: "https://ec.europa.eu/taxation_customs/vies/" },
+      { label: "Spanish Tax Agency, form 036 guide: register of intra-Community operators (in Spanish)", url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/guia-practica-cumplimentacion-modelo-censal-036/capitulo-06-impuesto-sobre-valor-anadido/registros/registro-operadores-intracomunitarios.html" },
+      { label: "Council Directive 2006/112/EC on VAT (EUR-Lex)", url: SRC.vatDirective },
+    ],
+    review: pendingIntl(NOTE),
+  },
 ];
 
 export const toolsEn: ToolEn[] = raw.map((t) => toolEnSchema.parse(t));

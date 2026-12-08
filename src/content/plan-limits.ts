@@ -42,7 +42,7 @@ export type FeatureId =
   | "diagnostico" | "registros" | "calendario" | "oss_manual" | "documentos"
   | "ficha_exportable" | "csv_generico" | "avisos_correo"
   | "csv_marketplaces" | "estimacion_iva" | "epr" | "productos"
-  | "api_privada" | "grupo";
+  | "api_privada" | "grupo" | "vigilancia_vies";
 
 export const FEATURE_MIN_PLAN: Readonly<Record<FeatureId, PlanId>> = {
   diagnostico: "free",
@@ -57,6 +57,8 @@ export const FEATURE_MIN_PLAN: Readonly<Record<FeatureId, PlanId>> = {
   estimacion_iva: "control",
   epr: "control",
   productos: "control",
+  // Vigilancia VIES (D-097): decisión del propietario si pasa a otro plan; hay que cambiarlo aquí Y en `app_private.feature_min_plan` (la prueba de paridad lo ata).
+  vigilancia_vies: "control",
   api_privada: "empresa",
   grupo: "empresa",
 };

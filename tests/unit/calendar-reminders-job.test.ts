@@ -441,7 +441,7 @@ describe("recordatorios de plazos: piezas puras", () => {
 
 describe("recordatorios de plazos: registro y concesión", () => {
   it("está registrado una sola vez y con nombre propio", () => {
-    expect(HOUSEKEEPING_JOBS.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge", "team_invitations_expire", "deadline_reminders"]);
+    expect(HOUSEKEEPING_JOBS.map((j) => j.name)).toEqual(["email_log_purge", "advisory_requests_purge", "web_leads_purge", "team_invitations_expire", "deadline_reminders", "vies_watch", "vies_watch_purge"]);
   });
   it("la concesión cubre el peor caso con este trabajo: topes + 2 llamadas de la concesión + 60 s <= TTL", () => {
     const worst = HOUSEKEEPING_JOBS.reduce((n, j) => n + (j.timeoutMs ?? DEFAULT_JOB_TIMEOUT_MS), 0) + 2 * LEASE_RPC_TIMEOUT_MS + 60_000;

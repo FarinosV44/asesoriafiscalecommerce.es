@@ -2,6 +2,7 @@ import "server-only";
 import type { OfferCatalogEntry, OfferLang } from "@/lib/offers/catalog";
 import { emptyOfferForm, type OfferFormItemValues, type OfferFormValues } from "@/lib/offers/form-values";
 import { centsToInput, formatCents } from "@/lib/offers/money";
+import { FNMT_REPRESENTATIVE_CERTIFICATE_CENTS } from "@/content/third-party-costs";
 import { buildOfferCatalog } from "./catalog-data";
 import { OFFER_RECURRING_PORTAL_READY } from "./checkout-params";
 
@@ -23,7 +24,7 @@ import { OFFER_RECURRING_PORTAL_READY } from "./checkout-params";
 export type TemplateText = Record<OfferLang, string>;
 
 /** Certificado electrónico de representante de persona jurídica de la FNMT (administrador único o solidario): 24 € más IVA, tarifa de la FNMT. */
-export const FNMT_REPRESENTATIVE_CERTIFICATE_CENTS = 2400;
+export { FNMT_REPRESENTATIVE_CERTIFICATE_CENTS };
 
 export interface TemplateItem {
   kind: "fee" | "suplido";

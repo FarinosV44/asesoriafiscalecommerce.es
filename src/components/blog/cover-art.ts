@@ -44,11 +44,3 @@ const motifs: Record<ArticleCategory, Motif> = {
 export const coverMotifs = Object.fromEntries(
   Object.entries(motifs).map(([category, m]) => [category, { nodes: m.nodes.map(([x, y]) => [x + DX, y] as [number, number]), edges: m.edges }]),
 ) as Record<ArticleCategory, Motif>;
-
-/** Una sola ruta SVG con todas las líneas de la cuadrícula fina. */
-export function gridPath(): string {
-  const parts: string[] = [];
-  for (let x = COVER_GRID; x < COVER_W; x += COVER_GRID) parts.push(`M${x} 0V${COVER_H}`);
-  for (let y = COVER_GRID; y < COVER_H; y += COVER_GRID) parts.push(`M0 ${y}H${COVER_W}`);
-  return parts.join("");
-}

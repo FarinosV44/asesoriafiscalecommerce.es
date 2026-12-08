@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IntlQuote } from "@/components/intl/intl-quote";
 import { Breadcrumbs, Eyebrow } from "@/components/sections/blocks";
@@ -48,6 +49,13 @@ export default async function QuoteEn({ params }: Props) {
             </li>
           ))}
         </ul>
+        <p className="text-ink-700 mt-8">
+          Want to see the figures before you write to us?{" "}
+          <Link href="/en/quote/instant/" className="text-coral-700 font-semibold underline underline-offset-2">
+            Build your instant quote
+          </Link>
+          .
+        </p>
         <div className="border-sand-300 mt-10 rounded-[var(--radius-card)] border p-6">
           <p className="font-display font-semibold">Prefer to talk?</p>
           <a href={site.phoneHref} className="text-ink-900 mt-2 block text-2xl font-semibold">{site.phone}</a>

@@ -20,7 +20,7 @@ import { enRegistry } from "@/content/intl/en-nav";
 import { enPrices, enRelated, enTools, resolveEnView } from "@/content/intl/en-view";
 import { getPage, pagesOf } from "@/content/registry";
 import { pricesByEsSlug } from "@/content/prices";
-import { site } from "@/content/site";
+import { indexUnreviewed, site } from "@/content/site";
 import { buildLangMap } from "@/components/intl/lang-map";
 import sitemap from "@/app/sitemap";
 
@@ -148,8 +148,13 @@ describe("páginas inglesas de países, marketplaces y soluciones", () => {
       expect(alt.en).toBe(`${site.url}${p.en}`);
       expect(alt["x-default"]).toBe(alt.en);
       expect(alternatesForEsPath(p.es)).toEqual(alt);
-      expect(entries.find((x) => x.url === `${site.url}${p.en}`)?.alternates?.languages, p.en).toEqual(alt);
-      expect(entries.find((x) => x.url === `${site.url}${p.es}`)?.alternates?.languages, p.es).toEqual(alt);
+      if (p.unreviewed && !indexUnreviewed) {
+        // Texto pendiente de revisión con HOLD_UNREVIEWED=true: ni sitemap ni hreflang en el sitemap (el selector de idioma y las rutas siguen).
+        expect(entries.some((x) => x.url === `${site.url}${p.en}` || x.url === `${site.url}${p.es}`), p.en).toBe(false);
+      } else {
+        expect(entries.find((x) => x.url === `${site.url}${p.en}`)?.alternates?.languages, p.en).toEqual(alt);
+        expect(entries.find((x) => x.url === `${site.url}${p.es}`)?.alternates?.languages, p.es).toEqual(alt);
+      }
       expect(map[p.en].es).toBe(p.es);
       expect(map[p.es].en).toBe(p.en);
       const dir = p.en.split("/")[2];
