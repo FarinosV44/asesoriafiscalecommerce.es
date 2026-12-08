@@ -42,6 +42,7 @@ export async function proxy(req: NextRequest) {
       dev: process.env.NODE_ENV === "development",
       production: isProduction,
       analytics: !isAnalyticsExcludedPath(path),
+      avatars: !path.startsWith("/interno"), // foto de Google del usuario en /app y en la cabecera de /planes (solo img-src)
       supabaseUrl: supabaseConfig()?.url ?? "",
     });
     req.headers.set("content-security-policy", csp);
