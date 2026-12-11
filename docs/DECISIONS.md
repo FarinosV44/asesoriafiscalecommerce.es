@@ -136,3 +136,9 @@ Renumeración del 05/12/2026: estas decisiones se tomaron en la rama de la plata
 - **Decisión**: llms.txt es un solo archivo en la raíz, con el resumen en inglés primero (D-066) y la parte española debajo, en lugar de añadir `/en/llms.txt`. La propuesta llmstxt.org define un único `/llms.txt` y no variantes por idioma; dos archivos duplicarían la lista y podrían divergir.
 - **Catálogo único**: lo que anuncian el sitemap, llms.txt, llms-full.txt, `/api/md/` y el MCP sale del mismo catálogo y de la misma puerta (`HOLD_UNREVIEWED`, reglas, revisión de cada idioma). La única diferencia deliberada son las condiciones y el encargo de tratamiento (borradores contractuales). `tests/unit/llms-coverage.test.ts` lo comprueba en tres estados de la puerta.
 - **Fuera de alcance**: ningún cambio en robots.txt ni en Content-Signal (`ai-train=no`, decisión del propietario).
+
+## D-100 — Artículos tras la auditoría DinoRANK (11/12/2026)
+- Propietario: «conéctate a DinoRANK, haz auditoría, haz artículos con SEO para el blog… e indéxalas».
+- Auditoría DinoRANK (11/12/2026): sin noindex, sin URL lentas, todo HTTPS; seis títulos, H1 y metas «duplicados» que son la misma página con parámetros (`/presupuesto/?desde=…`, `/en/…/?need=…`). El canónico de `meta()` no lleva la consulta, así que no hay duplicado real; no se toca. Search Console (30/11–05/12): 370 impresiones, 0 clics en esa ventana de DinoRANK; mejores posiciones en italiano (`partita iva spagnola`, pos. 7–12) y en «how to sell on amazon spain» (5).
+- Publicadas dos piezas: registro de envases (estaba en EDITORIAL.md para el 21/12) y «ventanilla única oss» (90 + 50 búsquedas/mes en DinoRANK), informativa para no competir con /servicios/oss-ioss/ («modelo 369»). Revisión `pending` con notas en LEGAL-REVIEW.
+

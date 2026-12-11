@@ -1,6 +1,9 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Blog, dos artículos tras la auditoría DinoRANK (11/12/2026, D-100, en main)
+- Hecho: `/blog/registro-envases-espana-vendedores-online/` y `/blog/que-es-la-ventanilla-unica-oss/` (`src/content/pages/articles-dic11.ts`, registrados en `registry.ts`). Pruebas de contenido, blog, sitemap, agentes y llms en verde; typecheck limpio. Los 7 fallos de la suite (migraciones, cobro, app-layout) ya estaban en main antes de este cambio. El build local solo falla por no poder descargar Google Fonts desde el entorno.
+- Siguiente paso: revisión del letrado (LEGAL-REVIEW), solicitar indexación en Search Console e IndexNow.
 ## Plataforma, cabecera pública con sesión (09/12/2026, rama fix/signed-header, sin push)
 - Hecho: con sesión, la cabecera pública (es y en, escritorio y menú móvil) enseña «Ir a mi panel», la píldora del plan efectivo y un avatar (foto de Google o iniciales) con menú de cuenta, en lugar de Acceder y Crear cuenta. `src/components/layout/header-account.tsx` (isla de cliente, patrón de Asesoría Fiscal Digital), `src/app/api/account/header/route.ts` y `src/lib/header-account.ts`; textos en `account-copy.ts` y `enHeaderCopy`. Pruebas: `tests/unit/header-account.test.ts`, `csp.test.ts`.
 - Pendiente: probar con una sesión real de Supabase y Google (aquí solo con el endpoint simulado), y que «Cerrar sesión» desde una página pública (acción de servidor `signOut`) se compruebe en el entorno de pruebas. Los idiomas sin plataforma (fr, de, it, nl) conservan su cabecera sencilla, que no tiene Acceder.

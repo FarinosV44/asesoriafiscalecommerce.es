@@ -5,6 +5,7 @@ Calendario de publicación del blog y de las guías. Cada pieza sale en `noindex
 ## Publicado (pendiente de revisión)
 | Fecha | Pieza | Lleva a |
 | --- | --- | --- |
+| 2026-12-11 | Registro de envases en España; Qué es la ventanilla única OSS (D-100) | EPR, representante autorizado, OSS e IOSS |
 | 2026-12-05 | Plazos de OSS, IOSS, 349 e Intrastat en 2027; Etiquetado en castellano (D-058) | Calendario, OSS, etiquetado y GPSR |
 | 2026-12-05 | Intrastat: qué es y umbral; ¿Es rentable vender en Amazon? (D-056) | Intrastat-ROI-VIES, calculadora de margen |
 | 2026-12-02 | Número de IVA intracomunitario; Qué es el IOSS; Vender en Amazon sin ser autónomo; Facturas de Amazon e IVA; Inversión del sujeto pasivo en ventas a la UE (D-052) | ROI y VIES, OSS e IOSS, Amazon FBA, IVA internacional |
@@ -20,7 +21,6 @@ Calendario de publicación del blog y de las guías. Cada pieza sale en `noindex
 | 2026-12-10 | Qué es el IOSS y cuándo conviene | ioss que es (480), sistema ioss (260) | OSS e IOSS (sin ofrecer intermediario, D-029) |
 | 2026-12-17 | Vender en Amazon sin ser autónomo: cuándo ya es una actividad (ángulo Amazon y DAC7; sin explicar el alta de autónomo, que es de AFD) | vender en amazon sin ser autónomo (~600 en variantes) | Amazon FBA y asesoría fiscal ecommerce (que ya deriva a AFD) |
 | 2026-12-14 | Inversión del sujeto pasivo al vender a empresas de la UE (solo bienes y compras a Amazon Europe) | inversión del sujeto pasivo ventas UE | Asesoría fiscal ecommerce |
-| 2026-12-21 | Registro de envases en España: guía para vendedores online | registro productores envases | EPR y representante autorizado |
 | 2027-01-11 | Plazos de OSS, IOSS, 349 e Intrastat en 2027 | modelo 369 plazos, calendario oss (D-044: «calendario fiscal autónomos» es de Asesoría Fiscal Digital) | Calendario fiscal (herramienta) |
 | 2027-01-25 | Vender en Amazon Polonia y República Checa | amazon polonia iva | Polonia |
 | 2027-02-01 | Reclamar a Amazon por fondos retenidos | amazon retiene dinero | Fondos retenidos |

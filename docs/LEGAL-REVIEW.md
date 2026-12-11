@@ -10,6 +10,7 @@ Documento de trabajo con cada cuestión, su fuente y la interpretación propuest
 En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status: "approved"`, `reviewer: "<nombre y colegiación>"` y fecha. Para las reglas, `RULES_REVIEW_STATUS = "approved"` en `src/rules/engine.ts`. Los tests impiden aprobar sin revisor.
 
 ## Pendiente de revisar
+- 11/12/2026 (D-100): `/blog/registro-envases-espana-vendedores-online/` y `/blog/que-es-la-ventanilla-unica-oss/`. Puntos concretos en el campo `review.notes` de cada artículo (`articles-dic11.ts`).
 - 25 páginas comerciales (9 servicios, 7 países, 4 marketplaces, 5 soluciones).
 - Reglas `2026.11-r2` de las 8 herramientas.
 - 14 respuestas tipo del personal (`src/content/admin/reply-templates.ts`, D-088): detalle al final de este documento.
