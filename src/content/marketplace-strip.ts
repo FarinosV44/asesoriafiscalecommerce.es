@@ -9,7 +9,12 @@ import { pagesOf, pathOf } from "@/content/registry";
  *
  * `slug` es el de la página española del canal, si existe; la versión inglesa enlaza la página inglesa que la traduce.
  */
-const strip: { name: string; slug?: string }[] = [
+/**
+ * `logo`: archivo en `public/marketplaces/` con el logotipo OFICIAL descargado del kit de prensa de la plataforma
+ * (lo aporta el propietario, respetando las condiciones de uso de cada marca). Sin archivo, se pinta el nombre.
+ * Ningún logotipo se dibuja ni se recrea en el código.
+ */
+const strip: { name: string; slug?: string; logo?: string }[] = [
   { name: "Amazon", slug: "amazon-fba" },
   { name: "Shopify", slug: "shopify" },
   { name: "eBay", slug: "ebay" },
@@ -24,20 +29,20 @@ const strip: { name: string; slug?: string }[] = [
   { name: "bol." },
 ];
 
-export type StripItem = { name: string; href?: string };
+export type StripItem = { name: string; href?: string; logo?: string };
 
 export function marketplaceStrip(locale: "es" | "en"): StripItem[] {
   if (locale === "es") {
     const es = pagesOf("marketplace");
-    return strip.map(({ name, slug }) => {
+    return strip.map(({ name, slug, logo }) => {
       const page = slug ? es.find((p) => p.slug === slug) : undefined;
-      return { name, href: page ? pathOf(page) : undefined };
+      return { name, logo: logo && `/marketplaces/${logo}`, href: page ? pathOf(page) : undefined };
     });
   }
   const en = enPagesOf("marketplace");
-  return strip.map(({ name, slug }) => {
+  return strip.map(({ name, slug, logo }) => {
     const page = slug ? en.find((p) => p.esSlug === slug) : undefined;
-    return { name, href: page ? enPathOf(page) : undefined };
+    return { name, logo: logo && `/marketplaces/${logo}`, href: page ? enPathOf(page) : undefined };
   });
 }
 

@@ -17,16 +17,19 @@ export function MarketplaceStrip({ locale = "es" }: { locale?: "es" | "en" }) {
           {copy.label}
         </p>
         <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 sm:gap-x-12">
-          {items.map(({ name, href }) => {
+          {items.map(({ name, href, logo }) => {
             const word = "font-display text-ink-500 text-xl font-bold tracking-tight whitespace-nowrap transition-colors sm:text-2xl";
+            // Logotipo oficial aportado por el propietario (public/marketplaces/); si no hay, el nombre en texto.
+            // eslint-disable-next-line @next/next/no-img-element
+            const mark = logo ? <img src={logo} alt={name} className="h-7 w-auto opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0 sm:h-8" /> : name;
             return (
               <li key={name}>
                 {href ? (
-                  <Link href={href} className={`${word} hover:text-ink-900 focus-visible:text-ink-900`}>
-                    {name}
+                  <Link href={href} className={logo ? "inline-flex" : `${word} hover:text-ink-900 focus-visible:text-ink-900`}>
+                    {mark}
                   </Link>
                 ) : (
-                  <span className={word}>{name}</span>
+                  <span className={logo ? "inline-flex" : word}>{mark}</span>
                 )}
               </li>
             );

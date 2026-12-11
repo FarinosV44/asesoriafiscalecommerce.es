@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -17,8 +19,9 @@ describe("franja de marketplaces (D-101)", () => {
 
       const html = renderToStaticMarkup(createElement(MarketplaceStrip, { locale }));
       expect(html).toContain(marketplaceStripCopy[locale].note.split(":")[0]);
-      // Sin logotipos de terceros: solo texto.
-      expect(html).not.toMatch(/<img|<svg/);
+      // Solo se pintan como imagen los logotipos oficiales aportados en public/marketplaces/; nada dibujado en el código.
+      expect(html).not.toMatch(/<svg/);
+      for (const i of items) if (i.logo) expect(existsSync(join(process.cwd(), "public", i.logo)), i.logo).toBe(true);
     });
 
     it(`${locale}: no sugiere colaboración ni asociación con las plataformas`, () => {
