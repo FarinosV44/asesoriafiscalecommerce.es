@@ -36,6 +36,11 @@ describe("franja de marketplaces (D-101)", () => {
     });
   }
 
+  it("los enlaces a servicios de la franja española apuntan a páginas del registro", () => {
+    const es = new Set(pagesOf("servicio").map(pathOf));
+    for (const { href } of marketplaceStripCopy.es.services) expect(es.has(href), href).toBe(true);
+  });
+
   it("las cifras españolas apuntan a páginas del registro de contenidos", () => {
     const es = new Set([...pagesOf("servicio"), ...pagesOf("marketplace"), ...pagesOf("articulo")].map(pathOf));
     for (const { link } of keyFacts.es.items) expect(es.has(link.href), link.href).toBe(true);

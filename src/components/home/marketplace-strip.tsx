@@ -12,16 +12,17 @@ export function MarketplaceStrip({ locale = "es" }: { locale?: "es" | "en" }) {
   const items = marketplaceStrip(locale);
   return (
     <section aria-labelledby={`mp-strip-${locale}`} className="border-sand-300 bg-cream-50 border-y">
-      <div className="container-page py-10 lg:py-12">
-        <p id={`mp-strip-${locale}`} className="text-ink-700 text-center text-xs font-semibold tracking-[0.14em] uppercase">
+      <div className="container-page py-12 lg:py-16">
+        <h2 id={`mp-strip-${locale}`} className="font-display text-ink-900 mx-auto max-w-3xl text-center text-2xl font-bold tracking-tight text-balance sm:text-3xl">
           {copy.label}
-        </p>
-        <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 sm:gap-x-12">
+        </h2>
+        <p className="text-ink-700 mx-auto mt-4 max-w-2xl text-center text-[1.02rem] leading-relaxed">{copy.subtitle}</p>
+        <ul className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 sm:gap-x-12">
           {items.map(({ name, href, logo }) => {
             const word = "font-display text-ink-500 text-xl font-bold tracking-tight whitespace-nowrap transition-colors sm:text-2xl";
             // Logotipo oficial aportado por el propietario (public/marketplaces/); si no hay, el nombre en texto.
             // eslint-disable-next-line @next/next/no-img-element
-            const mark = logo ? <img src={logo} alt={name} className="h-7 w-auto opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0 sm:h-8" /> : name;
+            const mark = logo ? <img src={logo} alt={locale === "es" ? `Logotipo de ${name}` : `${name} logo`} height={32} loading="lazy" decoding="async" className="h-8 w-auto" /> : name;
             return (
               <li key={name}>
                 {href ? (
@@ -35,7 +36,18 @@ export function MarketplaceStrip({ locale = "es" }: { locale?: "es" | "en" }) {
             );
           })}
         </ul>
-        <p className="text-ink-700 mx-auto mt-6 max-w-3xl text-center text-xs leading-relaxed">{copy.note}</p>
+        <p className="text-ink-700 mx-auto mt-10 max-w-3xl text-center text-[0.95rem] leading-relaxed">
+          {copy.servicesLead}{" "}
+          {copy.services.map((s, i) => (
+            <span key={s.href}>
+              <Link href={s.href} className="text-ink-900 decoration-sand-500 hover:decoration-ink-900 font-semibold underline underline-offset-4">
+                {s.label}
+              </Link>
+              {i < copy.services.length - 2 ? ", " : i === copy.services.length - 2 ? (locale === "es" ? " o " : " or ") : "."}
+            </span>
+          ))}
+        </p>
+        <p className="text-ink-700 mx-auto mt-4 max-w-3xl text-center text-xs leading-relaxed">{copy.note}</p>
       </div>
     </section>
   );

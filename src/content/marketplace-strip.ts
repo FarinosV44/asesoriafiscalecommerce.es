@@ -48,11 +48,30 @@ export function marketplaceStrip(locale: "es" | "en"): StripItem[] {
 
 export const marketplaceStripCopy = {
   es: {
-    label: "Asesoramos a empresas que venden en",
+    label: "Expertos en fiscalidad de las principales plataformas de ecommerce",
+    subtitle: "Asesoramos a vendedores online en sus obligaciones de IVA, registros fiscales, representación fiscal y cumplimiento normativo en Europa.",
+    // Enlaces a los servicios, sin afirmar que todos aplican a todo vendedor.
+    servicesLead: "Según dónde vendas, desde dónde envíes y qué productos tengas, te puede tocar",
+    services: [
+      { label: "IVA intracomunitario", href: "/servicios/iva-internacional/" },
+      { label: "OSS e IOSS", href: "/servicios/oss-ioss/" },
+      { label: "ROI y VIES", href: "/servicios/intrastat-roi-vies/" },
+      { label: "representación fiscal", href: "/servicios/representacion-fiscal/" },
+      { label: "registro de envases (EPR)", href: "/servicios/epr-registro-envases/" },
+      { label: "GPSR", href: "/servicios/gpsr-seguridad-productos/" },
+    ],
     note: "Los nombres de las plataformas son marcas de sus titulares. No somos socios ni representantes de ninguna: asesoramos a las empresas que venden en ellas.",
   },
   en: {
-    label: "We advise businesses selling on",
+    label: "Tax specialists for sellers on the main ecommerce platforms",
+    subtitle: "We advise online sellers on VAT, tax registrations, fiscal representation and regulatory compliance in Europe.",
+    servicesLead: "Depending on where you sell, where you ship from and what you sell, you may need",
+    services: [
+      { label: "a Spanish VAT registration", href: "/en/vat-registration-spain/" },
+      { label: "a fiscal representative", href: "/en/fiscal-representative-spain/" },
+      { label: "packaging EPR registration", href: "/en/packaging-registration-spain/" },
+      { label: "GPSR compliance", href: "/en/gpsr-compliance-spain/" },
+    ],
     note: "Platform names are trademarks of their owners. We are not partners or agents of any of them: we advise the businesses that sell on them.",
   },
 } as const;
