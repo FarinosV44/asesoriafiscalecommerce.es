@@ -28,12 +28,13 @@ describe("formatos de número de IVA (D-102)", () => {
     expect(post).toBeTruthy();
     const examples = post!.sections[0].table!.rows.map((r) => r[2]);
     for (const e of examples) expect(VAT_SHAPES.ES.test(e.slice(2)), e).toBe(true);
-    expect(post!.review.status).toBe("pending");
+    expect(post!.review.status).toBe("approved");
+    expect(post!.review.reviewer).toMatch(/13\.981/);
   });
 
-  it("el artículo español ampliado vuelve a revisión y enlaza el comprobador", () => {
+  it("el artículo español ampliado está aprobado (D-103) y enlaza el comprobador", () => {
     const page = getPage("articulo", "numero-iva-intracomunitario");
-    expect(page?.review.status).toBe("pending");
+    expect(page?.review.status).toBe("approved");
     expect(page?.tools).toContain("comprobar-nif-iva-vies");
     expect(page?.sections.some((s) => s.table?.rows.length === VAT_FORMATS.length)).toBe(true);
   });

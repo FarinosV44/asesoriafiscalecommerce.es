@@ -1,4 +1,3 @@
-import { pending } from "@/content/pages/review";
 import { pageSchema, type ContentPage } from "@/content/schema";
 import { vatFormatTable } from "@/content/vat-formats";
 
@@ -10,12 +9,6 @@ import { vatFormatTable } from "@/content/vat-formats";
  *
  * Same rules as wave A: facts only from the official sources listed, pending review, no ECC processing times.
  */
-
-const review = (jurisdiction: string, notes: string): ContentPage["review"] => ({
-  ...pending(jurisdiction, notes),
-  author: "ECC editorial team (technical draft)",
-  updatedAt: "2026-12-12",
-});
 
 const src = {
   directive: { label: "Council Directive 2006/112/EC on the common system of VAT, art. 215 (EUR-Lex)", url: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006L0112-20250101" },
@@ -110,10 +103,15 @@ const raw = [
     related: ["/en/vat-registration-spain/", "/en/blog/spanish-nif-foreign-company/", "/en/fiscal-representative-spain/", "/en/blog/oss-vs-spanish-vat-registration/"],
     tools: ["comprobar-nif-iva-vies", "evaluador-representante-fiscal"],
     quote: { services: ["vat"] },
-    review: review(
-      "Spain / EU",
-      "Confirm: (1) the AEAT letter table (A, B, N, W) against the current composition page; (2) the made-up examples follow the shapes in src/lib/vies/format.ts, which come from the Commission list, and are tested; (3) the three-month ROI rule as in the NIF article; (4) that no country in the table has changed its format.",
-    ),
+    // Approved by the responsible lawyer on 12/12/2026 (D-103), after publication.
+    review: {
+      status: "approved",
+      jurisdiction: "Spain / EU",
+      author: "ECC editorial team (technical draft)",
+      reviewer: "Juan José Farinós Ibáñez, abogado ICAV n.º 13.981",
+      updatedAt: "2026-12-12",
+      nextReview: "2027-06-12",
+    },
     article: {
       publishedAt: "2026-12-12",
       category: "fiscalidad",

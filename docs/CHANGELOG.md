@@ -1,5 +1,8 @@
 # Changelog
 
+## 12/12/2026 — revisión (D-103)
+- Aprobadas por el letrado la guía inglesa del número de IVA español y la ampliación del artículo del número de IVA intracomunitario.
+
 ## 12/12/2026 — SEO (D-102)
 - Nueva guía inglesa «The Spanish VAT number: format, examples and how to check it» (`/en/blog/spanish-vat-number-format/`), con tabla de formatos de los 27 países e Irlanda del Norte.
 - `/blog/numero-iva-intracomunitario/`: sección «Qué forma tiene el número de IVA en cada país» con tabla, enlace al comprobador VIES y dos preguntas; vuelve a pendiente de revisión.
