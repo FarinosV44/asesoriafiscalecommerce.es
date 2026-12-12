@@ -13,6 +13,7 @@ En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status
 - 12/12/2026 (D-103): `/en/blog/spanish-vat-number-format/` y la ampliación de `/blog/numero-iva-intracomunitario/` (D-102), por Juan José Farinós Ibáñez, ICAV n.º 13.981.
 
 ## Pendiente de revisar
+- 12/12/2026 (D-104): `/blog/iva-intracomunitario/` (nuevo) y las secciones nuevas de `/paises/paises-bajos/`, `/paises/belgica/` y sus versiones inglesas. Notas en `review.notes` / `notes`.
 - 11/12/2026 (D-100): `/blog/registro-envases-espana-vendedores-online/` y `/blog/que-es-la-ventanilla-unica-oss/`. Puntos concretos en el campo `review.notes` de cada artículo (`articles-dic11.ts`).
 - 25 páginas comerciales (9 servicios, 7 países, 4 marketplaces, 5 soluciones).
 - Reglas `2026.11-r2` de las 8 herramientas.

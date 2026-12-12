@@ -311,10 +311,10 @@ export const countriesInput: EnInput[] = [
     need: "vat",
     jurisdiction: "Netherlands",
     navLabel: "Netherlands",
-    metaTitle: "Selling in the Netherlands: VAT, packaging and bol.com",
-    metaDescription: "VAT registration in the Netherlands, packaging EPR with Afvalfonds and the duties of online sellers using bol.com, Amazon.nl or their own shop.",
+    metaTitle: "Dutch VAT for online sellers: rates, registration, packaging",
+    metaDescription: "Dutch VAT rates (21%, 9% and 0%), when a foreign company must register, importing through Rotterdam and packaging EPR with Afvalfonds.",
     eyebrow: "Country · Netherlands",
-    h1: "Selling in the Netherlands: VAT registration and packaging",
+    h1: "Dutch VAT for online sellers: rates, registration and packaging",
     intro:
       "The Netherlands is a logistics gateway to Europe. Many imports clear customs in Rotterdam, and many sellers hold stock there without having checked what it means for their VAT.",
     highlights: [
@@ -325,9 +325,37 @@ export const countriesInput: EnInput[] = [
     ],
     sections: [
       {
-        h2: "VAT and customs",
+        h2: "VAT rates in the Netherlands",
         body: [
-          "Foreign companies with stock or imports in the Netherlands register with the Belastingdienst office for non-residents. For imports there is a system that lets import VAT be deferred to the periodic return, normally through a representative.",
+          "Dutch VAT (btw or omzetbelasting) has three rates: the standard 21%, the reduced 9% and 0%. The 9% rate covers food, medicines and books, e-books included. From 1 January 2026 overnight accommodation moved from 9% to 21%.",
+          "If you sell from another EU country to Dutch consumers above the EUR 10,000 EU-wide threshold, you charge these rates and report them through the OSS at home, without a Dutch registration.",
+        ],
+        table: {
+          caption: "VAT rates in the Netherlands",
+          head: ["Rate", "Applies to (examples)"],
+          rows: [
+            ["21%", "Standard rate: most goods and services"],
+            ["9%", "Food, medicines, books and e-books, newspapers and magazines"],
+            ["0%", "Intra-EU supplies, exports and international transport of goods"],
+          ],
+        },
+      },
+      {
+        h2: "When a foreign company must register",
+        body: [
+          "A company not established in the Netherlands that sells to consumers from Dutch stock, or imports or trades intra-EU with a filing duty, registers with the Belastingdienst using the VAT identification form for foreign entrepreneurs. The international department handles it, unless a fiscal representative acts for you.",
+          "If you sell to a Dutch business without being established there, you normally do not charge VAT: the invoice states that VAT is reverse-charged and shows the customer's VAT number.",
+        ],
+        bullets: [
+          "Stock in a Dutch warehouse, Amazon or a 3PL included",
+          "Imports where you are the importer",
+          "Local sales the OSS does not cover",
+        ],
+      },
+      {
+        h2: "Importing through Rotterdam",
+        body: [
+          "Many EU imports clear customs in Rotterdam. To avoid paying import VAT up front, a licence lets you defer it to the periodic return (the article 23 licence), normally through a representative. If the goods continue to Spain, check who is the importer and whether a regime defers the VAT until the destination.",
         ],
       },
       {
@@ -349,6 +377,8 @@ export const countriesInput: EnInput[] = [
     ],
     sources: [
       { label: "Belastingdienst (Dutch Tax Administration)", url: S.belasting.url },
+      { label: "Business.gov.nl (Belastingdienst), VAT rates and exemptions", url: "https://business.gov.nl/regulations/vat-rates-and-exemptions/" },
+      { label: "Business.gov.nl, VAT for non-resident businesses", url: "https://business.gov.nl/regulation/vat-businesses-outside-netherlands/" },
       { label: "Afvalfonds Verpakkingen (Netherlands)", url: S.afvalfonds.url },
     ],
   },
@@ -357,12 +387,12 @@ export const countriesInput: EnInput[] = [
     slug: "belgium",
     need: "vat",
     jurisdiction: "Belgium",
-    notes: "Confirm the IVCIE reporting thresholds and the language requirements in force.",
+    notes: "Confirm the IVCIE reporting thresholds and the language requirements in force. D-104: confirm with SPF Finances which goods take 6% and 12% in 2026 and the responsible representative regime.",
     navLabel: "Belgium",
-    metaTitle: "Selling online in Belgium: VAT, packaging and labelling",
-    metaDescription: "What a Spanish shop needs to sell in Belgium: VAT depending on stock, packaging with Fost Plus and IVCIE, and the languages of labelling.",
+    metaTitle: "Belgian VAT for online sellers: rates, registration, packaging",
+    metaDescription: "Belgian VAT rates (21%, 12% and 6%), when you need a Belgian VAT number, the representative for non-EU companies and packaging with Fost Plus.",
     eyebrow: "Countries",
-    h1: "Selling online in Belgium from Spain",
+    h1: "Belgian VAT for online sellers",
     intro:
       "Belgium is a small market, but it has three official languages and its own packaging system. From Spain, most shops sell under the OSS; if you hold stock there or make local sales, you need a Belgian VAT number.",
     highlights: [
@@ -373,9 +403,26 @@ export const countriesInput: EnInput[] = [
     ],
     sections: [
       {
-        h2: "VAT",
+        h2: "VAT rates in Belgium",
         body: [
-          "Distance sales from Spain to Belgian consumers carry Spanish VAT up to the EU-wide EUR 10,000 threshold and, after that, Belgian VAT declared through the OSS. With stock in Belgium you need a Belgian VAT number. Companies from outside the EU must appoint a tax representative in Belgium.",
+          "Belgium has a standard rate of 21% and two reduced rates, 12% and 6%, plus 0% in specific cases. Many basic goods take 6% and 12% applies to categories such as part of catering. Before you set prices, check your product's rate against the SPF Finances list.",
+        ],
+        table: {
+          caption: "VAT rates in Belgium",
+          head: ["Rate", "Use"],
+          rows: [
+            ["21%", "Standard rate: most goods and services"],
+            ["12%", "Intermediate rate for specific categories"],
+            ["6%", "Reduced rate, many basic goods"],
+            ["0%", "Cases set out in Belgian law"],
+          ],
+        },
+      },
+      {
+        h2: "When you need a Belgian VAT number",
+        body: [
+          "Distance sales from another EU country to Belgian consumers carry your home VAT up to the EU-wide EUR 10,000 threshold and, after that, Belgian VAT declared through the OSS, without a Belgian registration.",
+          "With stock in Belgium, or local sales the OSS does not cover, you need a Belgian VAT number. A company from outside the EU must appoint a responsible representative established in Belgium, who is jointly liable for the VAT. For a company from another EU country the representative is optional.",
         ],
       },
       {

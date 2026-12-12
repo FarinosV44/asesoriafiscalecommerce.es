@@ -1,6 +1,10 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Competir con hellotax y marosavat (12/12/2026, D-104, rama seo/competir-hellotax-marosa)
+- Hecho: artículo IVA intracomunitario; Países Bajos y Bélgica (ES y EN) ampliados. Typecheck y pruebas de contenido en verde.
+- Siguiente: Francia, Italia, Alemania, Portugal y Reino Unido con el mismo esquema; comprobación masiva en VIES; enlaces (documento del plan).
+
 ## SEO con DinoRANK (12/12/2026, D-102, misma rama feat/portada-marketplaces, PR #77)
 - Hecho: guía inglesa del número de IVA español, ampliación del artículo del número de IVA intracomunitario, tabla de formatos compartida y probada. Typecheck y pruebas nuevas en verde; la suite completa solo tiene los 7 fallos previos de main. Revisado en `next dev`.
 - Fuera del repositorio: documento «ECC: plan de enlaces y visibilidad en IAs» (claude.ai/artifact/1Lqu7wK5j3heEMr9CbY35A) con prompts para enlazar desde las webs propias, directorios, correo para agencias y preguntas para DinoRANK.

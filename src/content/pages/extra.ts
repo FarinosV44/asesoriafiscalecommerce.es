@@ -23,6 +23,7 @@ const aeatEori = { label: "Agencia Tributaria, número EORI", url: "https://sede
 const fostPlus = { label: "Fost Plus, envases domésticos en Bélgica", url: "https://www.fostplus.be/" };
 const ivcie = { label: "Comisión Interregional del Embalaje (IVCIE), Bélgica", url: "https://www.ivcie.be/" };
 const finBe = { label: "SPF Finances, IVA en Bélgica", url: "https://finances.belgium.be/" };
+const finBeNonEstablished = { label: "SPF Finances, identificación a la TVA (incluye al sujeto pasivo no establecido, PDF en francés)", url: "https://www.minfin.fgov.be/myminfin-rest/finform/public/pdf/3704" };
 const bdo = { label: "BDO, registro polaco de productos y envases", url: "https://bdo.mos.gov.pl/" };
 const finPl = { label: "Ministerio de Finanzas de Polonia, IVA", url: "https://www.podatki.gov.pl/" };
 const verifactu = { label: "Agencia Tributaria, sistemas informáticos de facturación (Verifactu)", url: "https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu.html" };
@@ -374,11 +375,11 @@ export const extraCountries = [
   country({
     slug: "belgica",
     navLabel: "Bélgica",
-    metaTitle: "Vender online en Bélgica: IVA, envases y etiquetado",
+    metaTitle: "IVA en Bélgica para vender online: tipos, alta y envases",
     metaDescription:
-      "Qué necesita una tienda española para vender en Bélgica: IVA según el stock, envases con Fost Plus y la IVCIE, e idiomas del etiquetado.",
+      "Tipos de IVA en Bélgica (21 %, 12 % y 6 %), cuándo necesitas número de IVA belga, representante para empresas de fuera de la UE y envases con Fost Plus.",
     eyebrow: "Países",
-    h1: "Vender online en Bélgica desde España",
+    h1: "IVA en Bélgica para vender online desde España",
     intro:
       "Bélgica es un mercado pequeño pero con tres lenguas oficiales y un sistema de envases propio. Desde España, la mayoría de tiendas venden con OSS; si guardas stock allí o haces ventas locales, necesitas número de IVA belga.",
     highlights: [
@@ -389,9 +390,26 @@ export const extraCountries = [
     ],
     sections: [
       {
-        h2: "IVA",
+        h2: "Tipos de IVA en Bélgica",
         body: [
-          "Las ventas a distancia desde España a consumidores belgas van con IVA español hasta el umbral conjunto de 10.000 € y, después, con IVA belga declarado por la OSS. Con stock en Bélgica necesitas número de IVA belga. Las empresas de fuera de la UE deben nombrar un representante fiscal en Bélgica.",
+          "Bélgica tiene un tipo general del 21 % y dos reducidos, del 12 % y del 6 %, además del 0 % para casos concretos. El 6 % es el de muchos productos de primera necesidad y el 12 % se aplica a categorías como parte de la restauración. Antes de fijar precios, comprueba el tipo de tu producto con su código y la lista del SPF Finances.",
+        ],
+        table: {
+          caption: "Tipos de IVA en Bélgica",
+          head: ["Tipo", "Uso"],
+          rows: [
+            ["21 %", "Tipo general: la mayoría de productos y servicios"],
+            ["12 %", "Tipo intermedio para categorías concretas"],
+            ["6 %", "Tipo reducido, muchos productos de primera necesidad"],
+            ["0 %", "Casos tasados por la ley belga"],
+          ],
+        },
+      },
+      {
+        h2: "Cuándo necesitas número de IVA belga",
+        body: [
+          "Las ventas a distancia desde España a consumidores belgas van con IVA español hasta el umbral conjunto de 10.000 € y, después, con IVA belga declarado por la OSS, sin alta en Bélgica.",
+          "Con stock en Bélgica, o con ventas locales que la OSS no cubre, necesitas número de IVA belga. Una empresa de fuera de la UE tiene que nombrar un representante responsable establecido en Bélgica, que responde solidariamente del IVA. Para una empresa de otro país de la UE el representante es voluntario.",
         ],
       },
       {
@@ -418,11 +436,11 @@ export const extraCountries = [
         a: "No. Cada país tiene su sistema.",
       },
     ],
-    sources: [fostPlus, ivcie, finBe, S.ossPortal],
+    sources: [finBe, finBeNonEstablished, fostPlus, ivcie, S.ossPortal],
     related: ["/paises/paises-bajos/", "/paises/francia/", "/servicios/iva-internacional/"],
     tools: ["evaluador-fiscalidad-internacional", "calculadora-iva-paises-ue"],
     quote: { services: ["vat", "epr"], markets: ["BE"] },
-    review: draft("Bélgica", "Confirmar umbrales de declaración de la IVCIE y exigencias lingüísticas vigentes."),
+    review: draft("Bélgica", "Confirmar umbrales de declaración de la IVCIE y exigencias lingüísticas vigentes. D-104 (12/12/2026): nuevas secciones de tipos y alta; confirmar con el SPF Finances qué bienes van al 6 % y al 12 % en 2026 y el régimen del representante responsable."),
   }),
   country({
     slug: "polonia",

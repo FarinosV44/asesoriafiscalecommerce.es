@@ -2,6 +2,7 @@ import { articles } from "./pages/articles";
 import { amazonArticles } from "./pages/articles-amazon";
 import { seoArticles } from "./pages/articles-seo";
 import { dec11Articles } from "./pages/articles-dic11";
+import { dec12Articles } from "./pages/articles-dic12";
 import { extraCountries, extraMarketplaces, extraServices, extraSolutions } from "./pages/extra";
 import { channelPages } from "./pages/channels";
 import { countries } from "./pages/countries";
@@ -11,7 +12,7 @@ import { solutions } from "./pages/solutions";
 import { kindBase, pageSchema, type ContentPage, type PageKind } from "./schema";
 import { indexUnreviewed } from "./site";
 
-export const pages: ContentPage[] = [...services, ...extraServices, ...countries, ...extraCountries, ...marketplaces, ...extraMarketplaces, ...channelPages, ...solutions, ...extraSolutions, ...articles, ...amazonArticles, ...seoArticles, ...dec11Articles].map((p) =>
+export const pages: ContentPage[] = [...services, ...extraServices, ...countries, ...extraCountries, ...marketplaces, ...extraMarketplaces, ...channelPages, ...solutions, ...extraSolutions, ...articles, ...amazonArticles, ...seoArticles, ...dec11Articles, ...dec12Articles].map((p) =>
   pageSchema.parse(p),
 );
 
