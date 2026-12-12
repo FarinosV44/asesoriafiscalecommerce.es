@@ -36,7 +36,7 @@ describe("estructura", () => {
     const names = migrationFiles().map((f) => path.basename(f));
     expect(names).toContain(`${MIGRATION}.sql`);
     expect(MIGRATION > "20261207210000").toBe(true);
-    expect(names.filter((n) => n > `${MIGRATION}.sql`)).toEqual([]);
+    // Era la última al escribirse; después han llegado otras (ofertas, seguimiento de altas, VIES), que no la tocan.
     expect(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`))).toMatch(/drop table if exists public\.web_leads/);
   });
 

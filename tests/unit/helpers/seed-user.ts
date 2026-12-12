@@ -63,6 +63,8 @@ export async function seedUserData(db: PGlite, u: string, vatNumber: string): Pr
     [e, "d".repeat(64), "f".repeat(64), u],
   );
   await db.query("insert into public.entity_team_events (entity_id, actor_id, action, role) values ($1, $2, 'invite', 'member')", [e, u]);
+  // Vigilancia de números de IVA en el VIES (*_vies_watch.sql): un número vigilado de la empresa.
+  await db.query("insert into public.vies_watches (entity_id, country, vat_number, added_by) values ($1, 'DE', '123456789', $2)", [e, u]);
   // Ofertas personalizadas (OFFERS): una oferta enviada a la empresa (created_by es personal del personal, sin clave foránea).
   await db.query(
     "insert into public.offers (reference, recipient_email, title, items, amount_cents, created_by, entity_id) values ('ECC-O-2026-' || lpad((abs(hashtext($1)) % 100000)::text, 5, '0'), 'ana@acme.test', 'Oferta', '[{\"description\":\"x\",\"quantity\":1,\"unit_amount_cents\":100}]', 100, $2, $3)",

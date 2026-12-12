@@ -5,6 +5,8 @@ const h = vi.hoisted(() => ({
   queued: [] as unknown[],
 }));
 
+// next/font/google solo existe compilado por Next: en Vitest el módulo está vacío y la fuente no es una función.
+vi.mock("next/font/google", () => ({ Schibsted_Grotesk: () => ({ className: "font-app", variable: "--font-archivo", style: { fontFamily: "Schibsted Grotesk" } }) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": "UA-de-prueba" }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/", useRouter: () => ({ replace: () => {}, refresh: () => {} }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/platform-i18n", () => ({ platformLang: async () => h.lang }));

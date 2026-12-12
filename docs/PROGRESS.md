@@ -1,6 +1,9 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## Pruebas en verde (12/12/2026, D-106, rama fix/pruebas-rojas)
+- La suite completa pasa (328 ficheros, 7.339 pruebas). Pendiente del propietario: volver a ejecutar `scripts/stripe-setup.mjs` para actualizar la descripción del producto en Stripe.
+
 ## Competir con hellotax y marosavat (12/12/2026, D-104, rama seo/competir-hellotax-marosa)
 - Hecho: artículo IVA intracomunitario; Países Bajos y Bélgica (ES y EN) ampliados. Typecheck y pruebas de contenido en verde.
 - Auditoría con IA de DinoRANK aplicada (D-105): herramientas enlazan a guías, Amazon FBA ampliada, página de Temu.

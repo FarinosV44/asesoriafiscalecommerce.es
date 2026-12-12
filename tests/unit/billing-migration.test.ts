@@ -443,6 +443,9 @@ describe.skipIf(!hasDomain)("migración de cobro (U7)", () => {
       // Los derechos de D3 (*_app_entitlements.sql: billing_config, account_plan) y las ofertas (*_offers.sql: valid_plan_limits,
       // user_plan_overrides) dependen del cobro: se revierten antes.
       await own.db.exec(readSql(path.join(rollbackDir, "20261207120000_app_entitlements.down.sql")));
+      // Las ampliaciones de ofertas del 08/12 (*_offers_o3.sql crea tablas que apuntan a offers) se revierten antes que las ofertas.
+      await own.db.exec(readSql(path.join(rollbackDir, "20261208153000_offers_o3.down.sql")));
+      await own.db.exec(readSql(path.join(rollbackDir, "20261208120000_offers_suplidos_discounts.down.sql")));
       await own.db.exec(readSql(path.join(rollbackDir, "20261206110000_offers.down.sql")));
       await own.db.exec(readSql(path.join(rollbackDir, `${MIGRATION}.down.sql`)));
       const left = await own.one<{ tables: number; fns: number }>(

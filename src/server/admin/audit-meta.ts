@@ -88,5 +88,9 @@ export const AUDIT_ACTIONS = [
   "admin.backup.ok",
   "admin.backup.fail",
   "admin.backup.locked",
+  // Escritas por el seguimiento de altas (migración 20261208160000_registration_tracker): tipo, fase y elemento de la lista.
+  "registration.type",
+  "registration.phase",
+  "registration.item",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
