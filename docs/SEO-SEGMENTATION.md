@@ -198,7 +198,7 @@ AFD ya se compromete a no trabajar: Amazon, marketplaces, OSS/IOSS, registro de 
 | verifactu tienda online / verifactu autónomos | 20 / 2.900 | ECC solo con ángulo de plataforma; la genérica es AFD | plan editorial | **Especializar** o eliminar del plan (7.6) |
 | vender en etsy | sin dato aquí | ECC (AFD lo cede), con frontera | /marketplaces/etsy/ | Especializar: quitar «alta» del title |
 | dac7 | sin dato aquí | ECC | /blog/dac7-…, /herramientas/evaluador-dac7/ | Mantener |
-| vat registration spain / spanish vat number | 30 / 90 (GB) | ECC | /en/vat-registration-spain/ | Mantener; el title ya dice «Spanish VAT number» |
+| vat registration spain / spanish vat number | 30 / 90 (GB); ~2.400 en DinoRANK ES (12/12/2026) | ECC | /en/vat-registration-spain/ (transaccional) y /en/blog/spanish-vat-number-format/ (formato, ejemplos, comprobación, D-102) | La guía responde «qué forma tiene / cómo se comprueba» y enlaza al servicio; el servicio conserva «Spanish VAT registration» |
 | spain vat registration number format | 40 (GB) | ECC | /en/vat-registration-spain/ | Añadir respuesta en FAQ (ESB12345678 / ES + NIF) |
 | fiscal representative spain / spanish fiscal representative | 10 / 0 (GB) | ECC | /en/fiscal-representative-spain/ | Mantener |
 | epr representative spain / packaging registration spain | 0 / 0 (GB) | ECC | /en/epr-…, /en/packaging-… | Mantener por intención y conversión; no esperar tráfico |

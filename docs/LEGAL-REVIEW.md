@@ -10,6 +10,7 @@ Documento de trabajo con cada cuestión, su fuente y la interpretación propuest
 En el fichero de contenido (`src/content/pages/*.ts`) cambiar `review` a `status: "approved"`, `reviewer: "<nombre y colegiación>"` y fecha. Para las reglas, `RULES_REVIEW_STATUS = "approved"` en `src/rules/engine.ts`. Los tests impiden aprobar sin revisor.
 
 ## Pendiente de revisar
+- 12/12/2026 (D-102): `/en/blog/spanish-vat-number-format/` (nueva) y las partes nuevas de `/blog/numero-iva-intracomunitario/` (tabla de formatos, enlace al comprobador y dos preguntas). Notas en `review.notes` de cada una.
 - 11/12/2026 (D-100): `/blog/registro-envases-espana-vendedores-online/` y `/blog/que-es-la-ventanilla-unica-oss/`. Puntos concretos en el campo `review.notes` de cada artículo (`articles-dic11.ts`).
 - 25 páginas comerciales (9 servicios, 7 países, 4 marketplaces, 5 soluciones).
 - Reglas `2026.11-r2` de las 8 herramientas.

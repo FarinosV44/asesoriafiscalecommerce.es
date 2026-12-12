@@ -5,6 +5,7 @@ Calendario de publicación del blog y de las guías. Cada pieza sale en `noindex
 ## Publicado (pendiente de revisión)
 | Fecha | Pieza | Lleva a |
 | --- | --- | --- |
+| 2026-12-12 | Spanish VAT number: format, examples and how to check it (inglés); ampliación de Número de IVA intracomunitario (D-102) | Spanish VAT registration, comprobador VIES |
 | 2026-12-11 | Registro de envases en España; Qué es la ventanilla única OSS (D-100) | EPR, representante autorizado, OSS e IOSS |
 | 2026-12-05 | Plazos de OSS, IOSS, 349 e Intrastat en 2027; Etiquetado en castellano (D-058) | Calendario, OSS, etiquetado y GPSR |
 | 2026-12-05 | Intrastat: qué es y umbral; ¿Es rentable vender en Amazon? (D-056) | Intrastat-ROI-VIES, calculadora de margen |

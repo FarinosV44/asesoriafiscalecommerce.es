@@ -212,7 +212,8 @@ describe("revisión de la fase 2 del blog (D-098)", () => {
   it("«revisado» exige estado aprobado y revisor con nombre, en la tarjeta y en la ficha", async () => {
     const { ArticleView } = await import("@/components/blog/article-view");
     const { PostCard } = await import("@/components/blog/post-card");
-    const ok = getBlogPost("es", "numero-iva-intracomunitario")!;
+    // numero-iva-intracomunitario volvió a revisión al ampliarse (D-102): el ejemplo aprobado es otro artículo de D-053.
+    const ok = getBlogPost("es", "que-es-ioss")!;
     expect(isReviewed(ok.page)).toBe(true);
     const noReviewer = { ...ok, page: { ...ok.page, review: { ...ok.page.review, reviewer: undefined } } };
     expect(isReviewed(noReviewer.page)).toBe(false);

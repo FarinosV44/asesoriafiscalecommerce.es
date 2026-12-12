@@ -3,6 +3,7 @@ import { ExpressContact } from "@/components/forms/express-contact";
 import { QuickQuote } from "@/components/forms/quick-quote";
 import { CommitmentsSection } from "@/components/home/commitments-section";
 import { AreasSection, BackingSection, ChannelsSection, FaqSection, IncidentsSection, MarketsSection, ModalitiesSection, ProcessSection, ToolsSection, TrustBand } from "@/components/home/home-blocks";
+import { KeyFactsSection, MarketplaceStrip } from "@/components/home/marketplace-strip";
 import { PlansTeaser } from "@/components/home/plans-teaser";
 import { JsonLd } from "@/components/seo/json-ld";
 import { CtaBand, Eyebrow } from "@/components/sections/blocks";
@@ -157,6 +158,8 @@ export default function Home() {
         </div>
       </section>
 
+      <MarketplaceStrip />
+
       <TrustBand
         ariaLabel="Respaldo profesional y trámites frecuentes"
         // Solo hechos comprobables: site.ts, tarifas publicadas, idiomas de las páginas y herramientas publicadas
@@ -184,6 +187,8 @@ export default function Home() {
         intro="Vender fuera de España toca a la vez a Hacienda, a los registros medioambientales, a la seguridad de los productos y a tus contratos. Lo vemos todo junto para que nada se quede entre dos asesores."
         areas={areas}
       />
+
+      <KeyFactsSection />
 
       <MarketsSection
         eyebrow="Mercados"

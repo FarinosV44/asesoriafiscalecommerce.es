@@ -1,3 +1,4 @@
+import { vatFormatTable } from "../vat-formats";
 import { pending, S } from "./review";
 import type { Input } from "./services";
 
@@ -67,9 +68,9 @@ export const seoArticles = [
   art({
     slug: "numero-iva-intracomunitario",
     navLabel: "Número de IVA intracomunitario",
-    metaTitle: "Número de IVA intracomunitario: qué es y cómo obtenerlo",
+    metaTitle: "Número de IVA intracomunitario: qué es, formato y alta",
     metaDescription:
-      "Qué es el número de IVA intracomunitario (NIF-IVA), cuándo lo necesita un vendedor online o de Amazon, cómo se pide con el ROI y cómo se comprueba en VIES.",
+      "Qué es el NIF-IVA, qué forma tiene en cada país de la UE, cuándo lo necesita un vendedor online, cómo se pide con el ROI y cómo se comprueba en VIES.",
     eyebrow: "Fiscalidad e IVA",
     h1: "Número de IVA intracomunitario: qué es, cómo obtenerlo y cómo comprobarlo",
     intro:
@@ -108,6 +109,16 @@ export const seoArticles = [
           "VIES es la base de datos de la Comisión Europea donde se ve si un número de IVA está activo. Se consulta gratis, sin registro: eliges el país y escribes el número sin el prefijo.",
           "Antes de facturar sin IVA a una empresa de otro país, comprueba su número en VIES y guarda el resultado con la fecha. Si el número no es válido, la operación lleva IVA español aunque el cliente diga lo contrario.",
         ],
+        cta: { text: "Puedes hacerlo desde aquí, con el mismo servicio de la Comisión Europea:", label: "Comprobar un NIF-IVA en el VIES", href: "/herramientas/comprobar-nif-iva-vies/" },
+      },
+      {
+        h2: "Qué forma tiene el número de IVA en cada país",
+        body: [
+          "Todos empiezan por el código del país en dos letras. La Directiva del IVA usa el código ISO, salvo Grecia, que pone EL (art. 215). Detrás va el número nacional, y cada país tiene su forma: Alemania usa 9 cifras, Italia las 11 de la partita IVA y Países Bajos mezcla cifras con una B.",
+          "En España es el NIF de la empresa con ES delante. Una sociedad limitada española, por ejemplo, tiene un NIF que empieza por B, así que su número de IVA intracomunitario tiene la forma ESB y ocho caracteres más. Si te dan un número que no encaja con su país, casi siempre falta o sobra un carácter.",
+          "Que la forma sea correcta no quiere decir que el número esté activo. Eso solo lo dice el VIES.",
+        ],
+        table: vatFormatTable("es"),
       },
       {
         h2: "Errores que vemos a menudo",
@@ -121,13 +132,21 @@ export const seoArticles = [
     faqs: [
       { q: "¿El número de IVA intracomunitario es distinto del NIF?", a: "Es el mismo NIF con el prefijo ES delante, pero solo vale como número de IVA intracomunitario si estás dado de alta en el ROI." },
       { q: "¿Cuánto tarda el alta en el ROI?", a: "Depende de si Hacienda revisa la solicitud. Una solicitud bien justificada suele resolverse antes. Si tienes prisa, explica bien la actividad desde el principio." },
+      { q: "¿Cómo sé cuál es mi número de IVA intracomunitario?", a: "Es tu NIF con ES delante. Para saber si está activo, búscalo en el VIES: si aparece como válido, estás en el ROI. Si no aparece, todavía no te han dado de alta o te han dado de baja." },
+      { q: "¿El número de IVA de otro país tiene la misma forma que el español?", a: "No. Todos llevan delante el código del país, pero el resto cambia: 9 cifras en Alemania, 11 en Italia, cifras y una B en Países Bajos. La tabla de esta guía recoge la forma de cada país." },
       { q: "¿Lo necesito si solo vendo a particulares de otros países?", a: "Para esas ventas no hace falta, pero sí para recibir sin IVA las facturas de Amazon y de proveedores europeos y para declararlas bien." },
     ],
     sources: [S.liva, S.ivaDirective, aeatRoi, vies],
     related: ["/servicios/intrastat-roi-vies/", "/blog/alta-en-el-roi/", "/blog/facturas-amazon-iva/", "/blog/inversion-sujeto-pasivo-ventas-ue/"],
-    tools: ["evaluador-fiscalidad-internacional", "evaluador-representante-fiscal"],
+    tools: ["comprobar-nif-iva-vies", "evaluador-fiscalidad-internacional"],
     quote: { services: ["vat"] },
-    review: approved("España / UE"),
+    review: {
+      ...pending(
+        "España / UE",
+        "Aprobada el 02/12/2026 (D-053). Ampliada el 12/12/2026 (D-102): sección de formatos por país con tabla, enlace al comprobador VIES y dos preguntas nuevas. Revisar solo lo nuevo; la regla de cada país sale de src/lib/vies/format.ts (lista de la Comisión).",
+      ),
+      updatedAt: "2026-12-12",
+    },
     article: { publishedAt: "2026-12-02", category: "fiscalidad", readingMinutes: 5 },
   }),
   art({

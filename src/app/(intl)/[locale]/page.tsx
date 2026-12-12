@@ -3,6 +3,7 @@ import Link from "next/link";
 import { fitWordsStyle } from "@/lib/fit-words";
 import { notFound } from "next/navigation";
 import { CommitmentsSection } from "@/components/home/commitments-section";
+import { KeyFactsSection, MarketplaceStrip } from "@/components/home/marketplace-strip";
 import { AreasSection, BackingSection, ChannelsSection, FaqSection, IncidentsSection, MarketsSection, ModalitiesSection, ProcessSection, ToolsSection, TrustBand } from "@/components/home/home-blocks";
 import { LatestGuides } from "@/components/blog/guide-strips";
 import { PlansTeaser } from "@/components/home/plans-teaser";
@@ -112,6 +113,7 @@ export default async function Hub({ params }: Props) {
 
       {en ? (
         <>
+          <MarketplaceStrip locale="en" />
           <TrustBand ariaLabel={homeEn.trust.ariaLabel} facts={homeEn.trust.facts()} chipsTitle={homeEn.trust.chipsTitle} chips={homeEn.trust.chips()} />
           <AreasSection eyebrow={homeEn.areas.eyebrow} title={homeEn.areas.title} intro={homeEn.areas.intro} areas={homeEn.areas.list()} />
         </>
@@ -128,6 +130,7 @@ export default async function Hub({ params }: Props) {
 
       {en ? (
         <>
+          <KeyFactsSection locale="en" />
           <MarketsSection eyebrow={homeEn.markets.eyebrow} title={homeEn.markets.title} intro={homeEn.markets.intro} items={homeEn.markets.list()} />
           <ModalitiesSection eyebrow={homeEn.modalities.eyebrow} title={homeEn.modalities.title} intro={homeEn.modalities.intro} items={homeEn.modalities.items} />
           <PlansTeaser locale="en" />

@@ -1,6 +1,15 @@
 # Progreso
 
 Actualizado: 2026-12-06 · Rama: `main` = `develop` · Versión: 0.11.0 (rama feat/ecc-especializacion, sin publicar)
+## SEO con DinoRANK (12/12/2026, D-102, misma rama feat/portada-marketplaces, PR #77)
+- Hecho: guía inglesa del número de IVA español, ampliación del artículo del número de IVA intracomunitario, tabla de formatos compartida y probada. Typecheck y pruebas nuevas en verde; la suite completa solo tiene los 7 fallos previos de main. Revisado en `next dev`.
+- Fuera del repositorio: documento «ECC: plan de enlaces y visibilidad en IAs» (claude.ai/artifact/1Lqu7wK5j3heEMr9CbY35A) con prompts para enlazar desde las webs propias, directorios, correo para agencias y preguntas para DinoRANK.
+- Siguiente paso (propietario): revisar los dos artículos, fusionar el PR #77, pedir indexación en Search Console y activar en DinoRANK la auditoría con IA y el seguimiento en LLMs.
+
+## Portada, franja de marketplaces y cifras clave del IVA (11/12/2026, D-101, rama feat/portada-marketplaces)
+- Hecho: `src/content/marketplace-strip.ts`, `src/components/home/marketplace-strip.tsx`, montados en `/` y `/en/`. Prueba `tests/unit/marketplace-strip.test.ts`; `home`, `en-nav`, `en-content` y typecheck en verde. Suite completa: solo los 7 fallos que ya había en main (migraciones, cobro, app-layout). Comprobado a ojo en `next dev` a 390 y 1440 px.
+- No verificado: build (fuentes de Google sin red en este entorno) y Playwright/axe.
+- Siguiente paso (propietario): integrar en main y pedir reindexación de la portada en Search Console.
 ## Blog, dos artículos tras la auditoría DinoRANK (11/12/2026, D-100, en main)
 - Hecho: `/blog/registro-envases-espana-vendedores-online/` y `/blog/que-es-la-ventanilla-unica-oss/` (`src/content/pages/articles-dic11.ts`, registrados en `registry.ts`). Pruebas de contenido, blog, sitemap, agentes y llms en verde; typecheck limpio. Los 7 fallos de la suite (migraciones, cobro, app-layout) ya estaban en main antes de este cambio. El build local solo falla por no poder descargar Google Fonts desde el entorno.
 - Siguiente paso: revisión del letrado (LEGAL-REVIEW), solicitar indexación en Search Console e IndexNow.
