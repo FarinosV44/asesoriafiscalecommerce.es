@@ -1,5 +1,14 @@
 # Changelog
 
+## 12/12/2026 — auditoría con IA de DinoRANK (D-105)
+- Herramientas: bloque «Guías y servicios relacionados».
+- Amazon FBA (ES y EN): envases, GPSR y DAC7.
+- Nueva página «Vender en Temu» (ES y EN).
+
+## 12/12/2026 — competencia (D-104)
+- Nuevo artículo «IVA intracomunitario: qué es y cómo se aplica cuando vendes a otros países de la UE» (`/blog/iva-intracomunitario/`).
+- Países Bajos y Bélgica, en español e inglés: tipos de IVA con tabla, cuándo hay que darse de alta y, en Países Bajos, importación por Róterdam; titles orientados a «IVA en Países Bajos» e «IVA en Bélgica».
+
 ## 12/12/2026 — revisión (D-103)
 - Aprobadas por el letrado la guía inglesa del número de IVA español y la ampliación del artículo del número de IVA intracomunitario.
 

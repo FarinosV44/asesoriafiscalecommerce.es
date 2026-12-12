@@ -3,6 +3,9 @@ import type { Input } from "./services";
 
 const country = (p: Input) => ({ kind: "pais", ...p }) as const;
 
+const nlRates = { label: "Business.gov.nl (Belastingdienst), tipos de IVA y exenciones en Países Bajos", url: "https://business.gov.nl/regulations/vat-rates-and-exemptions/" };
+const nlNonResident = { label: "Business.gov.nl, IVA para empresas no residentes en Países Bajos", url: "https://business.gov.nl/regulation/vat-businesses-outside-netherlands/" };
+
 export const countries = [
   country({
     slug: "espana",
@@ -313,11 +316,11 @@ export const countries = [
   country({
     slug: "paises-bajos",
     navLabel: "Países Bajos",
-    metaTitle: "Vender en Países Bajos: IVA, envases y bol.com",
+    metaTitle: "IVA en Países Bajos para vender online: tipos, alta y envases",
     metaDescription:
-      "Registro de IVA en Países Bajos, EPR de envases con Afvalfonds y obligaciones para vendedores online que usan bol.com, Amazon.nl o tienda propia.",
+      "Tipos de IVA en Países Bajos (21 %, 9 % y 0 %), cuándo necesita alta una empresa extranjera, importación por Róterdam y envases con Afvalfonds.",
     eyebrow: "País · Países Bajos",
-    h1: "Vender en Países Bajos: registro de IVA y envases",
+    h1: "IVA en Países Bajos para vender online: tipos, alta y envases",
     intro:
       "Países Bajos es puerta de entrada logística a Europa. Muchas importaciones se despachan en Róterdam y muchos vendedores tienen stock allí sin haber revisado qué implica para su IVA.",
     highlights: [
@@ -328,9 +331,37 @@ export const countries = [
     ],
     sections: [
       {
-        h2: "IVA y aduanas",
+        h2: "Tipos de IVA en Países Bajos",
         body: [
-          "Las empresas extranjeras con stock o importaciones en Países Bajos se registran en la oficina de no residentes de la Belastingdienst. Para importaciones existe un sistema que permite diferir el IVA de importación a la declaración periódica, normalmente a través de un representante.",
+          "El IVA holandés (btw u omzetbelasting) tiene tres tipos: el general del 21 %, el reducido del 9 % y el 0 %. El 9 % se aplica, entre otros, a alimentos, medicamentos y libros, también electrónicos. Desde el 1 de enero de 2026 el alojamiento pasó del 9 % al 21 %.",
+          "Si vendes desde España a consumidores holandeses y superas los 10.000 € anuales de ventas a distancia en la UE, aplicas estos tipos y los declaras en la OSS desde España, sin alta en Países Bajos.",
+        ],
+        table: {
+          caption: "Tipos de IVA en Países Bajos",
+          head: ["Tipo", "A qué se aplica (ejemplos)"],
+          rows: [
+            ["21 %", "Tipo general: la mayoría de productos y servicios"],
+            ["9 %", "Alimentos, medicamentos, libros y libros electrónicos, periódicos y revistas"],
+            ["0 %", "Entregas intracomunitarias, exportaciones y transporte internacional de mercancías"],
+          ],
+        },
+      },
+      {
+        h2: "Cuándo necesita alta una empresa extranjera",
+        body: [
+          "Una empresa no establecida en Países Bajos que vende allí bienes a particulares desde stock holandés, o que importa o hace operaciones intracomunitarias con obligación de declarar, tiene que registrarse en la Belastingdienst. La solicitud se hace con el formulario de número de IVA para empresarios extranjeros y la lleva el departamento de asuntos internacionales, salvo que actúe un representante fiscal.",
+          "Si vendes a una empresa holandesa sin estar establecido allí, normalmente no cobras IVA: la factura indica que el IVA se invierte y lleva el número de IVA del cliente.",
+        ],
+        bullets: [
+          "Stock en un almacén holandés, incluido Amazon o un 3PL",
+          "Importaciones en las que figuras como importador",
+          "Ventas locales que no cubre la OSS",
+        ],
+      },
+      {
+        h2: "Importar por Róterdam",
+        body: [
+          "Muchas importaciones de la UE se despachan en Róterdam. Para no adelantar el IVA de importación existe una licencia que permite diferirlo a la declaración periódica (la licencia del artículo 23), normalmente a través de un representante. Si la mercancía sigue hacia España, hay que estudiar quién figura como importador y si se usa un régimen que difiera el IVA hasta destino.",
         ],
       },
       {
@@ -351,10 +382,10 @@ export const countries = [
         a: "Hay umbrales por debajo de los cuales no se paga contribución, aunque sí puede haber obligación de registro. Lo revisamos con tus cifras.",
       },
     ],
-    sources: [S.belasting, S.afvalfonds],
+    sources: [S.belasting, nlRates, nlNonResident, S.afvalfonds, S.ossPortal],
     related: ["/servicios/iva-internacional/", "/servicios/epr-registro-envases/"],
-    tools: ["evaluador-epr-envases"],
+    tools: ["evaluador-epr-envases", "calculadora-iva-paises-ue"],
     quote: { services: ["vat"], markets: ["NL"] },
-    review: pending("Países Bajos"),
+    review: pending("Países Bajos", "D-104 (12/12/2026): nuevas secciones de tipos de IVA, alta de empresa extranjera e importación. Confirmar la lista de bienes al 9 % y el alcance de la licencia del art. 23 con la Belastingdienst."),
   }),
 ];

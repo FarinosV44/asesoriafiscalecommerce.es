@@ -23,6 +23,7 @@ const aeatEori = { label: "Agencia Tributaria, número EORI", url: "https://sede
 const fostPlus = { label: "Fost Plus, envases domésticos en Bélgica", url: "https://www.fostplus.be/" };
 const ivcie = { label: "Comisión Interregional del Embalaje (IVCIE), Bélgica", url: "https://www.ivcie.be/" };
 const finBe = { label: "SPF Finances, IVA en Bélgica", url: "https://finances.belgium.be/" };
+const finBeNonEstablished = { label: "SPF Finances, identificación a la TVA (incluye al sujeto pasivo no establecido, PDF en francés)", url: "https://www.minfin.fgov.be/myminfin-rest/finform/public/pdf/3704" };
 const bdo = { label: "BDO, registro polaco de productos y envases", url: "https://bdo.mos.gov.pl/" };
 const finPl = { label: "Ministerio de Finanzas de Polonia, IVA", url: "https://www.podatki.gov.pl/" };
 const verifactu = { label: "Agencia Tributaria, sistemas informáticos de facturación (Verifactu)", url: "https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu.html" };
@@ -374,11 +375,11 @@ export const extraCountries = [
   country({
     slug: "belgica",
     navLabel: "Bélgica",
-    metaTitle: "Vender online en Bélgica: IVA, envases y etiquetado",
+    metaTitle: "IVA en Bélgica para vender online: tipos, alta y envases",
     metaDescription:
-      "Qué necesita una tienda española para vender en Bélgica: IVA según el stock, envases con Fost Plus y la IVCIE, e idiomas del etiquetado.",
+      "Tipos de IVA en Bélgica (21 %, 12 % y 6 %), cuándo necesitas número de IVA belga, representante para empresas de fuera de la UE y envases con Fost Plus.",
     eyebrow: "Países",
-    h1: "Vender online en Bélgica desde España",
+    h1: "IVA en Bélgica para vender online desde España",
     intro:
       "Bélgica es un mercado pequeño pero con tres lenguas oficiales y un sistema de envases propio. Desde España, la mayoría de tiendas venden con OSS; si guardas stock allí o haces ventas locales, necesitas número de IVA belga.",
     highlights: [
@@ -389,9 +390,26 @@ export const extraCountries = [
     ],
     sections: [
       {
-        h2: "IVA",
+        h2: "Tipos de IVA en Bélgica",
         body: [
-          "Las ventas a distancia desde España a consumidores belgas van con IVA español hasta el umbral conjunto de 10.000 € y, después, con IVA belga declarado por la OSS. Con stock en Bélgica necesitas número de IVA belga. Las empresas de fuera de la UE deben nombrar un representante fiscal en Bélgica.",
+          "Bélgica tiene un tipo general del 21 % y dos reducidos, del 12 % y del 6 %, además del 0 % para casos concretos. El 6 % es el de muchos productos de primera necesidad y el 12 % se aplica a categorías como parte de la restauración. Antes de fijar precios, comprueba el tipo de tu producto con su código y la lista del SPF Finances.",
+        ],
+        table: {
+          caption: "Tipos de IVA en Bélgica",
+          head: ["Tipo", "Uso"],
+          rows: [
+            ["21 %", "Tipo general: la mayoría de productos y servicios"],
+            ["12 %", "Tipo intermedio para categorías concretas"],
+            ["6 %", "Tipo reducido, muchos productos de primera necesidad"],
+            ["0 %", "Casos tasados por la ley belga"],
+          ],
+        },
+      },
+      {
+        h2: "Cuándo necesitas número de IVA belga",
+        body: [
+          "Las ventas a distancia desde España a consumidores belgas van con IVA español hasta el umbral conjunto de 10.000 € y, después, con IVA belga declarado por la OSS, sin alta en Bélgica.",
+          "Con stock en Bélgica, o con ventas locales que la OSS no cubre, necesitas número de IVA belga. Una empresa de fuera de la UE tiene que nombrar un representante responsable establecido en Bélgica, que responde solidariamente del IVA. Para una empresa de otro país de la UE el representante es voluntario.",
         ],
       },
       {
@@ -418,11 +436,11 @@ export const extraCountries = [
         a: "No. Cada país tiene su sistema.",
       },
     ],
-    sources: [fostPlus, ivcie, finBe, S.ossPortal],
+    sources: [finBe, finBeNonEstablished, fostPlus, ivcie, S.ossPortal],
     related: ["/paises/paises-bajos/", "/paises/francia/", "/servicios/iva-internacional/"],
     tools: ["evaluador-fiscalidad-internacional", "calculadora-iva-paises-ue"],
     quote: { services: ["vat", "epr"], markets: ["BE"] },
-    review: draft("Bélgica", "Confirmar umbrales de declaración de la IVCIE y exigencias lingüísticas vigentes."),
+    review: draft("Bélgica", "Confirmar umbrales de declaración de la IVCIE y exigencias lingüísticas vigentes. D-104 (12/12/2026): nuevas secciones de tipos y alta; confirmar con el SPF Finances qué bienes van al 6 % y al 12 % en 2026 y el régimen del representante responsable."),
   }),
   country({
     slug: "polonia",
@@ -585,5 +603,63 @@ export const extraMarketplaces = [
     tools: ["evaluador-dac7", "evaluador-obligaciones-ecommerce"],
     quote: { services: ["tax"], channel: "miravia" },
     review: draft("España", "Verificar condiciones vigentes de vendedor de Miravia."),
+  }),
+  mk({
+    slug: "temu",
+    navLabel: "Temu",
+    metaTitle: "Vender en Temu desde España: IVA, envases y GPSR",
+    metaDescription:
+      "Qué te toca si vendes en Temu con stock en España: IVA, lo que la plataforma comunica a Hacienda, envases, GPSR y derechos del consumidor.",
+    eyebrow: "Marketplaces",
+    h1: "Vender en Temu desde España: IVA, envases y seguridad de producto",
+    intro:
+      "Temu es conocida por vender desde fábricas de fuera de la UE, pero también trabaja con vendedores con stock en Europa. Si es tu caso, las reglas son las de cualquier marketplace: el IVA de tus ventas lo declaras tú, la plataforma informa a Hacienda de lo que ingresas y tienes que cumplir con envases y seguridad de producto antes de publicar.",
+    highlights: [
+      "IVA español con stock en España; OSS si vendes a otros países por encima de 10.000 €",
+      "DAC7: Temu comunica tus ingresos a Hacienda",
+      "Envases: eres productor de lo que envías",
+      "GPSR: fabricante, persona responsable en la UE y advertencias en la ficha",
+    ],
+    sections: [
+      {
+        h2: "IVA de tus ventas",
+        body: [
+          "Si tu empresa está establecida en España y envías desde un almacén en España a clientes españoles, cobras IVA español y lo declaras en tu 303. Las ventas a particulares de otros países de la UE siguen la regla de los 10.000 € al año: por debajo, IVA español; por encima, el IVA de cada país por la ventanilla única (OSS).",
+          "El caso cambia si el vendedor no está establecido en la UE. Entonces la plataforma puede pasar a ser quien declara el IVA de esas ventas como proveedor presunto (art. 14 bis de la Directiva del IVA y art. 8 bis de la Ley del IVA). Si vendes con stock fuera de la UE, revisa tu caso antes de publicar.",
+        ],
+        cta: { text: "Si vendes o vas a vender a otros países de la UE:", label: "IVA intracomunitario: cómo tributan las ventas en la UE", href: "/blog/iva-intracomunitario/" },
+      },
+      {
+        h2: "Lo que Temu comunica a Hacienda",
+        body: [
+          "Como cualquier marketplace, Temu está obligado por la normativa DAC7 a comunicar cada año los datos de sus vendedores y lo que han ingresado. La Agencia Tributaria lo cruza con tus declaraciones, así que conviene que las ventas de la plataforma cuadren con lo que declaras.",
+        ],
+      },
+      {
+        h2: "Envases y seguridad de producto",
+        body: [
+          "Eres productor de los envases con los que envías el producto al cliente y tienes que estar en el Registro de Productores de Producto. Si importas tú la mercancía de China u otro país de fuera de la UE, también eres el importador a efectos del Reglamento (UE) 2023/988 de seguridad general de los productos (GPSR).",
+          "La ficha online tiene que mostrar el fabricante, la persona responsable en la UE, la identificación del producto y sus advertencias (art. 19 del GPSR). Los marketplaces tienen obligaciones propias con estos datos y pueden pedírtelos o retirar el anuncio.",
+        ],
+        cta: { text: "Comprueba qué te falta para tus productos:", label: "Evaluador GPSR", href: "/herramientas/evaluador-gpsr/" },
+      },
+      {
+        h2: "Condiciones de venta y consumidor",
+        body: [
+          "Aunque la plataforma gestione el pago, el contrato de venta es tuyo. El cliente tiene 14 días para desistir de una compra online y la garantía legal de tres años de los productos nuevos. Tus condiciones de venta y tu política de devoluciones deben respetarlo.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      { q: "¿Necesito número de IVA para vender en Temu?", a: "Si eres empresa o autónomo en España, ya tienes NIF y declaras el IVA de tus ventas. Para vender a empresas de otros países o recibir sin IVA facturas de la plataforma, necesitas además el alta en el ROI." },
+      { q: "¿Temu me cobra el IVA de mis ventas?", a: "Solo en casos concretos, sobre todo con vendedores de fuera de la UE. Si estás establecido en España, el IVA de tus ventas lo declaras tú." },
+      { q: "¿Lo mismo vale para AliExpress?", a: "Las reglas de IVA, DAC7, envases y GPSR son las mismas para cualquier marketplace. Cambian las condiciones de cada plataforma, que conviene leer antes de dar de alta la tienda." },
+    ],
+    sources: [S.liva, S.ivaDirective, S.dac7, S.gpsr, S.rdEnvases, S.trlgdcu],
+    related: ["/marketplaces/miravia/", "/marketplaces/dropshipping/", "/servicios/gpsr-seguridad-productos/", "/servicios/epr-registro-envases/"],
+    tools: ["evaluador-dac7", "evaluador-gpsr"],
+    quote: { services: ["tax"], channel: "other" },
+    review: draft("España / UE", "D-105 (12/12/2026, oportunidad de la auditoría con IA de DinoRANK). Sin condiciones concretas de Temu: verificar si conviene citar su programa de vendedores locales y sus requisitos. Confirmar garantía de tres años y desistimiento de 14 días (TRLGDCU)."),
   }),
 ];

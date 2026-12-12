@@ -5,7 +5,9 @@ import { Breadcrumbs, CtaBand, Eyebrow, FaqList, SourceList } from "@/components
 import { ShareButton } from "@/components/tools/share-button";
 import { ToolSwitch } from "@/components/tools/tool-switch";
 import { toolEnForEsSlug } from "@/content/intl/tools-en";
+import { pagesUsingTool, pathOf } from "@/content/registry";
 import { getTool, tools } from "@/content/tools";
+import Link from "next/link";
 import { esToolAlternates } from "@/lib/tools-en-seo";
 import { indexUnreviewed, site } from "@/content/site";
 import { breadcrumbLd, faqLd, meta } from "@/lib/seo";
@@ -35,6 +37,7 @@ export default async function ToolPage({ params }: Params) {
   const path = `/herramientas/${t.slug}/`;
   // El comprobador de VIES es un formulario corto: se reparte en 5/7, con «cómo leer el resultado» bajo el formulario y las fuentes abajo.
   const short = t.kind === "vies";
+  const guides = pagesUsingTool(t.slug);
   const crumbs = [
     { name: "Inicio", path: "/" },
     { name: "Herramientas", path: "/herramientas/" },
@@ -79,6 +82,23 @@ export default async function ToolPage({ params }: Params) {
           </div>
         </div>
       </section>
+      {guides.length > 0 ? (
+        <section aria-labelledby="tool-guides-h" className="container-page grid gap-10 pb-12 lg:grid-cols-12 print:hidden">
+          <div className={short ? "lg:col-span-5" : "lg:col-span-4"}>
+            <h2 id="tool-guides-h" className="text-display-md font-bold">Guías y servicios relacionados</h2>
+          </div>
+          <ul className={`${short ? "lg:col-span-7" : "lg:col-span-8"} grid gap-4 sm:grid-cols-2`}>
+            {guides.map((g) => (
+              <li key={pathOf(g)} className="border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-5">
+                <Link href={pathOf(g)} className="text-ink-900 decoration-sand-500 hover:decoration-ink-900 font-semibold underline underline-offset-4">
+                  {g.h1}
+                </Link>
+                <p className="text-ink-700 mt-2 text-[0.93rem] leading-relaxed">{g.metaDescription}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <div className="print:hidden">
         <CtaBand title="¿Prefieres que lo revise un profesional?" text="Te damos un diagnóstico de tu caso concreto y un presupuesto cerrado." />
       </div>
