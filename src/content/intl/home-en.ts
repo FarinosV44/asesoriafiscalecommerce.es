@@ -164,11 +164,11 @@ export const homeEn = {
     intro:
       "European Commerce Compliance is a service line of Praetoria. Legal and tax matters are signed by Praetoria Abogados; the technology of the platform is developed by Praetoria Tecnológica.",
     cta: "Meet the team",
-    facts: (): { k: string; v: string; wide?: boolean }[] => [
-      { k: "Legal and tax", v: site.legalBacking },
-      { k: "Technology", v: site.techPartner },
-      { k: "Phone", v: site.phone, wide: true },
-      { k: "Email", v: site.email, wide: true },
+    facts: (): { k: string; v: string; wide?: boolean; href?: string; logo?: { src: string; width: number; height: number } }[] => [
+      { k: "Legal and tax", v: site.legalBacking, href: site.legalBackingUrl, logo: site.legalBackingLogo },
+      { k: "Technology", v: site.techPartner, href: site.techPartnerUrl, logo: site.techPartnerLogo },
+      { k: "Phone", v: site.phone, wide: true, href: site.phoneHref },
+      { k: "Email", v: site.email, wide: true, href: `mailto:${site.email}` },
     ],
   },
   faq: {

@@ -62,6 +62,9 @@ export type BlogCopy = {
     /** Título de la nota de quién presta el servicio (docs/LEGAL-MATRIX.md). */
     providerTitle: string;
     providerNote: Record<ContentPage["provider"], string>;
+    /** Enlace a la web del despacho (Praetoria Abogados) bajo «Quién presta el servicio». */
+    firmLink: string;
+    firmLogoAlt: string;
     quote: string;
     quoteHref: string;
     toolsTitle: string;
@@ -144,6 +147,8 @@ const es: BlogCopy = {
       colaborador: "Lo coordinamos desde España con profesionales locales del país cuando su normativa lo exige. Te indicamos quién interviene antes de empezar.",
       mixto: "La parte española la presta Praetoria Abogados; los trámites en otros países, con profesionales locales que te identificamos en el presupuesto.",
     },
+    firmLink: "Conoce el despacho",
+    firmLogoAlt: "Logotipo de Praetoria Abogados",
     quote: "Pedir presupuesto",
     quoteHref: "/presupuesto/",
     toolsTitle: "Compruébalo gratis",
@@ -226,6 +231,8 @@ const en: BlogCopy = {
       colaborador: "We coordinate it from Spain with local professionals in the country when its rules require it. We tell you who is involved before we start.",
       mixto: "The Spanish part is provided by Praetoria Abogados; procedures in other countries are handled with local professionals whom we name in the quote.",
     },
+    firmLink: "Visit the law firm",
+    firmLogoAlt: "Praetoria Abogados logo",
     quote: "Request a quote",
     quoteHref: "/en/quote/",
     toolsTitle: "Check it for free",
