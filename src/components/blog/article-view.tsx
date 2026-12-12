@@ -101,6 +101,13 @@ function ContactCard({ t, id, provider, providerText, className }: { t: BlogCopy
       <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{t.contactText}</p>
       <p className="text-ink-900 mt-4 text-sm font-semibold">{t.providerTitle}</p>
       <p className="text-ink-700 mt-1 text-sm leading-relaxed">{providerText ?? t.providerNote[provider]}</p>
+      {provider !== "colaborador" ? (
+        <a href={site.legalBackingUrl} rel="noopener" className="mt-3 flex items-center gap-3" data-cta="despacho">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={site.legalBackingLogo.src} width={site.legalBackingLogo.width} height={site.legalBackingLogo.height} alt={t.firmLogoAlt} loading="lazy" decoding="async" className="h-5 w-auto" />
+          <span className="text-coral-700 text-sm font-semibold underline underline-offset-4">{t.firmLink}</span>
+        </a>
+      ) : null}
       <div className="mt-4 grid gap-3">
         <ButtonLink href={t.quoteHref} icon="arrowRight" className="w-full" data-cta="article">
           {t.quote}

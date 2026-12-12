@@ -28,6 +28,11 @@ export const site = {
   /** Web del despacho que presta los servicios jurídicos (enlace en pie y «Quiénes somos»). */
   legalBackingUrl: "https://praetoriaabogados.es/",
   techPartner: "Praetoria Tecnológica",
+  /** Web de Praetoria Tecnológica (dato del propietario). */
+  techPartnerUrl: "https://www.praetoriatecnologica.es/",
+  /** Logotipos de las dos empresas del grupo (propios del propietario; copia de los de praetoria-web, recortados a 480 px). */
+  legalBackingLogo: { src: "/brand/partners/praetoria-abogados.webp", width: 480, height: 89 },
+  techPartnerLogo: { src: "/brand/partners/praetoria-tecnologica.webp", width: 480, height: 97 },
   locale: "es-ES",
   /**
    * Datos del prestador confirmados por el propietario el 2026-11-28 y alineados el 2026-11-30 con el aviso legal

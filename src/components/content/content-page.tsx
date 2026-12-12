@@ -184,6 +184,13 @@ export function ContentPageView({ page, path, en }: { page: ContentPage; path: s
             <div className="bg-cream-100 rounded-[var(--radius-card)] p-6">
               <p className="font-display font-semibold">{isEn ? u.providerTitle : "Quién presta el servicio"}</p>
               <p className="text-ink-700 mt-2 text-[0.95rem] leading-relaxed">{page.providerText ?? (isEn ? providerNoteEn : providerNote)[page.provider]}</p>
+              {page.provider !== "colaborador" ? (
+                <a href={site.legalBackingUrl} rel="noopener" className="mt-4 flex items-center gap-3" data-cta="despacho">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={site.legalBackingLogo.src} width={site.legalBackingLogo.width} height={site.legalBackingLogo.height} alt={isEn ? "Praetoria Abogados logo" : "Logotipo de Praetoria Abogados"} loading="lazy" decoding="async" className="h-6 w-auto" />
+                  <span className="text-coral-700 text-sm font-semibold underline underline-offset-4">{isEn ? "Visit the law firm" : "Conoce el despacho"}</span>
+                </a>
+              ) : null}
               {page.offer || isEn ? <p className="text-ink-900 mt-3 text-[0.95rem] font-semibold">{u.served}</p> : null}
             </div>
             {en && en.tools.length ? (

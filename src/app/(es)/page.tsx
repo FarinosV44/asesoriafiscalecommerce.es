@@ -243,10 +243,10 @@ export default function Home() {
         intro="European Commerce Compliance es una línea de servicio de Praetoria. Los asuntos jurídicos y fiscales los firma Praetoria Abogados; la tecnología de la plataforma la desarrolla Praetoria Tecnológica."
         cta={{ label: "Conocer al equipo", href: "/quienes-somos/" }}
         facts={[
-          { k: "Jurídico y fiscal", v: site.legalBacking },
-          { k: "Tecnología", v: site.techPartner },
-          { k: "Teléfono", v: site.phone, wide: true },
-          { k: "Correo", v: site.email, wide: true },
+          { k: "Jurídico y fiscal", v: site.legalBacking, href: site.legalBackingUrl, logo: site.legalBackingLogo },
+          { k: "Tecnología", v: site.techPartner, href: site.techPartnerUrl, logo: site.techPartnerLogo },
+          { k: "Teléfono", v: site.phone, wide: true, href: site.phoneHref },
+          { k: "Correo", v: site.email, wide: true, href: `mailto:${site.email}` },
         ]}
       />
 

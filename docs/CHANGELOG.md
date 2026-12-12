@@ -1,5 +1,9 @@
 # Changelog
 
+## 12/12/2026 — despacho enlazado (D-107)
+- Portada: logotipos de Praetoria Abogados y Praetoria Tecnológica con enlace; teléfono y correo pulsables.
+- «Quién presta el servicio» y la tarjeta de contacto del blog: enlace «Conoce el despacho» con el logotipo de Praetoria Abogados.
+
 ## 12/12/2026 — auditoría con IA de DinoRANK (D-105)
 - Herramientas: bloque «Guías y servicios relacionados».
 - Amazon FBA (ES y EN): envases, GPSR y DAC7.

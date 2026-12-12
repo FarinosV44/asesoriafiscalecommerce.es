@@ -298,7 +298,7 @@ export function BackingSection({
   title: string;
   intro: string;
   cta?: { label: string; href: string };
-  facts: { k: string; v: string; wide?: boolean }[];
+  facts: { k: string; v: string; wide?: boolean; href?: string; logo?: { src: string; width: number; height: number } }[];
 }) {
   return (
     <section className="container-page py-16 lg:py-24">
@@ -313,10 +313,28 @@ export function BackingSection({
         </div>
         <div className="lg:col-span-6">
           <dl className="grid gap-4 sm:grid-cols-2">
-            {facts.map(({ k, v, wide }) => (
+            {facts.map(({ k, v, wide, href, logo }) => (
               <div key={k} className={`border-sand-300 bg-cream-50 rounded-[var(--radius-card)] border p-6 ${wide ? "sm:col-span-2" : ""}`}>
                 <dt className="text-ink-500 text-sm">{k}</dt>
-                <dd className="font-display mt-1 text-[1.05rem] font-semibold [overflow-wrap:anywhere]">{v}</dd>
+                {logo ? (
+                  <dd className="mt-3">
+                    {/* Logotipo de la empresa del grupo, enlazado a su web; el nombre va en el alt y debajo, como texto. */}
+                    <a href={href} rel="noopener" className="inline-block" aria-label={v}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={logo.src} width={logo.width} height={logo.height} alt={v} loading="lazy" decoding="async" className="h-9 w-auto" />
+                    </a>
+                  </dd>
+                ) : null}
+                <dd className={`font-display ${logo ? "mt-2 text-[0.95rem]" : "mt-1 text-[1.05rem]"} font-semibold [overflow-wrap:anywhere]`}>
+                  {/* Teléfono, correo y web del despacho se pueden pulsar: quien escribe al despacho llega desde aquí. */}
+                  {href ? (
+                    <a href={href} className="decoration-sand-500 hover:decoration-ink-900 underline underline-offset-4" {...(href.startsWith("http") ? { rel: "noopener" } : {})}>
+                      {v}
+                    </a>
+                  ) : (
+                    v
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
