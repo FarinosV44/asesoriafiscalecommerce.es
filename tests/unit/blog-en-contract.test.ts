@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 /**
  * Contrato del blog inglés (D-098) sobre los datos REALES: valen con cero artículos y con los que entregue quien los redacta.
  * Si una ola nueva rompe una de estas reglas, falla aquí y no en producción.
@@ -36,11 +38,17 @@ describe("contrato del blog inglés: ContentPage de kind articulo", () => {
     expect([...dates].sort().reverse()).toEqual(dates);
   });
 
-  it("el estado de revisión nunca es «approved» sin una revisión real: todos pendientes y sin revisor inventado (D-083)", () => {
+  it("el estado de revisión nunca es «approved» sin una revisión real: pendientes sin revisor, o aprobados con revisor y entrada en docs/LEGAL-REVIEW.md (D-083, D-103)", () => {
+    const legalReview = readFileSync(join(process.cwd(), "docs/LEGAL-REVIEW.md"), "utf8");
     for (const p of enPosts) {
-      expect(p.review.status, `${p.slug}: un artículo inglés nace pendiente; aprobarlo exige entrada en docs/LEGAL-REVIEW.md`).toBe("pending");
-      expect(p.review.reviewer, p.slug).toBeUndefined();
       expect(p.review.author, p.slug).toMatch(/ECC/);
+      if (p.review.status === "pending") {
+        expect(p.review.reviewer, p.slug).toBeUndefined();
+        continue;
+      }
+      expect(p.review.status, p.slug).toBe("approved");
+      expect(p.review.reviewer, p.slug).toMatch(/Farinós.*13\.981/);
+      expect(legalReview, `${p.slug}: falta su aprobación en docs/LEGAL-REVIEW.md`).toContain(`/en/blog/${p.slug}/`);
     }
   });
 

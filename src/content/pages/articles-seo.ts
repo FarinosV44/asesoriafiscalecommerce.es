@@ -140,13 +140,8 @@ export const seoArticles = [
     related: ["/servicios/intrastat-roi-vies/", "/blog/alta-en-el-roi/", "/blog/facturas-amazon-iva/", "/blog/inversion-sujeto-pasivo-ventas-ue/"],
     tools: ["comprobar-nif-iva-vies", "evaluador-fiscalidad-internacional"],
     quote: { services: ["vat"] },
-    review: {
-      ...pending(
-        "España / UE",
-        "Aprobada el 02/12/2026 (D-053). Ampliada el 12/12/2026 (D-102): sección de formatos por país con tabla, enlace al comprobador VIES y dos preguntas nuevas. Revisar solo lo nuevo; la regla de cada país sale de src/lib/vies/format.ts (lista de la Comisión).",
-      ),
-      updatedAt: "2026-12-12",
-    },
+    // Aprobada el 02/12/2026 (D-053); la ampliación de D-102, el 12/12/2026 (D-103).
+    review: { ...approved("España / UE"), updatedAt: "2026-12-12", nextReview: "2027-06-12" },
     article: { publishedAt: "2026-12-02", category: "fiscalidad", readingMinutes: 5 },
   }),
   art({
