@@ -46,3 +46,16 @@ export function formatDate(iso: string): string {
 export function isIndexable(p: ContentPage): boolean {
   return p.review.status === "approved" || indexUnreviewed;
 }
+
+/**
+ * Páginas que usan una herramienta (campo `tools`), para enlazar desde la herramienta a sus guías y servicios (D-105,
+ * auditoría con IA de DinoRANK: las herramientas apenas enlazaban hacia los servicios). Primero servicios, marketplaces,
+ * países y soluciones; después artículos, del más reciente al más antiguo.
+ */
+export function pagesUsingTool(toolSlug: string, limit = 6): ContentPage[] {
+  const order: Record<string, number> = { servicio: 0, marketplace: 1, pais: 2, solucion: 3, articulo: 4 };
+  return pages
+    .filter((p) => p.tools?.includes(toolSlug))
+    .sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || (b.article?.publishedAt ?? "").localeCompare(a.article?.publishedAt ?? ""))
+    .slice(0, limit);
+}

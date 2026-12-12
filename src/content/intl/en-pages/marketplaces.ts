@@ -14,7 +14,7 @@ const amazonVat = { label: "Amazon Seller Central, VAT obligations in Europe", u
 export const marketplacesInput: EnInput[] = [
   {
     es: "amazon-fba",
-    updatedAt: "2026-12-08",
+    updatedAt: "2026-12-12",
     slug: "amazon-fba",
     need: "amazon",
     jurisdiction: "EU",
@@ -54,6 +54,29 @@ export const marketplacesInput: EnInput[] = [
           "Amazon offers, through third parties, to manage VAT registrations and returns. It can be useful, but it does not review your situation in Spain or your accounts. We work with your Seller Central data, alongside your accountant or in their place.",
         ],
       },
+      {
+        h2: "Packaging: LUCID, IDU and the Spanish register",
+        body: [
+          "Amazon checks that your packaging is registered before it lets you sell in some marketplaces. In Germany it asks for the LUCID registration number and in France for the unique identifier (IDU) of each category. Without it, sales in that country can be blocked even if your VAT is in order.",
+          "In Spain, whoever places packaging on the market registers in the Producer Register, packaging section. With FBA that covers the box and wrapping the product travels in to the warehouse and the customer.",
+        ],
+        cta: { text: "Selling from abroad or need a representative in Spain?", label: "EPR authorised representative in Spain", href: "/en/epr-authorised-representative-spain/" },
+      },
+      {
+        h2: "GPSR: what your listing must show",
+        body: [
+          "Regulation (EU) 2023/988 on general product safety has applied since 13 December 2024. To sell a consumer product in the EU you need an economic operator established in the EU who answers for it, and the online listing must show the manufacturer, that responsible person, the product identification and its warnings (art. 19).",
+          "Amazon asks for this data in Seller Central and takes down listings that lack it. If you manufacture outside the EU or buy from a Chinese supplier, the responsible person is the first thing to sort out.",
+        ],
+        cta: { text: "See what you are missing:", label: "GPSR compliance in Spain", href: "/en/gpsr-compliance-spain/" },
+      },
+      {
+        h2: "DAC7: what Amazon reports to the tax authorities",
+        body: [
+          "Since 2023 marketplaces report their sellers' details and earnings to the tax authorities every year (the DAC7 Directive; in Spain, form 238). The Spanish Tax Agency matches those figures against your VAT and income or corporate tax returns.",
+          "If your Amazon sales do not match what you declared, a request for information usually follows. Differences can come from sales in other countries or from VAT that Amazon declares on your behalf in some cases.",
+        ],
+      },
     ],
     faqs: [
       {
@@ -69,7 +92,7 @@ export const marketplacesInput: EnInput[] = [
         a: "Yes. The VAT obligations are the same as for a company.",
       },
     ],
-    sources: [euVatDirective, amazonVat, gpsr],
+    sources: [euVatDirective, amazonVat, gpsr, { label: "Zentrale Stelle Verpackungsregister (LUCID)", url: "https://www.verpackungsregister.org/" }],
   },
   {
     es: "amazon-paneuropeo",
@@ -310,6 +333,62 @@ export const marketplacesInput: EnInput[] = [
       },
     ],
     sources: [dac7, liva, gpsr],
+  },
+  {
+    es: "temu",
+    slug: "temu",
+    need: "vat",
+    jurisdiction: "Spain / EU",
+    notes: "No Temu-specific conditions are stated: check whether to cite its local seller programme. Confirm the three-year guarantee and the 14-day withdrawal period.",
+    navLabel: "Temu",
+    metaTitle: "Selling on Temu with stock in Spain: VAT, packaging and GPSR",
+    metaDescription: "What applies if you sell on Temu with stock in Spain or the EU: VAT on your sales, what the platform reports, packaging, GPSR and consumer rights.",
+    eyebrow: "Marketplaces",
+    h1: "Selling on Temu with stock in Spain: VAT, packaging and product safety",
+    intro:
+      "Temu is known for selling from factories outside the EU, but it also works with sellers who hold stock in Europe. If that is you, the rules are those of any marketplace: you declare the VAT on your sales, the platform reports what you earn to the tax authorities, and packaging and product safety must be in order before you list.",
+    highlights: [
+      "Spanish VAT with stock in Spain; OSS for other EU countries above EUR 10,000",
+      "DAC7: Temu reports your earnings to the tax authorities",
+      "Packaging: you are the producer of what you ship",
+      "GPSR: manufacturer, EU responsible person and warnings on the listing",
+    ],
+    sections: [
+      {
+        h2: "VAT on your sales",
+        body: [
+          "If your company is established in Spain and ships from a Spanish warehouse to Spanish customers, you charge Spanish VAT and declare it. Sales to consumers in other EU countries follow the EUR 10,000 a year rule: below it, Spanish VAT; above it, each country's VAT through the One-Stop Shop (OSS).",
+          "Things change if the seller is not established in the EU. The platform can then become the one that declares the VAT on those sales as the deemed supplier (art. 14a of the VAT Directive). If you sell from stock outside the EU, check your case before listing.",
+        ],
+        cta: { text: "Need a Spanish VAT number?", label: "Spanish VAT registration", href: "/en/vat-registration-spain/" },
+      },
+      {
+        h2: "What Temu reports to the tax authorities",
+        body: [
+          "Like any marketplace, Temu must report its sellers' details and earnings every year under DAC7. The Spanish Tax Agency matches them against your returns, so your platform sales should match what you declare.",
+        ],
+      },
+      {
+        h2: "Packaging and product safety",
+        body: [
+          "You are the producer of the packaging you ship to the customer and must be in the Spanish Producer Register. If you import the goods yourself from China or another non-EU country, you are also the importer under Regulation (EU) 2023/988 on general product safety (GPSR).",
+          "The online listing must show the manufacturer, the EU responsible person, the product identification and its warnings (art. 19 GPSR). Marketplaces have their own duties with this data and can ask for it or remove the listing.",
+        ],
+        cta: { text: "Selling from abroad and need a representative in Spain?", label: "EPR authorised representative in Spain", href: "/en/epr-authorised-representative-spain/" },
+      },
+      {
+        h2: "Terms of sale and consumer rights",
+        body: [
+          "Even if the platform takes the payment, the sales contract is yours. Customers have 14 days to withdraw from an online purchase, and new products carry a three-year legal guarantee. Your terms of sale and returns policy must respect that.",
+        ],
+      },
+    ],
+    faqs: [
+      { q: "Do I need a VAT number to sell on Temu?", a: "If you are a business in Spain you already have a tax ID and declare VAT on your sales. To sell to businesses in other countries or receive platform invoices without VAT, you also need to be in the Spanish register of intra-EU operators (ROI)." },
+      { q: "Does Temu charge the VAT on my sales?", a: "Only in specific cases, mainly with sellers established outside the EU. If you are established in Spain, you declare the VAT on your sales." },
+      { q: "Does the same apply to AliExpress?", a: "The VAT, DAC7, packaging and GPSR rules are the same for any marketplace. What changes are each platform's own terms, which are worth reading before you open the shop." },
+    ],
+    sources: [liva, euVatDirective, dac7, gpsr, consumers],
   },
   {
     es: "amazon-fbm",

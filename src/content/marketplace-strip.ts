@@ -23,7 +23,7 @@ const strip: { name: string; slug?: string; logo?: string }[] = [
   { name: "WooCommerce", slug: "woocommerce" },
   { name: "Miravia", slug: "miravia" },
   { name: "Zalando" },
-  { name: "Temu" },
+  { name: "Temu", slug: "temu" },
   { name: "Cdiscount" },
   { name: "OTTO" },
   { name: "bol." },

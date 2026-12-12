@@ -43,6 +43,30 @@ export const marketplaces = [
           "Amazon ofrece, a través de terceros, gestionar registros y declaraciones de IVA. Puede ser útil, pero no revisa tu situación en España ni tu contabilidad. Trabajamos con tus datos de Seller Central y con tu asesoría o en su lugar.",
         ],
       },
+      {
+        h2: "Envases: LUCID, IDU y el registro español",
+        body: [
+          "Amazon comprueba que tienes registrados los envases antes de dejarte vender en algunos mercados. En Alemania pide el número del registro LUCID y en Francia el identificador único (IDU) de cada categoría. Si falta, puede bloquear las ventas en ese país aunque el IVA esté en orden.",
+          "En España, quien pone envases en el mercado se inscribe en el Registro de Productores de Producto, sección envases. Con FBA eso incluye la caja y el embalaje con el que llega el producto al almacén y al cliente.",
+        ],
+        cta: { text: "Si vendes desde otro país o necesitas un representante en España:", label: "Representante autorizado de envases (EPR)", href: "/servicios/representante-autorizado-epr/" },
+      },
+      {
+        h2: "GPSR: lo que tiene que mostrar tu ficha",
+        body: [
+          "Desde el 13 de diciembre de 2024 se aplica el Reglamento (UE) 2023/988 de seguridad general de los productos. Para vender un producto de consumo en la UE hace falta un operador económico establecido en la UE que responda de él, y la ficha online tiene que mostrar el fabricante, esa persona responsable, la identificación del producto y sus advertencias (art. 19).",
+          "Amazon pide estos datos en Seller Central y retira anuncios que no los tienen. Si fabricas fuera de la UE o compras a un proveedor chino, la persona responsable es lo primero que hay que resolver.",
+        ],
+        cta: { text: "Comprueba en dos minutos qué te falta:", label: "Evaluador GPSR", href: "/herramientas/evaluador-gpsr/" },
+      },
+      {
+        h2: "DAC7: lo que Amazon cuenta a Hacienda",
+        body: [
+          "Desde 2023 los marketplaces comunican cada año a Hacienda los datos de sus vendedores y lo que han ingresado (Directiva DAC7; en España, el modelo 238). La Agencia Tributaria cruza esos importes con tus declaraciones de IVA y de impuesto sobre sociedades o IRPF.",
+          "Si tus ventas en Amazon no cuadran con lo declarado, suele llegar un requerimiento. Las diferencias pueden venir de las ventas en otros países o del IVA que Amazon declara en tu nombre en algunos casos.",
+        ],
+        cta: { text: "Qué datos manda Amazon y cómo revisarlos:", label: "DAC7: qué informa Amazon a Hacienda", href: "/blog/dac7-que-informa-amazon-a-hacienda/" },
+      },
     ],
     provider: "mixto",
     faqs: [
@@ -59,11 +83,11 @@ export const marketplaces = [
         a: "Sí. Las obligaciones de IVA son las mismas que para una sociedad.",
       },
     ],
-    sources: [S.ivaDirective, S.amazonVat, S.gpsr],
-    related: ["/blog/es-rentable-vender-en-amazon/", "/blog/facturas-amazon-iva/", "/marketplaces/amazon-paneuropeo/", "/soluciones/cuenta-amazon-suspendida/", "/servicios/iva-internacional/"],
+    sources: [S.ivaDirective, S.amazonVat, S.gpsr, S.lucid, S.ademe],
+    related: ["/marketplaces/amazon-paneuropeo/", "/blog/iva-intracomunitario/", "/blog/facturas-amazon-iva/", "/blog/es-rentable-vender-en-amazon/", "/soluciones/cuenta-amazon-suspendida/", "/servicios/iva-internacional/"],
     tools: ["calculadora-margen-marketplace", "evaluador-amazon-fba", "evaluador-oss-ioss"],
     quote: { services: ["vat", "tax"], channel: "amazon_fba" },
-    review: { ...pending("UE"), updatedAt: "2026-12-08" },
+    review: { ...pending("UE", "D-105 (12/12/2026, auditoría con IA de DinoRANK): secciones nuevas de envases (LUCID, IDU, registro español), GPSR (art. 19) y DAC7 (modelo 238). Confirmar que Amazon exige hoy el IDU por categoría en Francia."), updatedAt: "2026-12-12" },
   }),
   mk({
     slug: "amazon-paneuropeo",

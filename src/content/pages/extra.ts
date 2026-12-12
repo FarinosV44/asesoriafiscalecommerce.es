@@ -604,4 +604,62 @@ export const extraMarketplaces = [
     quote: { services: ["tax"], channel: "miravia" },
     review: draft("España", "Verificar condiciones vigentes de vendedor de Miravia."),
   }),
+  mk({
+    slug: "temu",
+    navLabel: "Temu",
+    metaTitle: "Vender en Temu desde España: IVA, envases y GPSR",
+    metaDescription:
+      "Qué te toca si vendes en Temu con stock en España: IVA, lo que la plataforma comunica a Hacienda, envases, GPSR y derechos del consumidor.",
+    eyebrow: "Marketplaces",
+    h1: "Vender en Temu desde España: IVA, envases y seguridad de producto",
+    intro:
+      "Temu es conocida por vender desde fábricas de fuera de la UE, pero también trabaja con vendedores con stock en Europa. Si es tu caso, las reglas son las de cualquier marketplace: el IVA de tus ventas lo declaras tú, la plataforma informa a Hacienda de lo que ingresas y tienes que cumplir con envases y seguridad de producto antes de publicar.",
+    highlights: [
+      "IVA español con stock en España; OSS si vendes a otros países por encima de 10.000 €",
+      "DAC7: Temu comunica tus ingresos a Hacienda",
+      "Envases: eres productor de lo que envías",
+      "GPSR: fabricante, persona responsable en la UE y advertencias en la ficha",
+    ],
+    sections: [
+      {
+        h2: "IVA de tus ventas",
+        body: [
+          "Si tu empresa está establecida en España y envías desde un almacén en España a clientes españoles, cobras IVA español y lo declaras en tu 303. Las ventas a particulares de otros países de la UE siguen la regla de los 10.000 € al año: por debajo, IVA español; por encima, el IVA de cada país por la ventanilla única (OSS).",
+          "El caso cambia si el vendedor no está establecido en la UE. Entonces la plataforma puede pasar a ser quien declara el IVA de esas ventas como proveedor presunto (art. 14 bis de la Directiva del IVA y art. 8 bis de la Ley del IVA). Si vendes con stock fuera de la UE, revisa tu caso antes de publicar.",
+        ],
+        cta: { text: "Si vendes o vas a vender a otros países de la UE:", label: "IVA intracomunitario: cómo tributan las ventas en la UE", href: "/blog/iva-intracomunitario/" },
+      },
+      {
+        h2: "Lo que Temu comunica a Hacienda",
+        body: [
+          "Como cualquier marketplace, Temu está obligado por la normativa DAC7 a comunicar cada año los datos de sus vendedores y lo que han ingresado. La Agencia Tributaria lo cruza con tus declaraciones, así que conviene que las ventas de la plataforma cuadren con lo que declaras.",
+        ],
+      },
+      {
+        h2: "Envases y seguridad de producto",
+        body: [
+          "Eres productor de los envases con los que envías el producto al cliente y tienes que estar en el Registro de Productores de Producto. Si importas tú la mercancía de China u otro país de fuera de la UE, también eres el importador a efectos del Reglamento (UE) 2023/988 de seguridad general de los productos (GPSR).",
+          "La ficha online tiene que mostrar el fabricante, la persona responsable en la UE, la identificación del producto y sus advertencias (art. 19 del GPSR). Los marketplaces tienen obligaciones propias con estos datos y pueden pedírtelos o retirar el anuncio.",
+        ],
+        cta: { text: "Comprueba qué te falta para tus productos:", label: "Evaluador GPSR", href: "/herramientas/evaluador-gpsr/" },
+      },
+      {
+        h2: "Condiciones de venta y consumidor",
+        body: [
+          "Aunque la plataforma gestione el pago, el contrato de venta es tuyo. El cliente tiene 14 días para desistir de una compra online y la garantía legal de tres años de los productos nuevos. Tus condiciones de venta y tu política de devoluciones deben respetarlo.",
+        ],
+      },
+    ],
+    provider: "directo",
+    faqs: [
+      { q: "¿Necesito número de IVA para vender en Temu?", a: "Si eres empresa o autónomo en España, ya tienes NIF y declaras el IVA de tus ventas. Para vender a empresas de otros países o recibir sin IVA facturas de la plataforma, necesitas además el alta en el ROI." },
+      { q: "¿Temu me cobra el IVA de mis ventas?", a: "Solo en casos concretos, sobre todo con vendedores de fuera de la UE. Si estás establecido en España, el IVA de tus ventas lo declaras tú." },
+      { q: "¿Lo mismo vale para AliExpress?", a: "Las reglas de IVA, DAC7, envases y GPSR son las mismas para cualquier marketplace. Cambian las condiciones de cada plataforma, que conviene leer antes de dar de alta la tienda." },
+    ],
+    sources: [S.liva, S.ivaDirective, S.dac7, S.gpsr, S.rdEnvases, S.trlgdcu],
+    related: ["/marketplaces/miravia/", "/marketplaces/dropshipping/", "/servicios/gpsr-seguridad-productos/", "/servicios/epr-registro-envases/"],
+    tools: ["evaluador-dac7", "evaluador-gpsr"],
+    quote: { services: ["tax"], channel: "other" },
+    review: draft("España / UE", "D-105 (12/12/2026, oportunidad de la auditoría con IA de DinoRANK). Sin condiciones concretas de Temu: verificar si conviene citar su programa de vendedores locales y sus requisitos. Confirmar garantía de tres años y desistimiento de 14 días (TRLGDCU)."),
+  }),
 ];

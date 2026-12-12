@@ -110,6 +110,6 @@ for (const c of ["alemania", "francia", "italia", "paises-bajos", "belgica", "po
 }
 
 // Marketplaces y canales: la cuota de asesoría fiscal ecommerce es la referencia.
-for (const m of ["amazon-fba", "amazon-paneuropeo", "shopify", "tiktok-shop", "woocommerce", "miravia", "amazon-fbm", "etsy", "ebay", "dropshipping"]) {
+for (const m of ["amazon-fba", "amazon-paneuropeo", "shopify", "tiktok-shop", "woocommerce", "miravia", "temu", "amazon-fbm", "etsy", "ebay", "dropshipping"]) {
   pricesByEsSlug[m] ??= pricesByEsSlug["asesoria-fiscal-ecommerce"]!.slice(0, 2);
 }
