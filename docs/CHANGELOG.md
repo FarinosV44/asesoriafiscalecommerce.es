@@ -1,5 +1,10 @@
 # Changelog
 
+## 12/12/2026 — SEO (D-102)
+- Nueva guía inglesa «The Spanish VAT number: format, examples and how to check it» (`/en/blog/spanish-vat-number-format/`), con tabla de formatos de los 27 países e Irlanda del Norte.
+- `/blog/numero-iva-intracomunitario/`: sección «Qué forma tiene el número de IVA en cada país» con tabla, enlace al comprobador VIES y dos preguntas; vuelve a pendiente de revisión.
+- `src/content/vat-formats.ts` y su prueba `tests/unit/vat-formats.test.ts`.
+
 ## 11/12/2026 — portada
 - Franja «Asesoramos a empresas que venden en» con Amazon, Shopify, eBay, Etsy, TikTok Shop, WooCommerce, Miravia, Zalando, Temu, Cdiscount, OTTO y bol. (enlazan a su página de canal cuando existe) y nota de titularidad de las marcas; bloque «Cuatro cifras que deciden dónde pagas el IVA» con enlaces a OSS/IOSS, ventanilla única, Amazon FBA y representación fiscal. Igual en `/en/` (D-101).
 

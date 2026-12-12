@@ -8,8 +8,9 @@
  */
 import { pageSchema, type ContentPage } from "@/content/schema";
 import { waveA } from "./posts-wave-a";
+import { waveB } from "./posts-wave-b";
 
-const waves: ContentPage[][] = [waveA];
+const waves: ContentPage[][] = [waveA, waveB];
 
 /** Todos los artículos ingleses, validados. Lanza al cargar si alguno no es un artículo. */
 export const enPosts: ContentPage[] = waves.flat().map((p) => {
