@@ -34,6 +34,10 @@ const MFA_TABLES = [
   "calendar_feed_tokens",
   // Aceptación de condiciones (LEGAL-2, *_terms.sql).
   "terms_acceptances",
+  // Seguimiento de altas (*_registration_tracker.sql).
+  "registration_trackers", "registration_phases", "registration_checklist",
+  // Vigilancia de números de IVA en el VIES (*_vies_watch.sql).
+  "vies_watches", "vies_watch_checks",
 ];
 
 beforeAll(async () => {

@@ -44,6 +44,9 @@ const AUTHENTICATED_EXECUTE = [
   "public.team_list",
   "public.team_remove_member",
   "public.team_revoke_invitation",
+  // Vigilancia de números de IVA en el VIES (20261208170000_vies_watch.sql): alta y baja por el propio usuario, con MFA y sobre su entidad.
+  "public.vies_watch_add",
+  "public.vies_watch_remove",
 ];
 
 describe("migraciones de Supabase", () => {
